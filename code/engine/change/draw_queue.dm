@@ -44,7 +44,7 @@ GLOBAL_VAR_INIT(draw_drain_ms_max, 0)
 GLOBAL_ALIST_EMPTY(draw_filed_types)
 
 /// The `top` types filed most, as one line for the look log.
-/proc/draw_filed_types_text(top = 12)
+/proc/draw_filed_types_text(top = 12 as num)
 	var/list/ranked = GLOB.draw_filed_types.Copy()
 	var/text = "filed by type"
 	for(var/n in 1 to top)

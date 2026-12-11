@@ -81,7 +81,7 @@ CAPABILITIES(/datum/km_holder)
 		CRASH("km: the pseudo system indices no longer match their KM_SYS_* constants")
 
 /// The index of `key`, registering it first if it is new. Past KM_MAX_SYSTEMS the overflow is KM_SYS_OTHER.
-/datum/km_systems/proc/index_for(key, kind = KM_KIND_SCHED, lane = 0)
+/datum/km_systems/proc/index_for(key, kind = KM_KIND_SCHED, lane = 0 as num)
 	var/idx = index_by_key[key]
 	if(!idx)
 		if(length(keys) >= KM_MAX_SYSTEMS)

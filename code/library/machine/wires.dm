@@ -150,7 +150,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 	return stat_param ? cap_param(C, stat_param) : null
 
 /// wire_cut_holds(stat = "stat"): the cut wire holds the stat at the capability's cut_value (TRUE by default) until it is mended.
-/proc/wire_cut_holds(stat = "stat")
+/proc/wire_cut_holds(stat = "stat" as text)
 	var/datum/wire_effect/cut_holds/E = new
 	E.stat_param = stat
 	return E
@@ -165,7 +165,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 
 /// wire_pulse_holds(stat = "stat"): the pulse holds the stat at the capability's pulse_value for its pulse_lasts (a second pulse refreshes the
 /// one hold); pulse_lasts = WIRE_PULSE_TOGGLES flips the hold; no pulse_lasts, the pulse does nothing.
-/proc/wire_pulse_holds(stat = "stat")
+/proc/wire_pulse_holds(stat = "stat" as text)
 	var/datum/wire_effect/pulse_holds/E = new
 	E.stat_param = stat
 	return E
@@ -187,7 +187,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 	hold(holder, stat, value, D.pulse_source, lasts)
 
 /// wire_mend_releases(stat = "stat"): mending the wire releases its cut hold and any pulse still running: the wire's resting state.
-/proc/wire_mend_releases(stat = "stat")
+/proc/wire_mend_releases(stat = "stat" as text)
 	var/datum/wire_effect/mend_releases/E = new
 	E.stat_param = stat
 	return E

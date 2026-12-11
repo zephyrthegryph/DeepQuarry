@@ -280,12 +280,12 @@ GLOBAL_LIST_INIT(op_key_gestures, list(GESTURE_KEY_TOGGLE = TRUE, GESTURE_KEY_OP
 	var/list/op_row_cache
 
 /// The key of one input shape: the facts every input of the shape shares (op_rows_for()).
-/proc/op_shape_signature(side, origin, authority, gesture, list/intents, held_type, near_misses = TRUE)
+/proc/op_shape_signature(side, origin, authority, gesture, list/intents, held_type, near_misses = TRUE as num)
 	return "[side]|[origin]|[authority]|[isnull(gesture) ? "-" : gesture]|[intents ? jointext(intents, ",") : "-"]|[held_type || "-"][near_misses ? "" : "|x"]"
 
 /// Interned candidate rows of `index` whose silent drops (the ones every input of this shape shares) are applied. In declaration order.
 /// `signature`: op_shape_signature() of the same arguments, when the caller has it.
-/proc/op_rows_for(datum/op_index/index, side, origin, authority, gesture, list/intents, held_type, signature = null, near_misses = TRUE)
+/proc/op_rows_for(datum/op_index/index, side, origin, authority, gesture, list/intents, held_type, signature = null, near_misses = TRUE as num)
 	signature ||= op_shape_signature(side, origin, authority, gesture, intents, held_type, near_misses)
 	var/list/rows = index.op_row_cache?[signature]
 	if(!isnull(rows))
@@ -319,7 +319,7 @@ GLOBAL_VAR_INIT(op_resolver_legacy, FALSE)
 /// table's index for a holder with no grants, else on the holder until its capability generation moves. A grant whose activation ended or stopped
 /// running since is skipped by the caller, so a read inside a teardown never offers a dead grant's ops. The third slot holds the compiled tables
 /// made from these rows (op_fast_side(), dispatch.dm), so they go with them.
-/proc/op_side_rows(datum/holder, datum/type_table/T, side, origin, authority, gesture, list/intents, held_type, near_misses = TRUE)
+/proc/op_side_rows(datum/holder, datum/type_table/T, side, origin, authority, gesture, list/intents, held_type, near_misses = TRUE as num)
 	var/datum/op_index/index = op_index_of_table(T)
 	var/signature = op_shape_signature(side, origin, authority, gesture, intents, held_type, near_misses)
 	var/datum/rx_state/state = holder.rx
@@ -396,7 +396,7 @@ GLOBAL_VAR_INIT(op_resolver_legacy, FALSE)
 /// Could (op, binding) answer an input of this shape? FALSE only when the shared facts drop it silently: the side, the binding kind, the intents and
 /// the held item's type. A candidate the origin or authority refuses is kept (it can be the near miss that explains a refusal).
 /// With `near_misses` FALSE (a Menu read) one the origin or authority refuses is dropped too.
-/proc/op_row_maybe(datum/op_plan/P, datum/entry/part/bind/B, side, origin, authority, gesture, list/intents, held_type, near_misses = TRUE)
+/proc/op_row_maybe(datum/op_plan/P, datum/entry/part/bind/B, side, origin, authority, gesture, list/intents, held_type, near_misses = TRUE as num)
 	if(op_shape_drops(P, B, side, gesture, intents))
 		return FALSE
 	if(!op_accepts_origin(P, B, origin))
@@ -540,7 +540,7 @@ GLOBAL_VAR_INIT(op_resolver_legacy, FALSE)
 
 /// Builds the candidate list of an input. `gesture` null means a pick by key or a menu read (no intent filter). Pass 1: cheap gates only.
 /// `near_misses` FALSE: no candidate is made only to explain a refusal (a Menu read shows none).
-/proc/op_resolve(mob/actor, atom/target, obj/held, origin, authority, gesture = null, key = null, keep_dropped = FALSE, near_misses = TRUE) as /datum/op_resolution
+/proc/op_resolve(mob/actor, atom/target, obj/held, origin, authority, gesture = null, key = null, keep_dropped = FALSE as num, near_misses = TRUE as num) as /datum/op_resolution
 	// A resolution that names a key, or explains itself, keeps every candidate and the filter that dropped it; the rest never allocate a
 	// candidate for one the binding's own input or the intent drops silently.
 	keep_dropped ||= !isnull(key)

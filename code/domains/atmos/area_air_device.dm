@@ -62,7 +62,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	area_air_leave(A.holder)
 
 /// The device record of `holder`, or null.
-/proc/area_air_data(datum/holder, create = TRUE) as /datum/cap_data/area_air_device
+/proc/area_air_data(datum/holder, create = TRUE as num) as /datum/cap_data/area_air_device
 	var/datum/activation/act = cap_activation(holder, CAP_AREA_AIR_DEVICE, null, create)
 	return act ? activation_data(act) : null
 
@@ -104,7 +104,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 /// Tunes `holder` to the frequency its var holds: on the air alarms' frequency it hears and answers only its own area.
 /// `spread`: the first status report is spread over AREA_AIR_REPORT_SPREAD (map load: every vent and scrubber of the station would
 /// otherwise report in the same tick and hold the kernel at its budget for seconds after start).
-/proc/area_air_tune(obj/holder, spread = FALSE)
+/proc/area_air_tune(obj/holder, spread = FALSE as num)
 	var/datum/capability/lib/area_air_device/def = cap_of(holder, CAP_AREA_AIR_DEVICE)
 	var/datum/cap_data/area_air_device/data = area_air_data(holder)
 	if(!def || !data)
@@ -137,7 +137,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	area_air_status_soon(holder)
 
 /// The device reports its status in 0.2 seconds (a burst of commands answers once); `spread`: at a random moment within AREA_AIR_REPORT_SPREAD.
-/proc/area_air_status_soon(obj/holder, spread = FALSE)
+/proc/area_air_status_soon(obj/holder, spread = FALSE as num)
 	after(holder, 0.2 SECONDS + (spread ? rand(0, AREA_AIR_REPORT_SPREAD) : 0), GLOBAL_PROC_REF(area_air_report), key = "area_air_status", with = list(holder))
 
 /// The device reports its status: the area keeps it for the alarms' windows, and it goes out on the radio.

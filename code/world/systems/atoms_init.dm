@@ -1,5 +1,5 @@
 /// Init this specific atom
-/datum/system/atoms/proc/InitAtom(atom/A, from_template = FALSE, list/arguments)
+/datum/system/atoms/proc/InitAtom(atom/A, from_template = FALSE as num, list/arguments)
 
 	var/the_type = A.type
 

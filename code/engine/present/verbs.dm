@@ -22,7 +22,7 @@
 // when a verb is added or removed. A verb a gameplay ability starts is an op (menu()) under "Abilities"; a verb entry is for what the client does.
 
 /// verb_entry(path, login =, when =, hidden =, name =, desc =, on =): see the header.
-/proc/verb_entry(verb_path, login = FALSE, when = null, hidden = FALSE, name = null, desc = null, on = ON_HOLDER)
+/proc/verb_entry(verb_path, login = FALSE as num, when = null, hidden = FALSE as num, name = null, desc = null, on = ON_HOLDER)
 	if(isnull(verb_path) || istext(verb_path))
 		declare_report("verb_entry(): the first argument must be a verb or proc path, got [isnull(verb_path) ? "null" : "[verb_path]"]")
 		return null

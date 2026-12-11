@@ -90,7 +90,7 @@ GLOBAL_LIST_EMPTY(derives_running)
 		derives_compute(holder, C, TRUE)
 
 /// Recomputes one derives() target; publishes it when it state_changed (not during init, when nothing reads it yet).
-/proc/derives_compute(datum/holder, datum/centry/C, init = FALSE)
+/proc/derives_compute(datum/holder, datum/centry/C, init = FALSE as num)
 	var/datum/entry/E = C.item
 	var/target = E.args["target"]
 	if(!(target in holder.vars))

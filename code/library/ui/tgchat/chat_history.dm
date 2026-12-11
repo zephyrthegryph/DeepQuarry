@@ -47,7 +47,7 @@
 	return TRUE
 
 /// The encoded texts of the kept messages newer than `after` (a sequence; -1 for all), oldest first.
-/datum/chat_history/proc/since(after = -1)
+/datum/chat_history/proc/since(after = -1 as num)
 	. = list()
 	if(newest < 0)
 		return

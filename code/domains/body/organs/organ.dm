@@ -693,7 +693,7 @@ CAPABILITIES(/obj/item/organ)
 		return 0
 	return 1
 
-/obj/item/organ/proc/handle_organ_mod_special(removed = FALSE)	// Called when created, transplanted, and removed.
+/obj/item/organ/proc/handle_organ_mod_special(removed = FALSE as num)	// Called when created, transplanted, and removed.
 	if(!istype(owner))
 		return
 

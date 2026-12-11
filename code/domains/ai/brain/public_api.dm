@@ -9,7 +9,7 @@
 // Target management
 // ---------------------------------------------------------------------------
 
-/datum/ai_brain/proc/give_target(mob/M, urgent = FALSE)
+/datum/ai_brain/proc/give_target(mob/M, urgent = FALSE as num)
 	if(!M)
 		return
 	rel_set(src, nameof(primary_threat), M)

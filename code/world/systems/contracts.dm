@@ -629,7 +629,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 		)))
 	return rows
 
-/datum/system/contracts/proc/contract_row(mob/living/user, datum/contract/contract, can_accept = FALSE)
+/datum/system/contracts/proc/contract_row(mob/living/user, datum/contract/contract, can_accept = FALSE as num)
 	var/datum/reputation_faction/faction = GLOB.reputation_factions[contract.issuer_faction]
 	var/list/row = list(
 		"id" = contract.id,

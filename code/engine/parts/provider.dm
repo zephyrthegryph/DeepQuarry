@@ -17,7 +17,7 @@
 // a mob with no species declares its own. The provider that performs an op is the held item's, then the hand, then any other by shortest reach.
 
 /// A provider declaration: what its holder can do for an actor. Interned like every entry.
-/proc/provides(aff, reach = null, line_of_sight = FALSE, authority = AUTH_PHYSICAL, accepts = null, key = null)
+/proc/provides(aff, reach = null, line_of_sight = FALSE as num, authority = AUTH_PHYSICAL, accepts = null, key = null)
 	return entry_make(ENTRY_PROVIDES, key, list("aff" = aff, "reach" = reach, "los" = line_of_sight, "authority" = authority, "accepts" = accepts))
 
 /// hands(): the hand provider a species grants: provides(AFF_MANIPULATE | AFF_ATTACK | AFF_HOLD, reach = 1) while the body has a working hand

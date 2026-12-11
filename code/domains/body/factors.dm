@@ -524,7 +524,7 @@ GLOBAL_LIST_EMPTY(worn_factor_defaults)
 
 /// Human-readable lines for a factor table, e.g. "Airway: -80%". `suffix`
 /// is appended to each line (" at full severity", " at a standard dose").
-/proc/body_factor_describe(alist/table, suffix = "")
+/proc/body_factor_describe(alist/table, suffix = "" as text)
 	. = list()
 	if(!length(table))
 		return

@@ -46,7 +46,7 @@ SYSTEM_DEF(overlays)
 
 /// `merge_priority` puts the atom's priority overlays (the generic emissive blocker) in the list: an add does it only when the atom has no
 /// overlays left (a wipe took the blocker), so the blocker is drawn once, not once more after every redraw.
-/atom/proc/build_appearance_list(list/build_overlays, merge_priority = TRUE)
+/atom/proc/build_appearance_list(list/build_overlays, merge_priority = TRUE as num)
 	if (!islist(build_overlays))
 		build_overlays = list(build_overlays)
 	if(priority_overlays && merge_priority)
@@ -220,7 +220,7 @@ SYSTEM_DEF(overlays)
 
 /// Takes two appearances as args, prints out, logs, and returns a text representation of their differences
 /// Including suboverlays
-/proc/diff_appearances(mutable_appearance/first, mutable_appearance/second, iter = 0)
+/proc/diff_appearances(mutable_appearance/first, mutable_appearance/second, iter = 0 as num)
 	var/list/diffs = list()
 	var/diff_found = FALSE
 	for(var/name in first.vars)

@@ -51,7 +51,7 @@
  * lists (keys and values) and non-atom datums (their type and every saved var that differs from its
  * initial value; tmp vars are caches and don't count). Atoms are keyed by a never-reused uid.
  */
-/proc/datum_signature(value, depth = 0)
+/proc/datum_signature(value, depth = 0 as num)
 	if(isnull(value))
 		return "~"
 	if(isnum(value))

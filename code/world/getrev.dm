@@ -41,7 +41,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/getrev)
 
 	return msg.Join("\n")
 
-/datum/getrev/proc/GetTestMergeInfo(header = TRUE)
+/datum/getrev/proc/GetTestMergeInfo(header = TRUE as num)
 	if(!length(testmerge))
 		return ""
 	. = header ? "The following pull requests are currently test merged:<br>" : ""

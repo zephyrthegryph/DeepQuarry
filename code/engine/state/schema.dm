@@ -136,7 +136,7 @@ GLOBAL_LIST_INIT(state_legacy_component_vars, list(
 
 /// Serializes `D` (and, with STATE_CONTENTS, its contents) into a blob.
 /// Returns null if anything refuses; the reasons are appended to `errors` if given.
-/proc/state_serialize(datum/D, flags = NONE, list/errors)
+/proc/state_serialize(datum/D, flags = NONE as num, list/errors)
 	var/datum/state_context/ctx = new(flags)
 	. = ctx.serialize_root(D)
 	if(ctx.errors && errors)

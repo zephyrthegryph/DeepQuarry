@@ -379,7 +379,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 
 /// A's applied look against a dry draw now. `served` names the vars that were written while the engine said the draw reads none of them.
 /// `forced` skips the sampling roll (the entity was already picked).
-/proc/staleness_check_draw(atom/A, trigger, list/served, forced = FALSE)
+/proc/staleness_check_draw(atom/A, trigger, list/served, forced = FALSE as num)
 	if(QDELETED(A) || A.refresh_queued)
 		return
 	if(GLOB.derived_evaluating || GLOB.refresh_running || GLOB.refresh_applying)
@@ -526,7 +526,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		stat_drain_point()
 
 /// Checks the entities that appeared since the last sweep, every one that noted a served draw, and `old_budget` of the rest. Returns the reports it filed.
-/proc/staleness_sweep(trigger, settle = FALSE, old_budget = STALENESS_TEST_END_OLD, backlog_budget = null)
+/proc/staleness_sweep(trigger, settle = FALSE as num, old_budget = STALENESS_TEST_END_OLD, backlog_budget = null)
 	if(!GLOB.staleness_on || GLOB.staleness_depth)
 		return 0
 	if(settle)

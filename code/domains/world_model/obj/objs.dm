@@ -8,7 +8,7 @@
 	var/tmp/in_use = 0 as num // If we have a user using us, this will be set on. We will check if the user has stopped using us, and thus stop updating and LAGGING EVERYTHING!
 
 
-/obj/proc/set_economic_provenance(department, export_value, producer_account = 0)
+/obj/proc/set_economic_provenance(department, export_value, producer_account = 0 as num)
 	STATE_SET(src, economy, economic_department, department)
 	STATE_SET(src, economy, economic_export_value, max(1, round(export_value)))
 	STATE_SET(src, economy, economic_producer_account, producer_account)
@@ -187,7 +187,7 @@
 
 //To be called from things that spill objects on the floor.
 //Makes an object move around randomly for a couple of tiles
-/obj/proc/tumble(dist = 2)
+/obj/proc/tumble(dist = 2 as num)
 	if (dist >= 1)
 		scatter_steps(dist + rand(0,1))
 

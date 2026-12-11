@@ -11,7 +11,7 @@
 
 /// Runs the init declarations on A. Called at the end of /atom/Initialize() and from
 /// table_initialize(); a non-atom datum with declarations calls it from its own New().
-/proc/lifecycle_decls_init(datum/D, mapload = FALSE)
+/proc/lifecycle_decls_init(datum/D, mapload = FALSE as num)
 	// The atom InitAtom() is initializing reads its construction plan (code/engine/declare/ctor_plan.dm): no table is asked.
 	var/plan = CTOR_PLAN_FOR(D)
 	if(plan)

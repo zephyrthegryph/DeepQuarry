@@ -133,7 +133,7 @@
 
 /// One kernel tick. `tick_limit` is the absolute tick usage the kernel's phases must stay under (K and U may pass
 /// it by their own rules); `init_stage` is the loop's init stage.
-/datum/controller/kernel/proc/tick(tick_limit, init_stage = INITSTAGE_MAX as num, light = FALSE)
+/datum/controller/kernel/proc/tick(tick_limit, init_stage = INITSTAGE_MAX as num, light = FALSE as num)
 	var/tick_start = TICK_USAGE
 	var/saved_limit = Kernel.current_ticklimit
 	// ALLOW(sys_world_time_write): the kernel clock: a per-tick timestamp of the scheduler itself, not a per-entity expiry
@@ -324,7 +324,7 @@
 		fault_log.Cut(1, 101)
 
 /// A runtime escaped phase `phase`: it is logged and counted, and the tick goes on.
-/datum/controller/kernel/proc/phase_fault(phase, exception/e, report = TRUE)
+/datum/controller/kernel/proc/phase_fault(phase, exception/e, report = TRUE as num)
 	phase_faults++
 	var/msg = "kernel phase [phase_letter(phase)] aborted: [e] ([e.file]:[e.line])"
 	if(report)
@@ -359,7 +359,7 @@
 	slow_span_since(KM_SPAN_DRAIN, "stat_drain_point", started, phase)
 
 /// Adds a span of the slow-tick trace for work that began at `started` (a TICK_USAGE) if it took KM_SLOW_SPAN_MIN_MS or more.
-/datum/controller/kernel/proc/slow_span_since(kind, name, started, phase = 0)
+/datum/controller/kernel/proc/slow_span_since(kind, name, started, phase = 0 as num)
 	var/ms = TICK_USAGE_TO_MS(started)
 	if(ms >= KM_SLOW_SPAN_MIN_MS)
 		km_meter().slow.span(kind, name, ms, phase)

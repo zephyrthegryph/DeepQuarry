@@ -105,7 +105,7 @@
  *
  * return bool - TRUE if a new pooled window is opened, FALSE in all other situations including if a new pooled window didn't open because one already exists.
  */
-/datum/tgui/proc/open(preinitialized = FALSE)
+/datum/tgui/proc/open(preinitialized = FALSE as num)
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	var/startup_timer = "tgui-open-[REF(src)]"
 	var/list/startup_profile = list()
@@ -256,7 +256,7 @@
  *
  * optional can_be_suspended bool
  */
-/datum/tgui/proc/close(can_be_suspended = TRUE, logout = FALSE)
+/datum/tgui/proc/close(can_be_suspended = TRUE as num, logout = FALSE as num)
 	if(lookup_scope)
 		rel_clear(src, nameof(lookup_scope))
 	if(closing)
@@ -499,7 +499,7 @@
  * optional reinteract bool Re-run tgui_interact on the push (update_uis semantics),
  * rather than only re-sending data.
  */
-/datum/tgui/proc/request_push(reinteract = TRUE)
+/datum/tgui/proc/request_push(reinteract = TRUE as num)
 	if(closing || QDELETED(src))
 		return
 	ui_push_queue(src, reinteract ? UI_PUSH_INTERACT : UI_PUSH_DATA)

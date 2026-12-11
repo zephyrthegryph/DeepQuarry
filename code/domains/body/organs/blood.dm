@@ -67,7 +67,7 @@ BLOOD_VOLUME_SURVIVE = 40
  * Also called by inject_blood as fallback with amt = injected_amount
  * MUST be followed by calling fixblood() allways.
 ***/
-/mob/living/carbon/human/proc/make_blood(amt = 0)
+/mob/living/carbon/human/proc/make_blood(amt = 0 as num)
 
 	if(vessel)
 		return

@@ -478,7 +478,7 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 //If a negative value is returned, it should be treated as a special return value for bullet_act() and handled appropriately.
 //For non-projectile attacks this usually means the attack is blocked.
 //Otherwise should return 0 to indicate that the attack is not affected in any way.
-/obj/item/proc/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/proc/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack" as text)
 	return FALSE
 
 /obj/item/proc/get_loc_turf()
@@ -605,7 +605,7 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 	return user?.is_remote_viewing() ? "You are too distracted to do that." : TRUE
 
 /// For zooming with scope or binoculars. Uses the /datum/remote_view/item_zoom view for disabling when you move or drop the item
-/obj/item/proc/zoom(mob/living/M, tileoffset = 14,viewsize = 9) //tileoffset is client view offset in the direction the user is facing. viewsize is how far out this thing zooms. 7 is normal view
+/obj/item/proc/zoom(mob/living/M, tileoffset = 14 as num,viewsize = 9 as num) //tileoffset is client view offset in the direction the user is facing. viewsize is how far out this thing zooms. 7 is normal view
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!M?.client)
 		return FALSE
@@ -807,7 +807,7 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 		return icon_state
 
 //Returns the layer that should be used for the worn icon (as a FLOAT_LAYER layer, so negative)
-/obj/item/proc/get_worn_layer(default_layer = 0)
+/obj/item/proc/get_worn_layer(default_layer = 0 as num)
 
 	//1: worn_layer variable
 	if(!isnull(STATE_PEEK(src, item_misc, worn_layer))) //Can be zero, so...
@@ -893,7 +893,7 @@ Note: This proc can be overwritten to allow for different types of auto-alignmen
 */
 
 
-/proc/auto_align(obj/item/W, click_parameters, animate = FALSE)
+/proc/auto_align(obj/item/W, click_parameters, animate = FALSE as num)
 	if(!handling_of(W).center_x && !handling_of(W).center_y)
 		W.randpixel_xy()
 		return
@@ -1015,7 +1015,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_LISTENING_OBJECTS)
 	warned |= ckey
 	return TRUE
 
-/obj/item/proc/inhabit_item(mob/candidate, candidate_name, mob/living/candidate_original_form, is_item_tf = FALSE)
+/obj/item/proc/inhabit_item(mob/candidate, candidate_name, mob/living/candidate_original_form, is_item_tf = FALSE as num)
 	//This makes it so that any object in the game can have something put in it like the cursed sword!
 	//This means the proc can also be manually called by admin commands.
 	//Handle moving the person into the object.

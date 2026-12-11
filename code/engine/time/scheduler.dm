@@ -202,7 +202,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	if(!expect_errors)
 		report_caught_exception(e, "om: [msg]")
 
-/datum/time_scheduler/proc/stat_inc(bid, index, amount = 1)
+/datum/time_scheduler/proc/stat_inc(bid, index, amount = 1 as num)
 	var/list/S = stat_for(bid)
 	S[index] += amount
 
@@ -381,7 +381,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 
 /// One lane's share of the pass. `admitted` is TRUE when the caller already passed the lane's latency gate (the kernel's
 /// lane piece: run_lane_phase() asked it): asking again in the same pass would spend the lane's floor twice and shed it.
-/datum/time_scheduler/proc/pass_lane(lane, tick_limit, admitted = FALSE)
+/datum/time_scheduler/proc/pass_lane(lane, tick_limit, admitted = FALSE as num)
 	if(!lane_admitted(lane, admitted))
 		return
 	limit = min(TICK_USAGE + pass_avail * (lane == LANE_PRESENTATION && presentation_boosted() ? SCHED_BOOT_DRAW_SHARE : lane_share[lane]), tick_limit)
@@ -393,7 +393,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 /// Whether `lane` runs this pass. L3 lanes are shed under an overrun streak (kernel/latency.dm); the borrow pass
 /// still serves any ring near its staleness bound, and the floor admits one pass a second. One pass asks the gate once:
 /// a caller that already asked passes `admitted`.
-/datum/time_scheduler/proc/lane_admitted(lane, admitted = FALSE)
+/datum/time_scheduler/proc/lane_admitted(lane, admitted = FALSE as num)
 	return admitted || kernel_admit_lane(lane)
 
 /// 4. Leftover budget.
@@ -1104,7 +1104,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 /datum/time_scheduler/proc/note_type_cost(datum/scheduled_behaviour/B, datum/E, usage)
 	type_costs["[B.name || B.type]|[E?.type]"] += usage
 
-/datum/time_scheduler/proc/note_slow_step(datum/scheduled_behaviour/B, datum/E, usage, kind = "step")
+/datum/time_scheduler/proc/note_slow_step(datum/scheduled_behaviour/B, datum/E, usage, kind = "step" as text)
 	if(slow_step && slow_step["world_time"] == world.time && slow_step["usage"] >= usage)
 		return
 	slow_step = list("kind" = kind, "behaviour" = "[B.name || B.type]", "entity" = (E ? "[E.type]" : "none"), "name" = "[E]", "usage" = usage, "ms" = round(TICK_DELTA_TO_MS(usage), 0.1), "world_time" = TIME_NOW(CLOCK_WORLD))

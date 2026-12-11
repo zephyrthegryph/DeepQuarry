@@ -429,7 +429,7 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 /// Where the tick's `usage` went, as list(list("name", "usage"), ...) in percent of a tick: each hosted
 /// system, the engine's charged work (`charged_ms`, from the tick meter), the rest of the MC's
 /// own iteration, and what ran before the kernel this tick (perf_tick_start_usage).
-/datum/controller/kernel/proc/performance_tick_breakdown(usage, charged_ms = 0)
+/datum/controller/kernel/proc/performance_tick_breakdown(usage, charged_ms = 0 as num)
 	var/list/breakdown = list()
 	var/attributed_usage = 0
 	for(var/subsystem_name in perf_tick_breakdown)

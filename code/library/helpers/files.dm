@@ -6,7 +6,7 @@
 
 /// Browses files under the root one folder at a time and calls `on_chosen` on this client as
 /// (path) with the file picked. Nothing waits: each pick asks the next question.
-/client/proc/browse_files(root_type=BROWSE_ROOT_ALL_LOGS, on_chosen, max_iterations=10, list/valid_extensions=list("txt","log","htm", "html", "gz", "json"))
+/client/proc/browse_files(root_type=BROWSE_ROOT_ALL_LOGS, on_chosen, max_iterations=10 as num, list/valid_extensions=list("txt","log","htm", "html", "gz", "json"))
 	// wow why was this ever a parameter
 	var/root = "data/logs/"
 	switch(root_type)

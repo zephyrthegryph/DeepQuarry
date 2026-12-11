@@ -106,7 +106,7 @@ SYSTEM_DEF(media_tracks)
 	rights = R_DEBUG|R_FUN
 	recheck_on_open = TRUE
 
-/datum/media_track_add/proc/ask_text(mob/user, handler, title, question, multiline = FALSE)
+/datum/media_track_add/proc/ask_text(mob/user, handler, title, question, multiline = FALSE as num)
 	open_request(src, /datum/prompt/text/media_track, handler, answerer = user, title = title, question = question, multiline = multiline)
 
 /datum/media_track_add/proc/ask_mark(mob/user, handler, title, question)
@@ -182,7 +182,7 @@ SYSTEM_DEF(media_tracks)
  * "lobby": plays in the lobby (true/false)
  * "casino": plays in the casino (true/false)
  */
-/datum/system/media_tracks/proc/manual_track_entered(mob/user, datum/media_track_add/answers, casino = FALSE)
+/datum/system/media_tracks/proc/manual_track_entered(mob/user, datum/media_track_add/answers, casino = FALSE as num)
 	var/url = answers.url
 	if(!url)
 		return

@@ -27,7 +27,7 @@ GLOBAL_LIST_EMPTY(census_state)
 	GLOB.census_state[key]++
 
 /// The census as text, the busiest 40 of each table.
-/proc/census_report(reset = FALSE)
+/proc/census_report(reset = FALSE as num)
 	var/list/out = list()
 	var/list/timers = list()
 	for(var/key in GLOB.census_timers)

@@ -17,7 +17,7 @@
 	return null
 
 /// A number (or numeric text) clamped to [min_value, max_value]; null if it isn't one.
-/proc/ui_number(value, min_value = -INFINITY, max_value = INFINITY, round_to = 0)
+/proc/ui_number(value, min_value = -INFINITY, max_value = INFINITY, round_to = 0 as num)
 	READS_FROM()
 	if(istext(value))
 		value = text2num(value)

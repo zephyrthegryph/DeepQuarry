@@ -185,7 +185,7 @@
 	pending_sources = null
 	return TRUE
 
-/datum/asset/spritesheet_batched/proc/insert_all_icons(prefix, icon/I, list/directions, prefix_with_dirs = TRUE)
+/datum/asset/spritesheet_batched/proc/insert_all_icons(prefix, icon/I, list/directions, prefix_with_dirs = TRUE as num)
 	if (length(prefix))
 		prefix = "[prefix]-"
 

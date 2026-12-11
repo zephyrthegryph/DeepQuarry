@@ -32,7 +32,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/operation_compatibility)
 	return null
 
 /// `drag`: the provider is a dragged atom (op_provider_dragged()), not an item in the actor's hand.
-/datum/act/action/proc/set_held_provider(atom/movable/provider, drag = FALSE)
+/datum/act/action/proc/set_held_provider(atom/movable/provider, drag = FALSE as num)
 	return
 
 /// Is `provider`, the held-side atom of an act of plan P, a dragged one (the act's dragged field) rather than the item in the actor's hand

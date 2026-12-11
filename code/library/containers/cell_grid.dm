@@ -640,7 +640,7 @@ CAPABILITIES(/datum/cell_grid_view)
 		. += preview
 
 /// The screen_loc of the tile `dx`, `dy` tiles from where the window's bottom left cell is drawn (with a pixel offset).
-/datum/cell_grid_view/proc/loc_at(dx, dy, px = 16, py = 16)
+/datum/cell_grid_view/proc/loc_at(dx, dy, px = 16 as num, py = 16 as num)
 	if(carried())
 		return "[4 + dx]:[px],[2 + dy]:[py]"
 	// Over the holder in the world: the screen's centre is the viewer's eye, so the holder is (its tile - the eye's tile) from the centre. The grid

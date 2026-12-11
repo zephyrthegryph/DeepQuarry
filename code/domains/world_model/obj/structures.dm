@@ -79,7 +79,7 @@ CAPABILITIES(/obj/structure)
 	smooth_mask = mask
 	update_connections()
 
-/obj/structure/proc/update_connections(propagate = 0)
+/obj/structure/proc/update_connections(propagate = 0 as num)
 	if(propagate)
 		adjacency_refresh(src, TRUE) // a change the index cannot see (a flip, a material): this structure and its neighbours look again
 	var/list/dirs = adjacency_mask_dirs(smooth_mask)

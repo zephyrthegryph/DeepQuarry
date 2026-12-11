@@ -512,13 +512,13 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	SHOULD_CALL_PARENT(FALSE)
 	CRASH("create_spritesheets() not implemented for [type]!")
 
-/datum/asset/spritesheet/proc/Insert(sprite_name, icon/I, icon_state="", dir=SOUTH, frame=1, moving=FALSE)
+/datum/asset/spritesheet/proc/Insert(sprite_name, icon/I, icon_state="" as text, dir=SOUTH, frame=1 as num, moving=FALSE as num)
 	if(should_load_immediately())
 		queuedInsert(sprite_name, I, icon_state, dir, frame, moving)
 	else
 		LAZYADD(to_generate, list(args.Copy()))
 
-/datum/asset/spritesheet/proc/queuedInsert(sprite_name, icon/I, icon_state="", dir=SOUTH, frame=1, moving=FALSE)
+/datum/asset/spritesheet/proc/queuedInsert(sprite_name, icon/I, icon_state="" as text, dir=SOUTH, frame=1 as num, moving=FALSE as num)
 	I = icon(I, icon_state=icon_state, dir=dir, frame=frame, moving=moving)
 	if(!I || !length(icon_states_fast(I)))  // that direction or state doesn't exist
 		return

@@ -108,7 +108,7 @@
  *
  * return UI_state The state of the UI.
  */
-/mob/living/proc/shared_living_tgui_distance(atom/movable/src_object, viewcheck = TRUE)
+/mob/living/proc/shared_living_tgui_distance(atom/movable/src_object, viewcheck = TRUE as num)
 	// If the object is obscured, close it.
 	if(viewcheck && !(src_object in view(src)))
 		return STATUS_CLOSE
@@ -131,7 +131,7 @@
  *
  * return UI_state The state of the UI.
  */
-/mob/living/proc/shared_living_tgui_distance_bigscreen(atom/movable/src_object, viewcheck = TRUE)
+/mob/living/proc/shared_living_tgui_distance_bigscreen(atom/movable/src_object, viewcheck = TRUE as num)
 	// If the object is obscured, close it.
 	if(viewcheck && !(src_object in view(src)))
 		return STATUS_CLOSE

@@ -22,7 +22,7 @@
 // fails every condition that reads it.
 
 /// TRUE when every condition of `flags` holds for the request's answerer, `asker` and `subject` now. Reads only.
-/proc/answerer_holds(datum/request/R, flags = NONE, atom/subject = null, mob/asker = null)
+/proc/answerer_holds(datum/request/R, flags = NONE as num, atom/subject = null, mob/asker = null)
 	var/mob/answerer = R.answerer
 	asker = asker || answerer
 	if(flags & (ANSWER_ALIVE | ANSWER_CONSCIOUS | ANSWER_CAPABLE | ANSWER_UNRESTRAINED | ANSWER_ADJACENT | ANSWER_NEAR_SUBJECT))

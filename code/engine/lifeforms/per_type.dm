@@ -25,7 +25,7 @@
 //
 // The copy is one level deep: a list of lists shares its inner lists, so a nested table is not a starting list.
 
-/proc/per_type(var_name, build, copy_on_write = FALSE)
+/proc/per_type(var_name, build, copy_on_write = FALSE as num)
 	if(!istext(var_name) || !istext(build))
 		declare_report("per_type(): needs nameof(var) and PROC_REF(build)")
 		return null

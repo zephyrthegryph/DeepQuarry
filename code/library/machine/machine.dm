@@ -170,7 +170,7 @@ CAPABILITY_DEF(wall_machine, CAP_WALL_MACHINE, key = NONE, board = null, repair 
 	return list(machine_basics(board, repair, frame, powered, area_power), wall_mount(offset, offset_ns))
 
 /// The actor has claws that tear machines open (a species that can_shred() at `force`: a windoor asks 15).
-/proc/req_can_shred(force = 14, fails = null)
+/proc/req_can_shred(force = 14 as num, fails = null)
 	return req_fails_wrap(part_make(/datum/entry/part/req/can_shred, list("force" = force)), fails)
 
 /datum/entry/part/req/can_shred

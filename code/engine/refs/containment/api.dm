@@ -37,7 +37,7 @@
 /// skips the source side, for a caller that asked the thing's current place
 /// itself (the one-call transfer's release_refusal(), ownership/transfer.dm).
 /// `units` (a quantity slot only): ask about that many units of `thing`, not everything it carries (a partial insert).
-/proc/ledger_refusal(atom/movable/thing, atom/holder, slot_id, mob/actor, check_removal = TRUE, units = null)
+/proc/ledger_refusal(atom/movable/thing, atom/holder, slot_id, mob/actor, check_removal = TRUE as num, units = null)
 	if(!istype(thing) || QDELETED(thing))
 		return "it is gone"
 	if(!holder || QDELETED(holder))
@@ -101,7 +101,7 @@
 /// Commits a checked move. Returns TRUE if the thing ended up in the slot.
 /// `flags` (LEDGER_MOVE_*) reaches note_enter()/reslot() and, through them,
 /// on_slotted()/on_unslotted() (J6).
-/proc/ledger_commit(atom/movable/thing, atom/holder, slot_id, flags = 0)
+/proc/ledger_commit(atom/movable/thing, atom/holder, slot_id, flags = 0 as num)
 	var/datum/ledger/dest = holder.containment_ledger()
 	var/id = slot_id || dest.default_id
 	ledger_make_room(thing, holder, id)
@@ -147,7 +147,7 @@
 /// LEDGER_MOVE_FORCED (J2): both refusals and pre signals are skipped, but
 /// the commit bookkeeping still runs, same as any other move. LEDGER_MOVE_DESTROYING
 /// (L1) always accompanies FORCED when the destroy transaction is the mover.
-/atom/proc/slot_remove(atom/movable/thing, atom/destination, mob/actor, flags = 0)
+/atom/proc/slot_remove(atom/movable/thing, atom/destination, mob/actor, flags = 0 as num)
 	var/datum/ledger/L = ledger_probe(src)
 	if(!L?.entries[slot_known(thing)] || !destination || QDELETED(destination))
 		return FALSE
@@ -186,7 +186,7 @@
 /// the slot_* events, on_unslotted()/on_slotted()) runs as normal, carrying
 /// `flags` to the hooks. L1's contents phase (lifecycle.dm) is the only
 /// caller that ever names an explicit `slot_id` (KEEP_WITH).
-/proc/ledger_force_move(atom/movable/thing, atom/destination, flags = 0, slot_id = null)
+/proc/ledger_force_move(atom/movable/thing, atom/destination, flags = 0 as num, slot_id = null)
 	for(var/atom/A = destination; A; A = A.loc)
 		if(A == thing)
 			return FALSE

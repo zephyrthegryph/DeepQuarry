@@ -41,7 +41,7 @@
 	span_ms = new /list(KM_SLOW_SPANS)
 
 /// Records one piece of work that took `ms` (finished now). The hot call: list writes only. A full ring keeps the heaviest.
-/datum/slow_tick/proc/span(kind, name, ms, phase = 0)
+/datum/slow_tick/proc/span(kind, name, ms, phase = 0 as num)
 	var/at
 	if(n < KM_SLOW_SPANS)
 		at = ++n

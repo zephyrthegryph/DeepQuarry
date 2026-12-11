@@ -17,7 +17,7 @@
  * prompt, "let them in?"): the running action's context belongs to the actor, so the answerer gets a
  * fresh one that checks only the answerer (and `target`, `needs` when given).
  */
-/proc/ask_context(mob/user, datum/target, datum/dispatch_context/context, needs, third_party = FALSE)
+/proc/ask_context(mob/user, datum/target, datum/dispatch_context/context, needs, third_party = FALSE as num)
 	if(context)
 		return ask_context_needs(context, needs)
 	if(third_party)
@@ -68,7 +68,7 @@ GLOBAL_LIST_EMPTY(asks_open)
 	to_chat(ctx.user, span_warning("Never mind: [reason]."))
 	return FALSE
 
-/proc/ask_text(mob/user, message, title, default, max_length = MAX_MESSAGE_LEN, multiline = FALSE, datum/target, datum/dispatch_context/context, needs, third_party = FALSE)
+/proc/ask_text(mob/user, message, title, default, max_length = MAX_MESSAGE_LEN, multiline = FALSE as num, datum/target, datum/dispatch_context/context, needs, third_party = FALSE as num)
 	var/datum/dispatch_context/ctx = ask_context(user, target, context, needs, third_party)
 	if(!ask_open(ctx))
 		return null
@@ -79,7 +79,7 @@ GLOBAL_LIST_EMPTY(asks_open)
 	answer = sanitize(answer, max_length)
 	return length(answer) ? answer : null
 
-/proc/ask_number(mob/user, message, min_value = 0, max_value = INFINITY, title, default = 0, round_value = TRUE, datum/target, datum/dispatch_context/context, needs, third_party = FALSE)
+/proc/ask_number(mob/user, message, min_value = 0 as num, max_value = INFINITY, title, default = 0 as num, round_value = TRUE as num, datum/target, datum/dispatch_context/context, needs, third_party = FALSE as num)
 	var/datum/dispatch_context/ctx = ask_context(user, target, context, needs, third_party)
 	if(!ask_open(ctx))
 		return null
@@ -89,7 +89,7 @@ GLOBAL_LIST_EMPTY(asks_open)
 		return null
 	return ui_number(answer, min_value, max_value, round_value ? 1 : 0)
 
-/proc/ask_list(mob/user, message, list/choices, title, default, datum/target, datum/dispatch_context/context, needs, third_party = FALSE)
+/proc/ask_list(mob/user, message, list/choices, title, default, datum/target, datum/dispatch_context/context, needs, third_party = FALSE as num)
 	var/datum/dispatch_context/ctx = ask_context(user, target, context, needs, third_party)
 	if(!ask_open(ctx))
 		return null
@@ -99,7 +99,7 @@ GLOBAL_LIST_EMPTY(asks_open)
 		return null
 	return ui_choice(answer, choices)
 
-/proc/ask_color(mob/user, message, title, default = "#ffffff", datum/target, datum/dispatch_context/context, needs, third_party = FALSE)
+/proc/ask_color(mob/user, message, title, default = "#ffffff" as text, datum/target, datum/dispatch_context/context, needs, third_party = FALSE as num)
 	var/datum/dispatch_context/ctx = ask_context(user, target, context, needs, third_party)
 	if(!ask_open(ctx))
 		return null

@@ -125,7 +125,7 @@ SETTER(/datum/act/op, key)
 /// /datum/op_result. An op that still waits comes back with a null outcome and the same record is filled in later. `authority` is an AUTH_*
 /// (AUTH_ADMIN with an authority datum for an admin call); `trace` prints the resolution. `held` that is not an obj answers null.
 /// `with`: the values a game hook passes an op that says takes("name", ...) (a destination, an escape time, a strength); the op reads them with A.arg("name").
-/proc/perform_op(mob/actor, datum/target, key, obj/held = null, origin = ORIGIN_AI, authority = null, trace = FALSE, list/with = null)
+/proc/perform_op(mob/actor, datum/target, key, obj/held = null, origin = ORIGIN_AI, authority = null, trace = FALSE as num, list/with = null)
 	if(!isnull(held) && !isobj(held))
 		return null
 	if(!isatom(target) && !isdatum(target))
@@ -233,7 +233,7 @@ SETTER(/datum/act/op, key)
 
 /// The act and result of a candidate that won: Require, then Wait or Do. Returns the op's /datum/op_result (null outcome while it waits).
 /// `conds_checked`: the caller tested C's when() conditions just now with nothing run since (a click's winner, the next of a decline chain).
-/proc/op_begin(datum/op_cand/C, datum/op_resolution/R, list/arg_values = null, trace = FALSE, conds_checked = FALSE) as /datum/op_result
+/proc/op_begin(datum/op_cand/C, datum/op_resolution/R, list/arg_values = null, trace = FALSE as num, conds_checked = FALSE as num) as /datum/op_result
 	var/mob/actor = R.actor
 	var/datum/op_result/result = new
 	result.set_key(C.oplan.key)
@@ -674,7 +674,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 
 /// Restores the act's references from the relations (a wait ended, an answer arrived). False when one was lost. `target_lost` (borrow_ended()): the target
 /// was deleted and its relation is clear, so the act gets no target; the holder and the actor must still be there.
-/datum/pending_op/proc/resume_act(target_lost = FALSE)
+/datum/pending_op/proc/resume_act(target_lost = FALSE as num)
 	var/datum/act/op/A = act
 	if(!A || !active)
 		return FALSE

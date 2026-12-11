@@ -41,7 +41,7 @@ CAPABILITY_TYPE(runs_on_cell, CAP_RUNS_ON_CELL, /datum/capability/lib/runs_on_ce
 
 /// Writes the powered state when it differs, and runs on_lost on a crossing to unpowered. `initial`: the first reading at init, which is the starting
 /// state and not a crossing, so it is not logged.
-/datum/capability/lib/runs_on_cell/proc/settle(datum/holder, powered, initial = FALSE)
+/datum/capability/lib/runs_on_cell/proc/settle(datum/holder, powered, initial = FALSE as num)
 	powered = !!powered
 	if(!!holder.get_var_by_name(powered_var) == powered)
 		return

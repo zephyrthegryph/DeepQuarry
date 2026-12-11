@@ -147,7 +147,7 @@
 	return list()
 
 /// The static window data of `holder` for `user`: its ui_static_data(A), or null.
-/proc/present_tgui_static_data(datum/holder, mob/user, observer = FALSE)
+/proc/present_tgui_static_data(datum/holder, mob/user, observer = FALSE as num)
 	if(!holder)
 		return null
 	var/datum/act/eval/A = present_eval_context(holder, user, observer)
@@ -158,7 +158,7 @@
 /// merged over `data`, and its capabilities' data under data["caps"]. A holder that declares neither adds nothing. A window that forwards
 /// (interface(forwards = nameof(v))) is its unit's panel: the first unit's data comes first and the holder's own goes over it, so the sleeper
 /// console shows its sleeper's data with no ui_data() of its own. `observer` is A.observer: the viewer is a ghost with the window read-only.
-/proc/present_tgui_data(datum/holder, mob/user, list/data, observer = FALSE, datum/lookup_read_scope/lookup_scope = null)
+/proc/present_tgui_data(datum/holder, mob/user, list/data, observer = FALSE as num, datum/lookup_read_scope/lookup_scope = null)
 	var/datum/type_table/T = table_of(holder)
 	if(!length(T.items))
 		return
@@ -256,7 +256,7 @@
 	return null
 
 /// A synchronous pooled output context. The caller releases it; scopes retain only weak roots.
-/proc/present_eval_context(datum/holder, mob/user, observer = FALSE)
+/proc/present_eval_context(datum/holder, mob/user, observer = FALSE as num)
 	var/datum/act/eval/A = take(/datum/act/eval)
 	A.holder = holder // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	A.actor = user // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release

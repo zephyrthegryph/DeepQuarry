@@ -86,12 +86,12 @@ CAPABILITIES(/datum/body)
 
 /// A floor on `factor_id` from `source` for `duration` (0 = until removed or
 /// `still_valid` fails). Re-adding from the same source refreshes it.
-/datum/body/proc/add_support(datum/source, factor_id, floor, duration = 0, still_valid)
+/datum/body/proc/add_support(datum/source, factor_id, floor, duration = 0 as num, still_valid)
 	return set_support(source, factor_id, floor, null, duration, still_valid)
 
 /// A multiplier below 1 on `factor_id` from `source`: a restriction (a
 /// chokehold on the airway, a crushing grip on the chest).
-/datum/body/proc/add_restriction(datum/source, factor_id, multiplier, duration = 0, still_valid)
+/datum/body/proc/add_restriction(datum/source, factor_id, multiplier, duration = 0 as num, still_valid)
 	return set_support(source, factor_id, null, multiplier, duration, still_valid)
 
 /datum/body/proc/set_support(datum/source, factor_id, floor, multiplier, duration, still_valid)

@@ -65,7 +65,7 @@
 		. += "This [src] looks climbable."
 
 
-/turf/simulated/proc/AddTracks(typepath,bloodDNA,comingdir,goingdir,bloodcolor="#A10808")
+/turf/simulated/proc/AddTracks(typepath,bloodDNA,comingdir,goingdir,bloodcolor="#A10808" as text)
 	var/obj/effect/decal/cleanable/blood/tracks/tracks = locate_on(src, typepath)
 	if(!tracks)
 		tracks = new typepath(src)

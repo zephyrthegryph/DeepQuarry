@@ -14,7 +14,7 @@
 // body while the sensing lives.
 
 /// The band of `value` among the increasing `levels`: how many of them are at or under it.
-/proc/watched_band(value, list/levels, strict = FALSE)
+/proc/watched_band(value, list/levels, strict = FALSE as num)
 	READS_FROM()
 	. = 0
 	for(var/level in levels)
@@ -27,7 +27,7 @@
 READS_AS(/proc/watched, WATCHED_KEY)
 /// `strict`: a level counts only once the value is above it (`value > level`, the old strict comparison of a reader that refused "above 1%");
 /// by default a value on a level is in the band above it.
-/proc/watched(atom/A, source, list/levels, strict = FALSE)
+/proc/watched(atom/A, source, list/levels, strict = FALSE as num)
 	READS_FROM(A)
 	if(!A || !length(levels))
 		return 0

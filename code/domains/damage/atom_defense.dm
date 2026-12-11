@@ -6,7 +6,7 @@
 	var/resistance_flags = NONE as num // INDESTRUCTIBLE | LAVA_PROOF | FIRE_PROOF | ON_FIRE | UNACIDABLE | ACID_PROOF
 
 /// The essential proc to call when an atom must receive damage of any kind.
-/atom/proc/take_damage(damage_amount, damage_type = BRUTE, damage_flag = "", sound_effect = TRUE, attack_dir, armour_penetration = 0)
+/atom/proc/take_damage(damage_amount, damage_type = BRUTE, damage_flag = "" as text, sound_effect = TRUE as num, attack_dir, armour_penetration = 0 as num)
 	if(!atom_rules_of(src).uses_integrity)
 		CRASH("[src] had /atom/proc/take_damage() called on it without it being a type that has uses_integrity = TRUE!")
 	if(QDELETED(src))
@@ -64,7 +64,7 @@
 		atom_destruction(damage_flag)
 
 ///the sound played when the atom is damaged.
-/atom/proc/play_attack_sound(damage_amount, damage_type = BRUTE, damage_flag = 0)
+/atom/proc/play_attack_sound(damage_amount, damage_type = BRUTE, damage_flag = 0 as num)
 	switch(damage_type)
 		if(BRUTE)
 			if(damage_amount)
@@ -143,7 +143,7 @@ READS_AS(/atom/proc/get_integrity_damage, ATOM_INTEGRITY_KEY)
 /// after `armour_penetration`), then material response (impact_factor()) for
 /// the hit's DAMAGE_* kind. The kind comes from the packet being delivered
 /// (receive_damage() sets GLOB.incoming_damage_kind), else from the flag.
-/atom/proc/run_atom_armor(damage_amount, damage_type, damage_flag = 0, attack_dir, armour_penetration = 0)
+/atom/proc/run_atom_armor(damage_amount, damage_type, damage_flag = 0 as num, attack_dir, armour_penetration = 0 as num)
 	var/kind = GLOB.incoming_damage_kind || damage_kind_for_flag(damage_flag)
 	GLOB.incoming_damage_kind = 0
 	if(!atom_rules_of(src).uses_integrity)

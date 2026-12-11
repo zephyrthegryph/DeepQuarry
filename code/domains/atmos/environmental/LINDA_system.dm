@@ -2,7 +2,7 @@
 	///Check if atmos can pass in this atom (ATMOS_PASS_YES, ATMOS_PASS_NO, ATMOS_PASS_DENSITY, ATMOS_PASS_PROC)
 	var/can_atmos_pass = ATMOS_PASS_YES as num
 
-/atom/proc/can_atmos_pass(turf/target_turf, vertical = FALSE)
+/atom/proc/can_atmos_pass(turf/target_turf, vertical = FALSE as num)
 	switch (can_atmos_pass)
 		if (ATMOS_PASS_PROC)
 			// route to CanZASPass so FLUFF overrides on doors,
@@ -100,7 +100,7 @@
 /proc/atmos_adjacent_turfs_bulk(list/turfs)
 	return vg_atmos_adjacent_turfs_bulk(turfs)
 
-/atom/proc/air_update_turf(update = FALSE, remove = FALSE)
+/atom/proc/air_update_turf(update = FALSE as num, remove = FALSE as num)
 	if(!SSair.initialized) // I'm sorry for polutting user code, I'll do 10 hail giacom's
 		return
 	var/turf/local_turf = get_turf(loc)

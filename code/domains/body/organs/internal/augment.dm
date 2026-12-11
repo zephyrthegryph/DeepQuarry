@@ -140,7 +140,7 @@ CAPABILITIES(/obj/item/organ/internal/augment)
  * cling_to_organ is a reference to the organ object itself, so they can easily return to their organ when removed by any means.
  */
 
-/mob/living/carbon/human/proc/equip_augment_item(slot, obj/item/equipping = null, make_sound = TRUE, obj/item/organ/cling_to_organ = null)
+/mob/living/carbon/human/proc/equip_augment_item(slot, obj/item/equipping = null, make_sound = TRUE as num, obj/item/organ/cling_to_organ = null)
 	if(!ishuman(src))
 		return 0
 

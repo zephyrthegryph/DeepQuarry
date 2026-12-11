@@ -152,7 +152,7 @@
 /// Precache files without clogging up the browse() queue, used for passively sending files on connection start.
 /// Sends `filerate` files, then waits for the client's ack (event-driven, no polling) before
 /// sending the next batch from `start`.
-/datum/asset_transport/proc/send_assets_slow(client/client, list/files, filerate = SLOW_ASSET_SEND_RATE, start = 1)
+/datum/asset_transport/proc/send_assets_slow(client/client, list/files, filerate = SLOW_ASSET_SEND_RATE, start = 1 as num)
 	if(!client || QDELETED(client) || !client.session)
 		return
 	var/sent = 0
@@ -164,7 +164,7 @@
 
 /// Check the config is valid to load this transport
 /// Returns TRUE or FALSE
-/datum/asset_transport/proc/validate_config(log = TRUE)
+/datum/asset_transport/proc/validate_config(log = TRUE as num)
 	return TRUE
 
 #undef ASSET_CACHE_TELL_CLIENT_AMOUNT

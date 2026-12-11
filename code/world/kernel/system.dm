@@ -247,7 +247,7 @@ PROC_SUMMARY(/datum/system/proc/ready) // a lazy system initializes once, on fir
 
 /// Removes `source`'s hold on `A` (null: the anonymous source; `all`: every source) in O(1): the last member takes
 /// its slot. Returns TRUE when `A` left the system. Wraps leave().
-/datum/system/proc/kernel_leave(atom/A, source = null, all = FALSE)
+/datum/system/proc/kernel_leave(atom/A, source = null, all = FALSE as num)
 	return leave(src, A, source || A, all)
 
 /datum/system/proc/is_member(atom/A)

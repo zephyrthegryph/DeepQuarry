@@ -120,7 +120,7 @@ GLOBAL_REAL_VAR(list/ctor_plan_scanned)
 	return length(held) ? jointext(held, "+") : "planned, no work"
 
 /// Logs the atoms the world scan initialized by type, the most numerous first: count, the type's plan bits and its derive flags (type_derive_flags()).
-/proc/ctor_plan_census_scanned_report(label, limit = 15)
+/proc/ctor_plan_census_scanned_report(label, limit = 15 as num)
 	var/list/left = ctor_plan_scanned?.Copy()
 	var/total = 0
 	for(var/type in left)

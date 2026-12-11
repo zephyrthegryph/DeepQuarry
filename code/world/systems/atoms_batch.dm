@@ -144,7 +144,7 @@
 
 /// One step of the run: opens the frame the first time, resumes it otherwise, then initializes a chunk (with
 /// `sync`, every chunk) and suspends the frame (JOB_MORE) or closes it (JOB_DONE).
-/datum/atom_init_job/proc/run_step(datum/act/timer/A, sync = FALSE)
+/datum/atom_init_job/proc/run_step(datum/act/timer/A, sync = FALSE as num)
 	var/datum/system/atoms/S = SSatoms
 	if(!begun)
 		begun = TRUE

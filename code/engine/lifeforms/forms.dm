@@ -359,7 +359,7 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 	type_every_arm(D, T) // Plain-datum repeat timers are owned by the datum and leave with it.
 
 /// Legacy declaration policy is outside the lifecycle kernel.
-/proc/lifecycle_initialize(datum/D, mapload = FALSE)
+/proc/lifecycle_initialize(datum/D, mapload = FALSE as num)
 	return D.initialize_compatibility(mapload)
 
 /datum/proc/initialize_compatibility(mapload)

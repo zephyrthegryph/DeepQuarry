@@ -30,7 +30,7 @@ GLOBAL_VAR_INIT(timed_token_seq, 0)
 		return
 	CRASH("timed_set: [D.type].[var_name] has no registered setter (TRACKED or SETTER): a timed state is a tracked var")
 
-/proc/timed_set(datum/D, var_name, value, for_time, clock = CLOCK_WORLD, keep_longer = FALSE, revert_to)
+/proc/timed_set(datum/D, var_name, value, for_time, clock = CLOCK_WORLD, keep_longer = FALSE as num, revert_to)
 	if(isnull(for_time))
 		CRASH("timed_set: for_time is required ([D?.type].[var_name]); write through the setter for a permanent change")
 	if(for_time <= 0)
@@ -127,14 +127,14 @@ GLOBAL_VAR_INIT(timed_token_seq, 0)
 	step(src, pick(GLOB.cardinal))
 
 /// Turns through `dirs` in order, `interval` deciseconds apart (a wiggle or a dance).
-/atom/proc/dir_sequence(list/dirs, interval = 1)
+/atom/proc/dir_sequence(list/dirs, interval = 1 as num)
 	var/delay = 0
 	for(var/d in dirs)
 		after(src, delay, TYPE_PROC_REF(/atom, set_dir), with = list(d))
 		delay += interval
 
 /// Cycles the atom's colour through `colors`, `interval` deciseconds apart (a warning flash).
-/atom/proc/color_sequence(list/colors, interval = 1)
+/atom/proc/color_sequence(list/colors, interval = 1 as num)
 	var/delay = 0
 	for(var/c in colors)
 		after(src, delay, TYPE_PROC_REF(/atom, set_base_color), with = list(c))

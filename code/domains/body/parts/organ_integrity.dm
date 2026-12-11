@@ -126,7 +126,7 @@
 /// PROSTHETIC_ORGAN_DAMAGE_MULT. Reached from injure() through the humanoid
 /// plan. Returns the damage applied. Healing is mend(): a negative amount is
 /// a bug.
-/obj/item/organ/internal/proc/apply_lesion_damage(amount, lesion_type = null, silent = FALSE)
+/obj/item/organ/internal/proc/apply_lesion_damage(amount, lesion_type = null, silent = FALSE as num)
 	if(amount < 0)
 		CRASH("apply_lesion_damage() called with a negative amount ([amount]) on [src]; heal through mend().")
 	if(!amount || in_godmode(owner))

@@ -669,7 +669,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 // ---------------------------------------------------------------- entity API
 
 /// `E`'s state in pipeline `P` (type or def). `create`: allocate it and its plan if missing.
-/proc/pipeline_pipe_state(datum/E, P, create = FALSE)
+/proc/pipeline_pipe_state(datum/E, P, create = FALSE as num)
 	var/datum/scheduler_record/rec = create ? scheduler_record_of(E) : E?.sched_rec
 	if(!rec)
 		return null
@@ -767,7 +767,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 
 /// Audits a sample of parked entities and of awake ones with idle stages, for every pipeline.
 /// A miss is logged, fails the unit test run, and wakes the entity.
-/proc/pipeline_pipeline_audit(datum/time_scheduler/sched, parked_sample = 400, awake_sample = 100, expected = FALSE)
+/proc/pipeline_pipeline_audit(datum/time_scheduler/sched, parked_sample = 400 as num, awake_sample = 100 as num, expected = FALSE as num)
 	sched = sched || GLOB.live_scheduler || time_scheduler()
 	. = list()
 	for(var/datum/work_pipeline/P as anything in definition_registry().pipelines)
@@ -862,7 +862,7 @@ GLOBAL_ALIST_EMPTY(pipeline_sleepers)
 
 /// Samples sleepers and asks each whether it sleeps through work. Returns the findings; with
 /// `report`, a test failure in unit tests and a log line on servers.
-/proc/pipeline_sleeper_audit(sample = 64, report = FALSE)
+/proc/pipeline_sleeper_audit(sample = 64 as num, report = FALSE as num)
 	var/list/findings = list()
 	var/alist/pool = GLOB.pipeline_sleepers
 	var/count = length(pool)

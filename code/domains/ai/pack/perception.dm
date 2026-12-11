@@ -76,7 +76,7 @@ GLOBAL_VAR_INIT(ai_pack_view_builds, 0)
 	return !!seen[L]
 
 /// One perception pass for every member. `force` runs it even where no player could see (tests, a hand-driven brain).
-/datum/ai_pack/proc/perceive(force = FALSE)
+/datum/ai_pack/proc/perceive(force = FALSE as num)
 	if(QDELETED(src))
 		return
 	var/list/live = live_members()

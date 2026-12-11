@@ -68,7 +68,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_latency)
 
 /// TRUE when work of `latency_class` may run this pass. L0-L2 always run. L3 is refused while shedding,
 /// except once per KERNEL_SHED_FLOOR for each `key` (a lane, a system) so none starves and each can catch up.
-/datum/kernel_latency/proc/admit(latency_class, key = "l3")
+/datum/kernel_latency/proc/admit(latency_class, key = "l3" as text)
 	if(latency_class < LATENCY_L3 || !enabled || !shedding)
 		return TRUE
 	if(world.time - (floor_pass[key] || -1e9) >= KERNEL_SHED_FLOOR)

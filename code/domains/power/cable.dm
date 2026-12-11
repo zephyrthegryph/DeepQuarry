@@ -369,7 +369,7 @@ CAPABILITIES(/obj/structure/cable)
 	return OP_OK
 
 // shock the user with probability prb
-/obj/structure/cable/proc/shock(mob/user, prb, siemens_coeff = 1.0)
+/obj/structure/cable/proc/shock(mob/user, prb, siemens_coeff = 1.0 as num)
 	if(!prob(prb))
 		return 0
 	if (electrocute_mob(user, src, src, siemens_coeff))
@@ -396,7 +396,7 @@ CAPABILITIES(/obj/structure/cable)
 //////////////////////////////////////////////
 
 //if powernetless_only = 1, will only get connections without powernet
-/obj/structure/cable/proc/get_connections(powernetless_only = 0)
+/obj/structure/cable/proc/get_connections(powernetless_only = 0 as num)
 	. = list()	// this will be a list of all connected power objects
 	var/turf/T
 

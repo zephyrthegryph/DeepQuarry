@@ -50,7 +50,7 @@
 
 /// Interned like own entries: a base type's derived() repeated in every subtype's per-type list is one datum.
 /// Entries are read-only once returned (derived_entry_implicit() makes the implicit twin instead of writing).
-/proc/derived_entry(kind, name, list/reads, implicit = FALSE)
+/proc/derived_entry(kind, name, list/reads, implicit = FALSE as num)
 	var/static/list/interned = list()
 	var/list/parts = list("[kind]", "[name]", "[!!implicit]")
 	for(var/read in reads)

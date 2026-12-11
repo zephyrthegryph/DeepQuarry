@@ -155,7 +155,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
  * grants() effect running under an activation passes it): the child ends with its parent, however the parent ends.
  * A `what` that is not an engine capability (a verb path, a bit) is the legacy grant of code/engine/change/state.dm.
  */
-/proc/grant(datum/holder, what, source, lasts, bound = FALSE, datum/activation/parent = null) as /datum/activation
+/proc/grant(datum/holder, what, source, lasts, bound = FALSE as num, datum/activation/parent = null) as /datum/activation
 	// A client is not a datum: its grants (verbs, admin verbs) live on its /datum/client_verbs holder.
 	if(istype(holder, /client))
 		holder = verb_grant_target(holder)
@@ -523,7 +523,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 	return !!(A.state & (1 << (CAPKEY_BIT(key_id) - 1)))
 
 /// The type-level (or only) activation of `cap_id` on holder, created lazily: the one whose state the accessors read and write.
-/proc/cap_activation(datum/holder, cap_id, selector, create = FALSE)
+/proc/cap_activation(datum/holder, cap_id, selector, create = FALSE as num)
 	READS_FROM(holder)
 	var/datum/capability/def = cap_of(holder, cap_id, selector)
 	if(!def)

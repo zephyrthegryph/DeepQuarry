@@ -270,7 +270,7 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 /// A hit's chance of afflicting the mech: 30% to add one of `candidates` it lacks, else 10% to
 /// wreck a piece of equipment. Only below the internal-damage threshold unless ignore_threshold.
 /// Returns the affliction id added, or null.
-/datum/mech_body_plan/proc/roll_affliction(obj/mecha/host, list/candidates, ignore_threshold = FALSE)
+/datum/mech_body_plan/proc/roll_affliction(obj/mecha/host, list/candidates, ignore_threshold = FALSE as num)
 	if(!length(candidates))
 		return null
 	var/below_threshold = ignore_threshold || (host.get_integrity() * 100 / host.max_integrity < host.internal_damage_threshold)

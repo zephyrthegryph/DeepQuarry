@@ -111,7 +111,7 @@
 // releases it. They return the amount applied.
 
 /// One kind of damage, for adapters with nothing more to say.
-/atom/proc/deal_damage(kind, amount, armor_flag = null, atom/source, atom/attacker, atom/weapon, flags = NONE, penetration = 0, zone = null, direction = 0)
+/atom/proc/deal_damage(kind, amount, armor_flag = null, atom/source, atom/attacker, atom/weapon, flags = NONE as num, penetration = 0 as num, zone = null, direction = 0 as num)
 	if(amount <= 0)
 		return 0
 	var/datum/damage_packet/packet = damage_packet(source, attacker, weapon, zone, flags, penetration, direction, armor_flag)
@@ -131,7 +131,7 @@
 
 /// Projectile hit. `multiplier` is for types whose shape changes how much of
 /// a round they catch. Ion rounds (emp_on_hit) pulse instead of harming.
-/atom/proc/receive_projectile(obj/item/projectile/P, def_zone, multiplier = 1)
+/atom/proc/receive_projectile(obj/item/projectile/P, def_zone, multiplier = 1 as num)
 	if(P.nodamage || !P.damage || P.emp_on_hit)
 		react_to_entry(DAMAGE_ENTRY_PROJECTILE, 0, P, P.firer)
 		return 0
@@ -142,7 +142,7 @@
 
 /// Weapon hit. `amount` and `injury_kind` let a type react to the tool (a
 /// welder burns a barricade; a blast door shrugs off most of a blow).
-/atom/proc/receive_weapon_hit(obj/item/W, mob/user, amount = null, injury_kind = null, zone = null, silent = TRUE, armored = TRUE)
+/atom/proc/receive_weapon_hit(obj/item/W, mob/user, amount = null, injury_kind = null, zone = null, silent = TRUE as num, armored = TRUE as num)
 	if(isnull(amount))
 		amount = combat_of(W).force
 	var/flags = silent ? DAMAGE_PACKET_SILENT : NONE
@@ -174,7 +174,7 @@
 	return MOB_EFFECTIVE_CLASS(src)
 
 /// Thrown-atom impact.
-/atom/proc/receive_thrown(atom/movable/AM, datum/thrownthing/throwingdatum, multiplier = 1, zone = null)
+/atom/proc/receive_thrown(atom/movable/AM, datum/thrownthing/throwingdatum, multiplier = 1 as num, zone = null)
 	var/amount = AM.thrown_impact_force(throwingdatum) * multiplier
 	if(amount <= 0)
 		react_to_entry(DAMAGE_ENTRY_THROWN, 0, AM, throwingdatum?.get_thrower())
@@ -202,7 +202,7 @@
 
 /// Generic (usually animal) attack: kinds from the attacker's profile.
 /// Armour applies only where the target says so (humans armour against animals).
-/atom/proc/receive_generic_attack(mob/user, amount, zone = null, armored = FALSE)
+/atom/proc/receive_generic_attack(mob/user, amount, zone = null, armored = FALSE as num)
 	// Objects play their own hit sounds for animal attacks; mobs still flash pain.
 	var/flags = ismob(src) ? NONE : DAMAGE_PACKET_SILENT
 	if(!armored)

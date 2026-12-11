@@ -736,7 +736,7 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 	vis_add(frame, list(powbutton, mapbutton))
 	vis_add(src, frame)
 
-/atom/movable/screen/movable/mapper_holder/proc/update(atom/movable/screen/mapper/map, atom/movable/screen/mapper/extras_holder/extras, ping = FALSE)
+/atom/movable/screen/movable/mapper_holder/proc/update(atom/movable/screen/mapper/map, atom/movable/screen/mapper/extras_holder/extras, ping = FALSE as num)
 	if(!running)
 		set_running(TRUE)
 		if(ping)
@@ -767,7 +767,7 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 		owner().pinging = !owner().pinging
 		on()
 
-/atom/movable/screen/movable/mapper_holder/proc/off(inform = TRUE)
+/atom/movable/screen/movable/mapper_holder/proc/off(inform = TRUE as num)
 	frame.powered = FALSE
 	vis_clear(bg)
 	vis_remove(src, list(mask_ping, mask_full, extras_holder()))
@@ -776,7 +776,7 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 	if(inform)
 		owner().stop_updates()
 
-/atom/movable/screen/movable/mapper_holder/proc/on(inform = TRUE)
+/atom/movable/screen/movable/mapper_holder/proc/on(inform = TRUE as num)
 	frame.powered = TRUE
 	if(inform)
 		owner().start_updates()

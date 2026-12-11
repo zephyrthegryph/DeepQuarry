@@ -91,13 +91,13 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 
 /// Fraction of a hit of armour key `key` that `A` stops, 0..1: its armour's
 /// deterministic soak (get_armor(), damage.md Â§4) after `penetration`.
-/proc/path_armor(atom/A, key, penetration = 0)
+/proc/path_armor(atom/A, key, penetration = 0 as num)
 	if(!key || !A)
 		return 0
 	return A.containment_armor_share(key, penetration)
 
 /// What `A`, covering something, lets through of `effect`, 0..1.
-/proc/path_attenuation(atom/A, effect, kind, penetration = 0)
+/proc/path_attenuation(atom/A, effect, kind, penetration = 0 as num)
 	switch(effect)
 		if(PATH_EFFECT_HEAT)
 			return 1 - path_insulation(A)
@@ -143,7 +143,7 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 /// `child`, a direct child. `kind` is the DAMAGE_* kind for damage.
 /// Holders without slots pass nothing: legacy holders keep their own code
 /// until their track migrates them.
-/proc/path_step(atom/holder, atom/movable/child, effect, kind = 0, penetration = 0)
+/proc/path_step(atom/holder, atom/movable/child, effect, kind = 0 as num, penetration = 0 as num)
 	var/datum/relation_definition/slot/def = path_slot_of(holder, child)
 	if(!def)
 		return 0
@@ -177,7 +177,7 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 
 /// Share (0..1) of `effect` reaching `child` from `from`, which holds it
 /// directly or through nested holders. 0 if `child` isn't inside `from`.
-/proc/path_share(atom/movable/child, atom/from, effect, kind = 0, penetration = 0)
+/proc/path_share(atom/movable/child, atom/from, effect, kind = 0 as num, penetration = 0 as num)
 	. = 1
 	var/atom/movable/current = child
 	while(current && current != from)

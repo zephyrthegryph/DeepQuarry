@@ -293,7 +293,7 @@
 				xform_effect_slick(subject, row)
 
 /// The kinds that need no vessel (a fixed EMP, a lightning strike, a radiation pulse): the audit line, message and sound now, then the effect now or `delay` later.
-/proc/xform_effect_timed(atom/subject, datum/xform_effect/row, made = 0, datum/reagents/holder = null)
+/proc/xform_effect_timed(atom/subject, datum/xform_effect/row, made = 0 as num, datum/reagents/holder = null)
 	if(row.audit)
 		log_and_message_admins("[row.audit] has been activated in [get_area(subject)].  Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
 	if(row.tell)
@@ -306,7 +306,7 @@
 		xform_effect_fire(subject, row, made, holder)
 
 /// Does the effect of a timed row on `subject`: the EMP, the strike or the pulse.
-/proc/xform_effect_fire(atom/subject, datum/xform_effect/row, made = 0, datum/reagents/holder = null)
+/proc/xform_effect_fire(atom/subject, datum/xform_effect/row, made = 0 as num, datum/reagents/holder = null)
 	if(!subject || QDELETED(subject))
 		return
 	var/turf/location = get_turf(subject)

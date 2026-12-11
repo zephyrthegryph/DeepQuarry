@@ -326,7 +326,7 @@ CAPABILITIES(/datum/scheduler_record)
 	return stat_value(owner, STAT_SUSPENDED)
 
 /// Re-syncs every attachment (relevance, suspension or clock rate changed).
-/proc/entity_sync_all(datum/scheduler_record/rec, recheck = FALSE)
+/proc/entity_sync_all(datum/scheduler_record/rec, recheck = FALSE as num)
 	var/i = 1
 	while(i <= length(rec.att))
 		var/datum/scheduled_behaviour/B = rec.att[i]
@@ -375,7 +375,7 @@ CAPABILITIES(/datum/scheduler_record)
 /// it says "these channels may have changed"; observers re-read current state. Any raise on an atom
 /// whose type derives something (a look, hidden verbs, capabilities, periodic work) queues its refresh
 /// (dx_conventions.md section 1); `force_refresh` queues it for any entity.
-/proc/entity_raise_change(datum/E, bits, force_refresh = FALSE)
+/proc/entity_raise_change(datum/E, bits, force_refresh = FALSE as num)
 	if(E.change_listen & bits)
 		entity_dispatch_change(E, bits)
 	if(force_refresh || (isatom(E) && REFRESH_IDLE(E) && (GLOB.type_derives_cache[E.type])))

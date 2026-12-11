@@ -5,7 +5,7 @@
  * Returns the uses consumed (one), or EMAG_DECLINED when the target declares no emag, refuses this one, or was subverted already.
  * The one entry point for every emag that is not a card swipe (an event, a changeling's pick, a pAI toolkit, a spirit).
  */
-/proc/emag_target(atom/target, remaining_charges = 1, mob/user, obj/item/emag_source)
+/proc/emag_target(atom/target, remaining_charges = 1 as num, mob/user, obj/item/emag_source)
 	if(QDELETED(target))
 		return EMAG_DECLINED
 	if(!op_known_anywhere(user, target, null, "emag.subvert"))

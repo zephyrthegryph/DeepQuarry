@@ -122,7 +122,7 @@ DECLARE_SHARED_CACHE(lifecycle_leak_candidates, GLOBAL_PROC_REF(build_lifecycle_
 /// object that reaches D back (strict: any object). Cheap enough to run on
 /// every destroy in test builds: one cached name list per type, one vars[]
 /// read per name, and a back-reference scan only for deleted objects held.
-/proc/lifecycle_leak_lines(datum/D, strict = FALSE)
+/proc/lifecycle_leak_lines(datum/D, strict = FALSE as num)
 	var/list/candidates = lifecycle_leak_candidates(D)
 	var/list/names = candidates[1]
 	var/list/tmp_names = candidates[2]

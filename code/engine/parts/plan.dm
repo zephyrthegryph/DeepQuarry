@@ -154,7 +154,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 /// Entries (centry) of an index being built, with the extend items that address them.
 /// `base`, when given, is the index of a table whose items are a prefix of `items` (op_inherited_base()), `base_items` long: its plans are shared and only
 /// the items after the prefix are built. A plan is immutable and reads only its own centry, the extends, its owner's definition and its position.
-/proc/op_index_build(datum/type_table/T, list/items, list/extends, report = TRUE, datum/op_index/base = null, base_items = 0) as /datum/op_index
+/proc/op_index_build(datum/type_table/T, list/items, list/extends, report = TRUE as num, datum/op_index/base = null, base_items = 0 as num) as /datum/op_index
 	var/datum/op_index/index = new
 	var/seq = 0
 	var/list/fresh_plans = null

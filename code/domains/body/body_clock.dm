@@ -249,7 +249,7 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 	. = blood_share(.)
 
 /// Blood per Life cycle an arterial tear bleeds inside, as this body's share (blood_share()).
-/mob/living/carbon/human/proc/internal_bleed_rate(datum/affliction/wound/internal_bleeding/W, applied_pressure = FALSE)
+/mob/living/carbon/human/proc/internal_bleed_rate(datum/affliction/wound/internal_bleeding/W, applied_pressure = FALSE as num)
 	var/temp_bld = blood_loss_divisor() + 10 // slower than an open wound
 	if(src.stabilization || W.strongly_clotted())
 		temp_bld = max(temp_bld + 30, 1) // stabilisers are great on internal wounds
@@ -260,7 +260,7 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 	return blood_share(W.damage / temp_bld)
 
 /// Blood per Life cycle the whole body loses: outside, and (with `count_internal`) inside. `only` limits it to one limb.
-/mob/living/carbon/human/proc/blood_loss_rate(obj/item/organ/external/only, count_internal = FALSE)
+/mob/living/carbon/human/proc/blood_loss_rate(obj/item/organ/external/only, count_internal = FALSE as num)
 	. = 0
 	for(var/obj/item/organ/external/E as anything in (only ? list(only) : organs))
 		if(E.is_robotic() || E.flow_occluded())

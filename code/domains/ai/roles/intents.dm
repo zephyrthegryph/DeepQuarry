@@ -37,7 +37,7 @@ CAPABILITIES(/datum/ai_intent)
 	var/list/intents = null
 
 /// Gives `pack` an order. One per (kind, source, subject): a repeat renews it. Returns the intent.
-/proc/intend(datum/ai_pack/pack, intent_type, atom/subject = null, datum/source = null, lasts = 0)
+/proc/intend(datum/ai_pack/pack, intent_type, atom/subject = null, datum/source = null, lasts = 0 as num)
 	if(!pack || QDELETED(pack))
 		return null
 	var/datum/ai_intent/found = null
