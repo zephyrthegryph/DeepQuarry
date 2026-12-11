@@ -507,10 +507,11 @@ The image loads only the proven rows. Then:
 `type-infer --typed FILE` reads it beside the image and checks every row against the inferred kinds (`runtime/tools/type_infer_runs.sh`
 writes it and passes it to the `today` run). A pass of the census proves a store against the declarations it reads, so the sidecar runs
 it strictly to a fixed point: every read trusts only what the previous pass proved, parameters are never trusted (the open calls), and
-typed list elements are trusted only from a field, global or local whose element stores were all judged and whose list never escaped
-(`tools/analyze/src/sem/field_census/list_elements.rs`: whole stores must be fresh lists of proven members or the same element type, `L[i] =`,
-`+=`, `|=`, `Add`/`Insert`/`Splice` are judged, and any read of the list as a value that something may keep untrusts it; the sidecar's
-`E` rows). Six passes on master (before element rows):
+typed list elements are trusted only from a field, global, local or `list/T` parameter whose element stores were all judged and whose list
+never escaped (`tools/analyze/src/sem/field_census/list_elements.rs`: whole stores must be fresh lists of proven members or the same element
+type, `L[i] =`, `+=`, `|=`, `Add`/`Insert`/`Splice` are judged, each argument is a whole store into its `list/T` parameter, and any read of the
+list as a value that something may keep untrusts it, except passing it to a still-trusted parameter of the same element type; the sidecar's
+`E` rows). The generated tracked setters and list mutators declare the var's element type on their argument. Six passes on master (before element rows):
 
 | location | proven | declared |
 |---|---:|---:|

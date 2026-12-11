@@ -914,7 +914,9 @@ impl<'a, 's> ProcCx<'a, 's> {
                 // Parameters take what any caller passes, the open calls included (typed_fields.md section 7b): never trusted. A local is
                 // trusted when the last pass proved every store into it.
                 if l.param && self.c.param_trusted(&self.proc_name, name) {
-                    return typed_locations::without_elements(sts_of_decl(d, Reason::Other));
+                    let v = sts_of_decl(d, Reason::Other);
+                    let loc = ElemLoc::Param(self.proc_name.clone(), name.to_string());
+                    return if l.redeclared || st.elems.contains(&loc) { typed_locations::without_elements(v) } else { v };
                 }
                 if l.param || st.locals.contains(&(self.owner_path(), self.proc_name.clone(), self.ordinal, name.to_string())) {
                     return vec![St::Unk(if l.param { Reason::UntypedParam } else { Reason::Other })];

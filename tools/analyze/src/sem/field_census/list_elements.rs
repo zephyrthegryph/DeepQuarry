@@ -28,6 +28,10 @@ pub(in crate::sem) enum ElemLoc {
     Field(String, String),
     /// (owner type, proc, ordinal, local).
     Local(String, String, usize, String),
+    /// (proc name, parameter): every definition of the name, as the parameter trust keys it (`ParamStatic`). Each argument is a whole
+    /// store into it, and a caller's list it is given stays the caller's: a trusted list passed to it keeps its trust while the parameter's
+    /// own element stores and reads are judged and it does not escape.
+    Param(String, String),
 }
 
 /// List methods that add no element and keep the list where it is.
@@ -46,9 +50,14 @@ impl<'a, 's> ProcCx<'a, 's> {
                     Term::Ident(n) => {
                         if let Some(l) = self.locals.get(n.as_str()) {
                             return match &l.declared {
-                                Some(Decl::List(Some(t))) if !l.param && !l.redeclared => {
-                                    Some((ElemLoc::Local(self.owner_path(), self.proc_name.clone(), self.ordinal, n.to_string()), t.clone()))
-                                }
+                                Some(Decl::List(Some(t))) if !l.redeclared => Some((
+                                    if l.param {
+                                        ElemLoc::Param(self.proc_name.clone(), n.to_string())
+                                    } else {
+                                        ElemLoc::Local(self.owner_path(), self.proc_name.clone(), self.ordinal, n.to_string())
+                                    },
+                                    t.clone(),
+                                )),
                                 _ => None,
                             };
                         }
@@ -185,6 +194,37 @@ impl<'a, 's> ProcCx<'a, 's> {
         }
     }
 
+    /// A call's arguments: each is a whole store into its parameter when the parameter declares an element type, and a trusted list of
+    /// that same type passed to it does not escape while the parameter keeps its own element trust (the previous pass's). Any other
+    /// argument is kept by the callee.
+    fn elem_args(&self, proc: &str, args: &[Expression], bad: &mut Vec<ElemLoc>) {
+        let ps = self.c.param_static.as_deref();
+        for (i, a) in args.iter().enumerate() {
+            let (param, value) = match a {
+                Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } => match lhs.as_term() {
+                    Some(Term::Ident(n)) => (Some(n.to_string()), &**rhs),
+                    Some(Term::String(n)) => (Some(n.to_string()), &**rhs),
+                    _ => (None, a),
+                },
+                _ => (ps.filter(|ps| !ps.unordered.contains(proc)).and_then(|ps| ps.order.get(proc)).and_then(|o| o.get(i).cloned()), a),
+            };
+            let elem = param.as_ref().and_then(|p| ps.and_then(|ps| ps.decl.get(&(proc.to_string(), p.clone())))).and_then(|d| match d {
+                Decl::List(Some(t)) => Some(t.clone()),
+                _ => None,
+            });
+            let mut escaping = true;
+            if let (Some(p), Some(elem)) = (param, elem) {
+                let loc = ElemLoc::Param(proc.to_string(), p);
+                if !self.whole_store_ok(&elem, value) {
+                    bad.push(loc.clone());
+                }
+                let held = self.c.strict.as_ref().is_some_and(|st| st.elems.contains(&loc));
+                escaping = held || !self.elem_loc(value).is_some_and(|(_, e)| e == elem);
+            }
+            self.elem_expr(value, escaping, bad);
+        }
+    }
+
     fn elem_local_init(&self, name: &str, value: &Expression, bad: &mut Vec<ElemLoc>) {
         let var = Expression::Base { term: Box::new(dreammaker::ast::Spanned::new(Default::default(), Term::Ident(name.into()))), follow: Box::new([]) };
         match self.elem_loc(&var) {
@@ -287,9 +327,12 @@ impl<'a, 's> ProcCx<'a, 's> {
         match &term.elem {
             Term::Expr(inner) => self.elem_expr(inner, escaping || !follow.is_empty(), bad),
             Term::Call(n, args) | Term::GlobalCall(n, args) => {
-                let keeps = !READ_BUILTINS.contains(&n.as_str()) || !self.c.sem.objtree.root().get_proc(n.as_str()).is_some_and(|p| p.is_builtin());
-                for a in args.iter() {
-                    self.elem_expr(a, keeps, bad);
+                if READ_BUILTINS.contains(&n.as_str()) && self.c.sem.objtree.root().get_proc(n.as_str()).is_some_and(|p| p.is_builtin()) {
+                    for a in args.iter() {
+                        self.elem_expr(a, false, bad);
+                    }
+                } else {
+                    self.elem_args(n.as_str(), args, bad);
                 }
             }
             Term::InterpString(_, parts) => {
@@ -307,7 +350,11 @@ impl<'a, 's> ProcCx<'a, 's> {
                     self.elem_expr(l, false, bad);
                 }
             }
-            Term::SelfCall(args) | Term::ParentCall(args) | Term::List(args) => {
+            Term::SelfCall(args) | Term::ParentCall(args) => {
+                let name = self.proc_name.clone();
+                self.elem_args(&name, args, bad);
+            }
+            Term::List(args) => {
                 for a in args.iter() {
                     self.elem_expr(a, true, bad);
                 }
@@ -368,11 +415,7 @@ impl<'a, 's> ProcCx<'a, 's> {
         for f in follow.iter() {
             match &f.elem {
                 Follow::Index(_, ix) => self.elem_expr(ix, true, bad),
-                Follow::Call(_, _, args) => {
-                    for a in args.iter() {
-                        self.elem_expr(a, true, bad);
-                    }
-                }
+                Follow::Call(_, m, args) => self.elem_args(m.as_str(), args, bad),
                 _ => {}
             }
         }

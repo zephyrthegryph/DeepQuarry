@@ -9,7 +9,7 @@
 //! Rows (tab-separated; `#` lines are comments): `F <declaring type> <var> <kind>`, `G <name> <kind>`,
 //! `L <owner type> <proc> <ordinal> <local> <kind>`, `A <owner type> <proc> <ordinal> <parameter> <kind>`, `R <owner type> <proc> <ordinal>
 //! <kind>`, and the element rows of proven typed lists (each element is the type or null): `E F <declaring type> <var> <element type>`,
-//! `E G <name> <element type>`, `E L <owner type> <proc> <ordinal> <local> <element type>`. `kind`: `num`, `text`, `path`, a type
+//! `E G <name> <element type>`, `E L <owner type> <proc> <ordinal> <local> <element type>`, `E A <owner type> <proc> <ordinal> <parameter> <element type>`. `kind`: `num`, `text`, `path`, a type
 //! path, or several joined by `|`. The ordinal is the definition's place among the owner's procs of that name in image order (`/` owns the
 //! global procs).
 
@@ -40,6 +40,7 @@ pub enum ElemRow {
     Field(String, String),
     Global(String),
     Local(String, String, u32, String),
+    Param(String, String, u32, String),
 }
 
 impl Typed {
@@ -66,6 +67,7 @@ impl Typed {
                     ("F", 5) => t.elements.push((ElemRow::Field(f[2].into(), f[3].into()), f[4].into())),
                     ("G", 4) => t.elements.push((ElemRow::Global(f[2].into()), f[3].into())),
                     ("L", 7) => t.elements.push((ElemRow::Local(f[2].into(), f[3].into(), ord(f[4])?, f[5].into()), f[6].into())),
+                    ("A", 7) => t.elements.push((ElemRow::Param(f[2].into(), f[3].into(), ord(f[4])?, f[5].into()), f[6].into())),
                     _ => return Err(bad()),
                 },
                 _ => return Err(bad()),
