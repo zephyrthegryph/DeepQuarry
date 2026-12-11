@@ -22,6 +22,7 @@
 STATIC_ENTRY(map_resolver)
 
 /proc/map_resolver(resolver = null, reads = null)
+	PROC_SLOT(resolver)
 	RETURN_TYPE(/datum/entry)
 	return entry_make(ENTRY_MAP_RESOLVER, null, list("resolver" = resolver, "reads" = reads))
 

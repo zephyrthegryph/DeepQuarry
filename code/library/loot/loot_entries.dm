@@ -35,6 +35,7 @@ STATIC_ENTRY(loot_search)
 	abstract_type = /loot
 
 /proc/loot(table = null, count = null, chance = null, all = null, hook = null, per_round = null, unlucky = null, uncommon = null, rare = null, gamma_chance = null, depletion = null, repeat_search = null)
+	PROC_SLOT(hook)
 	RETURN_TYPE(/datum/entry)
 	return entry_make(ENTRY_LOOT, null, list("table" = table, "count" = count, "chance" = chance, "all" = all, "hook" = hook, "per_round" = per_round, \
 		"unlucky" = unlucky, "uncommon" = uncommon, "rare" = rare, "gamma_chance" = gamma_chance, "depletion" = depletion, "repeat_search" = repeat_search))

@@ -306,7 +306,7 @@ DECLARE_SHARED_CACHE(loot_type_hashes, GLOBAL_PROC_REF(build_loot_type_hash), SC
 		if(decl.hook)
 			for(var/atom/A as anything in direct)
 				if(!QDELETED(A))
-					call(decl.hook)(A, path, varedits, rng)
+					PLANNED_CALL_GLOBAL(decl.hook)(A, path, varedits, rng) // loot()'s proc-ref slot `hook`
 	if(direct_out)
 		direct_out += direct
 	if(!length(direct) && !length(nested))
@@ -341,7 +341,7 @@ DECLARE_SHARED_CACHE(loot_type_hashes, GLOBAL_PROC_REF(build_loot_type_hash), SC
 		nested += resolve_loot(loc, entry, null, rng)
 		return
 	if(resolver)
-		call(resolver)(loc, entry, null)
+		PLANNED_CALL_GLOBAL(resolver)(loc, entry, null) // map_resolver()'s proc-ref slot
 		return
 	direct += new entry(loc)
 
