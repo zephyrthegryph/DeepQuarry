@@ -4,7 +4,7 @@
 /datum/b4_key_probe
 	var/hits = 0
 
-/datum/b4_key_probe/proc/on_key(list/keys)
+/datum/b4_key_probe/proc/on_key(datum/source, list/keys)
 	hits++
 
 /// Observes `key` on `source` with a fresh probe (dropped with the test's allocations).
