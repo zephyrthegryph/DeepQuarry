@@ -3708,7 +3708,6 @@ unproven	code/content/xenoarcheaology/artifacts/replicator.dm	spawn_progress_tim
 unproven	code/content/xenoarcheaology/artifacts/replicator.dm	STAMP(src, last_process_time, CLOCK_WORLD)
 unproven	code/content/xenoarcheaology/boulder.dm	COOLDOWN_START(src, dig_cooldown, P.digspeed)
 unproven	code/content/xenoarcheaology/effect.dm	STAMP(src, last_activation, CLOCK_WORLD)
-unproven	code/content/xenoarcheaology/effect_master.dm	my_effect.set_artifact_id(artifact_id)
 unproven	code/content/xenoarcheaology/effects/cell.dm	COOLDOWN_START(src, message_cooldown, (1 MINUTE))
 unproven	code/content/xenoarcheaology/effects/electric_field.dm	COOLDOWN_START(src, use_cooldown, use_delay)
 unproven	code/content/xenoarcheaology/effects/electric_field.dm	COOLDOWN_START(src, use_cooldown, use_delay)
@@ -3749,7 +3748,6 @@ unproven	code/content/xenoarcheaology/tools/suspension_generator.dm	anom.move_ch
 unproven	code/content/xenoarcheaology/tools/tools.dm	STAMP(src, last_scan_time, CLOCK_WORLD)
 unproven	code/content/xenoarcheaology/tools/tools.dm	STAMP(src, last_repopulation_time, CLOCK_WORLD)
 unproven	code/content/xenoarcheaology/tools/tools.dm	D.time = stationtime2text()
-unproven	code/content/xenoarcheaology/tools/tools.dm	D.material = M.mineral() ? M.mineral().display_name : "Rock"
 unproven	code/content/xenoarcheaology/tools/tools.dm	D.material = get_responsive_reagent(F.find_type)
 unproven	code/content/xenoarcheaology/tools/tools.dm	D.time = stationtime2text()
 unproven	code/content/xenoarcheaology/tools/tools.dm	set_frequency(new_frequency)
@@ -4757,7 +4755,6 @@ unproven	code/world/systems/garbage.dm	trash.destroy_time += destroy_elapsed
 unproven	code/world/systems/garbage.dm	trash.destroy_max = max(trash.destroy_max, destroy_elapsed)
 unproven	code/world/systems/garbage.dm	trash.destroy_max = max(trash.destroy_max, destroy_elapsed)
 unproven	code/world/systems/internal_wiki.dm	cur_donation += paying_amount
-unproven	code/world/systems/internal_wiki.dm	title = O.display_name
 unproven	code/world/systems/internal_wiki.dm	title = M.display_name + " " + M.sheet_singular_name
 unproven	code/world/systems/internal_wiki.dm	title = S.display_name
 unproven	code/world/systems/internal_wiki.dm	title = recipe["Result"]

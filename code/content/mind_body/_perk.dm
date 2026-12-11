@@ -23,7 +23,7 @@
 	var/perk_kind = PERK_KIND_MIND as text
 
 	/// PERK_CATEGORY_* id of the parent category. Pool draws this on lookup.
-	var/category = null
+	var/category = null as text|null
 
 	/// PERK_TREE_* id of the visual grouping the perk lives in.
 	var/tree = null as text|null

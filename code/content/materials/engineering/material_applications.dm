@@ -268,7 +268,7 @@ GLOBAL_LIST_EMPTY(pristine_blueprint_effects)
 			. += span_notice("Engineered from <b>[material.display_name]</b> for [build.profile].")
 
 /obj/machinery/portable_atmospherics/canister
-	var/pressure_liner_material_id
+	var/pressure_liner_material_id as text|null
 
 /obj/machinery/portable_atmospherics/canister/examine(mob/user)
 	. = ..()

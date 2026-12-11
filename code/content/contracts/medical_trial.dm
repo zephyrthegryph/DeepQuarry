@@ -415,7 +415,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 	var/consent_evidence_id
 	var/consent_withdrawn = FALSE as num
 	var/clinician_account
-	var/subject_account
+	var/subject_account as num|null
 	var/coverup_contract_offered = FALSE as num
 	var/corpse_contract_offered = FALSE as num
 	var/dose = 0 as num

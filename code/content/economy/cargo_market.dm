@@ -270,7 +270,7 @@ TYPE_TABLE(/datum/cargo_market_counterparty/veymed, buyer_profiles, list(/datum/
 
 /datum/cargo_market_listing
 	var/id as text|null
-	var/counterparty_id
+	var/counterparty_id as text|null
 	var/datum/supply_pack/pack
 	var/unit_price = 0 as num
 	var/stock = 0 as num
@@ -282,7 +282,7 @@ TYPE_TABLE(/datum/cargo_market_counterparty/veymed, buyer_profiles, list(/datum/
 
 /datum/cargo_market_bid
 	var/id as text|null
-	var/counterparty_id
+	var/counterparty_id as text|null
 	var/datum/cargo_market_profile/profile
 	var/target_units = 0 as num
 	var/fulfilled_units = 0 as num
@@ -325,7 +325,7 @@ CAPABILITIES(/datum/cargo_market_bid)
 /obj/structure/closet/crate
 	/// Optional routing selected at the Cargo console. Unmatched contents still
 	/// receive the ordinary spot-market price rather than being destroyed.
-	var/cargo_market_bid_id
+	var/cargo_market_bid_id as text|null
 	var/cargo_market_router_account = 0 as num
 	var/cargo_market_contract_key
 

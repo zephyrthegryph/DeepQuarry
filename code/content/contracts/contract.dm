@@ -174,7 +174,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 
 /datum/contract
 	var/id as text|null
-	var/definition_id
+	var/definition_id as text|null
 	var/title = "Untitled contract" as text
 	var/description = "" as text
 	var/scope = CONTRACT_SCOPE_STATION as text

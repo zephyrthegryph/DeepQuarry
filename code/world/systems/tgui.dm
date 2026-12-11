@@ -14,7 +14,7 @@
 /// later live build cannot mix their shell runtime with another build's chunks.
 /datum/tgui_asset_generation
 	var/id as text|null
-	var/basehtml
+	var/basehtml as text|null
 	var/list/chunk_manifest
 	var/list/chunk_files
 	var/list/window_geometry_manifest

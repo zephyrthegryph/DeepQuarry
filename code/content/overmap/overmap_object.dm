@@ -6,7 +6,7 @@
 	/// If set to TRUE will show up on ship sensors for detailed scans
 	var/scannable as num|null
 	/// Description for scans
-	var/scanner_desc
+	var/scanner_desc as text|null
 
 	/// Icon file to use for skybox
 	var/skybox_icon

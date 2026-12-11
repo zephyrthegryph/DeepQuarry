@@ -37,7 +37,7 @@
 	/// Set after an async render failed: the next render uses getFlatIcon for every direction.
 	var/preview_force_sync = FALSE as num
 	/// Why the most recent direction fell back to getFlatIcon, for debugging.
-	var/last_preview_fallback
+	var/last_preview_fallback as text|null
 
 /// rust-g won't create output directories, so make sure ours exist.
 /proc/preview_ensure_dirs()

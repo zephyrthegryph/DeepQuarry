@@ -390,8 +390,8 @@ CAPABILITIES(/datum/prompt/text/air_control_sensor_name)
 	frequency = PUBLIC_LOW_FREQ
 	name = "Large Tank Computer"
 	desc = "Controls various devices for managing a gas tank."
-	var/input_tag
-	var/output_tag
+	var/input_tag as text|null
+	var/output_tag as text|null
 	var/list/input_info
 	var/list/output_info
 	var/input_flow_setting = 200 as num
@@ -531,8 +531,8 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 /obj/machinery/computer/general_air_control/supermatter_core
 	icon = 'icons/obj/computer.dmi'
 	frequency = ENGINE_FREQ
-	var/input_tag
-	var/output_tag
+	var/input_tag as text|null
+	var/output_tag as text|null
 	var/list/input_info
 	var/list/output_info
 	var/input_flow_setting = 700 as num

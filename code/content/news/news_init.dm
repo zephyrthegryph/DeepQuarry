@@ -9,7 +9,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lore/news)
 /datum/lore/news
 	var/tmp/datum/feed_channel/station_newspaper
 	var/datum/lore/codex/category/main_news/news_codex
-	var/newsindex
+	var/newsindex as num|null
 
 /datum/lore/news/New()
 	..()

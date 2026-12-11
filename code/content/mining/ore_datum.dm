@@ -1,6 +1,6 @@
 /datum/ore
 	var/name as text|null
-	var/display_name
+	var/display_name as text|null
 	var/alloy as num|null
 	var/smelts_to as text|null
 	var/compresses_to as text|null

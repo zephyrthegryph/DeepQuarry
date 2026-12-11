@@ -83,7 +83,7 @@
 	var/check_all = FALSE as num		//If active, will fire on anything, including synthetics.
 	var/ailock = FALSE as num 			// AI cannot use this
 	var/check_down = FALSE as num		//If active, will shoot to kill when lethals are also on
-	var/faction = null			//if set, will not fire at people in the same faction for any reason.
+	var/faction = null as text|null			//if set, will not fire at people in the same faction for any reason.
 
 	var/attacked = FALSE as num		//if set to TRUE, the turret gets pissed off and shoots at people nearby (unless they have sec access!)
 

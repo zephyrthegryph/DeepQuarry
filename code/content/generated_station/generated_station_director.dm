@@ -20,7 +20,7 @@ CAPABILITIES(/datum/generated_station_knowledge_report)
 	var/id as text|null
 	var/department_id
 	var/list/member_ids
-	var/active_order_id
+	var/active_order_id as text|null
 
 /datum/generated_station_squad/New()
 	..()
@@ -34,7 +34,7 @@ CAPABILITIES(/datum/generated_station_knowledge_report)
 
 /datum/generated_station_order
 	var/id as text|null
-	var/squad_id
+	var/squad_id as text|null
 	var/report_id
 	var/kind
 	var/global_coordination = FALSE as num

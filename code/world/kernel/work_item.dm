@@ -17,7 +17,7 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 /datum/work_item
 	/// Display name for the profiler; defaults to the handler.
-	var/name
+	var/name as text|null
 	/// "[owner_type]:[handler]", set by kernel_register_work(). `after` may name it.
 	var/key
 	/// The tick ledger category the item's runs are charged to (measure/ledger.dm), set when it is registered.
