@@ -31,7 +31,7 @@
 /datum/event2/event/grid_check
 
 /// The turbine being pushed the hardest: it sends the power spike.
-/datum/event2/event/grid_check/proc/most_stressed_turbine()
+/datum/event2/event/grid_check/proc/most_stressed_turbine() as /obj/machinery/power/generator
 	var/obj/machinery/power/generator/most_stressed = null
 	for(var/obj/machinery/power/generator/turbine as anything in REGISTRY_MEMBERS(REGISTRY_TURBINES))
 		if(!most_stressed || turbine.effective_gen > most_stressed.effective_gen)

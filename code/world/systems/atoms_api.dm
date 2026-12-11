@@ -12,7 +12,7 @@
 	materialize_suppressed--
 
 /// Sets the state atoms are created in; returns the previous one.
-/datum/system/atoms/proc/set_atom_initialized(state)
+/datum/system/atoms/proc/set_atom_initialized(state as num)
 	. = atom_initialized
 	atom_initialized = state
 
@@ -30,7 +30,7 @@
 	return length(deferred_resolvers) > 0
 
 /// Sets the system's initialization state (INITIALIZATION_*; INITIALIZE_IMMEDIATE types borrow INNEW_MAPLOAD while they initialize).
-/datum/system/atoms/proc/change_initialized(state)
+/datum/system/atoms/proc/change_initialized(state as num)
 	initialized = state
 
 /// The system's initialization state (INITIALIZATION_*; TRUE/FALSE-like until it has run).

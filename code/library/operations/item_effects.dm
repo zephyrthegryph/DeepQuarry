@@ -150,8 +150,7 @@
 	return FALSE
 
 /// Splits `n` units off a stack item into a new item (the original keeps the rest).
-/proc/op_split_units(obj/item/I, n)
-	RETURN_TYPE(/obj/item)
+/proc/op_split_units(obj/item/I, n) as /obj/item
 	if(istype(I, /obj/item/stack))
 		var/obj/item/stack/S = I
 		return S.split(n)

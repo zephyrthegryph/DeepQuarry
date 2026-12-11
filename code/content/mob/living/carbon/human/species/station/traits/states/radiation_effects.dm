@@ -345,8 +345,7 @@ CAPABILITIES(/datum/trait_state/radiation_effects)
 		return TRUE
 	return HOOK_DECLINE
 
-/mob/living/proc/get_radiation_state()
-	RETURN_TYPE(/datum/trait_state/radiation_effects)
+/mob/living/proc/get_radiation_state() as /datum/trait_state/radiation_effects
 	return get_trait_state(/datum/trait_state/radiation_effects)
 
 //Subtypes

@@ -114,7 +114,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	/// Materialize: list(target, blob) pairs whose vars are applied once the tree exists.
 	var/list/pending
 
-/datum/state_context/New(flags)
+/datum/state_context/New(flags as num)
 	..()
 	src.flags = flags
 
@@ -331,7 +331,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 		return null
 	return path
 
-/datum/state_context/proc/materialize_root(list/blob, loc)
+/datum/state_context/proc/materialize_root(list/blob, loc) as /datum
 	by_id = list()
 	pending = list()
 	var/datum/D = create_tree(blob, loc, "")
@@ -360,7 +360,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	return !errors
 
 /// Creates the object for `blob` and, recursively, its contents. Vars are applied later.
-/datum/state_context/proc/create_tree(list/blob, loc, id)
+/datum/state_context/proc/create_tree(list/blob, loc, id) as /datum
 	var/path = migrate_blob(blob)
 	if(!path)
 		return null
@@ -552,7 +552,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	D.state_post_apply(blob, NONE)
 
 /// A datum from a nested blob (the owned codec): new, then its vars.
-/datum/state_context/proc/materialize_datum(list/blob)
+/datum/state_context/proc/materialize_datum(list/blob) as /datum
 	var/path = migrate_blob(blob)
 	if(!path)
 		return null
@@ -616,8 +616,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	var/datum/ledger/L = ledger_peek(A)
 	return L ? L.ordered() : A.contents
 
-/proc/state_registry_adapter()
-	RETURN_TYPE(/datum/state_registry_adapter)
+/proc/state_registry_adapter() as /datum/state_registry_adapter
 	if(!GLOB.state_registry_adapter)
 		GLOB.state_registry_adapter = new /datum/state_registry_adapter
 	return GLOB.state_registry_adapter

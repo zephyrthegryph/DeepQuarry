@@ -71,7 +71,7 @@ GLOBAL_LIST_INIT(sakimm_loot_types, list(
 
 /// Find the nearest covetable, unanchored, unowned item outside the sakimm's
 /// hoard radius. Returns null if the sakimm already holds something.
-/proc/sakimm_find_loot(mob/living/simple_mob/animal/sif/sakimm/S, range = 7)
+/proc/sakimm_find_loot(mob/living/simple_mob/animal/sif/sakimm/S, range = 7 as num)
 	if(!istype(S) || S.get_active_hand())
 		return null
 	var/turf/home = S.ai_brain?.home_turf()

@@ -26,8 +26,7 @@
 	max_symptoms = 2
 
 /// The swarm's working refactory, or null.
-/datum/affliction/nanite/proc/refactory()
-	RETURN_TYPE(/obj/item/organ/internal/nano/refactory)
+/datum/affliction/nanite/proc/refactory() as /obj/item/organ/internal/nano/refactory
 	return owner?.nano_get_refactory()
 
 /// Severity drift this tick from the swarm's own state (positive worsens).

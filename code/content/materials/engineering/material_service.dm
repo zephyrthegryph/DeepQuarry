@@ -44,7 +44,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 
 /// Single admission point for material simulation. Callers report a physical
 /// event and normalized severity; they never decide lifecycle from their type.
-/obj/proc/material_service_event(event, severity = 0, observed_temperature)
+/obj/proc/material_service_event(event, severity = 0, observed_temperature) as /datum/material_service
 	if(!has_functional_construction())
 		return
 	var/datum/material_assembly/state = material_assembly_view(src)
@@ -212,7 +212,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	var/active = FALSE as num
 	var/updating = FALSE as num
 	var/electrical_reference_temperature = T20C as num //: num
-	var/thermal_material_id
+	var/thermal_material_id as text|null
 	var/tmp/datum/material/thermal_stock_static
 	var/tmp/datum/material/electrical_stock_static
 	var/thermal_capacity = 1000 as num

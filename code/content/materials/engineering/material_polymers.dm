@@ -89,8 +89,7 @@ GLOBAL_LIST_INIT(polymer_recipes, build_polymer_recipes())
 	return air.get_moles(atmosphere) >= MATERIAL_ROAST_OXYGEN && air.get_moles(/datum/gas/oxygen) < 1
 
 /// The recipe whose makings the furnace holds in its medium and charge, whatever its chamber holds, or null (what a requirement asks: can it be fired with no sheets in it).
-/proc/polymer_recipe_loaded(obj/machinery/material_furnace/furnace)
-	RETURN_TYPE(/datum/polymer_recipe)
+/proc/polymer_recipe_loaded(obj/machinery/material_furnace/furnace) as /datum/polymer_recipe
 	if(!furnace.reagents?.total_volume && !LAZYLEN(furnace.feedstock))
 		return null
 	for(var/recipe_id in GLOB.polymer_recipes)
@@ -100,8 +99,7 @@ GLOBAL_LIST_INIT(polymer_recipes, build_polymer_recipes())
 	return null
 
 /// The recipe the furnace makes now: the makings are in it and its chamber is right, or null.
-/proc/polymer_recipe_for(obj/machinery/material_furnace/furnace)
-	RETURN_TYPE(/datum/polymer_recipe)
+/proc/polymer_recipe_for(obj/machinery/material_furnace/furnace) as /datum/polymer_recipe
 	if(!furnace.reagents?.total_volume && !LAZYLEN(furnace.feedstock))
 		return null
 	for(var/recipe_id in GLOB.polymer_recipes)

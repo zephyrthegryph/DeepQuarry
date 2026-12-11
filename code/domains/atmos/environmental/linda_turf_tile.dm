@@ -46,7 +46,7 @@ CAPABILITIES(/turf/open)
 
 /// A turf made after the map loaded joins the Rust air arena. It makes no mixture: its cell takes its gas from its air
 /// template, and the datum is made when something first reads the air (turf_air()).
-/turf/open/proc/open_air_start(mapload)
+/turf/open/proc/open_air_start(mapload) as num
 	PRIVATE_PROC(TRUE)
 	// A turf made in play (ChangeTurf: a breach, a floor built over space) tells the heat-exchanging pipes standing on it whether they now lie on
 	// space; a map-loaded pipe takes it from its place when it is made (its in_space preset).
@@ -69,8 +69,7 @@ CAPABILITIES(/turf/open)
 /// in the Rust arena already holds its gas there (from its air template, air_template()): the new datum is bound to
 /// that cell. Read before registration, the datum is a copy of the template, and registration moves it into the cell.
 PROC_SUMMARY(/turf/open/proc/turf_air, reads = list(nameof(_air), nameof(blocks_air))) // the air datum, made on first read; its gas is Rust's
-/turf/open/proc/turf_air()
-	RETURN_TYPE(/datum/gas_mixture)
+/turf/open/proc/turf_air() as /datum/gas_mixture
 	if(_air || blocks_air)
 		return _air
 	if(immutable_atmos)
@@ -173,7 +172,7 @@ GLOBAL_VAR_INIT(air_turfs_registered_alone, 0)
 	return build_gas_mixture()
 
 /// A fresh mixture from the turf's gas string and temperature.
-/turf/proc/build_gas_mixture()
+/turf/proc/build_gas_mixture() as /datum/gas_mixture
 	PRIVATE_PROC(TRUE)
 	var/datum/gas_mixture/mix = SSair.parse_gas_string(initial_gas_mix, /datum/gas_mixture/turf)
 
@@ -325,7 +324,7 @@ GLOBAL_VAR_INIT(air_turfs_registered_alone, 0)
 // SSair.high_pressure_delta, which the SSAIR_HIGHPRESSURE fire() step drains into
 // high_pressure_movements().
 
-/turf/open/proc/consider_pressure_difference(turf/target_turf, difference)
+/turf/open/proc/consider_pressure_difference(turf/target_turf, difference as num)
 	SSair.high_pressure_delta |= src
 	if(difference > pressure_difference)
 		pressure_direction = get_dir(src, target_turf)
@@ -372,7 +371,7 @@ GLOBAL_VAR_INIT(air_turfs_registered_alone, 0)
 	///How much delta pressure is needed for us to move
 	var/pressure_resistance = 10 as num
 
-/atom/movable/proc/experience_pressure_difference(pressure_difference, direction, pressure_resistance_prob_delta = 0)
+/atom/movable/proc/experience_pressure_difference(pressure_difference, direction, pressure_resistance_prob_delta = 0 as num)
 	var/const/PROBABILITY_OFFSET = 25
 	var/const/PROBABILITY_BASE_PRECENT = 75
 	var/max_force = sqrt(pressure_difference) * (MOVE_FORCE_DEFAULT / 5)

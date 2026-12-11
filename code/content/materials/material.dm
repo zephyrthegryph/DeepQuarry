@@ -156,7 +156,7 @@
 		return new stack_type(target, amount)
 
 // As above.
-/datum/material/proc/place_shard(turf/target)
+/datum/material/proc/place_shard(turf/target) as /obj/item/material/shard
 	if(shard_type)
 		return new /obj/item/material/shard(target, src.name)
 

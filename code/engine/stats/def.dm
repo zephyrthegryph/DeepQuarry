@@ -170,8 +170,7 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 		GLOB.stat_defs_by_name[immune.name] = immune
 
 /// The declared stat with this id, or null.
-/proc/stat_def_of(id)
-	RETURN_TYPE(/datum/stat_def)
+/proc/stat_def_of(id) as /datum/stat_def
 	if(!islist(GLOB?.stat_defs))
 		return null
 	if(!GLOB.stat_defs_built)
@@ -179,8 +178,7 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 	return GLOB.stat_defs["[id]"]
 
 /// The declared stat of this name, or null.
-/proc/stat_def_named(name)
-	RETURN_TYPE(/datum/stat_def)
+/proc/stat_def_named(name) as /datum/stat_def
 	if(!islist(GLOB?.stat_defs))
 		return null
 	if(!GLOB.stat_defs_built)

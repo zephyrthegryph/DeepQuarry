@@ -44,20 +44,17 @@ CAPABILITIES(/datum/power_grid_registry)
 	owns_many(nameof(owned_grids), /datum/power_grid)
 	ref_many(nameof(by_id), /datum/power_grid)
 
-/proc/power_grid_registry()
-	RETURN_TYPE(/datum/power_grid_registry)
+/proc/power_grid_registry() as /datum/power_grid_registry
 	return SSmachines.power_grid_registry()
 
 /// A pure lookup: a requirement or draw does not create simulation state.
-/proc/power_grid_lookup(id)
-	RETURN_TYPE(/datum/power_grid)
+/proc/power_grid_lookup(id) as /datum/power_grid
 	return id ? power_grid_registry()?.lookup(id) : null
 
 /proc/power_grid_identity_key(id)
 	return "power_grid:[num2text(id, 20)]"
 
-/datum/power_grid_registry/proc/lookup(id)
-	RETURN_TYPE(/datum/power_grid)
+/datum/power_grid_registry/proc/lookup(id) as /datum/power_grid
 	return by_id?[id]
 
 /datum/power_grid_registry/proc/ids()
@@ -106,8 +103,7 @@ CAPABILITIES(/datum/power_grid_registry)
 		drop(id)
 
 /// Explicit ensure for writers and network binding, not a requirement read.
-/proc/power_grid(id)
-	RETURN_TYPE(/datum/power_grid)
+/proc/power_grid(id) as /datum/power_grid
 	if(!id)
 		return null
 	var/datum/power_grid/grid = power_grid_lookup(id)
@@ -141,7 +137,7 @@ CAPABILITIES(/datum/power_grid_registry)
 /datum/power_grid/proc/apply_native_sample(list/info)
 	return state_batch(src, PROC_REF(write_native_sample), list(info))
 
-/datum/power_grid/proc/write_native_sample(list/info)
+/datum/power_grid/proc/write_native_sample(list/info) as num
 	set_avail(info[1])
 	set_load(info[2])
 	set_brownout(!!info[3])
@@ -200,8 +196,7 @@ PROC_SUMMARY(/proc/vg_power_region_read)
 	return grid.material_problem || grid.problem_timed
 
 /// The machines bound to region `id` (do not modify).
-/proc/power_grid_nodes(id)
-	RETURN_TYPE(/list)
+/proc/power_grid_nodes(id) as /list
 	var/datum/power_grid/grid = power_grid_lookup(id)
 	return grid?.nodes || list()
 
@@ -275,7 +270,7 @@ PROC_SUMMARY(/proc/vg_power_region_read)
 // ---- detached test grids ----------------------------------------------------
 
 /// A detached grid holding `avail` W that Rust never sees (tests). Returns its id.
-/proc/power_test_grid(avail = 0)
+/proc/power_test_grid(avail = 0 as num)
 	var/id = SSmachines.next_test_grid_id()
 	var/datum/power_grid/grid = power_grid(id)
 	grid.set_avail(avail)
@@ -286,7 +281,7 @@ PROC_SUMMARY(/proc/vg_power_region_read)
 	grid.set_brownout(!!value)
 
 /// Puts `M` on detached grid `id` without a Rust node.
-/proc/power_test_join(id, obj/machinery/power/M)
+/proc/power_test_join(id as num, obj/machinery/power/M)
 	var/old = M.power_region
 	M.set_power_region(id)
 	power_grid_move_node(M, old, id)
@@ -319,7 +314,7 @@ PROC_SUMMARY(/proc/vg_power_region_read)
 CAPABILITIES(/datum/material_power_overlay)
 	owns_one(nameof(material_graph), /datum/material_power_graph)
 
-/datum/material_power_overlay/New(id)
+/datum/material_power_overlay/New(id as num)
 	region_id = id
 	..()
 
@@ -373,7 +368,7 @@ CAPABILITIES(/datum/material_power_overlay)
 /// One overlay step: settle heat for the last interval, solve, and pay the
 /// resistive loss from the grid. FALSE when the region holds no engineered
 /// conductor any more (the caller drops the overlay).
-/datum/material_power_overlay/proc/process_material_network()
+/datum/material_power_overlay/proc/process_material_network() as num
 	var/elapsed_seconds = last_material_process ? max(ELAPSED(src, last_material_process, CLOCK_WORLD) / (1 SECONDS), 0.1) : 1
 	STAMP(src, last_material_process, CLOCK_WORLD)
 	if(material_cache_dirty)

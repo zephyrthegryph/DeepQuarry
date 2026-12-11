@@ -201,7 +201,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/digital)
 	if(power_lost())
 		look.state("valve[open]nopower")
 
-/obj/machinery/atmospherics/valve/digital/proc/set_frequency(new_frequency)
+/obj/machinery/atmospherics/valve/digital/proc/set_frequency(new_frequency as num)
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)

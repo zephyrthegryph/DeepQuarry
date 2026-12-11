@@ -109,8 +109,7 @@
 	return ui
 
 /// The tgui state the host's interface() declares: its `state` (a state global's name, or a state), else ADMIN_STATE of its `rights`, else null.
-/proc/interface_state(datum/host)
-	RETURN_TYPE(/datum/tgui_state)
+/proc/interface_state(datum/host) as /datum/tgui_state
 	var/datum/entry/declared = present_interface(host)
 	if(!declared)
 		return null

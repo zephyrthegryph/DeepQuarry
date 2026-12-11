@@ -62,8 +62,7 @@
 	complication_amount = 15
 
 /// The crooked fracture on the limb, if it has one.
-/datum/surgical_step/rebreak_bone/proc/crooked_fracture(mob/living/carbon/human/target, obj/item/organ/external/part)
-	RETURN_TYPE(/datum/affliction/malunion)
+/datum/surgical_step/rebreak_bone/proc/crooked_fracture(mob/living/carbon/human/target, obj/item/organ/external/part) as /datum/affliction/malunion
 	return target.body.find_affliction(/datum/affliction/malunion, part)
 
 /datum/surgical_step/rebreak_bone/is_needed(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool)

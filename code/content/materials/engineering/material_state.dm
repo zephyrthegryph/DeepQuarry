@@ -143,13 +143,11 @@ CAPABILITIES(/datum/material_build)
 	recoil_delta = saved?["recoil"] || 0
 
 /// O's assembly record, or null when it has none.
-/proc/material_assembly_of(obj/O)
-	RETURN_TYPE(/datum/material_assembly)
+/proc/material_assembly_of(obj/O) as /datum/material_assembly
 	return capability_data(O)?[/datum/material_assembly]
 
 /// O's assembly record to read: the shared pristine record when it has none (never write through it).
-/proc/material_assembly_view(obj/O)
-	RETURN_TYPE(/datum/material_assembly)
+/proc/material_assembly_view(obj/O) as /datum/material_assembly
 	var/static/datum/material_assembly/pristine = new
 	return capability_data(O)?[/datum/material_assembly] || pristine
 
@@ -163,26 +161,22 @@ CAPABILITIES(/datum/material_build)
 	return assembly
 
 /// O's material service, or null when it has not been admitted to continuous exposure.
-/proc/material_service_of(obj/O)
-	RETURN_TYPE(/datum/material_service)
+/proc/material_service_of(obj/O) as /datum/material_service
 	var/datum/material_assembly/assembly = capability_data(O)?[/datum/material_assembly]
 	return assembly?.service
 
 /// O's build record, or null when it has none.
-/proc/material_build_of(obj/O)
-	RETURN_TYPE(/datum/material_build)
+/proc/material_build_of(obj/O) as /datum/material_build
 	return capability_data(O)?[/datum/material_build]
 
 /// O's build record to read: the shared pristine record when it has none (never write through it).
-/proc/material_build_view(obj/O)
+/proc/material_build_view(obj/O) as /datum/material_build
 	READS_FROM() // an item's build record is asked when it is used, never cached
-	RETURN_TYPE(/datum/material_build)
 	var/static/datum/material_build/pristine = new
 	return capability_data(O)?[/datum/material_build] || pristine
 
 /// O's build record, made when it has none: the one way to write build state.
-/proc/material_build(obj/O)
-	RETURN_TYPE(/datum/material_build)
+/proc/material_build(obj/O) as /datum/material_build
 	var/datum/material_build/build = capability_data(O)?[/datum/material_build]
 	if(!build)
 		build = new

@@ -46,7 +46,7 @@ CAPABILITIES(/datum/system/job)
 		load_camp_lists()
 	// end
 
-/datum/system/job/proc/setup_occupations(faction = FACTION_STATION)
+/datum/system/job/proc/setup_occupations(faction = FACTION_STATION) as num
 	occupations.Cut()
 	occupation_with_excludes.Cut()
 	var/list/all_jobs = subtypesof(/datum/job)
@@ -172,7 +172,7 @@ CAPABILITIES(/datum/system/job)
 	if(debug_messages)
 		log_world("JOB DEBUG: [message]")
 
-/datum/system/job/proc/assign_role(mob/new_player/player, rank, latejoin = FALSE)
+/datum/system/job/proc/assign_role(mob/new_player/player, rank, latejoin = FALSE as num) as num
 	job_debug_message("Running AR, Player: [player], Rank: [rank], LJ: [latejoin]")
 	if(player && player.mind && rank)
 		var/datum/job/job = get_job(rank)
@@ -204,7 +204,7 @@ CAPABILITIES(/datum/system/job)
 	job_debug_message("AR has failed, Player: [player], Rank: [rank]")
 	return FALSE
 
-/datum/system/job/proc/free_role(rank)	//making additional slot on the fly
+/datum/system/job/proc/free_role(rank) as num	//making additional slot on the fly
 	var/datum/job/job = get_job(rank)
 	if(job && job.total_positions != -1)
 		job.total_positions++
@@ -294,7 +294,7 @@ CAPABILITIES(/datum/system/job)
 	return
 
 ///This proc is called before the level loop of DivideOccupations() and will try to select a head, ignoring ALL non-head preferences for every level until it locates a head or runs out of levels to check
-/datum/system/job/proc/fill_head_position()
+/datum/system/job/proc/fill_head_position() as num
 	for(var/level = 1 to 3)
 		for(var/command_position in SSjob.get_job_titles_in_department(DEPARTMENT_COMMAND))
 			var/datum/job/job = get_job(command_position)
@@ -348,7 +348,7 @@ CAPABILITIES(/datum/system/job)
  *  fills var "assigned_role" for all ready players.
  *  This proc must not have any side effect besides of modifying "assigned_role".
  **/
-/datum/system/job/proc/divide_occupations()
+/datum/system/job/proc/divide_occupations() as num
 	//Setup new player list and get the jobs list
 	job_debug_message("Running DO")
 	setup_occupations()
@@ -460,7 +460,7 @@ CAPABILITIES(/datum/system/job)
 
 /// The free roundstart landmarks for a job: the ones named for its title, else the ones named for one of its alt titles
 /// (maps name some landmarks for an alt title, such as "Barista").
-/datum/system/job/proc/roundstart_spawns_for(rank, datum/job/job, include_occupied = FALSE, list/candidates = null)
+/datum/system/job/proc/roundstart_spawns_for(rank, datum/job/job, include_occupied = FALSE as num, list/candidates = null)
 	var/list/exact = list()
 	var/list/by_alt = list()
 	for(var/obj/effect/landmark/start/sloc in (candidates || REGISTRY_MEMBERS(REGISTRY_LANDMARKS)))
@@ -472,7 +472,7 @@ CAPABILITIES(/datum/system/job)
 			by_alt += sloc
 	return length(exact) ? exact : by_alt
 
-/datum/system/job/proc/equip_rank(mob/living/carbon/human/human_mob, rank, joined_late = 0, announce = TRUE)
+/datum/system/job/proc/equip_rank(mob/living/carbon/human/human_mob, rank, joined_late = 0 as num, announce = TRUE as num)
 	if(!human_mob)
 		return null
 
@@ -796,8 +796,7 @@ CAPABILITIES(/datum/system/job)
 		feedback_add_details("job_preferences",tmp_str)
 
 /// The living players a late joiner may spawn into as prey (willing, awake, on the vorespawn levels).
-/datum/system/job/proc/vorespawn_preds()
-	RETURN_TYPE(/list)
+/datum/system/job/proc/vorespawn_preds() as /list
 	var/list/preds = list()
 	for(var/client/current_client in GLOB.clients)
 		if(!isliving(current_client.mob))
@@ -813,8 +812,7 @@ CAPABILITIES(/datum/system/job)
 	return preds
 
 /// The living players a late joiner may spawn onto as a pred (willing, awake, on the vorespawn levels).
-/datum/system/job/proc/vorespawn_preys()
-	RETURN_TYPE(/list)
+/datum/system/job/proc/vorespawn_preys() as /list
 	var/list/preys = list()
 	for(var/client/current_client in GLOB.clients)
 		if(!isliving(current_client.mob))
@@ -830,8 +828,7 @@ CAPABILITIES(/datum/system/job)
 	return preys
 
 /// The names the join questions show for `mobs` (the answer is found again by its place in the list).
-/datum/system/job/proc/vorespawn_names(list/mobs)
-	RETURN_TYPE(/list)
+/datum/system/job/proc/vorespawn_names(list/mobs) as /list
 	var/list/names = list()
 	for(var/mob/living/current_mob as anything in mobs)
 		names += current_mob.real_name
@@ -919,7 +916,7 @@ CAPABILITIES(/datum/system/job)
 	var/cancel_answer
 
 /// Asks `answerer` (the pred, prey or carrier) to let `joiner` in; the joiner's do_late_spawn() runs again with the answer.
-/datum/system/job/proc/late_spawn_ask_consent(mob/new_player/joiner, mob/living/answerer, rank, list/answers, question, cancel_answer = null, timeout = 0)
+/datum/system/job/proc/late_spawn_ask_consent(mob/new_player/joiner, mob/living/answerer, rank, list/answers, question, cancel_answer = null, timeout = 0 as num)
 	open_request(joiner, /datum/prompt/choice/late_spawn_consent, TYPE_PROC_REF(/mob/new_player, late_spawn_consented), answerer = answerer, question = question, choices = list("No", "Yes"), rank = rank, answers = answers, cancel_answer = cancel_answer, timeout = timeout)
 
 /// Where a late joiner spawns. The vore and item spawnpoints ask the joiner first (the join op's questions, code/modules/tgui/modules/late_choices.dm,

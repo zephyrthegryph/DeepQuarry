@@ -64,8 +64,7 @@ CAPABILITIES(/datum/trait_state/weaver)
 
 	weave.tgui_interact(src)
 
-/mob/living/proc/get_weaver_state()
-	RETURN_TYPE(/datum/trait_state/weaver)
+/mob/living/proc/get_weaver_state() as /datum/trait_state/weaver
 	return get_trait_state(/datum/trait_state/weaver)
 
 /// /datum/trait_state/weaver's window data.

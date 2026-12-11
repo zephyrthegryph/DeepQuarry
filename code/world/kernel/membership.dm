@@ -45,8 +45,7 @@
 
 /// The store's member list for `key`, created (empty) if no member joined yet. The store keeps this one list for
 /// the key for good, so a caller may hold it (a work item checks it for an empty sweep without a call).
-/proc/member_list_for(key)
-	RETURN_TYPE(/list)
+/proc/member_list_for(key) as /list
 	key = member_key(key)
 	if(!key)
 		return null
@@ -113,7 +112,7 @@
 
 /// Removes `source`'s hold on `member` in `key` (null: the anonymous source; `all`: every source). Returns TRUE
 /// when the member left `key` (its last source went), so on_leave() should run.
-/proc/member_leave(key, datum/member, source = null, all = FALSE)
+/proc/member_leave(key, datum/member, source = null, all = FALSE as num)
 	key = member_key(key)
 	var/datum/kernel_membership/M = kernel_membership()
 	var/list/index = M.index_by_key[key]
@@ -177,8 +176,7 @@
 
 /// The members of `key`, in join order. The store's own list: read it, never write it. With `role`, the members
 /// holding that role instead.
-/proc/members_of(key, role = null)
-	RETURN_TYPE(/list)
+/proc/members_of(key, role = null) as /list
 	key = member_key(key)
 	var/datum/kernel_membership/M = kernel_membership()
 	if(isnull(role))

@@ -87,7 +87,7 @@ CAPABILITIES(/datum/controller/kernel)
 /// One generation of the loop, for init stage `init_stage`. Returns KERNEL_LOOP_RTN_NEWSTAGES when a later stage completed
 /// (so start_loop() takes it up), KERNEL_LOOP_RTN_GRACEFUL_EXIT when superseded, or falls out with a negative number when it
 /// must be restarted. The kernel carries the values the rest of the game reads.
-/datum/controller/kernel/proc/loop(generation, init_stage)
+/datum/controller/kernel/proc/loop(generation, init_stage) as num
 	. = -1
 	Kernel.init_timeofday = REALTIMEOFDAY
 	Kernel.init_time = world.time // ALLOW(sys_world_time_write): the kernel loop's own bookkeeping (drift, restart rate limit), not an entity expiry

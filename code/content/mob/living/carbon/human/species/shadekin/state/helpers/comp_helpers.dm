@@ -1,6 +1,5 @@
 ///Returns the shadekin state datum of the given mob (null if not shadekin)
-/mob/living/proc/get_shadekin_state()
-	RETURN_TYPE(/datum/shadekin)
+/mob/living/proc/get_shadekin_state() as /datum/shadekin
 	return shadekin
 
 ///Handles the shadekin's HUD updates.

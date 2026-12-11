@@ -9,8 +9,7 @@
 
 STATIC_ENTRY(buckle_rules)
 
-/proc/buckle_rules(movable = null, dir = null, lying = null, require_restraints = null, max_mobs = null)
-	RETURN_TYPE(/datum/entry)
+/proc/buckle_rules(movable = null, dir = null, lying = null, require_restraints = null, max_mobs = null) as /datum/entry
 	return entry_make(ENTRY_BUCKLE_RULES, null, list("movable" = movable, "dir" = dir, "lying" = lying, "require_restraints" = require_restraints, "max_mobs" = max_mobs))
 
 /datum/type_trait/buckle_rules

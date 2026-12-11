@@ -117,8 +117,7 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 		return
 	rel_set(src, nameof(occupant), L)
 
-/obj/machinery/dna_scannernew/proc/get_occupant()
-	RETURN_TYPE(/mob/living)
+/obj/machinery/dna_scannernew/proc/get_occupant() as /mob/living
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return occupant
 
@@ -421,7 +420,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 		arr += "[i]:[EncodeDNABlock(buffer[i])]"
 	return arr
 
-/obj/machinery/computer/scan_consolenew/proc/setInjectorBlock(obj/item/dnainjector/I, blk, datum/transhuman/body_record/buffer) // Traitgenes Stores the entire body record
+/obj/machinery/computer/scan_consolenew/proc/setInjectorBlock(obj/item/dnainjector/I, blk, datum/transhuman/body_record/buffer) as num // Traitgenes Stores the entire body record
 	var/pos = findtext(blk,":")
 	if(!pos) return 0
 	var/id = text2num(copytext(blk,1,pos))
@@ -761,7 +760,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
  * * buffer_id - The ID of the buffer
  * * copy_buffer - Whether the injector should copy the buffer contents
  */
-/obj/machinery/computer/scan_consolenew/proc/create_injector(buffer_id, copy_buffer = FALSE)
+/obj/machinery/computer/scan_consolenew/proc/create_injector(buffer_id, copy_buffer = FALSE) as /obj/item/dnainjector
 	if(buffer_id < 1 || buffer_id > length(buffers))
 		return
 

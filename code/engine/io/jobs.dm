@@ -158,8 +158,7 @@
 		return list(null, "rustg job failed: [raw]")
 	return list(raw, null)
 
-/proc/io_backend(backend_type)
-	RETURN_TYPE(/datum/io_backend)
+/proc/io_backend(backend_type) as /datum/io_backend
 	var/static/list/backends = list()
 	var/datum/io_backend/K = backends[backend_type]
 	if(!K && ispath(backend_type, /datum/io_backend))
@@ -200,7 +199,7 @@ CAPABILITIES(/datum/io_lane)
 #define IO_STAT_LAT_TOTAL 5
 #define IO_STAT_LAT_MAX 6
 
-/datum/io_lane/proc/count_stat(datum/io_backend/K, which, amount = 1)
+/datum/io_lane/proc/count_stat(datum/io_backend/K, which, amount = 1 as num)
 	LAZYINITLIST(stats)
 	var/list/S = stats[K.name]
 	if(!S)

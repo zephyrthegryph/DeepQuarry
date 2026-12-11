@@ -17,7 +17,7 @@ CAPABILITIES_PART(/datum, rules)
 /// ---- Lifecycle (L2) ----
 /// Subscribes `A`'s rules. /atom/on_materialize() calls it. Types whose rules
 /// all watch the heat node wait for their first heat body (`force` skips that).
-/proc/rules_on_materialize(atom/A, force = FALSE)
+/proc/rules_on_materialize(atom/A, force = FALSE as num)
 	var/list/rules = rules_for_type(A.type)
 	if(!rules || (!force && rules_heat_deferred(A.type)))
 		return

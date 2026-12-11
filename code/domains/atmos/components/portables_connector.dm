@@ -127,7 +127,7 @@ CAPABILITIES(/obj/machinery/atmospherics/portables_connector)
 	// they are not permanent network ports.
 	return null
 
-/obj/machinery/atmospherics/portables_connector/proc/rust_attach_external_device(atom/movable/owner)
+/obj/machinery/atmospherics/portables_connector/proc/rust_attach_external_device(atom/movable/owner) as num
 	if(!owner || owner != connected_device || rust_external_port_id || !length(rust_pipe_port_ids))
 		return FALSE
 	var/datum/gas_mixture/external_air = owner.port_network_air()
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/machinery/atmospherics/portables_connector)
 	SSair.rust_commit_pending_pipenets()
 	return TRUE
 
-/obj/machinery/atmospherics/portables_connector/proc/rust_detach_external_device()
+/obj/machinery/atmospherics/portables_connector/proc/rust_detach_external_device() as num
 	if(!rust_external_port_id)
 		return FALSE
 	var/old_port_id = rust_external_port_id

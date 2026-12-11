@@ -177,7 +177,7 @@
 /obj/item/organ/germs()
 	return germ_level
 
-/obj/item/organ/set_germs(value)
+/obj/item/organ/set_germs(value as num)
 	germ_level = value
 
 /obj/item/organ/adjust_germ_level(amount)		// Unless you're setting germ level directly to 0, use this proc instead
@@ -397,7 +397,7 @@
 			adjust_germ_level(-antibiotics * cycles)	// You waited this long to get treated, you don't really deserve this organ
 
 //Adds autopsy data for used_weapon.
-/obj/item/organ/proc/add_autopsy_data(used_weapon, damage)
+/obj/item/organ/proc/add_autopsy_data(used_weapon, damage as num)
 	var/datum/autopsy_data/W = LAZYACCESS(autopsy_data, used_weapon)
 	if(!W)
 		W = new()
@@ -693,7 +693,7 @@ CAPABILITIES(/obj/item/organ)
 		return 0
 	return 1
 
-/obj/item/organ/proc/handle_organ_mod_special(removed = FALSE)	// Called when created, transplanted, and removed.
+/obj/item/organ/proc/handle_organ_mod_special(removed = FALSE as num)	// Called when created, transplanted, and removed.
 	if(!istype(owner))
 		return
 
@@ -729,7 +729,7 @@ CAPABILITIES(/obj/item/organ)
 
 #undef ROBOBODY_WASTE_HEAT_PER_PART
 
-/obj/item/organ/proc/check_verb_compatability()		// Used for determining if an organ should give or remove its verbs. I.E., FBP part in a human, no verbs. If true, keep or add.
+/obj/item/organ/proc/check_verb_compatability() as num		// Used for determining if an organ should give or remove its verbs. I.E., FBP part in a human, no verbs. If true, keep or add.
 	if(owner)
 		if(ishuman(owner))
 			var/mob/living/carbon/human/H = owner

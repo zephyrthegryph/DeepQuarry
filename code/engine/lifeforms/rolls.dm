@@ -46,7 +46,7 @@
 	return roll_gen("weighted", list(weighted))
 
 /// range_of(lo, hi, step = 1): a number in [lo, hi]. `range` is BYOND's own proc and `between` a clamp macro here: the generator is range_of().
-/proc/range_of(lo, hi, step = 1)
+/proc/range_of(lo, hi, step = 1 as num)
 	if(!isnum(lo) || !isnum(hi) || hi < lo)
 		declare_report("range_of([lo], [hi]): needs two numbers, lo <= hi")
 	return roll_gen("range", list(lo, hi, step))
@@ -90,7 +90,7 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 	return text2num(hex, 16) / 16777216
 
 /// An integer in [lo, hi].
-/datum/roller/proc/number(lo = 0, hi = 1)
+/datum/roller/proc/number(lo = 0 as num, hi = 1 as num)
 	if(hi < lo)
 		var/swap = lo
 		lo = hi
@@ -124,7 +124,7 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 	return L[length(L)]
 
 /// A "#RRGGBB" colour, each channel in [lower, upper] (get_random_colour()'s distribution).
-/datum/roller/proc/hex_colour(lower = 0, upper = 255)
+/datum/roller/proc/hex_colour(lower = 0 as num, upper = 255 as num)
 	. = "#"
 	for(var/i in 1 to 3)
 		var/channel = num2hex(number(lower, upper), 2)

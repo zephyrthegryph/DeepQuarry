@@ -18,7 +18,7 @@
 	return !!stat_value_now(E, immune)
 
 /// Holds the status at least this long at this strength; never shortens or weakens. TRUE when a hold is in place.
-/proc/stat_status_at_least(datum/E, stat_id, units, intensity = 1, source = SRC_STATUS)
+/proc/stat_status_at_least(datum/E, stat_id, units, intensity = 1 as num, source = SRC_STATUS)
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	if(!def || !def.units)
 		declare_report("stat_status_at_least([E?.type], [stat_id]): not a status stat (STAT(..., units = ...))")
@@ -28,7 +28,7 @@
 	return hold(E, stat_id, intensity, source, lasts = units * stat_status_unit_ds(def), clock = HOLD_CLOCK_BIO)
 
 /// Sets that source's hold to exactly this amount (hold_until: replaces value and deadline, may shorten); 0 units ends it.
-/proc/stat_status_set(datum/E, stat_id, units, intensity = 1, source = SRC_STATUS)
+/proc/stat_status_set(datum/E, stat_id, units, intensity = 1 as num, source = SRC_STATUS)
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	if(!def || !def.units)
 		declare_report("stat_status_set([E?.type], [stat_id]): not a status stat (STAT(..., units = ...))")

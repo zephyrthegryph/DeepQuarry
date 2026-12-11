@@ -12,8 +12,7 @@
 // on_craft_completion(user, result) on its type (called on the rule's owner instance).
 
 /// The rest of a crafting recipe (everything but the result). An interned entry nested in a transformation()'s `crafted` argument.
-/proc/crafted(reqs = null, parts = null, tool_behaviors = null, tool_paths = null, chem_catalysts = null, machinery = null, build_time = null, category = null, subcategory = null, always_available = null, extra_text = null, one_per_turf = null, material_template = null)
-	RETURN_TYPE(/datum/entry)
+/proc/crafted(reqs = null, parts = null, tool_behaviors = null, tool_paths = null, chem_catalysts = null, machinery = null, build_time = null, category = null, subcategory = null, always_available = null, extra_text = null, one_per_turf = null, material_template = null) as /datum/entry
 	return entry_make(ENTRY_XCRAFTED, null, list("reqs" = reqs, "parts" = parts, "tool_behaviors" = tool_behaviors, "tool_paths" = tool_paths, "chem_catalysts" = chem_catalysts, \
 		"machinery" = machinery, "build_time" = build_time, "category" = category, "subcategory" = subcategory, "always_available" = always_available, \
 		"extra_text" = extra_text, "one_per_turf" = one_per_turf, "material_template" = material_template))
@@ -49,8 +48,7 @@
 	return copy
 
 /// This rule as the crafting window and steps read it: a copy with the requirements split, sorted and the result forbidden as an ingredient.
-/datum/xform/proc/expand_crafted()
-	RETURN_TYPE(/datum/xform)
+/datum/xform/proc/expand_crafted() as /datum/xform
 	var/datum/xform/copy = new
 	copy.rule_type = rule_type
 	copy.medium = medium
@@ -99,15 +97,14 @@
 /// Every crafting recipe, in declaration order. Built on first use (the rules compile at setup; the material registry is read here).
 GLOBAL_LIST_EMPTY(crafting_recipe_list) // list of all table craft recipes
 
-/proc/crafting_recipes()
-	RETURN_TYPE(/list)
+/proc/crafting_recipes() as /list
 	if(!length(GLOB.crafting_recipe_list))
 		for(var/datum/xform/rule as anything in xform_rules_in(MEDIUM_CONTENTS, REGIME_CRAFTING))
 			GLOB.crafting_recipe_list += rule.expand_crafted()
 	return GLOB.crafting_recipe_list
 
 /// Computes the total reagents volume of a recipe's parts.
-/datum/xform/proc/get_parts_reagents_volume()
+/datum/xform/proc/get_parts_reagents_volume() as num
 	. = 0
 	for(var/list/L in parts)
 		for(var/path in L)

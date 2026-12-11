@@ -485,8 +485,7 @@ TYPE_TABLE(/datum/affliction/cardiac_arrhythmia, affliction_stages, list( \
 			return TRUE
 	return FALSE
 
-/mob/living/carbon/human/proc/cardiac_arrhythmia()
-	RETURN_TYPE(/datum/affliction/cardiac_arrhythmia)
+/mob/living/carbon/human/proc/cardiac_arrhythmia() as /datum/affliction/cardiac_arrhythmia
 	return body?.find_affliction(/datum/affliction/cardiac_arrhythmia)
 
 /// Is the heart moving blood? (No heart organ is handled by the pulse code.)

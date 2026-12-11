@@ -66,8 +66,7 @@
 	complication_amount = 8
 
 /// The patient's organic eyes, when they are blind from cataracts rather than from the eyes being gone or prosthetic.
-/datum/surgical_step/remove_cataracts/proc/cataract_eyes(mob/living/carbon/human/target)
-	RETURN_TYPE(/obj/item/organ/internal/eyes)
+/datum/surgical_step/remove_cataracts/proc/cataract_eyes(mob/living/carbon/human/target) as /obj/item/organ/internal/eyes
 	if(!(target.sdisabilities & BLIND))
 		return null
 	var/obj/item/organ/internal/eyes/E = target.organ_in(O_EYES)

@@ -188,7 +188,7 @@ CAPABILITIES(/datum/controller/rogue)
 
 	own_take_member(src, nameof(ready_zones), ZM)
 
-/datum/controller/rogue/proc/prepare_new_zone()
+/datum/controller/rogue/proc/prepare_new_zone() as /datum/rogue/zonemaster
 	var/datum/rogue/zonemaster/ZM_target
 
 	if(length(clean_zones))

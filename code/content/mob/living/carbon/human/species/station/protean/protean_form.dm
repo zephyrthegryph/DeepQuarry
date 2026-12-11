@@ -36,8 +36,7 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 		rel_clear(rig, nameof(rig.myprotean))
 	..()
 
-/datum/forms/protean/proc/blob_form()
-	RETURN_TYPE(/datum/form/protean_blob)
+/datum/forms/protean/proc/blob_form() as /datum/form/protean_blob
 	return forms[/datum/form/protean_blob]
 
 /// Inside our own control cluster (worn or lying about).
@@ -155,8 +154,7 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 	/// Dispersed into a thin veil (the Hide Self power).
 	var/hiding = FALSE as num
 
-/datum/form/protean_blob/proc/get_style()
-	RETURN_TYPE(/datum/protean_blob_style)
+/datum/form/protean_blob/proc/get_style() as /datum/protean_blob_style
 	return GLOBAL_TABLE_GET(protean_blob_styles)[style_id] || GLOBAL_TABLE_GET(protean_blob_styles)["puddle1"]
 
 /datum/form/protean_blob/on_enter(datum/forms/F, mob/living/carbon/human/H)
@@ -499,8 +497,7 @@ TYPE_TABLE(/datum/protean_blob_style/layered/dullahan, layer_specs, list( \
 	states[6] = (states[3] == "dullahanmetal2") ? "dullahanextendedon" : "dullahanextendedoff"
 
 /// The character's protean forms, or null when it is not a protean.
-/mob/living/proc/get_protean_forms()
-	RETURN_TYPE(/datum/forms/protean)
+/mob/living/proc/get_protean_forms() as /datum/forms/protean
 	return null
 
 /mob/living/carbon/human/get_protean_forms()

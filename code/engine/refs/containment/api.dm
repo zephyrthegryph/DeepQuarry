@@ -37,7 +37,7 @@
 /// skips the source side, for a caller that asked the thing's current place
 /// itself (the one-call transfer's release_refusal(), ownership/transfer.dm).
 /// `units` (a quantity slot only): ask about that many units of `thing`, not everything it carries (a partial insert).
-/proc/ledger_refusal(atom/movable/thing, atom/holder, slot_id, mob/actor, check_removal = TRUE, units = null)
+/proc/ledger_refusal(atom/movable/thing, atom/holder, slot_id, mob/actor, check_removal = TRUE as num, units = null)
 	if(!istype(thing) || QDELETED(thing))
 		return "it is gone"
 	if(!holder || QDELETED(holder))
@@ -101,7 +101,7 @@
 /// Commits a checked move. Returns TRUE if the thing ended up in the slot.
 /// `flags` (LEDGER_MOVE_*) reaches note_enter()/reslot() and, through them,
 /// on_slotted()/on_unslotted() (J6).
-/proc/ledger_commit(atom/movable/thing, atom/holder, slot_id, flags = 0)
+/proc/ledger_commit(atom/movable/thing, atom/holder, slot_id, flags = 0 as num)
 	var/datum/ledger/dest = holder.containment_ledger()
 	var/id = slot_id || dest.default_id
 	ledger_make_room(thing, holder, id)
@@ -147,7 +147,7 @@
 /// LEDGER_MOVE_FORCED (J2): both refusals and pre signals are skipped, but
 /// the commit bookkeeping still runs, same as any other move. LEDGER_MOVE_DESTROYING
 /// (L1) always accompanies FORCED when the destroy transaction is the mover.
-/atom/proc/slot_remove(atom/movable/thing, atom/destination, mob/actor, flags = 0)
+/atom/proc/slot_remove(atom/movable/thing, atom/destination, mob/actor, flags = 0 as num)
 	var/datum/ledger/L = ledger_probe(src)
 	if(!L?.entries[slot_known(thing)] || !destination || QDELETED(destination))
 		return FALSE
@@ -186,7 +186,7 @@
 /// the slot_* events, on_unslotted()/on_slotted()) runs as normal, carrying
 /// `flags` to the hooks. L1's contents phase (lifecycle.dm) is the only
 /// caller that ever names an explicit `slot_id` (KEEP_WITH).
-/proc/ledger_force_move(atom/movable/thing, atom/destination, flags = 0, slot_id = null)
+/proc/ledger_force_move(atom/movable/thing, atom/destination, flags = 0 as num, slot_id = null)
 	for(var/atom/A = destination; A; A = A.loc)
 		if(A == thing)
 			return FALSE
@@ -279,8 +279,7 @@
 	var/quiet = FALSE as num
 
 /// A grant that skips checks without forcing anything: `skips` SKIP_* bits, for `reason`.
-/proc/skip_authority(skips, reason, quiet = FALSE)
-	RETURN_TYPE(/datum/authority_grant)
+/proc/skip_authority(skips as num, reason, quiet = FALSE as num) as /datum/authority_grant
 	var/datum/authority_grant/granted = new
 	granted.mask = NONE
 	granted.skips = skips
@@ -302,8 +301,7 @@ GLOBAL_DATUM_INIT(authority_dressing, /datum/authority_grant, skip_authority(SKI
 GLOBAL_DATUM_INIT(authority_forced, /datum/authority_grant, skip_authority(SKIP_REQUIREMENTS, "forced by code"))
 
 /// A grant of admin authority: `actor` forces a transfer for `reason`.
-/proc/admin_authority(mob/actor, reason, mask = AUTH_ADMIN)
-	RETURN_TYPE(/datum/authority_grant)
+/proc/admin_authority(mob/actor, reason, mask = AUTH_ADMIN as num) as /datum/authority_grant
 	var/datum/authority_grant/granted = new
 	granted.mask = mask
 	if(actor)
@@ -313,7 +311,7 @@ GLOBAL_DATUM_INIT(authority_forced, /datum/authority_grant, skip_authority(SKIP_
 
 /// Remove everything in `slot_id` (null: every slot) to `destination`.
 /// Returns how many things left.
-/atom/proc/slot_empty(slot_id, atom/destination, mob/actor)
+/atom/proc/slot_empty(slot_id, atom/destination, mob/actor) as num
 	. = 0
 	for(var/atom/movable/thing as anything in slot_contents(slot_id))
 		if(slot_remove(thing, destination, actor))
@@ -340,7 +338,7 @@ GLOBAL_DATUM_INIT(authority_forced, /datum/authority_grant, skip_authority(SKIP_
 
 /// How many things are in `slot_id` (null: the default slot) right now. The occupancy count a requirement may read: the ledger writes it (move_into()
 /// and every release land in note_enter/note_exit) and publishes SLOT_OCCUPANCY_KEY, which this accessor stands for (READS_AS below).
-/atom/proc/slot_occupancy(slot_id)
+/atom/proc/slot_occupancy(slot_id) as num
 	var/datum/ledger/L = ledger_probe(src)
 	if(!L)
 		return 0
@@ -353,8 +351,7 @@ READS_AS(/atom/proc/slot_occupancy, SLOT_OCCUPANCY_KEY)
  * The types of what `slot_id` (null: the default slot) holds that are a `type`, each thing by its own type.
  * A look draw reads it through look.contents_of(), which stands for SLOT_OCCUPANCY_KEY.
  */
-/atom/proc/slot_kinds(slot_id, type = /atom/movable)
-	RETURN_TYPE(/list)
+/atom/proc/slot_kinds(slot_id, type = /atom/movable) as /list
 	. = list()
 	var/datum/ledger/L = ledger_probe(src)
 	if(!L)

@@ -44,7 +44,7 @@
 
 	return ProcessTopicCommand(command, topic_parameters)
 
-/datum/tgs_api/v5/proc/ResponseTopicChunkCacheKey(payload_id)
+/datum/tgs_api/v5/proc/ResponseTopicChunkCacheKey(payload_id) as text
 	return "response[payload_id]"
 
 /datum/tgs_api/v5/proc/ProcessTopicCommand(command, list/topic_parameters)

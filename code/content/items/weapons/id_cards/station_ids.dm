@@ -22,8 +22,8 @@
 	/// Who the photo is of until it is taken (set_id_photo()); the photo is taken of them as they are when it is first shown.
 	var/photo_subject // weak handle: read with photo_subject()
 
-	var/primary_color = rgb(0,0,0) // Obtained by eyedroppering the stripe in the middle of the card
-	var/secondary_color = rgb(0,0,0) // Likewise for the oval in the top-left corner
+	var/primary_color = rgb(0,0,0) as text // Obtained by eyedroppering the stripe in the middle of the card
+	var/secondary_color = rgb(0,0,0) as text // Likewise for the oval in the top-left corner
 
 	//alt titles are handled a bit weirdly in order to unobtrusively integrate into existing ID system
 	var/assignment = null	//can be alt title or the actual job

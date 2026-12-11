@@ -283,7 +283,7 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	tgs_reply_when_ready(key, discordping_reply(sender, key_to_find, sql_answer_rows(result, error, "discord ping: lookup for [key_to_find]")))
 
 /// The reply to a discordping: the ckey's discord, or why there is none.
-/datum/tgs_chat_command/discordping/proc/discordping_reply(datum/tgs_chat_user/sender, key_to_find, list/ckey_rows)
+/datum/tgs_chat_command/discordping/proc/discordping_reply(datum/tgs_chat_user/sender, key_to_find, list/ckey_rows) as text
 	if(!length(ckey_rows))
 		return "[sender.friendly_name], the server's database is either not responding or there's no such ckey in the database."
 
@@ -313,7 +313,7 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	tgs_reply_when_ready(key, getkey_reply(sender, params, sql_answer_rows(result, error, "discord getkey: lookup for [params]")))
 
 /// The reply to a getkey: the ckey of the discord id, or why there is none.
-/datum/tgs_chat_command/getkey/proc/getkey_reply(datum/tgs_chat_user/sender, params, list/discord_rows)
+/datum/tgs_chat_command/getkey/proc/getkey_reply(datum/tgs_chat_user/sender, params, list/discord_rows) as text
 	if(!length(discord_rows))
 		return "[sender.friendly_name], the server's database is either not responding or there's no such Discord ID in the database."
 

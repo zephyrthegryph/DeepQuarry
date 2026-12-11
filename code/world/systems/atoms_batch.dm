@@ -144,7 +144,7 @@
 
 /// One step of the run: opens the frame the first time, resumes it otherwise, then initializes a chunk (with
 /// `sync`, every chunk) and suspends the frame (JOB_MORE) or closes it (JOB_DONE).
-/datum/atom_init_job/proc/run_step(datum/act/timer/A, sync = FALSE)
+/datum/atom_init_job/proc/run_step(datum/act/timer/A, sync = FALSE as num)
 	var/datum/system/atoms/S = SSatoms
 	if(!begun)
 		begun = TRUE
@@ -157,7 +157,7 @@
 
 /// Initializes the next atoms of an atom_init_job (every remaining chunk with `sync`), then suspends the
 /// frame (JOB_MORE) or closes it (JOB_DONE).
-/datum/system/atoms/proc/initialize_atoms_chunk(datum/atom_init_job/I, sync)
+/datum/system/atoms/proc/initialize_atoms_chunk(datum/atom_init_job/I, sync) as num
 	var/datum/materialize_batch/batch = I.run[ATOM_RUN_BATCH]
 	var/list/atoms = I.atoms
 	var/total = length(atoms)

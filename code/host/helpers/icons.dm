@@ -550,8 +550,7 @@ DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_N
 	return !isnull(known[state])
 
 /// Cached, rustg-based alternative to icon_states(). The list is shared: copy it before changing it.
-/proc/icon_states_fast(file)
-	RETURN_TYPE(/list)
+/proc/icon_states_fast(file) as /list
 	if(isnull(file))
 		return null
 	if(!icon_has_stable_key(file))

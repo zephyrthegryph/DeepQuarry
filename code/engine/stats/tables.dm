@@ -63,7 +63,7 @@ GLOBAL_LIST_EMPTY(stat_pass_before)
 	return null
 
 /// Holds `table` (stat id -> value) for `source` on E. Returns TRUE, or null with the reason reported when the call is refused.
-/proc/hold_table(datum/E, source, alist/table, scale = 1, stacks = 1, part = null, priority = PRIORITY_DEFAULT, declared = FALSE)
+/proc/hold_table(datum/E, source, alist/table, scale = 1 as num, stacks = 1 as num, part = null, priority = PRIORITY_DEFAULT, declared = FALSE as num)
 	OP_PURE_GUARD("a table hold on [E?.type] was placed")
 	if(!isdatum(E) || QDELETED(E))
 		declare_report("hold_table([E?.type]): the holder is deleted or not a datum")
@@ -210,7 +210,7 @@ GLOBAL_LIST_EMPTY(stat_pass_before)
 
 /// What the stat `stat_id` composes to from `tables` alone, each held at `scale` and `stacks`: the stat's base, the tables' contributions by its
 /// rule, held to its bounds. Pure: it holds nothing and reads no entity, so a source can ask what its tables would give without placing them.
-/proc/stat_fold_tables(stat_id, list/tables, scale = 1, stacks = 1)
+/proc/stat_fold_tables(stat_id, list/tables, scale = 1 as num, stacks = 1 as num)
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	if(!def)
 		return null

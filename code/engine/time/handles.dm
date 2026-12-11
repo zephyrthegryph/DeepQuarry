@@ -188,7 +188,7 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 /// Captures `call_args`' datums as handles, deeply. Returns list(captured, positions): positions
 /// are the argument indexes holding a handle or a list with handles in it. Null when an argument
 /// is already deleted or can't be captured (a datum assoc key).
-/proc/capture_args(list/call_args, nulls_for_gone = FALSE)
+/proc/capture_args(list/call_args, nulls_for_gone = FALSE as num)
 	var/list/captured = call_args ? call_args.Copy() : null
 	var/list/positions = null
 	for(var/i in 1 to length(captured))
@@ -201,7 +201,7 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 	return list(captured, positions)
 
 /// list(captured value, changed) for one value, or null when it can't be captured.
-/proc/capture_value(value, depth, nulls_for_gone = FALSE)
+/proc/capture_value(value, depth, nulls_for_gone = FALSE as num)
 	if(isdatum(value))
 		var/h = handle_of(value)
 		if(isnull(h))
@@ -279,7 +279,7 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 
 /// Resolves captured handles in place. FALSE if any is gone (or, with `nulls_for_gone`, passes
 /// null for it instead: cleanup that must still run). The record keeps its own copy.
-/proc/resolve_captured(list/captured, list/positions, nulls_for_gone = FALSE)
+/proc/resolve_captured(list/captured, list/positions, nulls_for_gone = FALSE as num)
 	for(var/i in positions)
 		var/list/result = resolve_captured_value(captured[i], nulls_for_gone)
 		if(!result)

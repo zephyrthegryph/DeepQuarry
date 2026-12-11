@@ -179,7 +179,7 @@ CAPABILITIES(/datum/tgs_api/v4)
 
 	return "Unknown command: [command]"
 
-/datum/tgs_api/v4/proc/Export(command, list/data, override_requesting_new_port = FALSE)
+/datum/tgs_api/v4/proc/Export(command, list/data, override_requesting_new_port = FALSE as num)
 	if(!data)
 		data = list()
 	data[TGS4_PARAMETER_COMMAND] = command

@@ -78,14 +78,12 @@ CAPABILITIES(/datum/scheduler_record)
 
 /// The entity this record belongs to, or null once its teardown ended. Resolved while the entity is being deleted too (handle_get() reads such a datum as
 /// null): the destroy transaction's hooks, on_stop() and the timers' clearing still need the owner they are tearing down.
-/datum/scheduler_record/proc/owner()
-	RETURN_TYPE(/datum)
+/datum/scheduler_record/proc/owner() as /datum
 	return sched_resolve(owner_h)
 
 /// The datum slot-and-generation handle `h` names, also while it is being deleted (handle_get() reads such a datum as null, but the engine's own
 /// lists must reach a dying entity to clear what names it), or null once its slot is released. Not for anything outside the engine's teardown paths.
-/proc/sched_resolve(h)
-	RETURN_TYPE(/datum)
+/proc/sched_resolve(h) as /datum
 	READS_FROM() // identity bookkeeping, not reactive state
 	if(!isnum(h) || !h)
 		return null
@@ -328,7 +326,7 @@ CAPABILITIES(/datum/scheduler_record)
 	return stat_value(owner, STAT_SUSPENDED)
 
 /// Re-syncs every attachment (relevance, suspension or clock rate changed).
-/proc/entity_sync_all(datum/scheduler_record/rec, recheck = FALSE)
+/proc/entity_sync_all(datum/scheduler_record/rec, recheck = FALSE as num)
 	var/i = 1
 	while(i <= length(rec.att))
 		var/datum/scheduled_behaviour/B = rec.att[i]
@@ -377,13 +375,13 @@ CAPABILITIES(/datum/scheduler_record)
 /// it says "these channels may have changed"; observers re-read current state. Any raise on an atom
 /// whose type derives something (a look, hidden verbs, capabilities, periodic work) queues its refresh
 /// (dx_conventions.md section 1); `force_refresh` queues it for any entity.
-/proc/entity_raise_change(datum/E, bits, force_refresh = FALSE)
+/proc/entity_raise_change(datum/E, bits, force_refresh = FALSE as num)
 	if(E.change_listen & bits)
 		entity_dispatch_change(E, bits)
 	if(force_refresh || (isatom(E) && REFRESH_IDLE(E) && (GLOB.type_derives_cache[E.type])))
 		refresh_mark(E, DEP_ALL, bits)
 
-/proc/entity_dispatch_change(datum/E, bits)
+/proc/entity_dispatch_change(datum/E, bits as num)
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(!rec || rec.torn_down)
 		return
@@ -443,7 +441,7 @@ CAPABILITIES(/datum/scheduler_record)
 		rec.service_pend |= bits & rec.table.service_mask
 
 /// Queues on_wake for behaviour id `bid` on `E` with `bits`.
-/proc/entity_wake_id(datum/E, bid, bits)
+/proc/entity_wake_id(datum/E, bid, bits as num)
 	var/datum/scheduler_record/rec = E?.sched_rec
 	if(!rec || rec.torn_down)
 		return

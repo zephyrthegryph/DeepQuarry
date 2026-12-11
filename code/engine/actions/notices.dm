@@ -48,8 +48,7 @@ GLOBAL_LIST_EMPTY(notice_late_queue)
 GLOBAL_VAR_INIT(notice_draining_late, FALSE)
 
 /// A pooled notice of `type`. Give it to notice_publish(), which releases it once delivered.
-/proc/notice_take(type)
-	RETURN_TYPE(/datum/notice)
+/proc/notice_take(type) as /datum/notice
 	var/datum/notice/N = take(type)
 	GLOB.notice_taken++
 	return N
@@ -245,7 +244,7 @@ GLOBAL_LIST_EMPTY(notice_unheard)
 /// depth zero; the on_change hooks that were marked run.
 /// Both drains share the simulation lane's budget (GLOB.stat_tick_spent) and carry what does not fit to the next drain point. `fresh` starts the budget
 /// whole (a direct call); the kernel's drain point passes FALSE.
-/proc/act_drain_point(fresh = TRUE)
+/proc/act_drain_point(fresh = TRUE as num)
 	if(fresh)
 		GLOB.stat_tick_spent = 0
 	// Bracketed under the stat drain's own names so the tick ledger says which part of a drain point the bookkeeping is.
@@ -294,7 +293,7 @@ GLOBAL_LIST_EMPTY(notice_unheard)
 		if(length(GLOB.act_chain) > chain_len)
 			GLOB.act_chain.len = chain_len
 
-/proc/notice_drain_late(fresh = TRUE)
+/proc/notice_drain_late(fresh = TRUE as num)
 	if(fresh)
 		GLOB.stat_tick_spent = 0
 	GLOB.notice_draining_late = TRUE

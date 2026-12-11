@@ -470,6 +470,8 @@ fn builtin_result(name: &str, args: &[St]) -> Vec<St> {
         "matrix" => vec![St::Obj("/matrix".into())],
         "regex" => vec![St::Obj("/regex".into())],
         "text2path" => vec![St::Path, St::Null],
+        // `turn(dir, angle)` of numbers is a direction; of an icon or matrix it is that object.
+        "turn" if !args.is_empty() && args.iter().all(|a| matches!(a, St::Num)) => vec![St::Num],
         "json_decode" | "params2list" | "file2list" => vec![St::Unk(Reason::Decode)],
         "max" | "min" => {
             if args.iter().any(|a| matches!(a, St::List(_))) || args.len() == 1 {
@@ -1033,13 +1035,57 @@ impl<'a, 's> ProcCx<'a, 's> {
             Some(p) if p.is_builtin() => {
                 let a: Vec<St> = args.iter().flat_map(|e| self.eval(e)).collect();
                 match name {
-                    "initial" => args.first().map(|e| self.eval(e)).unwrap_or_else(|| vec![St::Unk(Reason::Other)]),
+                    "initial" => args.first().map(|e| self.initial_of(e)).unwrap_or_else(|| vec![St::Unk(Reason::Other)]),
                     _ => builtin_result(name, &a),
                 }
             }
             Some(_) => self.resolved_call(root, name, args),
             None => vec![St::Unk(Reason::UnresolvedName)],
         }
+    }
+
+    /// `initial(v)` of a field: the compile-time value of its declaration, so what the declaration (or, untyped, its initializer) fixes,
+    /// whatever later stores put in the var; the field need not be trusted. Anything else reads as the expression does.
+    fn initial_of(&self, e: &Expression) -> Vec<St> {
+        let found = match e {
+            Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
+                Term::Ident(n) if !self.locals.contains_key(n.as_str()) && !self.owner.is_root() => self.c.lookup_var(&self.owner_path(), n).map(|(_, d)| vec![d]),
+                _ => None,
+            },
+            Expression::Base { term, follow } => match follow.last().map(|f| &f.elem) {
+                Some(Follow::Field(_, n)) => {
+                    let prefix = Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() };
+                    let recv = self.eval(&prefix);
+                    let mut ds = Vec::new();
+                    for r in &recv {
+                        match r {
+                            St::Obj(t) | St::New(t) => match self.c.lookup_var(t, n.as_str()) {
+                                Some((_, d)) => ds.push(d),
+                                None => return vec![St::Unk(Reason::UnresolvedName)],
+                            },
+                            St::Null => {}
+                            _ => return vec![St::Unk(Reason::BuiltinReturn)],
+                        }
+                    }
+                    (!ds.is_empty()).then_some(ds)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(ds) = found else { return self.eval(e) };
+        let mut out = vec![St::Null];
+        for d in &ds {
+            for s in sts_of_decl(d, Reason::BuiltinReturn) {
+                if let St::Unk(_) = s {
+                    return vec![s];
+                }
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+        }
+        out
     }
 
     /// A guarded call whose name is a callback field of the capability running it (`call_named(M, build_time, D)`): the field holds only
@@ -1126,6 +1172,9 @@ impl<'a, 's> ProcCx<'a, 's> {
     /// the run assumes stage 2 (`--assume-init-kinds`: every such field declared with its initializer's kind).
     /// A field or global read through its declaration; in the strict pass only a field the last pass proved reads as its kind.
     fn field_sts(&self, owner: &str, name: &str, d: &Decl, reason: Reason) -> Vec<St> {
+        if let Some(k) = host_kind(owner, name) {
+            return vec![k];
+        }
         let v = sts_of_decl(&self.read_decl(d), reason);
         match &self.c.strict {
             None => v,
@@ -1139,6 +1188,17 @@ impl<'a, 's> ProcCx<'a, 's> {
             Decl::Untyped(_) if !self.c.assume_init => Decl::Untyped(None),
             d => d.clone(),
         }
+    }
+}
+
+/// A built-in var the host keeps of one kind whatever code does (it refuses or converts another value), read as that kind: the clocks and
+/// counters of `/world`, an atom's coordinates, a datum's type.
+fn host_kind(owner: &str, name: &str) -> Option<St> {
+    match (owner, name) {
+        ("/world", "time" | "timeofday" | "realtime" | "tick_usage" | "cpu" | "map_cpu" | "tick_lag" | "fps" | "maxx" | "maxy" | "maxz") => Some(St::Num),
+        ("/atom", "x" | "y" | "z") => Some(St::Num),
+        ("/datum", "type" | "parent_type") => Some(St::Path),
+        _ => None,
     }
 }
 
@@ -1322,34 +1382,100 @@ impl<'s> Census<'s> {
     }
 
     /// The strict pass's judgement of a call by `name` (a proc, a method, a global proc): each argument against the one declaration of the
-    /// parameter it lands in (`ParamStatic::decl`), by name or by its place in the name's parameter list.
+    /// parameter it lands in (`ParamStatic::decl`), by name or by its place in the name's parameter list. A call of a slot dispatcher
+    /// (`call_output()`) is also a call of each proc its slot names here, with the arguments the dispatcher forwards.
     fn param_votes(&self, cx: &ProcCx<'_, 's>, name: &str, args: &[Expression], bad: &mut Vec<(String, String)>, procs: &mut Vec<String>) {
         let Some(ps) = &self.param_static else { return };
+        let arglist = args.iter().any(|a| matches!(a.as_term(), Some(Term::Call(n, _)) if n.as_str() == "arglist"));
+        if let (Some((si, fwd)), Some(order)) = (ps.forwards.get(name), ps.order.get(name)) {
+            let slot = order.get(*si).and_then(|sp| typed_locations::arg_for(args, *si, sp));
+            // The slot holds a proc name here, or the calling proc's own slot (every name passed into it), or nothing the lint allows else.
+            let targets: Vec<String> = match slot.map(typed_locations::literal_proc_names) {
+                Some(Some(found)) => found,
+                Some(None) => {
+                    let own = slot.and_then(crate::sem::ast::as_ident).and_then(|q| ps.slots.get(&cx.proc_name).and_then(|s| s.iter().find(|(_, n)| n == q)));
+                    match own {
+                        Some((ci, _)) => ps.slot_names.get(&(cx.proc_name.clone(), *ci)).map(|s| s.iter().cloned().collect()).unwrap_or_default(),
+                        None => ps.slot_names.get(&(name.to_string(), *si)).map(|s| s.iter().cloned().collect()).unwrap_or_default(),
+                    }
+                }
+                None => Vec::new(),
+            };
+            for t in &targets {
+                if arglist {
+                    procs.push(t.clone());
+                    continue;
+                }
+                for (ti, q) in fwd {
+                    let Some(qi) = order.iter().position(|x| x == q) else { continue };
+                    if let Some(v) = typed_locations::arg_for(args, qi, q) {
+                        self.param_vote_at(cx, t, *ti, v, bad, procs);
+                    }
+                }
+            }
+        }
         if ps.never.contains(name) || !ps.order.contains_key(name) {
             return;
         }
-        if args.iter().any(|a| matches!(a.as_term(), Some(Term::Call(n, _)) if n.as_str() == "arglist")) {
+        if arglist {
             procs.push(name.to_string());
             return;
         }
         for (i, a) in args.iter().enumerate() {
-            let (param, value) = match a {
-                Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } => match lhs.as_term() {
-                    Some(Term::Ident(n)) => (Some(n.to_string()), &**rhs),
-                    Some(Term::String(n)) => (Some(n.to_string()), &**rhs),
-                    _ => (None, a),
-                },
-                _ if ps.unordered.contains(name) => {
-                    procs.push(name.to_string());
-                    return;
-                }
-                _ => (ps.order[name].get(i).cloned(), a),
+            self.param_vote_at(cx, name, i, a, bad, procs);
+        }
+    }
+
+    /// One argument of a call by `name` at place `i` (or naming its parameter) against the parameter's one declaration.
+    fn param_vote_at(&self, cx: &ProcCx<'_, 's>, name: &str, i: usize, a: &Expression, bad: &mut Vec<(String, String)>, procs: &mut Vec<String>) {
+        let Some(ps) = &self.param_static else { return };
+        if ps.never.contains(name) || !ps.order.contains_key(name) {
+            return;
+        }
+        let (param, value) = match a {
+            Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } => match lhs.as_term() {
+                Some(Term::Ident(n)) => (Some(n.to_string()), &**rhs),
+                Some(Term::String(n)) => (Some(n.to_string()), &**rhs),
+                _ => (None, a),
+            },
+            _ if ps.unordered.contains(name) => {
+                procs.push(name.to_string());
+                return;
+            }
+            _ => (ps.order[name].get(i).cloned(), a),
+        };
+        let Some(param) = param else { return };
+        let key = (name.to_string(), param);
+        let Some(d) = ps.decl.get(&key) else { return };
+        if self.judge(d, &cx.eval(value)) != Verdict::Proven {
+            bad.push(key);
+        }
+    }
+
+    /// A `call()` in a proc: a plan dispatcher's `PLANNED_CALL()` is a call of every name its plan rows can hold (a slot dispatcher's
+    /// forwarded parameters are judged at its callers instead); a literal proc is a call of that proc (`ParamStatic`).
+    fn dynamic_call_votes(&self, cx: &ProcCx<'_, 's>, a: &[Expression], b: &[Expression], bad: &mut Vec<(String, String)>, procs: &mut Vec<String>) {
+        let Some(ps) = &self.param_static else { return };
+        let arglist = b.iter().any(|x| matches!(x.as_term(), Some(Term::Call(n, _)) if n.as_str() == "arglist"));
+        if let Some(names) = ps.dispatch.get(&(type_path(cx.owner), cx.proc_name.clone())) {
+            let fwd: Vec<usize> = match (ps.forwards.get(&cx.proc_name), ps.order.get(&cx.proc_name)) {
+                (Some((si, f)), Some(order)) if a.last().and_then(crate::sem::ast::as_ident) == order.get(*si).map(|s| s.as_str()) => f.iter().map(|(i, _)| *i).collect(),
+                _ => Vec::new(),
             };
-            let Some(param) = param else { continue };
-            let key = (name.to_string(), param);
-            let Some(d) = ps.decl.get(&key) else { continue };
-            if self.judge(d, &cx.eval(value)) != Verdict::Proven {
-                bad.push(key);
+            for n in names {
+                if arglist {
+                    procs.push(n.clone());
+                    continue;
+                }
+                for (i, x) in b.iter().enumerate() {
+                    if !fwd.contains(&i) {
+                        self.param_vote_at(cx, n, i, x, bad, procs);
+                    }
+                }
+            }
+        } else if let Some(names) = a.last().and_then(typed_locations::literal_proc_names) {
+            for n in names {
+                self.param_votes(cx, &n, b, bad, procs);
             }
         }
     }
@@ -1771,7 +1897,8 @@ impl<'s> Census<'s> {
                         match &term.elem {
                             Term::Call(n, args) | Term::GlobalCall(n, args) => cx.c.param_votes(&cx, n.as_str(), args, &mut p_bad, &mut p_procs),
                             Term::SelfCall(args) | Term::ParentCall(args) if !args.is_empty() => p_procs.push(pname.to_string()),
-                            Term::DynamicCall(a, _) => {
+                            Term::DynamicCall(a, b) => {
+                                cx.c.dynamic_call_votes(&cx, a, b, &mut p_bad, &mut p_procs);
                                 if let Some(Expression::Base { term: nt, .. }) = a.last() {
                                     if let Term::InterpString(lead, _) = &nt.elem {
                                         let pre = lead.rsplit('/').next().unwrap_or("");

@@ -5,8 +5,7 @@
 
 STATIC_ENTRY(item_worn)
 
-/proc/item_worn(slots = null, hides = null, covers = null, flags = null, worn_icon = null, worn_factors = null)
-	RETURN_TYPE(/datum/entry)
+/proc/item_worn(slots = null, hides = null, covers = null, flags = null, worn_icon = null, worn_factors = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_WORN, null, list("slots" = slots, "hides" = hides, "covers" = covers, "flags" = flags, "worn_icon" = worn_icon, "worn_factors" = worn_factors))
 
 /datum/type_trait/item_worn

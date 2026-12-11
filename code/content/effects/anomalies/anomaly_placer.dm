@@ -3,7 +3,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/anomaly_placer)
 /datum/anomaly_placer
 	var/static/list/allowed_areas
 
-/datum/anomaly_placer/proc/find_valid_area()
+/datum/anomaly_placer/proc/find_valid_area() as /area
 	if(!allowed_areas)
 		generate_allowed_areas()
 

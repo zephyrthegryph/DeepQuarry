@@ -62,8 +62,7 @@ SETTER(/datum/act/op, key)
 	return laps_done
 
 /// asks(keeps_answer = TRUE): the thing the question was answered with, which the op keeps like its target; null before the answer or when the answer is no atom.
-/datum/act/op/proc/answer_target()
-	RETURN_TYPE(/atom)
+/datum/act/op/proc/answer_target() as /atom
 	var/datum/request/R = answer
 	if(!R || !oplan)
 		return null
@@ -86,8 +85,7 @@ SETTER(/datum/act/op, key)
 /// The datum whose window forwarded the button that reached the op (interface(forwards =): a remote console's panel), or null when the button
 /// was the holder's own window's.
 /// The tgui window the button was pressed in, or null (a driver-built press, any other input).
-/datum/act/op/proc/window_ui()
-	RETURN_TYPE(/datum)
+/datum/act/op/proc/window_ui() as /datum
 	return LAZYACCESS(src.args, OP_UI_TGUI)
 
 /datum/act/op/proc/window_forwarder()
@@ -127,7 +125,7 @@ SETTER(/datum/act/op, key)
 /// /datum/op_result. An op that still waits comes back with a null outcome and the same record is filled in later. `authority` is an AUTH_*
 /// (AUTH_ADMIN with an authority datum for an admin call); `trace` prints the resolution. `held` that is not an obj answers null.
 /// `with`: the values a game hook passes an op that says takes("name", ...) (a destination, an escape time, a strength); the op reads them with A.arg("name").
-/proc/perform_op(mob/actor, datum/target, key, obj/held = null, origin = ORIGIN_AI, authority = null, trace = FALSE, list/with = null)
+/proc/perform_op(mob/actor, datum/target, key, obj/held = null, origin = ORIGIN_AI, authority = null, trace = FALSE as num, list/with = null)
 	if(!isnull(held) && !isobj(held))
 		return null
 	if(!isatom(target) && !isdatum(target))
@@ -155,8 +153,7 @@ SETTER(/datum/act/op, key)
 	return FALSE
 
 /// Resolution by key, then the run.
-/proc/op_perform_by_key(mob/actor, atom/target, obj/held, key, origin, authority, trace, list/arg_values = null, list/with = null)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_perform_by_key(mob/actor, atom/target, obj/held, key, origin, authority, trace, list/arg_values = null, list/with = null) as /datum/op_result
 	OP_PURE_GUARD("perform_op(\"[key]\") on [target?.type] was run")
 	var/datum/op_resolution/R = op_resolve(actor, target, held, origin, authority, null, key)
 	if(trace)
@@ -236,8 +233,7 @@ SETTER(/datum/act/op, key)
 
 /// The act and result of a candidate that won: Require, then Wait or Do. Returns the op's /datum/op_result (null outcome while it waits).
 /// `conds_checked`: the caller tested C's when() conditions just now with nothing run since (a click's winner, the next of a decline chain).
-/proc/op_begin(datum/op_cand/C, datum/op_resolution/R, list/arg_values = null, trace = FALSE, conds_checked = FALSE)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_begin(datum/op_cand/C, datum/op_resolution/R, list/arg_values = null, trace = FALSE as num, conds_checked = FALSE as num) as /datum/op_result
 	var/mob/actor = R.actor
 	var/datum/op_result/result = new
 	result.set_key(C.oplan.key)
@@ -586,14 +582,12 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 			. += P
 
 /// The oldest live pending op of `actor`, or null (op_pendings_of() has them all).
-/proc/op_pending_of(mob/actor)
-	RETURN_TYPE(/datum/pending_op)
+/proc/op_pending_of(mob/actor) as /datum/pending_op
 	var/list/all_ops = op_pendings_of(actor)
 	return length(all_ops) ? all_ops[1] : null
 
 /// The live pending op of `actor` for op `key`, or null.
-/proc/op_pending_for(mob/actor, key)
-	RETURN_TYPE(/datum/pending_op)
+/proc/op_pending_for(mob/actor, key) as /datum/pending_op
 	for(var/datum/pending_op/P as anything in op_pendings_of(actor))
 		if(P.key == key)
 			return P
@@ -601,7 +595,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 
 /// What an op holds while it waits (CLAIM_*): its claims(), else the mask op_derive_claims() computed from its parts when the table was built. An actor has any number
 /// of pending ops; only ops whose claims overlap conflict.
-/proc/op_claim_hold(datum/op_plan/P, datum/entry/part/bind/B)
+/proc/op_claim_hold(datum/op_plan/P, datum/entry/part/bind/B) as num
 	return P.claim_mask || 0
 
 /// What an op needs free when it starts: what it holds, and the hands for any physical input (a click works with them).
@@ -680,7 +674,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 
 /// Restores the act's references from the relations (a wait ended, an answer arrived). False when one was lost. `target_lost` (borrow_ended()): the target
 /// was deleted and its relation is clear, so the act gets no target; the holder and the actor must still be there.
-/datum/pending_op/proc/resume_act(target_lost = FALSE)
+/datum/pending_op/proc/resume_act(target_lost = FALSE as num) as num
 	var/datum/act/op/A = act
 	if(!A || !active)
 		return FALSE
@@ -1547,8 +1541,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 
 /// The op ends: the result is filled in, the unspent reservations are released, feedback and the notice go out for a committed op with a
 /// successful roll, the log line is written, and the act is released. Returns the result.
-/proc/op_end(datum/act/op/A, outcome, reason = null, mob/told = null)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_end(datum/act/op/A, outcome, reason = null, mob/told = null) as /datum/op_result
 	var/datum/op_result/result = A.result
 	var/datum/op_plan/P = A.oplan
 	var/mob/actor = A.actor || told

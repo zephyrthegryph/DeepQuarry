@@ -93,7 +93,7 @@ CAPABILITIES(/datum/system/pois)
 					spent(AM)
 
 /// Picks the template a POI loader places and clears its footprint. Null when there is nothing to place.
-/datum/system/pois/proc/prepare_poi(obj/effect/landmark/poi_loader/poi_to_load)
+/datum/system/pois/proc/prepare_poi(obj/effect/landmark/poi_loader/poi_to_load) as /datum/map_template
 	if(!poi_to_load)
 		return null
 	var/turf/T = get_turf(poi_to_load)

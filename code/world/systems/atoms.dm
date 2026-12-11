@@ -315,7 +315,7 @@ SYSTEM_DEF(atoms)
 
 /// Use this to set initialized to prevent error states where the old initialized is overridden, and we end up losing all context
 /// Accepts a state and a source, the most recent state is used, sources exist to prevent overriding old values accidentally
-/datum/system/atoms/proc/set_tracked_initalized(state, source)
+/datum/system/atoms/proc/set_tracked_initalized(state as num, source)
 	if(!length(initialized_state))
 		base_initialized = atom_initialized
 	initialized_state += list(list(source, state))

@@ -48,7 +48,7 @@
 		amounts[i] = 0
 
 /// Take a clean packet from the pool.
-/proc/damage_packet(atom/source, atom/attacker, atom/weapon, zone, flags = NONE, penetration = 0, direction = 0, armor_flag = null, entry = 0, severity = 0)
+/proc/damage_packet(atom/source, atom/attacker, atom/weapon, zone, flags = NONE as num, penetration = 0 as num, direction = 0 as num, armor_flag = null, entry = 0 as num, severity = 0 as num)
 	var/datum/damage_packet/packet = take(/datum/damage_packet)
 	packet.source = source // ALLOW(ownership): pooled transient packet, lives for one hit; the pool resets it on release
 	packet.attacker = attacker // ALLOW(ownership): pooled transient packet, lives for one hit; the pool resets it on release
@@ -84,7 +84,7 @@
 
 /// Adds `amount` of an INJURY_* kind. Returns FALSE for the kinds that stay
 /// internal to the body (asphyxia, cellular, neural, digestion).
-/datum/damage_packet/proc/add_injury(injury_kind, amount)
+/datum/damage_packet/proc/add_injury(injury_kind, amount) as num
 	var/kind = damage_kind_for_injury(injury_kind)
 	if(!kind)
 		return FALSE

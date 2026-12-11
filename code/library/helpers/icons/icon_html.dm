@@ -15,7 +15,7 @@
 * @param grow_to Relative to the size of the icon, how big the halo grows while fading (don't use negatives for inward halos, use < 1)
 * @param pixel_scale If you'd like the halo to use pixel scale or the default 'fuzzy' scale
 */
-/proc/animate_aura(atom/A, simple_icons, color = "#00FF22", anim_duration = 5, offset = 1, loops = 1, grow_to = 2, pixel_scale = FALSE)
+/proc/animate_aura(atom/A, simple_icons, color = "#00FF22" as text, anim_duration = 5 as num, offset = 1 as num, loops = 1 as num, grow_to = 2 as num, pixel_scale = FALSE as num)
 	ASSERT(A)
 
 	//Take a guess at this, if they didn't set it
@@ -86,7 +86,7 @@
  * * sourceonly - if TRUE, only generate the asset and send back the asset url, instead of tags that display the icon to players
  * * extra_clases - string of extra css classes to use when returning the icon string
  */
-/proc/icon2html(atom/thing, client/target, icon_state, dir = SOUTH, frame = 1, moving = FALSE, sourceonly = FALSE, extra_classes = null)
+/proc/icon2html(atom/thing, client/target, icon_state, dir = SOUTH, frame = 1 as num, moving = FALSE as num, sourceonly = FALSE as num, extra_classes = null)
 	if (!thing)
 		return
 
@@ -188,7 +188,7 @@ DECLARE_SHARED_CACHE(icon_file_asset, GLOBAL_PROC_REF(build_icon_file_asset), SC
 	SSassets.send_assets(viewer, key)
 	return SSassets.get_asset_url(key)
 
-/proc/icon2base64html(target, custom_classes = "")
+/proc/icon2base64html(target, custom_classes = "" as text)
 	if (!target)
 		return
 	var/static/list/bicon_cache = list() // ALLOW(cache): hot icon2html path, keys include refs of runtime icons
@@ -246,7 +246,7 @@ DECLARE_SHARED_CACHE(icon_file_asset, GLOBAL_PROC_REF(build_icon_file_asset), SC
 		return build_icon_size_pure(icon_path)
 	return CACHED_KEY(icon_size, "[icon_path]", icon_path)
 //Costlier version of icon2html() that uses getFlatIcon() to account for overlays, underlays, etc. Use with extreme moderation, ESPECIALLY on mobs.
-/proc/costly_icon2html(thing, target, sourceonly = FALSE, force_south = FALSE)
+/proc/costly_icon2html(thing, target, sourceonly = FALSE as num, force_south = FALSE as num)
 	if (!thing)
 		return
 

@@ -164,8 +164,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 		stack_trace("sequence [name]: [msg]")
 
 /// The shared definition of sequence type `path` (built on first use; safe before the globals exist).
-/proc/sequence_def(path)
-	RETURN_TYPE(/datum/sequence)
+/proc/sequence_def(path) as /datum/sequence
 	// A memoized per-type table built once on first call
 	var/static/list/defs = list()
 	var/datum/sequence/S = defs[path]
@@ -181,8 +180,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 	return S
 
 /// Every sequence built so far, by idx.
-/proc/sequence_all()
-	RETURN_TYPE(/list)
+/proc/sequence_all() as /list
 	// ALLOW(sys_static_getter): a memoized per-type table built once on first call
 	var/static/list/all = list()
 	return all
@@ -278,7 +276,7 @@ CAPABILITIES(/datum/work_item/sequence)
  * by the end of this tick, catches up by at most KERNEL_SPREAD_CATCHUP shares a pass, and looks at a slot again when
  * its member left during its turn (a member that parks swap-removes itself).
  */
-/datum/work_item/sequence/sweep(datum/controller/kernel/K, datum/owner, limit_abs, now)
+/datum/work_item/sequence/sweep(datum/controller/kernel/K, datum/owner, limit_abs, now as num)
 	var/list/members_list = members_of(members)
 	var/count = length(members_list)
 	var/target
@@ -462,7 +460,7 @@ CAPABILITIES(/datum/work_item/sequence)
 			break
 
 /// One frame of `E`: every awake step of its table, in order, sharing `F`.
-/datum/sequence/proc/run_frame(datum/E, datum/seq_state/state, datum/seq_frame/F, dt)
+/datum/sequence/proc/run_frame(datum/E, datum/seq_state/state, datum/seq_frame/F, dt as num)
 	if(profile_stride && !(++profile_counter % profile_stride))
 		return run_frame_profiled(E, state, F, dt)
 	F.entity = E
@@ -503,7 +501,7 @@ CAPABILITIES(/datum/work_item/sequence)
 		state.idle_frames = 0
 
 /// run_frame() for a frame the profiler samples: each step is timed into its cost slot.
-/datum/sequence/proc/run_frame_profiled(datum/E, datum/seq_state/state, datum/seq_frame/F, dt)
+/datum/sequence/proc/run_frame_profiled(datum/E, datum/seq_state/state, datum/seq_frame/F, dt as num)
 	F.entity = E
 	F.state = state
 	F.dt = dt
@@ -543,7 +541,7 @@ CAPABILITIES(/datum/work_item/sequence)
 	step_calls[S.slot] += profile_stride
 
 /// The end of a frame: the sleep count, wakes that arrived during it, an abort's undo, and parking.
-/datum/sequence/proc/frame_end(datum/E, datum/seq_state/state, datum/seq_table/table, asleep, list/slept, stop)
+/datum/sequence/proc/frame_end(datum/E, datum/seq_state/state, datum/seq_table/table, asleep as num, list/slept, stop)
 	state.running = FALSE
 	if(state.table != table || QDELETED(E) || SEQ_STATE_OF(E, idx) != state)
 		// Replanned, stopped or deleted during the frame: the rest of it ran the old table; nothing is booked.
@@ -606,8 +604,7 @@ CAPABILITIES(/datum/work_item/sequence)
 
 /// Starts `E` on sequence `path`: its table is composed, every step is awake, and it joins the sweep (when relevant).
 /// Returns its state. Idempotent.
-/proc/seq_start(datum/E, path)
-	RETURN_TYPE(/datum/seq_state)
+/proc/seq_start(datum/E, path) as /datum/seq_state
 	if(!E || QDELETED(E))
 		return null
 	var/datum/sequence/seq = sequence_def(path)
@@ -780,7 +777,7 @@ CAPABILITIES(/datum/work_item/sequence)
 /// Clears the sleep bit of position `i`. With `precheck` the step is asked should_run() before it next runs (a
 /// wake by a read: FALSE sends it back to sleep); without, it runs (a rewake: its work drifts with time, which no read
 /// announces). While a frame runs the wake waits in `pending` until it ends. Returns TRUE when the step woke now.
-/proc/seq_wake_pos(datum/seq_state/state, i, precheck = TRUE)
+/proc/seq_wake_pos(datum/seq_state/state, i, precheck = TRUE as num)
 	var/w = SEQ_WORD(i)
 	var/bit = SEQ_BIT(i)
 	if(!(state.bits[w] & bit))
@@ -1069,7 +1066,7 @@ CAPABILITIES(/datum/work_item/sequence)
 	return jointext(parts, "; ")
 
 /// Logs a missed wake, fails the unit test run (unless `expected`), and wakes the step. Returns the message.
-/datum/sequence/proc/report_missed(datum/E, datum/seq_step/S, expected = FALSE)
+/datum/sequence/proc/report_missed(datum/E, datum/seq_step/S, expected = FALSE as num)
 	var/datum/seq_state/state = SEQ_STATE_OF(E, idx)
 	missed++
 	var/changed = null
@@ -1095,7 +1092,7 @@ CAPABILITIES(/datum/work_item/sequence)
 /// Audits a sample of every sequence's parked members and of its awake members with a sleeping step. A miss is
 /// logged, fails the unit test run and wakes the step. Returns the messages. Runs with the pipeline audit (same
 /// interval, config flag and admin verb: SSbehaviours.audit_step()).
-/proc/seq_audit(parked_sample = SEQ_AUDIT_PARKED_SAMPLE, awake_sample = SEQ_AUDIT_AWAKE_SAMPLE, expected = FALSE)
+/proc/seq_audit(parked_sample = SEQ_AUDIT_PARKED_SAMPLE, awake_sample = SEQ_AUDIT_AWAKE_SAMPLE, expected = FALSE as num)
 	. = list()
 	for(var/datum/sequence/seq as anything in sequence_all())
 		var/list/sample = list()

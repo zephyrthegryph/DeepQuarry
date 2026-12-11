@@ -64,7 +64,7 @@
 
 /// Loads the holomaps rendered by an earlier boot of the same build and map.
 /// Returns FALSE (and loads nothing) if there is no matching cache.
-/datum/system/holomaps/proc/load_cached_holomaps(key)
+/datum/system/holomaps/proc/load_cached_holomaps(key) as num
 	var/index_file = "[HOLOMAP_CACHE_DIRECTORY]/index.json"
 	if(!fexists(index_file))
 		return FALSE
@@ -215,7 +215,7 @@
 	return canvas
 
 // Generates the "base" holomap for one z-level, showing only the physical structure of walls and paths.
-/datum/system/holomaps/proc/generateHoloMinimap(zLevel = 1)
+/datum/system/holomaps/proc/generateHoloMinimap(zLevel = 1 as num)
 	var/static/list/base_keys = list(HOLOMAP_ROCK = "#000001", HOLOMAP_PATH = "#000002", HOLOMAP_OBSTACLE = "#000003")
 	return render_holomap_png(zLevel, HOLOMAP_PNG_BASE, base_keys)
 

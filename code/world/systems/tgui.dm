@@ -14,7 +14,7 @@
 /// later live build cannot mix their shell runtime with another build's chunks.
 /datum/tgui_asset_generation
 	var/id as text|null
-	var/basehtml
+	var/basehtml as text|null
 	var/list/chunk_manifest
 	var/list/chunk_files
 	var/list/window_geometry_manifest
@@ -129,7 +129,7 @@ CAPABILITIES(/datum/system/tgui)
 	load_chunk_manifest()
 	load_window_geometry_manifest()
 
-/datum/system/tgui/proc/load_chunk_manifest(manifest_path = "tgui/public/tgui-chunk-manifest.json")
+/datum/system/tgui/proc/load_chunk_manifest(manifest_path = "tgui/public/tgui-chunk-manifest.json" as text)
 	chunk_manifest = null
 	chunk_files = null
 	if(fexists(manifest_path))
@@ -147,7 +147,7 @@ CAPABILITIES(/datum/system/tgui)
 				seen_files[filename] = TRUE
 				chunk_files += filename
 
-/datum/system/tgui/proc/load_window_geometry_manifest(manifest_path = "tgui/public/tgui-window-manifest.json")
+/datum/system/tgui/proc/load_window_geometry_manifest(manifest_path = "tgui/public/tgui-window-manifest.json" as text)
 	if(fexists(manifest_path))
 		var/raw = file2text(manifest_path)
 		if(raw)
@@ -172,7 +172,7 @@ CAPABILITIES(/datum/system/tgui)
 
 /// Validates and atomically publishes a complete live TGUI generation. Nothing
 /// in the current generation is mutated; failure leaves every window untouched.
-/datum/system/tgui/proc/reload_development_chunks()
+/datum/system/tgui/proc/reload_development_chunks() as num
 	var/development_directory = "tgui/public/.tmp"
 	var/development_manifest = "[development_directory]/tgui-chunk-manifest.json"
 	var/development_geometry = "[development_directory]/tgui-window-manifest.json"
@@ -249,7 +249,7 @@ CAPABILITIES(/datum/system/tgui)
 	. = ..()
 	. += every(9, PROC_REF(refresh_autoupdating), phase = KERNEL_PHASE_K, when = PROC_REF(work_ready), lane = LANE_URGENT)
 
-/datum/system/tgui/proc/refresh_autoupdating(dt)
+/datum/system/tgui/proc/refresh_autoupdating(dt) as num
 	if(!length(autoupdating))
 		return STEP_PARK
 	for(var/datum/tgui/ui as anything in autoupdating.Copy())
@@ -280,7 +280,7 @@ CAPABILITIES(/datum/system/tgui)
  * required user mob
  * return datum/tgui
  */
-/datum/system/tgui/proc/request_pooled_window(mob/user)
+/datum/system/tgui/proc/request_pooled_window(mob/user) as /datum/tgui_window
 	if(!user.client)
 		return null
 	var/alist/windows = user.client.session?.tgui_windows || alist()
@@ -499,8 +499,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return datum/tgui The found UI.
  */
-/datum/system/tgui/proc/get_open_ui(mob/user, datum/src_object)
-	RETURN_TYPE(/datum/tgui)
+/datum/system/tgui/proc/get_open_ui(mob/user, datum/src_object) as /datum/tgui
 	// No UIs opened for this src_object
 	if(!LAZYLEN(src_object?.open_tguis))
 		return null
@@ -605,7 +604,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return int The number of UIs closed.
  */
-/datum/system/tgui/proc/close_user_uis(mob/user, datum/src_object, logout = FALSE)
+/datum/system/tgui/proc/close_user_uis(mob/user, datum/src_object, logout = FALSE as num)
 	var/count = 0
 	if(length(user?.tgui_open_uis) == 0)
 		return count
@@ -638,7 +637,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return bool If the UI was removed or not.
  */
-/datum/system/tgui/proc/on_close(datum/tgui/ui)
+/datum/system/tgui/proc/on_close(datum/tgui/ui) as num
 	// Remove it from the list of processing UIs.
 	rel_remove(src, nameof(all_uis), ui)
 	rel_remove(src, nameof(autoupdating), ui)
@@ -671,7 +670,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return bool If the UIs were transferred.
  */
-/datum/system/tgui/proc/on_transfer(mob/source, mob/target)
+/datum/system/tgui/proc/on_transfer(mob/source, mob/target) as num
 	// The old mob had no open UIs.
 	if(length(source?.tgui_open_uis) == 0 || QDELETED(target))
 		return FALSE
@@ -692,7 +691,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return bool If the UI was transferred.
  */
-/datum/system/tgui/proc/transfer_ui(datum/tgui/ui, mob/target)
+/datum/system/tgui/proc/transfer_ui(datum/tgui/ui, mob/target) as num
 	if(QDELETED(ui) || ui.closing || QDELETED(target))
 		return FALSE
 	var/mob/source = ui.user
@@ -714,8 +713,7 @@ CAPABILITIES(/datum/system/tgui)
 // ---- Modals of host datums (code/modules/tgui/modal.dm): the one place that touches `modals` ----
 
 /// The modal `host` shows now, or null.
-/proc/tgui_modal_current(datum/host)
-	RETURN_TYPE(/datum/tgui_modal)
+/proc/tgui_modal_current(datum/host) as /datum/tgui_modal
 	return ALAZYACCESS(SStgui.modals, entity_handle_of(host))
 
 /// Takes `host`'s modal out of SStgui without disposing of it.

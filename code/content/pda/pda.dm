@@ -270,7 +270,7 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 		return P.start()
 	return 0
 
-/obj/item/pda/proc/find_program(type)
+/obj/item/pda/proc/find_program(type) as /datum/data/pda
 	var/datum/data/pda/A = locate_in_list(programs, type)
 	if(A)
 		return A

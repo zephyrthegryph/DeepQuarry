@@ -21,7 +21,7 @@
 	return is_critical() && vitality() <= 0
 
 /// The named vitality band (VITAL_BAND_*), worst first.
-/mob/living/proc/vital_band()
+/mob/living/proc/vital_band() as num
 	if(stat == DEAD)
 		return VITAL_BAND_DEAD
 	if(is_dying())

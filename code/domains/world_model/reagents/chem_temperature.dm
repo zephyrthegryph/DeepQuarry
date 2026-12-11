@@ -65,7 +65,7 @@
 	return list(REACTION_TEMP_STATE_IDEAL, 0)
 
 /// Does the holder's temperature let `X` react at all (it is inside the working range, or the rule is not gated)?
-/datum/reagents/proc/reaction_temperature_ok(datum/xform/X)
+/datum/reagents/proc/reaction_temperature_ok(datum/xform/X) as num
 	var/list/state = reaction_temperature_state(X)
 	if(!state || state[1] != REACTION_TEMP_STATE_OUT)
 		return TRUE

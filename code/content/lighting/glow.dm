@@ -15,8 +15,7 @@
 
 STATIC_ENTRY(light_glow)
 
-/proc/light_glow(range = null, power = null, color = null)
-	RETURN_TYPE(/datum/entry)
+/proc/light_glow(range = null, power = null, color = null) as /datum/entry
 	return entry_make(ENTRY_LIGHT_GLOW, null, list("range" = range, "power" = power, "color" = color))
 
 /datum/type_trait/light_glow

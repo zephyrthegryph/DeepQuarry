@@ -42,8 +42,7 @@ CAPABILITIES(/obj/item/poster)
 	name += " - [poster_decl.name]"
 
 /// Get the current poster_decl
-/obj/item/poster/proc/get_decl()
-	RETURN_TYPE(/datum/decl/poster)
+/obj/item/poster/proc/get_decl() as /datum/decl/poster
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return poster_decl
 

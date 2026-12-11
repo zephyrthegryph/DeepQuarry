@@ -116,7 +116,7 @@
 
 /// The sugar crash: species in `sugar_sedated_species` grow drowsy, then weak (or,
 /// with `deep_sleep`, asleep) as `effective_dose` of a sugary reagent builds.
-/datum/reagent/proc/sugar_sedation(mob/living/carbon/M, effective_dose, deep_sleep = FALSE)
+/datum/reagent/proc/sugar_sedation(mob/living/carbon/M, effective_dose, deep_sleep = FALSE as num)
 	if(!species_in(M, sugar_sedated_species))
 		return
 	if(effective_dose < 2)
@@ -265,7 +265,7 @@
 
 /// Whether this reagent does anything in `M` this cycle: a corpse only for what affects the dead (or a body kept pumping), a synthetic
 /// only for what affects robots and when its chemistry runs.
-/datum/reagent/proc/metabolizes_in(mob/living/carbon/M)
+/datum/reagent/proc/metabolizes_in(mob/living/carbon/M) as num
 	if(!affects_dead && M.stat == DEAD && !M.has_body_effect(/datum/body_effect/bloodpump_corpse))
 		return FALSE
 	if(HAS_SYNTHETIC_BIOLOGY(M) && (!STATE_GET(M, carbon_misc, synth_reag_processing) || !affects_robots))
@@ -337,14 +337,14 @@
 // in proportion instead of by a fixed step every tick.
 
 /// Warm (positive) or cool (negative) the body by `kelvin_at_rem` per REM metabolised.
-/datum/reagent/proc/warm_body(mob/living/M, kelvin_at_rem, removed, min_temp = 0, max_temp = INFINITY)
+/datum/reagent/proc/warm_body(mob/living/M, kelvin_at_rem, removed, min_temp = 0 as num, max_temp = INFINITY)
 	if(!M || !kelvin_at_rem || removed <= 0)
 		return 0
 	return M.adjust_bodytemperature(kelvin_at_rem * removed / REM, min_temp, max_temp)
 
 /// Move the body toward `target` K by up to `kelvin_at_rem` per REM metabolised,
 /// never past it. `warm` / `cool` limit which directions this reagent pushes.
-/datum/reagent/proc/drive_body_temperature(mob/living/M, target, kelvin_at_rem, removed, warm = TRUE, cool = TRUE)
+/datum/reagent/proc/drive_body_temperature(mob/living/M, target, kelvin_at_rem, removed, warm = TRUE as num, cool = TRUE as num)
 	if(!M || kelvin_at_rem <= 0 || removed <= 0)
 		return 0
 	var/step = kelvin_at_rem * removed / REM
@@ -355,7 +355,7 @@
 		return M.adjust_bodytemperature(min(step, target - current))
 	return 0
 
-/datum/reagent/proc/initialize_data(newdata) // Called when the reagent is created.
+/datum/reagent/proc/initialize_data(list/newdata) // Called when the reagent is created.
 	if(!isnull(newdata))
 		data = newdata
 	// Ensure data is a proper list instance for reagents that declare data = list(...).

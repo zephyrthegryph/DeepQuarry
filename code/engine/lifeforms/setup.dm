@@ -35,7 +35,7 @@
 /// setup on an opted-in holder runs after parameter drop; other holders retain
 /// their existing setup-before-drop ordering. Rejected constructors run neither phase.
 /// mapload = TRUE: the hook is x(mapload) and returns an init hint (see the head of this file).
-/proc/setup(handler, with_params = FALSE, mapload = FALSE, early = FALSE)
+/proc/setup(handler, with_params = FALSE as num, mapload = FALSE as num, early = FALSE as num)
 	PROC_SLOT(handler)
 	if(!istext(handler))
 		declare_report("setup(): the hook is PROC_REF(x), got [handler]")
@@ -78,7 +78,7 @@ GLOBAL_REAL_VAR(list/setup_pending)
 
 /// InitAtom(), when Initialize() returned: the hooks, in order. Returns INITIALIZE_HINT_QDEL when a mapload = TRUE hook asked for the instance's
 /// deletion (the rest do not run; InitAtom() applies it as it would an Initialize() return), else INITIALIZE_HINT_NORMAL.
-/proc/setup_run(datum/holder, with_params = FALSE, mapload = FALSE)
+/proc/setup_run(datum/holder, with_params = FALSE as num, mapload = FALSE as num)
 	if(!isatom(holder))
 		return setup_run_hooks(holder, with_params, mapload)
 	// The atom's hooks write the state its look reads: no draw of it from a viewer's hold (interest.dm) until they are done.
@@ -90,7 +90,7 @@ GLOBAL_REAL_VAR(list/setup_pending)
 		throw e
 	init_open_end(holder)
 
-/proc/setup_run_hooks(datum/holder, with_params = FALSE, mapload = FALSE)
+/proc/setup_run_hooks(datum/holder, with_params = FALSE as num, mapload = FALSE as num)
 	if(QDELETED(holder))
 		setup_pending -= holder
 		return INITIALIZE_HINT_NORMAL

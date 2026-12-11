@@ -247,7 +247,7 @@
 
 /// Lazy: sleeps until the next replay is due.
 
-/mob/living/proc/life_ambience_rewake()
+/mob/living/proc/life_ambience_rewake() as num
 	if(!src.client)
 		return 0
 	var/pref = 5

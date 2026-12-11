@@ -86,7 +86,7 @@
 
 /// table_hook_flags(T), kept on the table once the stat definitions exist: before that stat_table_needs_init() answers from an unbuilt
 /// GLOB.stat_defs, so an early answer is recomputed each time and never kept.
-/proc/table_hook_flags_cached(datum/type_table/T)
+/proc/table_hook_flags_cached(datum/type_table/T) as num
 	if(!isnull(T.hook_flags_cached))
 		return T.hook_flags_cached
 	var/flags = table_hook_flags(T)
@@ -117,7 +117,7 @@
 	return entry_make("pick_one", null, list("weights" = weighted))
 
 /// Resolves a starts spec entry for holder D into a type path (or a list of paths) and the constructor arguments.
-/proc/starts_resolve(datum/D, datum/entry/spec, mapload = FALSE)
+/proc/starts_resolve(datum/D, datum/entry/spec, mapload = FALSE as num)
 	var/value = spec
 	var/list/ctor_args = null
 	if(spec.kind == "starts") // owns_one()/owns_many() wrap the spec with its starts_args; a legacy owns(starts = when()/pick_one()) passes it bare
@@ -271,14 +271,12 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 /// Statics, not GLOB lists: tables are built while the globals are still being made (a global datum's New()), so what a build reads
 /// must not depend on the global init order.
 /// signature -> the link entry
-/proc/link_decls_cache()
-	RETURN_TYPE(/list)
+/proc/link_decls_cache() as /list
 	var/static/list/cache = list() // ALLOW(cache,sys_static_getter): a mutable static, not a GLOB list, because the declaration tables are built while the globals are still being made
 	return cache
 
 /// target type -> the id var holders key on
-/proc/keyed_targets_cache()
-	RETURN_TYPE(/list)
+/proc/keyed_targets_cache() as /list
 	var/static/list/cache = list() // ALLOW(cache,sys_static_getter): a mutable static, not a GLOB list, because the declaration tables are built while the globals are still being made
 	return cache
 

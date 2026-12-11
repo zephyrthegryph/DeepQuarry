@@ -51,8 +51,7 @@
 			. += R
 
 /// A context for evaluating a present row's condition or text proc: holder, capability, activation, and the examiner as the actor.
-/proc/present_context(datum/holder, datum/present_row/R, mob/examiner)
-	RETURN_TYPE(/datum/act/op)
+/proc/present_context(datum/holder, datum/present_row/R, mob/examiner) as /datum/act/op
 	var/datum/act/op/A = take(/datum/act/op)
 	A.holder = holder // ALLOW(ownership): a pooled transient: reset on release
 	A.cap = R?.def
@@ -69,8 +68,7 @@
 	return op_cond(A, R.entry.args["when"])
 
 /// The examine lines the engine adds to `holder` for `examiner`: a list of text, empty when nothing is declared.
-/proc/examine_collect(datum/holder, mob/examiner)
-	RETURN_TYPE(/list)
+/proc/examine_collect(datum/holder, mob/examiner) as /list
 	. = list()
 	if(!holder || QDELETED(holder))
 		return

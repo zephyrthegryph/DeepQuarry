@@ -107,7 +107,7 @@ CAPABILITIES(/datum/system/server_metrics)
 	return config?.entries && CONFIG_GET(flag/metrics_enabled)
 
 /// Seconds since boot, the time axis of every sample and event.
-/datum/system/server_metrics/proc/now_t()
+/datum/system/server_metrics/proc/now_t() as num
 	return round((REALTIMEOFDAY - boot_realtime) / (1 SECONDS))
 
 // ---------------------------------------------------------------- recording API

@@ -35,7 +35,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/circulator)
 	rotatable()
 	op("anchor", tool(TOOL_WRENCH), label("Wrench"), wait(0), says(PROC_REF(anchor_message)), then(PROC_REF(anchor_toggled)))
 
-/obj/machinery/atmospherics/binary/circulator/proc/return_transfer_air()
+/obj/machinery/atmospherics/binary/circulator/proc/return_transfer_air() as /datum/gas_mixture
 	var/datum/gas_mixture/removed
 	if(anchored && !broken_now() && network1)
 		var/input_starting_pressure = air1.return_pressure()

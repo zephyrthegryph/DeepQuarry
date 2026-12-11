@@ -103,8 +103,7 @@ GLOBAL_VAR(part_reparenting) //: any
 
 /// The mob whose body this part is in: the human it serves (owner), or, for a body that serves none (a larva, a butchery animal; see
 /// part_owner()), the mob whose slot it sits in. Null for a part in no body.
-/obj/item/organ/proc/body_mob()
-	RETURN_TYPE(/mob/living)
+/obj/item/organ/proc/body_mob() as /mob/living
 	return owner || resolve_owner()
 
 /// The mob a part put in `slot_id` on `holder` would belong to, or null.
@@ -163,7 +162,7 @@ GLOBAL_VAR(part_reparenting) //: any
 /// Changes this part's organ_tag, which is its key in its slot and in its
 /// owner's caches.
 SETTER(/obj/item/organ, organ_tag)
-/obj/item/organ/proc/set_organ_tag(new_tag)
+/obj/item/organ/proc/set_organ_tag(new_tag as text)
 	if(TRACKED_UNCHANGED(organ_tag, new_tag))
 		return FALSE
 	var/mob/living/M = owner
@@ -234,8 +233,7 @@ SETTER(/obj/item/organ, organ_tag)
 		log_runtime("PARTS: [key_name(owner)] adopted [root] ([root.type]) with [length(tree) - 1] part(s) below it")
 
 /// The human this body's parts serve (organ.owner): none for a body that is not a human's. /datum/body/humanoid answers its human.
-/datum/body/proc/part_owner()
-	RETURN_TYPE(/mob/living/carbon/human)
+/datum/body/proc/part_owner() as /mob/living/carbon/human
 	return null
 
 /// One part joins: owner, caches, afflictions it carried, its own reaction.
@@ -253,7 +251,7 @@ SETTER(/obj/item/organ, organ_tag)
 /// `root` and its subtree left this body. Children first. `destroying`: the
 /// holder is being destroyed, so only the derived state is cleared (see the
 /// header).
-/datum/body/proc/release_subtree(obj/item/organ/root, destroying = FALSE)
+/datum/body/proc/release_subtree(obj/item/organ/root, destroying = FALSE as num)
 	// Moving within this body: the attach half re-adopts it at once, so this
 	// half neither reacts (left_body) nor counts a loss.
 	var/reparent = entity_handle_is(GLOB.part_reparenting, root)

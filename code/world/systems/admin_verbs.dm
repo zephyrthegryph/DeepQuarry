@@ -97,14 +97,14 @@ SYSTEM_DEF(admin_verbs)
 	return found
 
 /// The verb the browser runs for `id` when a holder with `rights` asks, or null (unknown id, no category, rights do not allow it).
-/datum/system/admin_verbs/proc/browser_resolve(id, rights, list/visibility_flags)
+/datum/system/admin_verbs/proc/browser_resolve(id, rights, list/visibility_flags) as /datum/admin_verb
 	var/datum/admin_verb/verb_singleton = admin_verbs_by_id[id]
 	if(!verb_singleton || !istext(verb_singleton.category) || !verb_open_to(verb_singleton, rights, visibility_flags))
 		return null
 	return verb_singleton
 
 /// Run a verb for an admin from the browser: the same command the verb panel sends, so the verb's own arguments prompt, and the verb's body checks the rights again.
-/datum/system/admin_verbs/proc/browser_run(client/admin, id)
+/datum/system/admin_verbs/proc/browser_run(client/admin, id) as num
 	if(IsAdminAdvancedProcCall())
 		return FALSE
 	if(!admin_holder_of(admin))

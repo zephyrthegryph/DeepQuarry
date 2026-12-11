@@ -109,15 +109,14 @@ GLOBAL_VAR(act_next_authority)
 	var/reason
 	var/reply
 
-/proc/act_refusal_of(outcome, reason = null, reply = null)
-	RETURN_TYPE(/datum/act_refusal)
+/proc/act_refusal_of(outcome as num, reason = null, reply = null) as /datum/act_refusal
 	var/datum/act_refusal/R = new
 	R.outcome = outcome
 	R.reason = reason
 	R.reply = reply
 	return R
 
-/proc/act_resolve(datum/act/action/A, answer = FALSE)
+/proc/act_resolve(datum/act/action/A, answer = FALSE as num)
 	var/datum/act_plan/P = act_plan_for(A.holder, A.type)
 	var/forced = isnum(A.authority) && (A.authority & AUTH_ADMIN)
 	for(var/datum/hook/H as anything in P.needs)

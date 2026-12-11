@@ -52,7 +52,7 @@ TYPE_TABLE_DECLARE(/obj/item/rcd, rcd_modes, list(RCD_FLOORWALL, RCD_AIRLOCK, RC
 	use_rcd(A, user)
 
 // Used to call rcd_act() on the atom hit.
-/obj/item/rcd/proc/use_rcd(atom/A, mob/living/user)
+/obj/item/rcd/proc/use_rcd(atom/A, mob/living/user) as num
 	if(!allow_concurrent_building && op_claimed(src)) // an operation in progress claims the RCD
 		to_chat(user, span_warning("\The [src] is busy finishing its current operation, be patient."))
 		return FALSE

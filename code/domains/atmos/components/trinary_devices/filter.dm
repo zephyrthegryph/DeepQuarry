@@ -39,7 +39,7 @@
 	var/frequency = ZERO_FREQ as num
 	var/datum/radio_frequency/radio_connection
 
-/obj/machinery/atmospherics/trinary/atmos_filter/proc/set_frequency(new_frequency)
+/obj/machinery/atmospherics/trinary/atmos_filter/proc/set_frequency(new_frequency as num)
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)
@@ -90,7 +90,7 @@
 	rust_set_budget_leg("clean", 1, 3, RUST_FLOW_FILTER, 0, RUST_ROLE_CLEAN, 0, set_flow_rate, available_power, efficiency)
 
 /// A step's result: the moles the group moved and the power it drew, billed.
-/obj/machinery/atmospherics/trinary/atmos_filter/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/trinary/atmos_filter/rust_device_stepped(moles as num, power_w as num, target_reached)
 	set_last_power_draw(power_w)
 	if(power_w > 0)
 		use_power(power_w)
@@ -150,7 +150,7 @@ CAPABILITIES(/obj/machinery/atmospherics/trinary/atmos_filter)
 	toggle_power()
 	return OP_OK
 
-/obj/machinery/atmospherics/trinary/atmos_filter/proc/ui_act_rate(datum/act/op/A, rate)
+/obj/machinery/atmospherics/trinary/atmos_filter/proc/ui_act_rate(datum/act/op/A, rate) as num
 	if(rate == "max")
 		rate = air1.return_volume()
 		. = TRUE
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/machinery/atmospherics/trinary/atmos_filter)
 	if(.)
 		set_set_flow_rate(clamp(rate, 0, air1.return_volume()))
 
-/obj/machinery/atmospherics/trinary/atmos_filter/proc/ui_act_filter(datum/act/op/A, filterset)
+/obj/machinery/atmospherics/trinary/atmos_filter/proc/ui_act_filter(datum/act/op/A, filterset as num) as num
 	. = TRUE
 	set_filter_type(filterset)
 

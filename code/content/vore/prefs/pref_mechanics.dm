@@ -13,8 +13,7 @@ GLOBAL_LIST_INIT(pref_mechanics, pref_mechanics_build())
 	return all
 
 /// The mechanic of an id; an unknown id is a bug in the caller.
-/proc/pref_mechanic_of(mechanic)
-	RETURN_TYPE(/datum/pref_mechanic)
+/proc/pref_mechanic_of(mechanic) as /datum/pref_mechanic
 	var/datum/pref_mechanic/M = GLOB.pref_mechanics[mechanic]
 	if(!M)
 		CRASH("Unknown preference mechanic [mechanic]")

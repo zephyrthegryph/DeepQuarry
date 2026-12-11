@@ -75,8 +75,7 @@
 /// var/list/obj/item/cell/cells = contents_of(holder, /obj/item/cell)
 /// ```
 READS_AS(/proc/contents_of, SLOT_OCCUPANCY_KEY)
-/proc/contents_of(atom/A, type)
-	RETURN_TYPE(/list)
+/proc/contents_of(atom/A, type) as /list
 	READS_FROM(A) // what a thing holds follows its occupancy: the ledger publishes SLOT_OCCUPANCY_KEY when anything enters or leaves
 	if(!A)
 		return list()

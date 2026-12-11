@@ -198,7 +198,7 @@
 
 /// Takes whatever sits under `key` out of the keyed ref_many `L`. The member is unlinked (indexes, watch, on_unlink) once its last key is gone.
 /// Returns the member that was there, or null.
-/proc/_rel_map_drop_key(datum/source, var_name, alist/L, key, list/entry, notify = TRUE)
+/proc/_rel_map_drop_key(datum/source, var_name, alist/L, key, list/entry, notify = TRUE as num)
 	var/old = L[key]
 	if(!(key in L))
 		return null

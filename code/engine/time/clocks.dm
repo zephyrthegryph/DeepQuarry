@@ -66,7 +66,7 @@
 /// The time on `E`'s clock `clock_id`, in deciseconds (doc/rewrite/final_api.html section 3). Body and medical code that needs
 /// "how much biological time has passed" reads CLOCK_BIO here instead of world.time: it runs at the clock_rate_bio stat, so
 /// stasis slows or stops it. An entity whose clock never moved off rate 1 reads its scheduler's time.
-/proc/clock_now(datum/E, clock_id)
+/proc/clock_now(datum/E, clock_id) as num
 	var/datum/clock_definition/C = definition_registry().clock_by_id[clock_id]
 	if(!C)
 		CRASH("om: unknown clock [clock_id]")
@@ -91,7 +91,7 @@
 
 /// STAT_RELEVANCE of `E` moved to `level`: the scheduler record's behaviours pick their cadence by it (rec.relevance) and the Rust side mirrors
 /// it; SEQ_KEY_RELEVANCE puts E in or out of the sequences sweeping it (seq_publish()).
-/proc/relevance_changed(datum/E, level)
+/proc/relevance_changed(datum/E, level as num)
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(rec)
 		rec.relevance = level

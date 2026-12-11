@@ -9,7 +9,7 @@
 /// Calls B.on_deadline(E) after `delay` deciseconds (in B's clock, if it has one). `sub`
 /// keys further deadlines of the same behaviour on the same entity: DEADLINE_SUB_THROTTLE is the
 /// scheduler's deferred wake, DEADLINE_SUB_STAGE + n a pipeline stage's rewake (on_keyed_deadline()).
-/proc/deadline_deadline(datum/E, delay, B, sub = 0)
+/proc/deadline_deadline(datum/E, delay, B, sub = 0 as num)
 	var/datum/scheduled_behaviour/def = definition_registry().behaviour(B)
 	var/datum/scheduler_record/rec = scheduler_record_of(E)
 	if(!rec)
@@ -39,7 +39,7 @@
 		sched.insert_deadline(rec, key, gen, due)
 	return TRUE
 
-/proc/deadline_cancel_after(datum/E, B, sub = 0)
+/proc/deadline_cancel_after(datum/E, B, sub = 0 as num)
 	var/datum/scheduler_record/rec = E?.sched_rec
 	if(!rec?.deadlines)
 		return FALSE
@@ -69,7 +69,7 @@
 	if(!length(D))
 		rec.deadlines = null
 
-/proc/deadline_deadline_pending(datum/E, B, sub = 0)
+/proc/deadline_deadline_pending(datum/E, B, sub = 0 as num)
 	var/datum/scheduler_record/rec = E?.sched_rec
 	if(!rec?.deadlines)
 		return FALSE

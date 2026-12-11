@@ -142,7 +142,7 @@
 /// Item actions are actions linked to our item, that are granted to mobs who equip us.
 /// This also ensures that the actions are properly tracked in the actions list and removed if they're deleted.
 /// Can be be passed a typepath of an action or an instance of an action.
-/obj/item/proc/add_item_action(action_or_action_type)
+/obj/item/proc/add_item_action(action_or_action_type) as /datum/action
 	var/datum/action/action
 	if(ispath(action_or_action_type, /datum/action))
 		action = new action_or_action_type(src)
@@ -171,7 +171,7 @@
 	spent(action)
 
 // Check if target is reasonable for us to operate on.
-/obj/item/proc/check_allowed_items(atom/target, not_inside, target_self)
+/obj/item/proc/check_allowed_items(atom/target, not_inside, target_self) as num
 	if(((src in target) && !target_self) || ((!istype(target.loc, /turf)) && (!istype(target, /turf)) && (not_inside)))
 		return FALSE
 	else
@@ -180,7 +180,7 @@
 /obj/item/proc/update_twohanding()
 	update_held_icon()
 
-/obj/item/proc/is_held_twohanded(mob/living/M)
+/obj/item/proc/is_held_twohanded(mob/living/M) as num
 	var/check_hand
 	if(M.get_equipped_item(SLOT_ID_HAND_L) == src && !M.get_equipped_item(SLOT_ID_HAND_R))
 		check_hand = BP_R_HAND //item in left hand, check right hand
@@ -207,7 +207,7 @@
 /obj/item/proc/update_held_icon()
 	return
 
-/obj/item/proc/move_to_top_effect(datum/act/op/A)
+/obj/item/proc/move_to_top_effect(datum/act/op/A) as num
 	var/mob/user = A.actor
 
 	if(!istype(src.loc, /turf) || user.stat || user.restrained() )
@@ -253,7 +253,7 @@
 	return bag.try_collect(src, user) ? OP_PASS : OP_DECLINE
 
 /// The pick up op: the old default, an empty hand picks the item up.
-/obj/item/proc/interaction_pick_up_item(datum/act/op/A)
+/obj/item/proc/interaction_pick_up_item(datum/act/op/A) as num
 	pick_up_by_hand(A.actor)
 	return OP_OK
 
@@ -449,7 +449,7 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 	action.Grant(to_who)
 
 //sometimes we only want to grant the item's action if it's equipped in a specific slot.
-/obj/item/proc/item_action_slot_check(slot, mob/user)
+/obj/item/proc/item_action_slot_check(slot, mob/user) as num
 	if(slot == SLOT_BACK || slot == LEGS) //these aren't true slots, so avoid granting actions there
 		return FALSE
 	return TRUE
@@ -478,7 +478,7 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 //If a negative value is returned, it should be treated as a special return value for bullet_act() and handled appropriately.
 //For non-projectile attacks this usually means the attack is blocked.
 //Otherwise should return 0 to indicate that the attack is not affected in any way.
-/obj/item/proc/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/proc/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack" as text)
 	return FALSE
 
 /obj/item/proc/get_loc_turf()
@@ -605,7 +605,7 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 	return user?.is_remote_viewing() ? "You are too distracted to do that." : TRUE
 
 /// For zooming with scope or binoculars. Uses the /datum/remote_view/item_zoom view for disabling when you move or drop the item
-/obj/item/proc/zoom(mob/living/M, tileoffset = 14,viewsize = 9) //tileoffset is client view offset in the direction the user is facing. viewsize is how far out this thing zooms. 7 is normal view
+/obj/item/proc/zoom(mob/living/M, tileoffset = 14 as num,viewsize = 9 as num) //tileoffset is client view offset in the direction the user is facing. viewsize is how far out this thing zooms. 7 is normal view
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!M?.client)
 		return FALSE
@@ -643,7 +643,7 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 
 // Used for non-adjacent melee attacks with specific weapons capable of reaching more than one tile.
 // This uses changeling range string A* but for this purpose its also applicable.
-/obj/item/proc/attack_can_reach(atom/us, atom/them, range)
+/obj/item/proc/attack_can_reach(atom/us, atom/them, range) as num
 	if(us.Adjacent(them))
 		return TRUE // Already adjacent.
 	if(AStar(get_turf(us), get_turf(them), /turf/proc/AdjacentTurfsRangedSting, /turf/proc/Distance, max_nodes=25, max_node_depth=range))
@@ -659,7 +659,7 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 	return
 
 //Used for selecting a random pixel placement, usually on initialize. Checks for pixel_x/y to not interfere with mapped in items.
-/obj/item/proc/randpixel_xy()
+/obj/item/proc/randpixel_xy() as num
 	if(!pixel_x && !pixel_y)
 		set_pixel_x(rand(-handling_of(src).randpixel, handling_of(src).randpixel))
 		set_pixel_y(rand(-handling_of(src).randpixel, handling_of(src).randpixel))
@@ -720,8 +720,7 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 	return standing
 
 /// The sprite the item shows in a simple mob's hand: its in-hand sheet and state, tinted like the item.
-/obj/item/proc/held_look_image(right_hand)
-	RETURN_TYPE(/image)
+/obj/item/proc/held_look_image(right_hand) as /image
 	var/slot_str = right_hand ? slot_r_hand_str : slot_l_hand_str
 	//determine icon state to use
 	var/t_state
@@ -808,7 +807,7 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 		return icon_state
 
 //Returns the layer that should be used for the worn icon (as a FLOAT_LAYER layer, so negative)
-/obj/item/proc/get_worn_layer(default_layer = 0)
+/obj/item/proc/get_worn_layer(default_layer = 0 as num)
 
 	//1: worn_layer variable
 	if(!isnull(STATE_PEEK(src, item_misc, worn_layer))) //Can be zero, so...
@@ -894,7 +893,7 @@ Note: This proc can be overwritten to allow for different types of auto-alignmen
 */
 
 
-/proc/auto_align(obj/item/W, click_parameters, animate = FALSE)
+/proc/auto_align(obj/item/W, click_parameters, animate = FALSE as num)
 	if(!handling_of(W).center_x && !handling_of(W).center_y)
 		W.randpixel_xy()
 		return
@@ -939,7 +938,7 @@ Note: This proc can be overwritten to allow for different types of auto-alignmen
 /obj/item/proc/get_multitool()
 	return
 
-/obj/item/proc/toggle_digestable_effect(datum/act/op/A)
+/obj/item/proc/toggle_digestable_effect(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_digestable(!item_rules_of(src).digestable)
 	if(!item_rules_of(src).digestable)
@@ -1006,7 +1005,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_ITEM_TF_SPAWNPOINTS)
 REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_LISTENING_OBJECTS)
 
 /// Records that `ckey` has been told this item is possessed (lazy state field warned_of_possession); TRUE the first time only.
-/obj/item/proc/possession_warn_new(ckey)
+/obj/item/proc/possession_warn_new(ckey) as num
 	var/list/warned = STATE_PEEK(src, item_misc, warned_of_possession)
 	if(!warned)
 		warned = list()
@@ -1016,7 +1015,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_LISTENING_OBJECTS)
 	warned |= ckey
 	return TRUE
 
-/obj/item/proc/inhabit_item(mob/candidate, candidate_name, mob/living/candidate_original_form, is_item_tf = FALSE)
+/obj/item/proc/inhabit_item(mob/candidate, candidate_name, mob/living/candidate_original_form, is_item_tf = FALSE as num)
 	//This makes it so that any object in the game can have something put in it like the cursed sword!
 	//This means the proc can also be manually called by admin commands.
 	//Handle moving the person into the object.
@@ -1043,7 +1042,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_LISTENING_OBJECTS)
 	else
 		to_chat(new_voice,span_notice("You have become [src]!"))
 
-/obj/item/proc/muffled_by_belly(mob/user)
+/obj/item/proc/muffled_by_belly(mob/user) as num
 	if(isbelly(user.loc))
 		var/obj/belly/B = user.loc
 		if(B.mode_flags & DM_FLAG_MUFFLEITEMS)
@@ -1078,8 +1077,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_LISTENING_OBJECTS)
 
 STATIC_ENTRY(item_sounds)
 
-/proc/item_sounds(hit = null, use = null, throw_hit = null, equip = null, pickup = null, drop = null)
-	RETURN_TYPE(/datum/entry)
+/proc/item_sounds(hit = null, use = null, throw_hit = null, equip = null, pickup = null, drop = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_SOUNDS, null, list("hit" = hit, "use" = use, "throw_hit" = throw_hit, "equip" = equip, "pickup" = pickup, "drop" = drop))
 
 /datum/type_trait/item_sounds
@@ -1149,8 +1147,7 @@ READS_AS(/proc/sounds_of, ITEM_SOUNDS_KEY)
 
 STATIC_ENTRY(item_protection)
 
-/proc/item_protection(heat_parts = null, cold_parts = null, max_heat = null, min_cold = null, max_pressure = null, min_pressure = null, gas_transfer = null, permeability = null, siemens = null)
-	RETURN_TYPE(/datum/entry)
+/proc/item_protection(heat_parts = null, cold_parts = null, max_heat = null, min_cold = null, max_pressure = null, min_pressure = null, gas_transfer = null, permeability = null, siemens = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_PROTECTION, null, list("heat_parts" = heat_parts, "cold_parts" = cold_parts, "max_heat" = max_heat, "min_cold" = min_cold, "max_pressure" = max_pressure, "min_pressure" = min_pressure, "gas_transfer" = gas_transfer, "permeability" = permeability, "siemens" = siemens))
 
 /datum/type_trait/item_protection

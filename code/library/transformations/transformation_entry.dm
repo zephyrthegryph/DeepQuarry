@@ -144,7 +144,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	var/list/reagent_catalysts
 	var/list/reagent_blocked
 	/// The id of the generated route this rule is (code/domains/world_model/reagents/blocks/routes.dm), or null for a declared rule.
-	var/route_id
+	var/route_id as text|null
 	/// The gas terms of a gas rule as gas type => minimum moles (the shape the dispatcher reads the mixture's readings in), or null.
 	var/list/gas_takes
 	/// A gas rule's temperature window (null: open), read from its temperature_in() condition.
@@ -247,8 +247,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	var/plain = TRUE as num
 
 /// The instance that owns the rule's procs.
-/datum/xform/proc/owner_of()
-	RETURN_TYPE(/transformation)
+/datum/xform/proc/owner_of() as /transformation
 	return GLOB.xform_owners[rule_type]
 
 /// How far one step of the rule goes in `holder`, in reaction units, given its stoichiometric `reaction_limit` (react still caps it at the limit).
@@ -263,8 +262,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	return vg_chem_reaction_progress(reaction_limit, rate, multiplier, yield, result_amount, result ? holder.get_reagent_amount(result) : 0, floor, reactants)
 
 /// The rule of this type, or null when it is not one (a base, or not a transformation).
-/proc/xform_of(rule_type)
-	RETURN_TYPE(/datum/xform)
+/proc/xform_of(rule_type) as /datum/xform
 	xform_ensure()
 	return GLOB.xforms[rule_type]
 
@@ -282,8 +280,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	return by_regime?[regime] || GLOB.xform_empty_table
 
 /// Every rule of a medium and regime, sorted. The list is shared: read it, never write it.
-/proc/xform_rules_in(medium, regime)
-	RETURN_TYPE(/list)
+/proc/xform_rules_in(medium, regime) as /list
 	xform_ensure()
 	var/list/by_regime = GLOB.xform_by_regime[medium]
 	return by_regime?[regime] || GLOB.xform_empty_table
@@ -300,8 +297,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	return CACHED(xform_table, XFORM_TABLE_ALL)
 
 /// Every rule, sorted by (priority, order), compiled on first use. The list is shared: read it, never write it.
-/proc/xform_all_rules()
-	RETURN_TYPE(/list)
+/proc/xform_all_rules() as /list
 	xform_ensure()
 	return GLOB.xform_rules
 
@@ -379,8 +375,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 		touched?.Add(list(by_product[X.result]))
 
 /// One rule's flyweight from its merged entry, or null (and a report) when it cannot compile.
-/proc/xform_compile(type, datum/entry/E, order, origin)
-	RETURN_TYPE(/datum/xform)
+/proc/xform_compile(type, datum/entry/E, order as num, origin) as /datum/xform
 	var/list/arguments = E.args
 	var/datum/xform/X = new
 	X.rule_type = type

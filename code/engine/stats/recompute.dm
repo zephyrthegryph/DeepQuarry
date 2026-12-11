@@ -393,7 +393,7 @@ PROC_SUMMARY(/proc/stat_contrib_value) // vars[] / call() dispatcher: the walk c
 
 /// Recomputes one stat on E and writes it when it changed. TRUE when it changed.
 PROC_SUMMARY(/proc/stat_recompute) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/stat_recompute(datum/E, datum/stat_def/def, silent = FALSE, datum/stat_type_info/I = null)
+/proc/stat_recompute(datum/E, datum/stat_def/def, silent = FALSE as num, datum/stat_type_info/I = null)
 	if(isnull(I))
 		I = stat_type_of(E)
 	var/datum/stat_record/rec = E.rx?.stats
@@ -1054,7 +1054,7 @@ PROC_SUMMARY(/proc/stat_factors_arg) // vars[] / call() dispatcher: the walk can
 /// Places (or updates) an untimed keyed row without the hold() checks: the contribution engine's own writes. Settles the stat inline.
 /// `fresh`: the caller knows `source` holds no row of this stat and key on `target` (a contribution that never held one there): the row is added without
 /// the find, which scans every row of the stat the target holds (an area holds one per machine, so a map load's power joins were quadratic per area).
-/proc/stat_row_set(datum/target, datum/stat_def/def, source, value, priority, key, fresh = FALSE)
+/proc/stat_row_set(datum/target, datum/stat_def/def, source, value, priority, key, fresh = FALSE as num)
 	var/datum/stat_record/rec = stat_record_of(target)
 	BOOT_PHASE_BEGIN(bp_find)
 	var/list/row = fresh ? null : stat_hold_find(rec, def.id, source, key)
@@ -1157,7 +1157,7 @@ PROC_SUMMARY(/proc/stat_factors_arg) // vars[] / call() dispatcher: the walk can
 /// Rows of the marked drain whose recompute threw (each reported; the drain went on).
 GLOBAL_VAR_INIT(stat_drain_faults, 0)
 
-/proc/stat_drain_marked(lane = LANE_SIMULATION, fresh = TRUE)
+/proc/stat_drain_marked(lane = LANE_SIMULATION, fresh = TRUE as num)
 	. = 0
 	var/budget = stat_lane_budget(lane)
 	var/spent = fresh ? 0 : GLOB.stat_tick_spent
@@ -1229,7 +1229,7 @@ GLOBAL_VAR_INIT(stat_marked_sorted, 0)
 
 /// The batch in rank order (the entity's own type's rank of the stat), first marked first among equals. Its first `sorted` rows are already in that
 /// order (a spilled drain's rest): only the rows after them are sorted, and the two runs merged, so a backlog is not sorted again at every drain point.
-/proc/stat_sort_marked(list/batch, sorted = 0)
+/proc/stat_sort_marked(list/batch, sorted = 0 as num)
 	if(sorted >= length(batch))
 		return batch
 	var/list/tail = sorted ? batch.Copy(sorted + 1) : batch

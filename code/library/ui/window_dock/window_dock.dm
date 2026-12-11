@@ -70,7 +70,7 @@ GLOBAL_LIST_INIT(window_dock_always_open, list(
 	return (!!window()?.pooled || istype(window(), /datum/tgui_window/column_part)) && dockable_interface()
 
 /// Shows or hides this docked UI's data: hidden, pushes stop; shown again, a stale UI gets one full update.
-/datum/tgui/proc/dock_hide(hidden)
+/datum/tgui/proc/dock_hide(hidden as num)
 	hidden = !!hidden
 	if(view_hidden == hidden)
 		return

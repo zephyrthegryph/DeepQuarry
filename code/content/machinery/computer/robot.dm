@@ -36,7 +36,7 @@ MSG_DEF_SELF(robotics/silicon_denied, "Access Denied (silicon detected)")
  * Arguments:
  * * R - The [mob/living/silicon/robot] to be checked
  */
-/obj/machinery/computer/robotics/proc/console_shows(mob/living/silicon/robot/R)
+/obj/machinery/computer/robotics/proc/console_shows(mob/living/silicon/robot/R) as num
 	if(!istype(R))
 		return FALSE
 	if(istype(R, /mob/living/silicon/robot/drone))
@@ -100,7 +100,7 @@ MSG_DEF_SELF(robotics/other_cyborg_control, "Cyborgs cannot control other cyborg
  * * user - The [mob/user] to be checked
  * * R - The [mob/living/silicon/robot] to be checked
  */
-/obj/machinery/computer/robotics/proc/can_hack(mob/user, mob/living/silicon/robot/R)
+/obj/machinery/computer/robotics/proc/can_hack(mob/user, mob/living/silicon/robot/R) as num
 	if(!can_hack_any(user))
 		return FALSE
 	if(!istype(R))

@@ -22,7 +22,7 @@ CAPABILITIES(/datum/computer_file/data/email_message)
 
 
 // Turns /email_message/ file into regular /data/ file.
-/datum/computer_file/data/email_message/proc/export()
+/datum/computer_file/data/email_message/proc/export() as /datum/computer_file/data
 	var/datum/computer_file/data/dat = new/datum/computer_file/data()
 	dat.set_stored_data("Received from [source] at [timestamp].")
 	dat.set_stored_data(dat.stored_data + ("\[b\][title]\[/b\]"))

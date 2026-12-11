@@ -50,8 +50,7 @@ GLOBAL_VAR_INIT(static_build_depth, 0)
 DECLARE_SHARED_CACHE(static_tables, GLOBAL_PROC_REF(static_table_build), SC_NEVER)
 
 /// The static table of `type`: its own block over its ancestors', or the nearest ancestor's; null when no ancestor declares one.
-/proc/static_table_of(type)
-	RETURN_TYPE(/datum/type_table)
+/proc/static_table_of(type) as /datum/type_table
 	if(!ispath(type))
 		return null
 	return CACHED(static_tables, type)
@@ -115,8 +114,7 @@ DECLARE_SHARED_CACHE(static_tables, GLOBAL_PROC_REF(static_table_build), SC_NEVE
 	return b - a
 
 /// One block's static table over its ancestor's `parent` (null: none): the entries of file:line, in order, each with its own line.
-/proc/static_compile(type, datum/type_table/parent, file, line, list/entries)
-	RETURN_TYPE(/datum/type_table)
+/proc/static_compile(type, datum/type_table/parent, file, line, list/entries) as /datum/type_table
 	var/datum/type_table/T = new
 	T.owner_type = type
 	T.items = parent ? parent.items.Copy() : list()
@@ -172,8 +170,7 @@ DECLARE_SHARED_CACHE(static_tables, GLOBAL_PROC_REF(static_table_build), SC_NEVE
 	table_add_item(T, merged, origin, null, null, known.eff_key)
 
 /// The centry of `kind` in a static table (the first), or null.
-/proc/static_find(datum/type_table/T, kind)
-	RETURN_TYPE(/datum/centry)
+/proc/static_find(datum/type_table/T, kind) as /datum/centry
 	for(var/datum/centry/C as anything in T.items)
 		var/datum/entry/E = C.item
 		if(istype(E) && E.kind == kind)
@@ -181,8 +178,7 @@ DECLARE_SHARED_CACHE(static_tables, GLOBAL_PROC_REF(static_table_build), SC_NEVE
 	return null
 
 /// The entry of `kind` that `type` ends up with (declared by it or an ancestor, configure()s applied), or null.
-/proc/static_entry_of(type, kind)
-	RETURN_TYPE(/datum/entry)
+/proc/static_entry_of(type, kind) as /datum/entry
 	var/datum/type_table/T = static_table_of(type)
 	if(!T)
 		return null

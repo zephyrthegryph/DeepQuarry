@@ -1,6 +1,5 @@
-/atom/proc/type_verbs()
+/atom/proc/type_verbs() as /list
 	SHOULD_CALL_PARENT(TRUE)
-	RETURN_TYPE(/list)
 	return list()
 
 // type_verbs() entries with flags (doc/rewrite/lifecycle.md "Starting state").
@@ -22,7 +21,7 @@
 	var/login = FALSE as num
 
 /// A type_verbs() entry: the verb path itself, or with login = TRUE an entry the verb store applies at Login.
-/proc/type_verb(verb_path, login = FALSE)
+/proc/type_verb(verb_path, login = FALSE as num)
 	if(!login)
 		return verb_path
 	var/datum/type_verb/entry = new
@@ -34,14 +33,12 @@
 GLOBAL_LIST_EMPTY(type_verbs_split)
 
 /// The verb paths every instance of A's type has from init (type_verbs() without its login entries). Shared.
-/proc/type_verbs_always(atom/A)
-	RETURN_TYPE(/list)
+/proc/type_verbs_always(atom/A) as /list
 	var/list/split = GLOB.type_verbs_split[A.type] || type_verbs_split_build(A)
 	return split[1]
 
 /// The verb paths a mob of A's type has once a player has had it (type_verb(..., login = TRUE)). Shared.
-/proc/type_verbs_login(atom/A)
-	RETURN_TYPE(/list)
+/proc/type_verbs_login(atom/A) as /list
 	var/list/split = GLOB.type_verbs_split[A.type] || type_verbs_split_build(A)
 	return split[2]
 

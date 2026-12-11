@@ -388,14 +388,14 @@ CAPABILITIES(/obj/item/organ/external)
 			spent(N)
 	set_integrity_dirty(TRUE)
 
-/obj/item/organ/external/proc/is_dislocated()
+/obj/item/organ/external/proc/is_dislocated() as num
 	if(dislocated > 0)
 		return 1
 	if(is_parent_dislocated())
 		return 1//if any parent is dislocated, we are considered dislocated as well
 	return 0
 
-/obj/item/organ/external/proc/is_parent_dislocated()
+/obj/item/organ/external/proc/is_parent_dislocated() as num
 	var/obj/item/organ/external/O = parent
 	// sampled: the chain of parents is walked when asked (a parent's dislocation reaches here through is_dislocated())
 	while(O && read_once(O.dislocated != -1))
@@ -405,7 +405,7 @@ CAPABILITIES(/obj/item/organ/external)
 	return 0
 
 //new function to check for markings
-/obj/item/organ/external/proc/is_hidden_by_markings()
+/obj/item/organ/external/proc/is_hidden_by_markings() as num
 	for(var/M in markings)
 		if(!markings[M]["on"]) //If the marking is off, the organ isn't hidden by it.
 			continue
@@ -480,11 +480,11 @@ CAPABILITIES(/obj/item/organ/external)
 			   DAMAGE PROCS
 ****************************************************/
 
-/obj/item/organ/external/proc/is_damageable(additional_damage = 0)
+/obj/item/organ/external/proc/is_damageable(additional_damage = 0 as num)
 	//Continued damage to vital organs can kill you, and robot organs don't count towards total damage so no need to cap them.
 	return (vital || (is_robotic()) || get_trauma() + get_burn() + additional_damage < max_damage)
 
-/obj/item/organ/external/proc/is_fracturable()
+/obj/item/organ/external/proc/is_fracturable() as num
 	if(is_robotic())
 		return FALSE	//robot limbs don't fracture
 	if(is_fractured() || cannot_break)
@@ -497,7 +497,7 @@ CAPABILITIES(/obj/item/organ/external)
 /// receive_injury(); brute_mod / burn_mod are applied there, as the part
 /// multiplier in body.injury_multiplier(). Code outside code/modules/body and
 /// code/modules/body calls injure(), never this.
-/obj/item/organ/external/proc/apply_wound_damage(brute, burn, sharp, edge, used_weapon = null, list/forbidden_limbs = null, permutation = FALSE, projectile)
+/obj/item/organ/external/proc/apply_wound_damage(brute, burn, sharp, edge, used_weapon = null, list/forbidden_limbs = null, permutation = FALSE as num, projectile)
 	if(in_godmode(owner))
 		return 0
 	owner?.body?.invalidate(BODY_DIRTY_ORGANS)
@@ -588,7 +588,7 @@ CAPABILITIES(/obj/item/organ/external)
 
 /// Chance-based dismemberment after a hit. Returns LIMB_DISMEMBER_INELIGIBLE (the hit can't take
 /// it off), LIMB_DISMEMBER_SPARED (it could, but held) or LIMB_DISMEMBER_DROPPED.
-/obj/item/organ/external/proc/try_dismember(brute, burn, edge, used_weapon, projectile, prior_damage)
+/obj/item/organ/external/proc/try_dismember(brute, burn, edge, used_weapon, projectile, prior_damage) as num
 	if(cannot_amputate || !CONFIG_GET(flag/limbs_can_break))
 		return LIMB_DISMEMBER_INELIGIBLE
 	var/limb_cap = max_damage * CONFIG_GET(number/organ_health_multiplier)
@@ -655,7 +655,7 @@ CAPABILITIES(/obj/item/organ/external)
 /// Body-internal: heal this limb's wounds directly. Only for a limb that is
 /// NOT in a body (repairing a detached prosthetic on the bench); limbs in a
 /// body heal through mend().
-/obj/item/organ/external/proc/heal_wound_damage(brute, burn, internal = FALSE, robo_repair = FALSE)
+/obj/item/organ/external/proc/heal_wound_damage(brute, burn, internal = FALSE as num, robo_repair = FALSE as num)
 	owner?.body?.invalidate(BODY_DIRTY_ORGANS)
 	if(is_robotic() && !robo_repair)
 		return
@@ -679,7 +679,7 @@ CAPABILITIES(/obj/item/organ/external)
 /// Starts repairing this robotic limb with `tool`. TRUE if the repair started; when it
 /// completes, `tool_proc` (if any) is called on the tool with `tool_args` (to use up fuel,
 /// cable, ...).
-/obj/item/organ/external/proc/robo_repair(repair_amount, damage_type, damage_desc, obj/item/tool, mob/living/user, tool_proc, list/tool_args)
+/obj/item/organ/external/proc/robo_repair(repair_amount, damage_type, damage_desc, obj/item/tool, mob/living/user, tool_proc, list/tool_args) as num
 	if((!src.is_robotic()))
 		return 0
 
@@ -920,7 +920,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 		//** Handle the effects of infections
 		handle_germ_effects(cycles)
 
-/obj/item/organ/external/proc/handle_germ_sync(cycles)
+/obj/item/organ/external/proc/handle_germ_sync(cycles as num)
 	if(owner && isbelly(owner.loc)) //If we're in a belly, just skip infection spreading. This leads to extended vore scenes killing via infection.
 		return
 	var/antibiotics = owner.antimicrobial
@@ -1024,7 +1024,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 // new damage icon system
 // adjusted to set damage_state to brute/burn code only (without r_name0 as before)
 /// Caches damage_state from the limb's damage; TRUE when it changed (the owner's body then redraws).
-/obj/item/organ/external/proc/update_damage_state()
+/obj/item/organ/external/proc/update_damage_state() as num
 	var/n_is = damage_state_text()
 	if (n_is != damage_state)
 		set_damage_state(n_is)
@@ -1033,7 +1033,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 
 // new damage icon system
 // returns just the brute/burn damage code
-/obj/item/organ/external/proc/damage_state_text()
+/obj/item/organ/external/proc/damage_state_text() as text
 
 	var/tburn = 0
 	var/tbrute = 0
@@ -1118,7 +1118,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 			victim.get_equipped_item(SLOT_ID_HAND_R).update_held_icon()
 
 /// What the room sees and hears as the limb comes off. FALSE when this kind of loss cannot happen to it (it cannot be gibbed): then nothing comes off.
-/obj/item/organ/external/proc/droplimb_announce(disintegrate, clean)
+/obj/item/organ/external/proc/droplimb_announce(disintegrate, clean) as num
 	switch(disintegrate)
 		if(DROPLIMB_EDGE)
 			if(!clean)
@@ -1227,7 +1227,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 		holder.drop_from_inventory(holder.get_equipped_item(SLOT_ID_LEGCUFFED))
 
 // checks if all wounds on the organ are bandaged
-/obj/item/organ/external/proc/is_bandaged()
+/obj/item/organ/external/proc/is_bandaged() as num
 	for(var/datum/affliction/wound/W as anything in get_wounds())
 		if(W.internal) continue
 		if(!W.bandaged)
@@ -1235,7 +1235,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 	return 1
 
 // checks if all wounds on the organ are salved
-/obj/item/organ/external/proc/is_salved()
+/obj/item/organ/external/proc/is_salved() as num
 	for(var/datum/affliction/wound/W as anything in get_wounds())
 		if(W.internal) continue
 		if(!W.salved)
@@ -1243,7 +1243,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 	return 1
 
 // checks if all wounds on the organ are disinfected
-/obj/item/organ/external/proc/is_disinfected()
+/obj/item/organ/external/proc/is_disinfected() as num
 	for(var/datum/affliction/wound/W as anything in get_wounds())
 		if(W.internal) continue
 		if(!W.disinfected)
@@ -1341,7 +1341,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 
 /// Knit the bone at once (magic and chemical bone heals): cure the fracture
 /// affliction. Surgery sets bones through TREAT_BONE_SETTING instead.
-/obj/item/organ/external/proc/mend_fracture()
+/obj/item/organ/external/proc/mend_fracture() as num
 	if(is_robotic())
 		return 0
 	if(get_trauma() > min_broken_damage * CONFIG_GET(number/organ_health_multiplier))
@@ -1353,7 +1353,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 	log_runtime("FRACTURE: [key_name(owner)]'s [name] fracture mended.")
 	return 1
 
-/obj/item/organ/external/proc/apply_splint(atom/movable/splint)
+/obj/item/organ/external/proc/apply_splint(atom/movable/splint) as num
 	if(!splinted)
 		rel_set(src, nameof(splinted), splint)
 		if(!applied_pressure)
@@ -1362,7 +1362,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 		return 1
 	return 0
 
-/obj/item/organ/external/proc/remove_splint()
+/obj/item/organ/external/proc/remove_splint() as num
 	if(splinted)
 		if(splinted.loc == src)
 			splinted.dropInto(owner? owner.loc : src.loc)
@@ -1456,7 +1456,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 /obj/item/organ/external/proc/get_damage()	//returns total damage
 	return (get_trauma() + get_burn())	//could use max_damage?
 
-/obj/item/organ/external/proc/has_infected_wound()
+/obj/item/organ/external/proc/has_infected_wound() as num
 	for(var/datum/affliction/wound/W as anything in get_wounds())
 		if(W.germ_level > INFECTION_LEVEL_ONE)
 			return 1
@@ -1469,7 +1469,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 	var/total = get_trauma() + get_burn()
 	return ((is_robotic()) && total >= min_broken_damage*0.83 && prob(total)) // Makes robotic limb damage scalable
 
-/obj/item/organ/external/proc/embed(obj/item/W, silent = 0)
+/obj/item/organ/external/proc/embed(obj/item/W, silent = 0 as num)
 	if(!owner)
 		return
 	if(in_godmode(owner)) //Normally we'd let this proc continue on, but it's much less time consumptive to just do a godmode check here.
@@ -1545,7 +1545,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 			implant.forceMove(src)
 	rel_clear(src, nameof(implants))
 
-/obj/item/organ/external/proc/disfigure(type = "brute")
+/obj/item/organ/external/proc/disfigure(type = "brute" as text)
 	if (disfigured)
 		return
 	if(owner)
@@ -1660,14 +1660,14 @@ Note that amputating the affected organ does in fact remove the infection from t
 /obj/item/organ/external/proc/get_covering_clothing(target_covering)
 	return owner ? owner.covering_items(target_covering || body_part) : list()
 
-/mob/living/carbon/human/proc/has_embedded_objects()
+/mob/living/carbon/human/proc/has_embedded_objects() as num
 	. = 0
 	for(var/obj/item/organ/external/L in organs)
 		for(var/obj/item/I in L.implants)
 			if(!istype(I,/obj/item/implant) && !istype(I,/obj/item/nif)) // NIFs
 				return 1
 
-/obj/item/organ/external/proc/is_hidden_by_sprite_accessory(clothing_only = FALSE)			// Clothing only will mean the check should only be used in places where we want to hide clothing icon, not organ itself.
+/obj/item/organ/external/proc/is_hidden_by_sprite_accessory(clothing_only = FALSE as num)			// Clothing only will mean the check should only be used in places where we want to hide clothing icon, not organ itself.
 	return owner?.limb_hidden(src, clothing_only)
 
 #undef DROPLIMB_THRESHOLD_EDGE
@@ -1690,7 +1690,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 
 
 /// Scarred beyond recognition or mended: the owner's visible name follows it (MOB_KEY_IDENTITY).
-/obj/item/organ/external/proc/set_disfigured(value)
+/obj/item/organ/external/proc/set_disfigured(value as num)
 	if(TRACKED_UNCHANGED(disfigured, value))
 		return FALSE
 	disfigured = value

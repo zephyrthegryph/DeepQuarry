@@ -95,7 +95,7 @@
 	return LAZYACCESS(vore_light_states, b_class) || 0
 
 /// vore_light_states, compared by content.
-/mob/living/silicon/robot/proc/set_vore_light_states(list/value)
+/mob/living/silicon/robot/proc/set_vore_light_states(list/value) as num
 	if(!list_content_differs(value, vore_light_states))
 		return FALSE
 	vore_light_states = value

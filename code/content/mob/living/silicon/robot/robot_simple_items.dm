@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/robotic_multibelt)
 		. += span_notice("\The [src] is currently set to \the [selected_item].")
 		. += selected_item.examine(user)
 
-/obj/item/robotic_multibelt/proc/get_module()
+/obj/item/robotic_multibelt/proc/get_module() as /obj/item/robot_module
 	var/obj/item/robot_module/module
 	if(isrobot(loc)) //We're in a robot (in hands)
 		var/mob/living/silicon/robot/our_robot = loc
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/item/robotic_multibelt)
 
 /// The tool under `key` in cyborg_integrated_tools: the value put under a type path, or the
 /// member itself (a made-in-place tool such as a material stack is its own key).
-/obj/item/robotic_multibelt/proc/integrated_tool_at(key)
+/obj/item/robotic_multibelt/proc/integrated_tool_at(key) as /obj/item
 	var/obj/item/tool = cyborg_integrated_tools[key]
 	if(!tool && isitem(key))
 		tool = key

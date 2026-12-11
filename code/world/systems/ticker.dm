@@ -74,7 +74,7 @@ SYSTEM_DEF(ticker)
 /datum/system/ticker/var/tmp/reboot_countdown_left = 0 as num
 
 /// Sets the time left and arms (or, at zero, cancels) the countdown's next announcement.
-/datum/system/ticker/proc/set_reboot_countdown_left(value)
+/datum/system/ticker/proc/set_reboot_countdown_left(value as num)
 	reboot_countdown_left = value
 	tracked_changed(src, nameof(reboot_countdown_left))
 	if(value > 0)
@@ -293,7 +293,7 @@ SYSTEM_DEF(ticker)
 //These callbacks will fire after roundstart key transfer
 /// Runs `handler` at the start of the round, as after(owner, delay, handler, with = with) does from then on: a PROC_REF on `owner`, or a
 /// GLOBAL_PROC_REF (owner null) called with `with`. Already started: it is scheduled at once.
-/datum/system/ticker/proc/OnRoundstart(datum/owner, handler, list/with = null, delay = 0)
+/datum/system/ticker/proc/OnRoundstart(datum/owner, handler, list/with = null, delay = 0 as num)
 	var/list/row = list("owner" = owner, "handler" = handler, "with" = with, "delay" = delay)
 	if(!HasRoundStarted())
 		LAZYADD(round_start_events, list(row))
@@ -308,7 +308,7 @@ SYSTEM_DEF(ticker)
 
 // Formerly the first half of setup() - The part that chooses the game mode.
 // Returns 0 if failed to pick a mode, otherwise 1
-/datum/system/ticker/proc/setup_choose_gamemode()
+/datum/system/ticker/proc/setup_choose_gamemode() as num
 	rel_set(src, nameof(mode), config.pick_mode(GLOB.master_mode))
 
 	if(!src.mode)
@@ -456,7 +456,7 @@ SYSTEM_DEF(ticker)
 	after(src, delay, PROC_REF(reboot_callback), key = "reboot_timer", with = list(reason, end_string))
 
 /// The wait before the next countdown step: a minute, or what is left of the last one.
-/datum/system/ticker/proc/reboot_countdown_delay()
+/datum/system/ticker/proc/reboot_countdown_delay() as num
 	return min(60 SECONDS, reboot_countdown_left)
 
 /// One countdown step (re-armed by set_reboot_countdown_left() while time is left).
@@ -471,7 +471,7 @@ SYSTEM_DEF(ticker)
 	if(!delay_end)
 		to_chat(world, span_boldannounce("Rebooting World."))
 
-/datum/system/ticker/proc/reboot_callback(reason, end_string)
+/datum/system/ticker/proc/reboot_callback(reason, end_string as text)
 	if(end_string)
 		end_state = end_string
 
@@ -485,7 +485,7 @@ SYSTEM_DEF(ticker)
  * Arguments:
  * * user - the user that cancelled the reboot, may be null
  */
-/datum/system/ticker/proc/cancel_reboot(mob/user)
+/datum/system/ticker/proc/cancel_reboot(mob/user) as num
 	if(!after_pending(src, "reboot_timer"))
 		to_chat(user, span_warning("There is no pending reboot!"))
 		return FALSE
@@ -513,7 +513,7 @@ CAPABILITIES(/datum/system/ticker)
 	ref_many(nameof(minds), /datum/mind)
 
 /// Why the round may not start yet (null: it may): the map's deferred first draws are still being made (boot_draws_pending()).
-/datum/system/ticker/proc/round_start_blocked()
+/datum/system/ticker/proc/round_start_blocked() as text
 	if(boot_draws_pending())
 		if(!draws_wait_announced)
 			draws_wait_announced = TRUE

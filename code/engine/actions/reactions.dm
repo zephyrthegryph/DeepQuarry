@@ -137,7 +137,7 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 /// costs one test. A var gate is also an implicit read: when it is published and holds (its rising edge), one delivery
 /// carrying the gate's key catches the reaction up on what it skipped; a PROC_REF gate must be covered by the reaction's
 /// reads (or generated ones). A static reaction only: observe() delivers every drain whatever its trigger says.
-/proc/reaction_on_change(list/reads, handler, at_most = 0, when = null)
+/proc/reaction_on_change(list/reads, handler, at_most = 0 as num, when = null)
 	var/datum/reaction/R = rx_make(RXN_CHANGE, null, rx_reads_of(reads), handler)
 	if(at_most > 0)
 		R.at_most = at_most
@@ -148,7 +148,7 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 	return R
 
 /// `read` moved to another band of `bands` (ascending thresholds): handler(band, previous_band).
-/proc/on_cross(read, list/bands, handler, urgent = FALSE)
+/proc/on_cross(read, list/bands, handler, urgent = FALSE as num)
 	var/list/reads = rx_reads_of(read)
 	var/datum/reaction/R = rx_make(RXN_CROSS, reads[1], reads, handler)
 	R.bands = bands
@@ -199,17 +199,15 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 
 /// What this type reacts to. Call ..() first, then `. += before_op(...)` and so on. Built once per type
 /// (type_list): read no instance state.
-/datum/proc/reactions()
+/datum/proc/reactions() as /list
 	SHOULD_CALL_PARENT(TRUE)
-	RETURN_TYPE(/list)
 	return list()
 
 /// The reads the framework generated for this type from its draw / should_run / tgui_data / hidden_verbs /
 /// push_to_rust / derive_<x> bodies (code/_generated/reads.dm; never write it by hand). They are implicit:
 /// they feed READERS() without making the type's derived() exact.
-/datum/proc/generated_reads()
+/datum/proc/generated_reads() as /list
 	SHOULD_CALL_PARENT(TRUE)
-	RETURN_TYPE(/list)
 	return generated_lookup_output_reads()
 
 // ---------------------------------------------------------------- the composed table
@@ -250,8 +248,7 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 GLOBAL_LIST_EMPTY(rx_tables)
 
 /// D's composed reaction table, or null when its type has none. Built once per type.
-/proc/rx_table_of(datum/D)
-	RETURN_TYPE(/datum/rx_table)
+/proc/rx_table_of(datum/D) as /datum/rx_table
 	var/datum/rx_table/T = GLOB.rx_tables?[D.type]
 	if(isnull(T))
 		T = rx_table_build(D)
@@ -259,8 +256,7 @@ GLOBAL_LIST_EMPTY(rx_tables)
 
 /// Builds and caches D's type table. Null (cached as 0) when the type declares nothing.
 PROC_SUMMARY(/proc/rx_table_build) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/rx_table_build(datum/D)
-	RETURN_TYPE(/datum/rx_table)
+/proc/rx_table_build(datum/D) as /datum/rx_table
 	if(!islist(GLOB?.rx_tables))
 		return null // the globals are still being built
 	var/list/own = type_list(D, TYPE_PROC_REF(/datum, reactions))

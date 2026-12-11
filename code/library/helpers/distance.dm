@@ -1,7 +1,7 @@
 /**
  * checks distance from one thing to another but automatically resolving for turf / nesting
  */
-/proc/in_range_of(atom/A, atom/B, dist = 1)
+/proc/in_range_of(atom/A, atom/B, dist = 1 as num)
 	return game_range_to(A, B) <= dist
 
 /**

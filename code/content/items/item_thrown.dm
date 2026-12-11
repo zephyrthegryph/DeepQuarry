@@ -3,8 +3,7 @@
 
 STATIC_ENTRY(item_thrown)
 
-/proc/item_thrown(force = null, catchable = null)
-	RETURN_TYPE(/datum/entry)
+/proc/item_thrown(force = null, catchable = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_THROWN, null, list("force" = force, "catchable" = catchable))
 
 /datum/type_trait/item_thrown

@@ -287,7 +287,7 @@ CAPABILITIES(/datum/material_service)
 
 /// Only physical observation records an interval. Opening/refreshing a UI does
 /// not advance a test, and changing parts invalidates the in-progress interval.
-/datum/material_service/proc/sample_observation()
+/datum/material_service/proc/sample_observation() as num
 	var/obj/item/multitool/tool = monitor_tool
 	var/mob/living/user = monitor_user
 	if(!tool || !istype(user) || user.incapacitated() || !user.Adjacent(owner()) || !user.item_is_in_hands(tool))

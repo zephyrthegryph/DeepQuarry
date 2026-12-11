@@ -116,7 +116,7 @@
 
 /// Runs the capability's lifecycle hook for holder with a reused evaluation context (A.holder and A.cap set, A.mapload while the
 /// map loads).
-/datum/capability/proc/run_holder_hook(datum/holder, mapload, which)
+/datum/capability/proc/run_holder_hook(datum/holder, mapload as num, which)
 	var/datum/act/eval/A = take(/datum/act/eval)
 	A.holder = holder // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 	A.cap = src
@@ -162,7 +162,7 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
  * value and scoped to the relation. A species change is therefore a relation write, and everything the old species gave goes in the
  * same step.
  */
-/proc/activations_relation_changed(datum/holder, var_name, init = FALSE)
+/proc/activations_relation_changed(datum/holder, var_name, init = FALSE as num)
 	if(!holder || (QDELETED(holder) && !init))
 		return
 	var/datum/type_table/T = type_table_store?[holder.type]

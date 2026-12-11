@@ -122,7 +122,7 @@ pub fn emit(out: &mut GenOut, d: &Decl, cow: bool, used: &dyn Fn(&str) -> bool) 
         out.line("\treturn TRUE");
     };
     out.doc(format!("TRACKED({}, {}) at {}:{}: the list's version, bumped by every change through add_{}, include_{}, remove_{}, set_{}_at, clear_{}, insert_{}, swap_{} and cut_{}.", t, v, d.rel, d.line, v, v, v, v, v, v, v, v));
-    out.line(format!("{}/var/{}_version = 0 // ALLOW(base_vars): a tracked list's version counter (TRACKED, tools/analyze/src/gens/tracked_lists.rs)", t, v));
+    out.line(format!("{}/var/{}_version = 0 as num // ALLOW(base_vars): a tracked list's version counter (TRACKED, tools/analyze/src/gens/tracked_lists.rs)", t, v));
     if used(&format!("add_{v}")) {
         out.line(format!("{}/proc/add_{}(x)", t, v));
         unshare(out);

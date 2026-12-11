@@ -125,7 +125,7 @@ CAPABILITIES(/obj/machinery/meter)
 	)
 	radio_connection.post_signal(src, signal)
 
-/obj/machinery/meter/proc/pressure_icon_state(datum/gas_mixture/environment)
+/obj/machinery/meter/proc/pressure_icon_state(datum/gas_mixture/environment) as text
 	if(!environment)
 		return "meterX"
 	var/env_pressure = environment.return_pressure()

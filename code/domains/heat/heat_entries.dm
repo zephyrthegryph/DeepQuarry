@@ -29,10 +29,10 @@
 //	// a thermoelectric generator between its hot and cold loops
 //	when(STAT_OPERABLE, heat_engine(nameof(air1), nameof(air2), TEG_EFFICIENCY, TEG_CONDUCTANCE))
 
-/proc/heat_link(a, b, conductance, emissivity = 0, area = 0, list/reads = null, key = null)
+/proc/heat_link(a, b, conductance, emissivity = 0 as num, area = 0 as num, list/reads = null, key = null)
 	return entry_make("heat_edge", key, list("edge" = HEAT_EDGE_LINK, "a" = a, "b" = b, "p1" = conductance, "p2" = emissivity, "p3" = area, "reads" = reads))
 
-/proc/heat_pump(controlled, other, watts, target, mode = HEAT_PUMP_BOTH, resistive = FALSE, carnot_fraction = 0.5, max_cop = 10, list/reads = null, key = null, power_draw = TRUE)
+/proc/heat_pump(controlled, other, watts, target, mode = HEAT_PUMP_BOTH, resistive = FALSE as num, carnot_fraction = 0.5 as num, max_cop = 10 as num, list/reads = null, key = null, power_draw = TRUE as num)
 	var/datum/entry/pump = entry_make("heat_edge", key, list("edge" = HEAT_EDGE_PUMP, "a" = controlled, "b" = other, "p1" = watts, "p2" = target, "p3" = mode, "p4" = resistive, "p5" = carnot_fraction, "p6" = max_cop, "reads" = reads))
 	// A machine's pump is part of its power draw; something that is not a machine (an exosuit) pays from its own cell and says power_draw = FALSE.
 	return power_draw ? list(pump, contributes(STAT_POWER_DRAW, watts)) : pump
@@ -91,7 +91,7 @@ GLOBAL_LIST_EMPTY(heat_entry_edges)
 	return (A.scope == SCOPE_SLOT && isdatum(A.source)) ? A.source : A.holder()
 
 /// An entry argument's value: a constant, or nameof(v) of the declaring side.
-/proc/heat_entry_value(datum/declarer, spec, default = 0)
+/proc/heat_entry_value(datum/declarer, spec, default = 0 as num)
 	if(istext(spec) && (spec in declarer.vars))
 		spec = declarer.get_var_by_name(spec)
 	return isnum(spec) ? spec : default

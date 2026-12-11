@@ -177,7 +177,7 @@
 
 /// req_reagents(units, more =, because =, of =): the holder has at least `units` of reagents in it (`more` = TRUE: more than `units`). Read as a
 /// boolean it is a condition: a paint can paints while it has more than 5 units.
-/proc/req_reagents(units = 1, more = FALSE, because = null, of = ON_HOLDER, id = null, fails = null)
+/proc/req_reagents(units = 1 as num, more = FALSE as num, because = null, of = ON_HOLDER, id = null, fails = null)
 	return req_fails_wrap(part_make(/datum/entry/part/req/reagents, list("units" = units, "more" = more, "because" = because, "of" = of, "id" = id)), fails)
 
 /datum/entry/part/req/reagents

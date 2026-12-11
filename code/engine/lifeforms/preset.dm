@@ -17,7 +17,7 @@
 // alone. `when =` gates one preset on a condition (section 5), read after the presets before it. `from =` names other presets whose targets must be
 // set first; the engine orders them and a cycle is a declaration error (reported, the presets on the cycle are not run).
 
-/proc/preset(target, generator, from = null, when = null, overrides = FALSE, default = null)
+/proc/preset(target, generator, from = null, when = null, overrides = FALSE as num, default = null)
 	if(!istext(target))
 		declare_report("preset(): the target is nameof(var), got [target]")
 		return null

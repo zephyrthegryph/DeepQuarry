@@ -31,7 +31,7 @@
 	/// Zombie timer rounds that found a core column window still unanswered (the backoff of its re-open).
 	var/ping_rounds = 0 as num
 	/// The document of the window's page the armed zombie timer is timing (a column window's page changes when the column page reloads).
-	var/ping_document
+	var/ping_document as text|null
 	/// Time of opening the window.
 	var/opened_at = 0 as num
 	/// Stops further updates when close() was called.
@@ -105,7 +105,7 @@
  *
  * return bool - TRUE if a new pooled window is opened, FALSE in all other situations including if a new pooled window didn't open because one already exists.
  */
-/datum/tgui/proc/open(preinitialized = FALSE)
+/datum/tgui/proc/open(preinitialized = FALSE as num)
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	var/startup_timer = "tgui-open-[REF(src)]"
 	var/list/startup_profile = list()
@@ -246,7 +246,7 @@
 	#endif
 	return flush_queue ? TRUE : FALSE
 
-/datum/tgui/proc/client_profiling_enabled()
+/datum/tgui/proc/client_profiling_enabled() as num
 	return FALSE
 
 /**
@@ -256,7 +256,7 @@
  *
  * optional can_be_suspended bool
  */
-/datum/tgui/proc/close(can_be_suspended = TRUE, logout = FALSE)
+/datum/tgui/proc/close(can_be_suspended = TRUE as num, logout = FALSE as num)
 	if(lookup_scope)
 		rel_clear(src, nameof(lookup_scope))
 	if(closing)
@@ -316,7 +316,7 @@
  *
  * required value bool Enable/disable auto-updating.
  */
-/datum/tgui/proc/set_autoupdate(autoupdate)
+/datum/tgui/proc/set_autoupdate(autoupdate as num)
 	src.autoupdate = autoupdate
 	SStgui.sync_autoupdate(src)
 
@@ -499,7 +499,7 @@
  * optional reinteract bool Re-run tgui_interact on the push (update_uis semantics),
  * rather than only re-sending data.
  */
-/datum/tgui/proc/request_push(reinteract = TRUE)
+/datum/tgui/proc/request_push(reinteract = TRUE as num)
 	if(closing || QDELETED(src))
 		return
 	ui_push_queue(src, reinteract ? UI_PUSH_INTERACT : UI_PUSH_DATA)
@@ -577,7 +577,7 @@
 	return !!(GLOB.window_dock_always_docked[interface] || GLOB.window_dock_always_open[interface])
 
 /// A close that comes from a check (status, a stale timer) is refused for a core column: logged, and the caller carries on.
-/datum/tgui/proc/keeps_open(why)
+/datum/tgui/proc/keeps_open(why) as num
 	if(!core_column())
 		return FALSE
 	log_tgui_lifecycle(user, "Core column [interface] kept open: [why] (window [window()?.id], status [status]).", window = window(), context = "tgui/keeps_open")
@@ -640,7 +640,7 @@
 		status = min(status, parent_ui().status)
 	return prev_status != status
 
-/datum/tgui/proc/set_map_z_level(nz)
+/datum/tgui/proc/set_map_z_level(nz as num)
 	map_z_level = nz
 
 /**
@@ -728,7 +728,7 @@
 	return TRUE
 
 /// Why a client's shared state may not be stored on `owner`, or null when it may.
-/datum/tgui/proc/shared_state_refusal(datum/owner, key, value)
+/datum/tgui/proc/shared_state_refusal(datum/owner, key, value) as text
 	if(!owner)
 		return "no host"
 	if(!istext(key) || !length(key))

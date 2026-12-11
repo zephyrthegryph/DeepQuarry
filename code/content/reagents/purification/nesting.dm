@@ -53,8 +53,7 @@ CAPABILITY_DEF(glass_nesting, CAP_GLASS_NESTING, key = NONE)
 	return nested ? null : /datum/msg/req_failed
 
 /// The container this one stands in as the inner container of a bath, or null.
-/obj/item/reagent_containers/glass/proc/bath_of()
-	RETURN_TYPE(/obj/item/reagent_containers/glass)
+/obj/item/reagent_containers/glass/proc/bath_of() as /obj/item/reagent_containers/glass
 	var/obj/item/reagent_containers/glass/outer = loc
 	return istype(outer) && outer.nested == src ? outer : null
 

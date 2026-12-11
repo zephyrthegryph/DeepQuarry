@@ -9,8 +9,7 @@
 
 STATIC_ENTRY(machine_usage)
 
-/proc/machine_usage(interface_sound = null, click_volume = null, interact_offline = null, wrench_time = null, weld_time = null)
-	RETURN_TYPE(/datum/entry)
+/proc/machine_usage(interface_sound = null, click_volume = null, interact_offline = null, wrench_time = null, weld_time = null) as /datum/entry
 	return entry_make(ENTRY_MACHINE_USAGE, null, list("interface_sound" = interface_sound, "click_volume" = click_volume, "interact_offline" = interact_offline, "wrench_time" = wrench_time, "weld_time" = weld_time))
 
 /datum/type_trait/machine_usage

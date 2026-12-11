@@ -43,7 +43,7 @@ MSG_DEF_SELF(admin_topic/wanted_unsubmittable, "A Wanted issue needs a name and 
 	admincaster_refresh(user)
 
 /// A new channel can be created when it has a name no other channel has.
-/datum/admins/proc/ac_channel_submittable()
+/datum/admins/proc/ac_channel_submittable() as num
 	var/channel_name = admincaster_feed_channel().channel_name
 	if(channel_name == "" || channel_name == "\[REDACTED\]")
 		return FALSE

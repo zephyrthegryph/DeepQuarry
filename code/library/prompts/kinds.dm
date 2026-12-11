@@ -121,7 +121,7 @@ CAPABILITIES(/datum/prompt/choice)
 	list_window.tgui_interact(user)
 	return list_window
 
-/datum/prompt/choice/proc/present_radial(mob/user)
+/datum/prompt/choice/proc/present_radial(mob/user) as /datum/radial_menu/prompt
 	var/atom/where = anchor || user
 	var/id = uniqueid || "defmenu_[REF(user)]_[REF(where)]"
 	var/datum/radial_menu/prompt/open_menu = handle_get(GLOB.radial_menus[id])

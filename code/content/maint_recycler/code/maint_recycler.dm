@@ -46,7 +46,7 @@
 	// if it's technically a scene tool but mostly for shitposting (borg-os, bait toys, etc) we can recycle 'em for 10.
 	// we can get them back cheaply via the vendor anyway
 
-	var/point_cap = 150; //with the "baseline" for a scene item being about 50, this is 3 scene items per round. fair enough for me I think
+	var/point_cap = 150 as num //with the "baseline" for a scene item being about 50, this is 3 scene items per round. fair enough for me I think
 	var/default_value = 5 as num //if something doesn't have a value, it's put to this. considering we use the whitelist to figure this out, it SHOULD never happen, but you never know.
 
 	var/static/list/item_whitelist = list(

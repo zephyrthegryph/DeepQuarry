@@ -31,7 +31,7 @@ CAPABILITY_TYPE(rotatable, CAP_ROTATABLE, /datum/capability/lib/rotatable, key =
 	return turned_by(A, 180)
 
 /// The holder turns by `angle` and the actor is told which way it faces now.
-/datum/capability/lib/rotatable/proc/turned_by(datum/act/op/A, angle)
+/datum/capability/lib/rotatable/proc/turned_by(datum/act/op/A, angle) as num
 	var/atom/movable/holder = A.holder
 	holder.set_dir(turn(holder.dir, angle))
 	if(A.actor)

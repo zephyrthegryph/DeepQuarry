@@ -34,8 +34,7 @@
 	return GESTURE_CLICK
 
 /// The click seam. A driver-built click is always the new resolver's; a player's is when the target, the held item or the actor has an op.
-/proc/input_resolve_click(datum/input_event/click/E)
-	RETURN_TYPE(/datum/op_result)
+/proc/input_resolve_click(datum/input_event/click/E) as /datum/op_result
 	var/mob/actor = E.actor
 	var/atom/target = E.target
 	if(E.driven)
@@ -71,8 +70,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 
 /// op_resolve_click() with the click's parameters readable by the effects it runs, through interaction_click_params(actor): an item put on a table
 /// aligns to where it was clicked. The previous parameters come back when the resolution is done.
-/proc/op_resolve_click_with_params(mob/actor, atom/target, obj/held, gesture, origin, params, quiet = FALSE, defer_legacy = FALSE)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_resolve_click_with_params(mob/actor, atom/target, obj/held, gesture, origin, params, quiet = FALSE as num, defer_legacy = FALSE as num) as /datum/op_result
 	var/saved_params = actor?.op_click_params(params)
 	. = op_resolve_click(actor, target, held, gesture, origin, quiet, defer_legacy)
 	actor?.op_click_params(saved_params)
@@ -92,8 +90,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 
 /// The drag seam. A driver-built drag is always the resolver's; a player's is when the target or the dragged atom has an op. What no op answers is dropped
 /// (the dragged type's drag_onto() entry has already had its turn, input_event/drag/resolve()).
-/proc/input_resolve_drag(datum/input_event/drag/E)
-	RETURN_TYPE(/datum/op_result)
+/proc/input_resolve_drag(datum/input_event/drag/E) as /datum/op_result
 	var/mob/actor = E.actor
 	var/atom/over = E.over
 	var/atom/dragged = E.dragged
@@ -114,8 +111,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 /// did before the type declared an op. A player's click takes it; a driver-built one does not.
 /// The winner comes from the compiled click (dispatch.dm) when it takes the input, else from the full resolver; why nothing answered is asked of
 /// the full resolver only when it is to be told.
-/proc/op_resolve_click(mob/actor, atom/target, obj/held, gesture, origin, quiet = FALSE, defer_legacy = FALSE, quality = null, no_tool = FALSE)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_resolve_click(mob/actor, atom/target, obj/held, gesture, origin, quiet = FALSE as num, defer_legacy = FALSE as num, quality = null, no_tool = FALSE as num) as /datum/op_result
 	var/authority = actor_authority(actor)
 	var/datum/op_resolution/R = op_click_resolution(actor, target, held, origin, authority, gesture) || op_resolve(actor, target, held, origin, authority, gesture, null)
 	var/datum/op_cand/winner = op_resolution_winner(R)
@@ -155,8 +151,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 /// passes(): an op that ends committed and passes does not use the input up. The next candidate whose conditions hold runs, then the next, until one
 /// does not pass or commits nothing. When the chain ends on a pass (and a player's click, which has the legacy handling to go on to), the result is
 /// null: the mob's own click handling takes the input from there, as it did before the type declared an op. A driver-built click returns the last result.
-/proc/op_passes_chain(datum/op_cand/winner, datum/op_result/result, datum/op_resolution/R, defer_legacy)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_passes_chain(datum/op_cand/winner, datum/op_result/result, datum/op_resolution/R, defer_legacy) as /datum/op_result
 	var/datum/op_cand/last = winner
 	while((last.oplan.passes || result?.passed) && result?.outcome == ACT_COMMITTED)
 		// What ran used the input up (a consumed grenade, a cigarette trodden into a butt): nothing is left to hand to the next candidate.
@@ -185,13 +180,11 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 	op_tell(actor, reason)
 
 /// The menu seam: the op named by key, picked from the target's context menu.
-/proc/input_resolve_menu(datum/input_event/menu/E)
-	RETURN_TYPE(/datum/op_result)
+/proc/input_resolve_menu(datum/input_event/menu/E) as /datum/op_result
 	return op_perform_by_key(E.actor, E.target, E.held, E.op_key, ORIGIN_MENU, actor_authority(E.actor), FALSE)
 
 /// The window seam: a driver-built window action (a player's goes through the tgui window as before).
-/proc/input_resolve_ui(datum/input_event/ui_act/E)
-	RETURN_TYPE(/datum/op_result)
+/proc/input_resolve_ui(datum/input_event/ui_act/E) as /datum/op_result
 	var/datum/window = E.window
 	if(!window || QDELETED(window))
 		return null
@@ -201,8 +194,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 /// its capability's prefix. Two names are the engine's: `modal_open` (the client opens a modal of its window by id) is the action "modal:<id>", and an
 /// op that says ui_act("*") answers every window action no op of the holder names (the old UI_ACT_FALLBACK). The named one always wins; `exact`
 /// leaves the fallback out.
-/proc/op_plan_by_ui_action(datum/holder, action, list/activation_out, list/payload = null, exact = FALSE)
-	RETURN_TYPE(/datum/op_plan)
+/proc/op_plan_by_ui_action(datum/holder, action, list/activation_out, list/payload = null, exact = FALSE as num) as /datum/op_plan
 	if(action == OP_UI_MODAL_OPEN && istext(payload?["id"]))
 		var/datum/op_plan/modal_plan = op_plan_by_ui_action(holder, "[OP_UI_MODAL_PREFIX][payload["id"]]", activation_out, null, TRUE)
 		if(modal_plan)
@@ -229,8 +221,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 	return fallback
 
 /// A window button: the op with that ui_act() binding runs with origin ORIGIN_UI, its arguments validated by their schemas first.
-/proc/op_ui_act(mob/actor, datum/holder, action, list/payload, forward_depth = 0, datum/forwarded_by = null, datum/pressed_in = null)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_ui_act(mob/actor, datum/holder, action, list/payload, forward_depth = 0 as num, datum/forwarded_by = null, datum/pressed_in = null) as /datum/op_result
 	if(!forward_depth)
 		var/datum/entry/window_decl = present_interface(holder)
 		var/pressed = window_decl?.args["pressed"]
@@ -260,8 +251,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 
 /// A window action the holder has no op for goes to the datums its interface(forwards = nameof(var)) names (a var holding one datum or a list): the first with
 /// an op for it answers, as if its own window had sent the button (the old UI_ACT_FORWARD). A forward goes at most OP_UI_FORWARD_DEPTH windows deep.
-/proc/op_ui_forward(mob/actor, datum/holder, action, list/payload, forward_depth = 0, datum/pressed_in = null)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_ui_forward(mob/actor, datum/holder, action, list/payload, forward_depth = 0 as num, datum/pressed_in = null) as /datum/op_result
 	if(forward_depth >= OP_UI_FORWARD_DEPTH)
 		return null
 	var/datum/entry/declared = present_interface(holder)
@@ -343,8 +333,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 	return null
 
 /// A topic link: the op of `holder` whose topic("key", args...) binding names `key` runs with origin ORIGIN_UI.
-/proc/op_topic(mob/actor, datum/holder, key, list/params)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_topic(mob/actor, datum/holder, key, list/params) as /datum/op_result
 	for(var/datum/op_src/S as anything in op_sources_of(holder))
 		var/datum/op_plan/P = S.oplan
 		if(P.topic_key != key)
@@ -353,8 +342,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 	return null
 
 /// Runs the plan a topic link named: its arg() schemas check the href's values, then the op runs as a click would (Match, Require, Wait, Do).
-/proc/op_topic_run(mob/actor, datum/holder, datum/op_plan/P, list/params)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_topic_run(mob/actor, datum/holder, datum/op_plan/P, list/params) as /datum/op_result
 	// Who may use the holder's links at all is a requirement of its ops (needs(req_topic_token()), or extend(TAG_TOPIC, needs(...))), checked with the rest.
 	var/list/values = list()
 	var/why = op_validate_args(P.topic_args, holder, params, values)
@@ -395,8 +383,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 
 /// The plan of `holder` whose topic("key") names this href: a key "action=foo" matches href action=foo and is tried before a bare "action" key, as a
 /// retired table row's did, so an op names its href by the same text and no link changes. The args are every other value of the href.
-/proc/op_topic_plan(datum/holder, list/href_list, namespace = null)
-	RETURN_TYPE(/datum/op_plan)
+/proc/op_topic_plan(datum/holder, list/href_list, namespace = null) as /datum/op_plan
 	if(!isdatum(holder) || QDELETED(holder) || !length(href_list))
 		return null
 	var/list/by_key = op_topic_table(holder, namespace)
@@ -420,8 +407,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 
 /// A Topic href as an op: the holder's topic op that names it (or the holder its topic_forward() hands the href to) runs for `actor`, through the same
 /// path and the same refusals as a click. Returns its /datum/op_result, or null when no op names the href.
-/proc/op_topic_href(mob/actor, datum/holder, list/href_list, forward_depth = 0, namespace = null)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_topic_href(mob/actor, datum/holder, list/href_list, forward_depth = 0 as num, namespace = null) as /datum/op_result
 	if(!actor || !isdatum(holder) || QDELETED(holder))
 		return null
 	var/datum/op_plan/P = op_topic_plan(holder, href_list, namespace)

@@ -61,7 +61,7 @@
 	var/json = json_encode(data)
 	return json
 
-/datum/tgs_api/v5/proc/WaitForReattach(require_channels = FALSE)
+/datum/tgs_api/v5/proc/WaitForReattach(require_channels = FALSE as num)
 	if(detached)
 		// Wait up to one minute
 		for(var/i in 1 to 600)

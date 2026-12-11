@@ -215,7 +215,7 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
  * Arguments:
  * * node - the node to check
  */
-/datum/techweb/proc/have_experiments_for_node(datum/techweb_node/node)
+/datum/techweb/proc/have_experiments_for_node(datum/techweb_node/node) as num
 	. = TRUE
 	for (var/experiment_type in node.required_experiments)
 		if (!LAZYACCESS(completed_experiments, experiment_type))

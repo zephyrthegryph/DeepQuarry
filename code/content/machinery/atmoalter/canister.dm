@@ -226,7 +226,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 // ---- its work ----
 
 /// The pressure gauge's band for `pressure` (its own gas's when null).
-/obj/machinery/portable_atmospherics/canister/proc/pressure_band(pressure = null)
+/obj/machinery/portable_atmospherics/canister/proc/pressure_band(pressure = null) as num
 	if(isnull(pressure))
 		pressure = air_contents?.return_pressure() || 0
 	if(pressure < 10)

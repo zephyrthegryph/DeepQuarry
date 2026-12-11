@@ -171,7 +171,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return amount_allowed(A.holder, answered_amount(A)) ? null : MSG(reagent_container/bad_amount)
 
 /// What set_amount answered.
-/datum/capability/lib/reagent_container/proc/apply_amount(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/apply_amount(datum/act/op/A) as num
 	var/value = answered_amount(A)
 	var/datum/activation/act_state = cap_activation(A.holder, CAP_REAGENT_CONTAINER, null, TRUE)
 	var/datum/cap_data/reagent_container/D = activation_data(act_state)
@@ -228,7 +228,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return !isnull(target?.reagents) && target.is_open_container() && !rests_on_target(target)
 
 /// The clicked thing is a tap of one of the declared types with its top shut: it is drawn from.
-/datum/capability/lib/reagent_container/proc/target_is_tap(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/target_is_tap(datum/act/op/A) as num
 	var/atom/target = A.target
 	if(isnull(target?.reagents) || target.is_open_container() || rests_on_target(target))
 		return FALSE
@@ -246,7 +246,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return !target_pourable(A) && !target_is_tap(A) && !rests_on_target(A.target)
 
 /// The container is put on or in the clicked thing (a table, a machine that takes it): it is never poured or splashed over it.
-/datum/capability/lib/reagent_container/proc/rests_on_target(atom/target)
+/datum/capability/lib/reagent_container/proc/rests_on_target(atom/target) as num
 	if(isnull(rests_on))
 		return FALSE
 	var/list/types = islist(rests_on) ? rests_on : GLOB.reagent_containers_can_be_placed_into[rests_on]
@@ -303,7 +303,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return (reagents_giveable(flow[1]) >= chosen_amount(A.holder)) ? null : /datum/msg/reagent_container/empty
 
 /// The spray: the click costs time, and the holder's type makes of the amount what it does (a puff of it, a splash over a dense thing).
-/datum/capability/lib/reagent_container/proc/sprayed(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/sprayed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user?.setClickCooldown(spray_cooldown)
 	return OP_OK
@@ -346,7 +346,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 // ---- presentation ----
 
 /// The fill gauge layer: "fill0".."fill4", null while there is no holder or nothing in it.
-/datum/capability/lib/reagent_container/proc/fill_layer(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/fill_layer(datum/act/op/A) as text
 	var/atom/holder = A.holder
 	var/datum/reagents/R = holder.reagents
 	if(!R || !R.maximum_volume || !R.total_volume)
@@ -366,7 +366,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 		return null
 	return R.total_volume ? "It contains [R.total_volume] of [R.maximum_volume] units." : "It is empty. It holds [R.maximum_volume] units."
 
-/datum/capability/lib/reagent_container/proc/lid_text(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/lid_text(datum/act/op/A) as text
 	if(reagent_container_lid_open(A.holder) || !near_enough(A))
 		return null
 	return "Its lid is closed."

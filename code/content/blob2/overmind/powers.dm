@@ -230,7 +230,7 @@
 /mob/observer/blob/proc/auto_attack_op(datum/act/op/A)
 	auto_attack()
 
-/mob/observer/blob/proc/can_attack(mob/living/L)
+/mob/observer/blob/proc/can_attack(mob/living/L) as num
 	if(!istype(L))
 		return FALSE
 	if(mob_rules_of(L).faction == blob_type.faction)

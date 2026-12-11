@@ -76,7 +76,7 @@
 
 /// Moves `fraction` (0..1) of the way to two reservoirs' common temperature in one conserved operation (1: both end at the mixed
 /// temperature). Returns the joules moved from `a` to `b`.
-/proc/heat_equalize(a, b, fraction = 1)
+/proc/heat_equalize(a, b, fraction = 1 as num)
 	var/list/ra = heat_reservoir_of(a)
 	var/list/rb = heat_reservoir_of(b)
 	if(!ra || !rb)
@@ -124,7 +124,7 @@
 /// `kind` (GAS_REACTION_*) releases for its `extent` (with `aux`, the value a kind names: BZ formation's decomposed fraction, noblium's BZ)
 /// and settles the mixture's temperature: its thermal energy before, plus the release, over its new heat capacity. Booked under
 /// HEAT_SOURCE_REACTION. Returns the joules released (negative: absorbed). DM decides a reaction's rate and stoichiometry, never its heat.
-/proc/gas_react(datum/gas_mixture/air, kind, extent, list/deltas, aux = 0)
+/proc/gas_react(datum/gas_mixture/air, kind, extent, list/deltas, aux = 0 as num)
 	var/list/flat = list()
 	for(var/gas in deltas)
 		flat += GAS_IDX(gas)

@@ -257,7 +257,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 		visible_message(span_notice("A [span_red("red")] light on \the [src] flashes, indicating that it is out of toner."))
 	return c
 
-/obj/machinery/photocopier/proc/photocopy(obj/item/photo/photocopy, need_toner=1)
+/obj/machinery/photocopier/proc/photocopy(obj/item/photo/photocopy, need_toner=1) as /obj/item/photo
 	var/obj/item/photo/p = photocopy.copy()
 	p.forceMove(src.loc)
 
@@ -357,7 +357,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 // Stop
 
 //If need_toner is 0, the copies will still be lightened when low on toner, however it will not be prevented from printing. TODO: Implement print queues for fax machines and get rid of need_toner
-/obj/machinery/photocopier/proc/bundlecopy(obj/item/paper_bundle/bundle, need_toner=1)
+/obj/machinery/photocopier/proc/bundlecopy(obj/item/paper_bundle/bundle, need_toner=1) as /obj/item/paper_bundle
 	var/obj/item/paper_bundle/p = new /obj/item/paper_bundle (src)
 	for(var/obj/item/W in bundle.pages)
 		if(toner <= 0 && need_toner)

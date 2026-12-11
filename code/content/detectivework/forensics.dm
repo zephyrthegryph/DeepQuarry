@@ -8,8 +8,7 @@
 	return stringpercent(print) <= FINGERPRINT_COMPLETE
 
 /// Forensics: Returns the object's forensic information datum. If none exists, it makes it.
-/atom/proc/init_forensic_data()
-	RETURN_TYPE(/datum/forensics_crime)
+/atom/proc/init_forensic_data() as /datum/forensics_crime
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!forensic_data && !rel_set(src, nameof(forensic_data), new /datum/forensics_crime()))
 		// Refused by the teardown guard (we are being destroyed, ownership/guard.dm): callers get a

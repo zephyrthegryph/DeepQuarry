@@ -107,8 +107,7 @@
 
 /// The limbs that are hurt or need care: damage, wounds, a fracture, germs, or a cut-away, bleeding, destroyed, dead or
 /// mutated part. A query over the limbs.
-/mob/living/carbon/human/proc/damaged_limbs()
-	RETURN_TYPE(/list)
+/mob/living/carbon/human/proc/damaged_limbs() as /list
 	. = list()
 	for(var/obj/item/organ/external/E as anything in organs)
 		if((E.status & (ORGAN_CUT_AWAY|ORGAN_BLEEDING|ORGAN_DESTROYED|ORGAN_DEAD|ORGAN_MUTATED)) || E.is_fractured() || E.germ_level || length(E.get_wounds()))

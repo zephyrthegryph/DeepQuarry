@@ -18,7 +18,7 @@ SYSTEM_DEF(ping)
 	. = ..()
 	. += every(4 SECONDS, PROC_REF(ping_clients), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/ping/proc/ping_clients(dt)
+/datum/system/ping/proc/ping_clients(dt) as num
 	// Prepare the new batch of clients
 	if (!ping_resuming)
 		src.currentrun = GLOB.clients.Copy()

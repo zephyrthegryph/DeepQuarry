@@ -433,8 +433,7 @@ CAPABILITIES(/obj/structure/closet)
 		to_chat(user, span_notice("It won't budge!"))
 
 /// The decl that defines what decals the closet shows (looked up from its mapped path), or null for a closet with its own icon.
-/obj/structure/closet/proc/closet_looks()
-	RETURN_TYPE(/datum/decl/closet_appearance)
+/obj/structure/closet/proc/closet_looks() as /datum/decl/closet_appearance
 	if(ispath(closet_appearance_type))
 		return GLOB.closet_appearances[closet_appearance_type]
 	return null

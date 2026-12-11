@@ -41,8 +41,7 @@ GLOBAL_LIST_EMPTY(life_z_presence)
 	var/occupied = FALSE as num
 	var/list/members
 
-/proc/life_z_presence(z)
-	RETURN_TYPE(/datum/life_z_presence)
+/proc/life_z_presence(z) as /datum/life_z_presence
 	var/list/all = GLOB.life_z_presence
 	if(length(all) < z)
 		all.len = z
@@ -102,7 +101,7 @@ GLOBAL_LIST_EMPTY(life_z_presence)
 		rel_remove(P, nameof(P.members), src)
 		release(src, STAT_RELEVANCE, P)
 
-/mob/proc/set_low_priority(value)
+/mob/proc/set_low_priority(value as num)
 	low_priority = value
 	tracked_changed(src, nameof(low_priority))
 SETTER(/mob, low_priority)
@@ -122,7 +121,7 @@ SETTER(/mob, low_priority)
 // covers it (MOB_KEY_*). tools/ci/sys_rules/presentation.py rejects a direct call of the passes from content.
 
 /// TRUE when this mob has a client HUD that no component has taken over.
-/mob/proc/hud_available()
+/mob/proc/hud_available() as num
 	if(!client)
 		return FALSE
 	var/datum/act/draw_hud/draw = ACT_ATTEMPT(src, draw_hud)

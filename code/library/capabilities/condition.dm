@@ -27,8 +27,7 @@ CAPABILITY_DEF(held_condition, CAP_HELD_CONDITION, key = condition_type, conditi
 	remove_capability(A.holder(), condition_type)
 
 /// The one shared instance of capability `path`.
-/proc/cap_condition_instance(path)
-	RETURN_TYPE(/datum/capability)
+/proc/cap_condition_instance(path) as /datum/capability
 	if(!ispath(path, /datum/capability))
 		stack_trace("held_condition: [path] is not a capability path")
 		return null

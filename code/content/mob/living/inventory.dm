@@ -92,7 +92,7 @@ READS_AS(/mob/living/proc/item_is_in_hands, OP_KEEP_HAND)
 	for(var/obj/item/I as anything in get_all_held_items())
 		I.update_held_icon()
 
-/mob/living/proc/get_type_in_hands(T)
+/mob/living/proc/get_type_in_hands(T) as /obj/item
 	var/obj/item/I = get_left_hand()
 	if(istype(I, T))
 		return I
@@ -213,8 +213,7 @@ READS_AS(/mob/living/proc/item_is_in_hands, OP_KEEP_HAND)
 	return FALSE
 
 /// The mob's inventory panel (LK_INVENTORY_PANEL, gone with the mob), or null until first shown.
-/mob/living/proc/inventory_panel()
-	RETURN_TYPE(/datum/inventory_panel)
+/mob/living/proc/inventory_panel() as /datum/inventory_panel
 	return link_get(src, LK_INVENTORY_PANEL)
 
 /mob/living/proc/show_inventory_panel(mob/user, datum/tgui_state/state)

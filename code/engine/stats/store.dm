@@ -52,8 +52,7 @@
 	var/datum/stat_record/stats
 
 /// D's stat record, made when first needed.
-/proc/stat_record_of(datum/D)
-	RETURN_TYPE(/datum/stat_record)
+/proc/stat_record_of(datum/D) as /datum/stat_record
 	var/datum/rx_state/rx = rx_of(D)
 	if(!rx.stats)
 		rx.stats = new // ALLOW(ownership): a bookkeeping record the framework owns
@@ -109,11 +108,11 @@ GLOBAL_VAR(stat_dead_source) // never set: a hold whose datum source is gone kee
 
 /// A runtime contribution to a stat, kept by `source` (a SUM_PER_KEY stat also takes `key`: the hold adds `value` to that key's total, one hold per (source, key)); `lasts` is a duration (deciseconds) on `clock`. Returns TRUE when it is placed, or null
 /// with the reason reported when it is refused.
-/proc/hold(datum/E, stat, value, source, lasts, priority = PRIORITY_DEFAULT, clock, reason, outlives_source = FALSE, key = null)
+/proc/hold(datum/E, stat, value, source, lasts, priority = PRIORITY_DEFAULT, clock, reason, outlives_source = FALSE as num, key = null)
 	return stat_hold_place(E, stat, value, source, lasts, null, priority, clock, reason, outlives_source, FALSE, FALSE, key)
 
 /// A hold that ends at an exact deadline on `clock` and, unlike hold(), replaces the value and may shorten: what status_set and status_adjust use.
-/proc/hold_until(datum/E, stat, value, source, until, priority = PRIORITY_DEFAULT, clock, reason, outlives_source = FALSE)
+/proc/hold_until(datum/E, stat, value, source, until, priority = PRIORITY_DEFAULT, clock, reason, outlives_source = FALSE as num)
 	return stat_hold_place(E, stat, value, source, null, until, priority, clock, reason, outlives_source, FALSE, TRUE)
 
 /// Replaces the composed value of a stat until released (not on a SET stat). An admin's VV edit of a stat is one of these, sourced SRC_VV. Placing it again from the same source replaces the value, up or down (exact), whatever the stat's reapply rule.
@@ -410,7 +409,7 @@ GLOBAL_VAR(stat_dead_source) // never set: a hold whose datum source is gone kee
 /// The entity's next deadline is one timer per clock. Arms it for the earliest hold that has one. The expiry each timer is armed for is kept on the
 /// record, so a hold that lands after the earliest one (the usual case) or a release of another row touches no timer: only a changed earliest expiry
 /// (or none left) re-arms or cancels. `rearm` forces every timer to be set again (a clock rate moved under it).
-/proc/stat_expiry_reschedule(datum/E, rearm = FALSE)
+/proc/stat_expiry_reschedule(datum/E, rearm = FALSE as num)
 	var/datum/stat_record/rec = E.rx?.stats
 	var/world_at
 	var/own_at

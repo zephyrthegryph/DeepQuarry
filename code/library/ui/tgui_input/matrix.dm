@@ -46,7 +46,7 @@
 	/// Temporary messages
 	var/temp as text|null
 
-/datum/tgui_input_colormatrix/New(mob/user, message, title, atom/movable/target, list/default, matrix_only, timeout, ui_state, was_path)
+/datum/tgui_input_colormatrix/New(mob/user, message, title, atom/movable/target, list/default, matrix_only, timeout, datum/tgui_state/ui_state, was_path)
 	src.default = default
 	src.message = message
 	rel_set(src, nameof(target), target)
@@ -136,13 +136,13 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 	data["temp"] = temp || null
 	return data
 
-/datum/tgui_input_colormatrix/proc/ui_act_switch_modes(datum/act/op/A, mode)
+/datum/tgui_input_colormatrix/proc/ui_act_switch_modes(datum/act/op/A, mode as num)
 	if(matrix_only && active_mode < 3)
 		return FALSE
 	set_active_mode(mode)
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/choose_color_title(datum/act/op/A)
+/datum/tgui_input_colormatrix/proc/choose_color_title(datum/act/op/A) as text
 	return "[title] colour picking"
 
 /datum/tgui_input_colormatrix/proc/active_color_default(datum/act/op/A)
@@ -193,15 +193,15 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 				set_color_matrix_last_at(i, clamp(number, -10, 10))
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_set_hue(datum/act/op/A, buildhue)
+/datum/tgui_input_colormatrix/proc/ui_act_set_hue(datum/act/op/A, buildhue as num)
 	set_build_hue(buildhue)
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_set_sat(datum/act/op/A, buildsat)
+/datum/tgui_input_colormatrix/proc/ui_act_set_sat(datum/act/op/A, buildsat as num)
 	set_build_sat(buildsat)
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_set_val(datum/act/op/A, buildval)
+/datum/tgui_input_colormatrix/proc/ui_act_set_val(datum/act/op/A, buildval as num)
 	set_build_val(buildval)
 	return TRUE
 

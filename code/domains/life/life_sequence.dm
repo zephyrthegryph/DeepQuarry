@@ -52,9 +52,8 @@
 	)
 
 /// The Life steps of this mob type: seq_step()s (life_steps.dm). Built once per type, body plan and contributors.
-/mob/living/proc/life_steps()
+/mob/living/proc/life_steps() as /list
 	SHOULD_CALL_PARENT(TRUE)
-	RETURN_TYPE(/list)
 	return list()
 
 /// Life tables read the body plan (physiology), which set_species() can swap: recompose_life() after a swap.

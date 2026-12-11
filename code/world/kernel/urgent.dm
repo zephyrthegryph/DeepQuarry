@@ -34,7 +34,7 @@
 	var/datum/controller/kernel/K = kernel()
 	return K.kernel_urgent(member, work, deadline)
 
-/datum/controller/kernel/proc/kernel_urgent(datum/member, work, deadline)
+/datum/controller/kernel/proc/kernel_urgent(datum/member, work, deadline as num)
 	var/datum/work_item/W = istype(work, /datum/work_item) ? work : work_by_key["[work]"]
 	if(!W || !W.urgent || W.parked)
 		return null
@@ -79,7 +79,7 @@
 		R.work.urgent_pending = null
 
 /// Phase U: runs pending requests, earliest deadline first, until the reserved slice is spent (`limit_abs`).
-/datum/controller/kernel/proc/run_urgent(limit_abs, now)
+/datum/controller/kernel/proc/run_urgent(limit_abs, now as num)
 	if(!length(urgent_queue))
 		return
 	for(var/datum/urgent_request/R as anything in urgent_queue.Copy())

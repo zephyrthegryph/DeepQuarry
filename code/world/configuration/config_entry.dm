@@ -81,7 +81,7 @@
 	VASProcCallGuard(str_val)
 	CRASH("Invalid config entry type!")
 
-/datum/config_entry/proc/ValidateListEntry(key_name, key_value)
+/datum/config_entry/proc/ValidateListEntry(key_name, key_value) as num
 	return TRUE
 
 /datum/config_entry/proc/DeprecationUpdate(value)

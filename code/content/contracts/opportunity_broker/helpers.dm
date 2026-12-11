@@ -321,9 +321,9 @@ CAPABILITIES(/datum/contract_opportunity_rule)
 
 /datum/contract_opportunity_history_entry
 	var/time = 0 as num
-	var/rule_id
+	var/rule_id as text|null
 	var/bucket
-	var/event_id
+	var/event_id as text|null
 	var/offer_key as text|null
 	var/list/snapshots
 

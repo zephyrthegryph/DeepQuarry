@@ -32,13 +32,11 @@
 	var/look_serial = 0 as num
 
 /// A's engine record, or null when the engine has kept nothing for it.
-/proc/cap_engine_state_of(atom/A)
-	RETURN_TYPE(/datum/cap_engine_state)
+/proc/cap_engine_state_of(atom/A) as /datum/cap_engine_state
 	return capability_data(A)?[/datum/cap_engine_state]
 
 /// A's engine record, made when it has none.
-/proc/cap_engine_state_make(atom/A)
-	RETURN_TYPE(/datum/cap_engine_state)
+/proc/cap_engine_state_make(atom/A) as /datum/cap_engine_state
 	var/datum/cap_engine_state/state = capability_data(A)?[/datum/cap_engine_state]
 	if(!state)
 		state = new

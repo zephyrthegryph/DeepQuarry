@@ -9,7 +9,7 @@
 	anchored = TRUE
 	max_integrity = 200
 	var/station_id
-	var/department_id
+	var/department_id as text|null
 	var/captured = FALSE as num
 	var/captured_by
 

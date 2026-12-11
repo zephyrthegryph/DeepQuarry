@@ -40,7 +40,7 @@
 		return TRUE
 	return FALSE
 
-/obj/item/spell/proc/calculate_spell_power(amount)
+/obj/item/spell/proc/calculate_spell_power(amount) as num
 	if(core)
 		return round(amount * core.spell_power_modifier, 1)
 

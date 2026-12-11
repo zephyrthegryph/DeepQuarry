@@ -70,7 +70,7 @@
 		state_changed(rec.owner(), D.channel)
 
 /// LANE_DERIVED: recompute queued eager values, inputs first.
-/datum/time_scheduler/proc/run_derived_queue()
+/datum/time_scheduler/proc/run_derived_queue() as num
 	if(!length(derived_queue))
 		return TRUE
 	var/list/Q = derived_queue

@@ -30,7 +30,7 @@
 	client.chat_window()?.send_message("chat/message", history.find(sequence))
 
 /// The client's kept messages newer than sequence `after` (-1: all of them), sent again in order; the page shows each sequence once.
-/datum/system/chat/proc/replay(client/client, after = -1)
+/datum/system/chat/proc/replay(client/client, after = -1 as num)
 	var/datum/chat_history/history = client?.chat_history
 	var/datum/tgui_window/window = client?.chat_window()
 	if(!history || !window)

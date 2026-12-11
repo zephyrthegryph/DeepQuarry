@@ -61,7 +61,7 @@
 /// Couples this object's heat body to `location`'s gas at fire conductance
 /// (slot 1), creating and keeping the body while the tile burns. The heat
 /// domain then moves the heat both ways, conserving it. Returns TRUE if coupled.
-/atom/movable/proc/couple_to_fire(turf/location)
+/atom/movable/proc/couple_to_fire(turf/location) as num
 	if(heat_fire_turf == location && !isnull(heat_body))
 		return TRUE
 	// Resting on the floor it was at the floor's temperature, not the flame's.

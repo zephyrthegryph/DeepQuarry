@@ -6,7 +6,7 @@
 
 /// Browses files under the root one folder at a time and calls `on_chosen` on this client as
 /// (path) with the file picked. Nothing waits: each pick asks the next question.
-/client/proc/browse_files(root_type=BROWSE_ROOT_ALL_LOGS, on_chosen, max_iterations=10, list/valid_extensions=list("txt","log","htm", "html", "gz", "json"))
+/client/proc/browse_files(root_type=BROWSE_ROOT_ALL_LOGS, on_chosen, max_iterations=10 as num, list/valid_extensions=list("txt","log","htm", "html", "gz", "json"))
 	// wow why was this ever a parameter
 	var/root = "data/logs/"
 	switch(root_type)
@@ -100,7 +100,7 @@
 	This can be changed by modifying FTPDELAY's value above.
 
 	PLEASE USE RESPONSIBLY, Some log files can reach sizes of 4MB! */
-/client/proc/file_spam_check()
+/client/proc/file_spam_check() as num
 	var/time_to_wait = GLOB.fileaccess_timer - TIME_NOW(CLOCK_WORLD)
 	if(time_to_wait > 0)
 		to_chat(src, span_red("Error: file_spam_check(): Spam. Please wait [DisplayTimeText(time_to_wait)]."))

@@ -9,13 +9,11 @@
 	var/obj/owner
 
 /// The object's disposal connection (LK_DISPOSAL_CONNECTION), or null.
-/obj/proc/disposal_connection()
-	RETURN_TYPE(/datum/disposal_system_connection)
+/obj/proc/disposal_connection() as /datum/disposal_system_connection
 	return link_get(src, LK_DISPOSAL_CONNECTION)
 
 /// Gives src a disposal network connection (owned; deleted with src). Returns it.
-/obj/proc/add_disposal_connection(visibly_connects = TRUE)
-	RETURN_TYPE(/datum/disposal_system_connection)
+/obj/proc/add_disposal_connection(visibly_connects = TRUE) as /datum/disposal_system_connection
 	spent(disposal_connection()) // a replaced connection is retired
 	var/datum/disposal_system_connection/connection = new /datum/disposal_system_connection(src, visibly_connects)
 	link_make(src, LK_DISPOSAL_CONNECTION, connection)

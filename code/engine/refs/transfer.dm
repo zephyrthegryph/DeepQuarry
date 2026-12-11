@@ -125,7 +125,7 @@
 /// Lets `thing` go into `destination` (its slot `slot`), already checked. Default: the ledger
 /// commit (slot bookkeeping, slot events, on_unslotted()); a plain move for a place without slots.
 /// Must not sleep: nothing may change between the checks and the commit.
-/atom/proc/release_to(atom/movable/thing, atom/destination, slot, mob/user, flags = 0)
+/atom/proc/release_to(atom/movable/thing, atom/destination, slot, mob/user, flags = 0 as num)
 	return ledger_force_move(thing, destination, flags, slot)
 
 GLOBAL_DATUM(transfer_outputs, /datum/transfer_outputs)
@@ -135,8 +135,7 @@ GLOBAL_DATUM(transfer_outputs, /datum/transfer_outputs)
 /datum/transfer_outputs/proc/record(mob/user, datum/target, action, log, list/details)
 	return
 
-/proc/transfer_outputs()
-	RETURN_TYPE(/datum/transfer_outputs)
+/proc/transfer_outputs() as /datum/transfer_outputs
 	if(!GLOB.transfer_outputs)
 		GLOB.transfer_outputs = new /datum/transfer_outputs
 	return GLOB.transfer_outputs

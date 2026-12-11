@@ -18,7 +18,7 @@
 	COOLDOWN_DECLARE(next_activation)
 	// Total of points we'll get once the anomaly does a pulse
 	var/points as num|null
-	var/curr_health
+	var/curr_health as num|null
 	var/flags
 
 	var/min_activation = 45 SECONDS as num

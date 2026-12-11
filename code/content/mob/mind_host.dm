@@ -138,7 +138,7 @@ CAPABILITIES(/datum/mind_host)
 
 /// Move `other`'s view (and the mind in it) into this host. Returns TRUE if a
 /// view moved.
-/datum/mind_host/proc/adopt_view(datum/mind_host/other, reason = "handed over")
+/datum/mind_host/proc/adopt_view(datum/mind_host/other, reason = "handed over") as num
 	if(!other?.view || view)
 		return FALSE
 	var/mob/living/carbon/brain/moved_view = other.view
@@ -155,8 +155,7 @@ CAPABILITIES(/datum/mind_host)
 	return I.mind_host
 
 /// The view mob a mind host holds (its hosted mind lives there), if any.
-/obj/proc/hosted_view()
-	RETURN_TYPE(/mob/living/carbon/brain)
+/obj/proc/hosted_view() as /mob/living/carbon/brain
 	var/datum/mind_host/host = get_mind_host(src)
 	return host?.view
 

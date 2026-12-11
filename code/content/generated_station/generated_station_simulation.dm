@@ -80,7 +80,7 @@ CAPABILITIES(/datum/generated_station_simulation)
 		if(!QDELETED(A))
 			A.power_change()
 
-/datum/generated_station_simulation/proc/set_integrity(department_id, value)
+/datum/generated_station_simulation/proc/set_integrity(department_id, value) as num
 	var/datum/generated_station_department_runtime/runtime = departments?[department_id]
 	if(!runtime)
 		return FALSE

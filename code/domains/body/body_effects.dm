@@ -94,7 +94,7 @@
 
 /// Override for special admission rules (robots excluded, ...). `suppress_output`: the caller
 /// reapplies it repeatedly (a reagent), so failure messages would spam.
-/datum/body_effect/proc/can_apply(mob/living/L, suppress_output = FALSE)
+/datum/body_effect/proc/can_apply(mob/living/L, suppress_output = FALSE as num)
 	return TRUE
 
 /// The overlay colour on `L` (effect_color unless the application sets its own).
@@ -109,9 +109,8 @@
 	return factors && (!isnull(factors[STAT_SCALE_MULT_X]) || !isnull(factors[STAT_SCALE_MULT_Y]))
 
 /// The shared definition for `path`.
-/proc/body_effect_def(path)
+/proc/body_effect_def(path) as /datum/body_effect
 	READS_FROM()
-	RETURN_TYPE(/datum/body_effect)
 	var/static/list/defs = list()
 	var/datum/body_effect/def = defs[path]
 	if(!def)
@@ -129,8 +128,7 @@
 // Body effect type -> per-application state (anything the definition keeps): lazy state field body_effect_data (a list).
 
 /// type -> stacks for every body effect on the mob (read only; empty list when none).
-/mob/living/proc/body_effects()
-	RETURN_TYPE(/list)
+/mob/living/proc/body_effects() as /list
 	var/static/list/none = list()
 	return stat_value(src, STAT_BODY_EFFECT_COUNTS) || none
 
@@ -138,7 +136,7 @@
 	var/list/active = body_effects()
 	return active[path] || 0
 
-/mob/living/proc/has_body_effect(path)
+/mob/living/proc/has_body_effect(path) as num
 	for(var/key in body_effects())
 		if(ispath(key, path))
 			return TRUE
@@ -279,7 +277,7 @@
 /// Applies body effect `path`. `duration` in deciseconds of the effect's clock; 0 or null holds
 /// it until removed. `origin`: whoever caused it (defaults to the mob). Returns TRUE when it took
 /// hold or was refreshed.
-/mob/living/proc/apply_body_effect(path, duration, atom/origin, suppress_output = FALSE)
+/mob/living/proc/apply_body_effect(path, duration, atom/origin, suppress_output = FALSE as num) as num
 	var/datum/body_effect/def = body_effect_def(path)
 	if(QDELETED(src))
 		return FALSE
@@ -369,7 +367,7 @@
 	end_body_effect(path, FALSE, TRUE)
 
 /// Ends every stack of `path` (and of its subtypes).
-/mob/living/proc/remove_body_effect(path, silent = FALSE)
+/mob/living/proc/remove_body_effect(path, silent = FALSE as num) as num
 	. = FALSE
 	for(var/key in body_effects().Copy())
 		if(ispath(key, path))
@@ -377,7 +375,7 @@
 			. = TRUE
 
 /// Ends one stack of `path` (or of the first subtype found); the effect ends with its last stack.
-/mob/living/proc/remove_body_effect_stack(path, silent = FALSE)
+/mob/living/proc/remove_body_effect_stack(path, silent = FALSE as num) as num
 	var/key = body_effect_of_type(path)
 	if(!key)
 		return FALSE
@@ -396,7 +394,7 @@
 	return TRUE
 
 /// `expired`: the last timed stack ran out (as opposed to removal or a cure).
-/mob/living/proc/end_body_effect(path, silent, expired = FALSE)
+/mob/living/proc/end_body_effect(path, silent, expired = FALSE as num)
 	var/datum/body_effect/def = body_effect_def(path)
 	for(var/name in body_effect_stack_names(path))
 		body_effect_cancel(def, name)
@@ -424,7 +422,7 @@
 	if(LAZYLEN(def.filter_parameters))
 		remove_filter("body_effect:[path]")
 
-/mob/living/proc/clear_body_effects(silent = FALSE)
+/mob/living/proc/clear_body_effects(silent = FALSE as num)
 	for(var/key in body_effects().Copy())
 		end_body_effect(key, silent)
 	STATE_SET(src, body_effect, body_effect_timers, null)
@@ -466,7 +464,7 @@
 			. += list(def.client_color)
 
 /// Overlay images for every body effect with a mob_overlay_state (update_modifier_visuals()).
-/mob/living/proc/body_effect_overlays(reset_color = FALSE)
+/mob/living/proc/body_effect_overlays(reset_color = FALSE as num)
 	. = null
 	for(var/path in body_effects())
 		var/datum/body_effect/def = body_effect_def(path)

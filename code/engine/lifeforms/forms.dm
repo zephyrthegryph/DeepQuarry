@@ -77,8 +77,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_plan)
 	var/destroy = FALSE as num
 
 /// The lifeform plan of D's type (built on first use).
-/proc/lifeform_plan_of(datum/D)
-	RETURN_TYPE(/datum/lifeform_plan)
+/proc/lifeform_plan_of(datum/D) as /datum/lifeform_plan
 	if(!lifeform_plans)
 		lifeform_plans = list()
 	var/datum/lifeform_plan/P = lifeform_plans[D.type]
@@ -360,7 +359,7 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 	type_every_arm(D, T) // Plain-datum repeat timers are owned by the datum and leave with it.
 
 /// Legacy declaration policy is outside the lifecycle kernel.
-/proc/lifecycle_initialize(datum/D, mapload = FALSE)
+/proc/lifecycle_initialize(datum/D, mapload = FALSE as num)
 	return D.initialize_compatibility(mapload)
 
 /datum/proc/initialize_compatibility(mapload)

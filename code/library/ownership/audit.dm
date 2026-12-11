@@ -23,7 +23,7 @@
 	return ""
 
 /// Runs the audit. Returns the report lines (each also reported through OWN_REPORT unless `quiet`).
-/proc/own_audit(quiet = FALSE)
+/proc/own_audit(quiet = FALSE as num)
 	. = list()
 	// Collected first (in a helper, so no loop variable of this frame holds a datum while
 	// own_audit_rec_dropped() counts references): the checks below unstamp and tear down.

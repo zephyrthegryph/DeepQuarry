@@ -17,7 +17,7 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 /datum/work_item
 	/// Display name for the profiler; defaults to the handler.
-	var/name
+	var/name as text|null
 	/// "[owner_type]:[handler]", set by kernel_register_work(). `after` may name it.
 	var/key
 	/// The tick ledger category the item's runs are charged to (measure/ledger.dm), set when it is registered.
@@ -118,7 +118,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 CAPABILITIES(/datum/work_item)
 	ref_one(nameof(owner_cache))
 
-/datum/work_item/New(handler, interval = WORK_EVERY_TICK, when = null, members = null, phase = KERNEL_PHASE_P, list/after = null, budget = 0, lane = LANE_SIMULATION, urgent = FALSE, clock = CLOCK_WORLD)
+/datum/work_item/New(handler, interval = WORK_EVERY_TICK as num, when = null, members = null, phase = KERNEL_PHASE_P as num, list/after = null, budget = 0 as num, lane = LANE_SIMULATION as num, urgent = FALSE as num, clock = CLOCK_WORLD as num)
 	..()
 	src.handler = handler
 	src.interval = interval
@@ -136,7 +136,7 @@ CAPABILITIES(/datum/work_item)
 	return "[owner_type]:[handler]"
 
 /// Adds one run's cost to the item (an event item, whose declarer runs the handler itself).
-/datum/work_item/proc/account(ms, faulted = FALSE)
+/datum/work_item/proc/account(ms as num, faulted = FALSE as num)
 	runs++
 	total_ms += ms
 	cost = cost ? KERNEL_AVERAGE_FAST(cost, ms) : ms
@@ -169,7 +169,7 @@ CAPABILITIES(/datum/work_item)
 		member_quarantine = null
 
 /// TRUE while `member` sits out a quarantine at `now`. A member whose rest is over is let back in (logged).
-/datum/work_item/proc/member_held(datum/member, now)
+/datum/work_item/proc/member_held(datum/member, now) as num
 	var/handle = handle_of(member)
 	var/until = ALAZYACCESS(member_quarantine, handle)
 	if(isnull(until))
@@ -282,7 +282,7 @@ CAPABILITIES(/datum/work_item)
 
 /// The fault park's rest is over (the walk saw `next_run` pass): the item runs again, logged. One more fault parks it
 /// again, for twice as long (fault_parks).
-/datum/work_item/proc/fault_revive(now)
+/datum/work_item/proc/fault_revive(now as num) as num
 	var/msg = "Kernel: work item [key] revived after a fault park ([fault_parks] in a row, [faults] faults in all)."
 	log_world(msg)
 	message_admins(msg)

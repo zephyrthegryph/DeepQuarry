@@ -138,7 +138,7 @@
 	anchored = TRUE
 
 	var/id_tag as text|null
-	var/master_tag
+	var/master_tag as text|null
 	var/frequency = AIRLOCK_FREQ as num
 	var/command = "cycle" as text
 
@@ -275,7 +275,7 @@ CAPABILITIES(/obj/machinery/airlock_sensor)
 
 	anchored = TRUE
 
-	var/master_tag
+	var/master_tag as text|null
 	var/frequency = AMAG_ELE_FREQ as num
 	var/command = "cycle" as text
 

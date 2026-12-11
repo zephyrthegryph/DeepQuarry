@@ -103,7 +103,7 @@ MSG_DEF_SELF(storage/too_big_to_climb, "You don't fit in there.")
 	return creature_refusal(A.holder, A.actor) ? MSG(storage/too_big_to_climb) : null
 
 /// The mob is scooped into a holder the size of its kind, which goes into the storage, if the storage would take one.
-/datum/capability/lib/storage/proc/climb_in(datum/act/op/A)
+/datum/capability/lib/storage/proc/climb_in(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/obj/item/storage/bag = A.holder
 	if(creature_refusal(bag, user))
@@ -295,10 +295,10 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 	return isnull(why) ? null : refusal_text(A.holder, A.held, why)
 
 /// "The pen won't go in the box: it doesn't take that."
-/datum/capability/lib/storage/proc/refusal_text(atom/holder, obj/item/W, reason)
+/datum/capability/lib/storage/proc/refusal_text(atom/holder, obj/item/W, reason) as text
 	return "\The [W] won't go in \the [holder]: [reason]."
 
-/datum/capability/lib/storage/proc/put_in_item(datum/act/op/A)
+/datum/capability/lib/storage/proc/put_in_item(datum/act/op/A) as num
 	var/obj/item/storage/S = A.holder
 	var/obj/item/W = A.held
 	var/mob/user = A.actor
@@ -310,7 +310,7 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 	return OP_OK
 
 /// Says why the item did not go in. A hand labeler is not told: what it does next is the point of the click.
-/datum/capability/lib/storage/proc/say_refusal(datum/act/op/A)
+/datum/capability/lib/storage/proc/say_refusal(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	var/list/silent = setting(A.holder, quiet, null)
 	if(!is_type_in_list(W, silent))
@@ -324,7 +324,7 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 	var/obj/item/storage/bag = A.held
 	return istype(bag) && bag != A.holder && A.actor.lets_go_of_held() && bag.use_to_pickup
 
-/datum/capability/lib/storage/proc/gather_here(datum/act/op/A)
+/datum/capability/lib/storage/proc/gather_here(datum/act/op/A) as num
 	var/obj/item/storage/bag = A.held
 	bag.try_collect(A.holder, A.actor)
 	return OP_OK
@@ -336,7 +336,7 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 	var/atom/holder = A.holder
 	return isnull(A.held) && holder.loc == A.actor
 
-/datum/capability/lib/storage/proc/open_or_unpocket(datum/act/op/A)
+/datum/capability/lib/storage/proc/open_or_unpocket(datum/act/op/A) as num
 	var/obj/item/storage/S = A.holder
 	var/mob/user = A.actor
 	if(ishuman(user) && !setting(S, pocketable, FALSE))
@@ -363,7 +363,7 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 /datum/capability/lib/storage/proc/empties_by_menu(datum/act/op/A)
 	return !!setting(A.holder, empties, FALSE)
 
-/datum/capability/lib/storage/proc/empty_it(datum/act/op/A)
+/datum/capability/lib/storage/proc/empty_it(datum/act/op/A) as num
 	var/obj/item/storage/S = A.holder
 	S.try_quick_empty(A.actor)
 	return OP_OK
@@ -372,7 +372,7 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 /datum/capability/lib/storage/proc/switches_gathering(datum/act/op/A)
 	return !!setting(A.holder, gather_toggle, FALSE)
 
-/datum/capability/lib/storage/proc/switch_gathering(datum/act/op/A)
+/datum/capability/lib/storage/proc/switch_gathering(datum/act/op/A) as num
 	var/obj/item/storage/S = A.holder
 	S.toggle_gathering(A.actor)
 	return OP_OK

@@ -72,7 +72,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 
 /// A step of a sequence's table (see the top of this file). `when`, `after` and `reads` take one value or a list.
 /// Named seq_step() because step() is BYOND's movement proc.
-/proc/seq_step(handler, after = null, when = null, reads = null, should_run = null, rewake = null, key = null, woken_by = null, once = FALSE)
+/proc/seq_step(handler, after = null, when = null, reads = null, should_run = null, rewake = null, key = null, woken_by = null, once = FALSE as num)
 	var/datum/seq_step/S = new
 	if(once)
 		if(should_run)
@@ -90,7 +90,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 	return S
 
 /// The should_run of a once step: it has work only when a read woke it, which the wake itself says.
-/datum/proc/seq_never()
+/datum/proc/seq_never() as num
 	return FALSE
 
 /// A named no-op step that orders others (a band: `after = LIFE_BODY`). A barrier: passed only when no step is ready.
@@ -171,8 +171,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 	seq?.error("[key]: [msg]")
 
 /// E's table: built on first use per key. `extras` are E's own contributors, sorted by type (seq_state.extras).
-/datum/sequence/proc/table_for(datum/E, list/extras)
-	RETURN_TYPE(/datum/seq_table)
+/datum/sequence/proc/table_for(datum/E, list/extras) as /datum/seq_table
 	var/key = table_key(E, extras)
 	var/datum/seq_table/T = tables[key]
 	if(!T)
@@ -197,7 +196,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 	return null
 
 /// Composes, orders and compiles E's table.
-/datum/sequence/proc/build_table(datum/E, list/extras, key)
+/datum/sequence/proc/build_table(datum/E, list/extras, key) as /datum/seq_table
 	var/datum/seq_table/T = new
 	T.key = key
 	T.seq = src
@@ -307,7 +306,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 		seq_collect(T, decls, declared, entry, kind, contributor, extra_slot)
 
 /// Adds a compiled copy of `D` to the table being built.
-/proc/seq_collect(datum/seq_table/T, list/decls, list/declared, datum/seq_step/D, kind, datum/contributor, extra_slot)
+/proc/seq_collect(datum/seq_table/T, list/decls, list/declared, datum/seq_step/D, kind as num, datum/contributor, extra_slot as num)
 	var/datum/seq_step/S = new
 	S.handler = D.handler
 	S.after = D.after

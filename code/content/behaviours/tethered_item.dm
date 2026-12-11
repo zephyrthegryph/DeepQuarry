@@ -30,15 +30,13 @@ CAPABILITIES(/datum/cap_data/tether_handheld)
 	ref_one(nameof(host), /obj/item)
 
 /// The handheld this host is tethered to, or null.
-/obj/item/proc/tethered_handheld()
-	RETURN_TYPE(/obj/item)
+/obj/item/proc/tethered_handheld() as /obj/item
 	var/datum/activation/A = cap_activation(src, CAP_TETHER_HOST, null)
 	var/datum/cap_data/tether_host/D = A?.data
 	return D?.handheld
 
 /// The host this handheld is tethered to, or null.
-/obj/item/proc/tether_host()
-	RETURN_TYPE(/obj/item)
+/obj/item/proc/tether_host() as /obj/item
 	var/datum/activation/A = cap_activation(src, CAP_TETHER_HANDHELD, null)
 	var/datum/cap_data/tether_handheld/D = A?.data
 	return D?.host

@@ -3,8 +3,7 @@
 
 STATIC_ENTRY(item_tooling)
 
-/proc/item_tooling(speed = null, pry = null, climbing = null)
-	RETURN_TYPE(/datum/entry)
+/proc/item_tooling(speed = null, pry = null, climbing = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_TOOLING, null, list("speed" = speed, "pry" = pry, "climbing" = climbing))
 
 /datum/type_trait/item_tooling

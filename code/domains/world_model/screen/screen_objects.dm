@@ -58,7 +58,7 @@
 /atom/movable/screen/close
 	name = "close"
 
-/atom/movable/screen/close/proc/storage_closed(datum/act/input/A)
+/atom/movable/screen/close/proc/storage_closed(datum/act/input/A) as num
 	var/obj/master = master_ref
 	if(master)
 		cell_grid_close(master, A.actor)
@@ -94,7 +94,7 @@ CAPABILITIES(/atom/movable/screen/item_action)
 	name = "grab"
 
 /// A click on the grab screen is the grab's own (s_click()).
-/atom/movable/screen/grab/proc/grab_clicked(datum/act/input/A)
+/atom/movable/screen/grab/proc/grab_clicked(datum/act/input/A) as num
 	var/obj/master = master_ref
 	var/obj/item/grab/G = master
 	G.s_click(src)
@@ -212,7 +212,7 @@ CAPABILITIES(/atom/movable/screen/zone_sel)
 /atom/movable/screen/zone_sel/proc/get_zone_at(icon_x, icon_y)
 	return zone_sel_zone_at(icon_x, icon_y)
 
-/atom/movable/screen/zone_sel/proc/set_selected_zone(choice, mob/user)
+/atom/movable/screen/zone_sel/proc/set_selected_zone(choice as text, mob/user)
 	if(isobserver(user))
 		return
 	if(choice != selecting)
@@ -666,7 +666,7 @@ CAPABILITIES(/atom/movable/screen/setup_preview/bg)
 	click_on(PROC_REF(bg_clicked))
 
 /// A click on the backdrop steps the character preview to the next background.
-/atom/movable/screen/setup_preview/bg/proc/bg_clicked(datum/act/input/A)
+/atom/movable/screen/setup_preview/bg/proc/bg_clicked(datum/act/input/A) as num
 	// migrated bgstate
 	if(pref())
 		// bgstate_options moved onto the pref subtype as bgstate_choices.
@@ -736,7 +736,7 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 	vis_add(frame, list(powbutton, mapbutton))
 	vis_add(src, frame)
 
-/atom/movable/screen/movable/mapper_holder/proc/update(atom/movable/screen/mapper/map, atom/movable/screen/mapper/extras_holder/extras, ping = FALSE)
+/atom/movable/screen/movable/mapper_holder/proc/update(atom/movable/screen/mapper/map, atom/movable/screen/mapper/extras_holder/extras, ping = FALSE as num)
 	if(!running)
 		set_running(TRUE)
 		if(ping)
@@ -767,7 +767,7 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 		owner().pinging = !owner().pinging
 		on()
 
-/atom/movable/screen/movable/mapper_holder/proc/off(inform = TRUE)
+/atom/movable/screen/movable/mapper_holder/proc/off(inform = TRUE as num)
 	frame.powered = FALSE
 	vis_clear(bg)
 	vis_remove(src, list(mask_ping, mask_full, extras_holder()))
@@ -776,7 +776,7 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 	if(inform)
 		owner().stop_updates()
 
-/atom/movable/screen/movable/mapper_holder/proc/on(inform = TRUE)
+/atom/movable/screen/movable/mapper_holder/proc/on(inform = TRUE as num)
 	frame.powered = TRUE
 	if(inform)
 		owner().start_updates()
@@ -920,7 +920,7 @@ CAPABILITIES(/atom/movable/screen/ammo)
 	ref_one(nameof(our_gun))
 	click_on(PROC_REF(firemode_clicked))
 
-/atom/movable/screen/ammo/proc/firemode_clicked(datum/act/input/A)
+/atom/movable/screen/ammo/proc/firemode_clicked(datum/act/input/A) as num
 	var/mob/user = A.actor
 	if(!user.checkClickCooldown())
 		return TRUE

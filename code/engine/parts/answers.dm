@@ -24,8 +24,7 @@
 	part_name = "req_answer"
 
 /// The answered request this requirement judges, or null while its step is open or not yet reached.
-/datum/entry/part/req/answer/proc/judged(datum/act/op/A)
-	RETURN_TYPE(/datum/request)
+/datum/entry/part/req/answer/proc/judged(datum/act/op/A) as /datum/request
 	var/step = src.args["step"]
 	if(isnull(step))
 		return A.answer

@@ -82,8 +82,7 @@ CAPABILITIES(/datum/pathfinding)
 /**
  * returns raw list of nodes returned by algorithm
  */
-/datum/pathfinding/proc/search()
-	RETURN_TYPE(/list)
+/datum/pathfinding/proc/search() as /list
 	CRASH("Not implemented on base type.")
 
 /// The walkable turfs of what search() returned. The default: search() already returns them; JPS returns jump points and expands them.

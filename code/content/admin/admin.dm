@@ -1482,8 +1482,7 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	world.push_usr(actor, new /datum/callback(SSadmin_verbs, TYPE_PROC_REF(/datum/system/admin_verbs, dynamic_invoke_verb)), user, src.type, A.answer)
 
 /// The clients msg_admin_attack() tells: those whose admin record holds R_ADMIN or R_MOD.
-/proc/attack_log_recipients()
-	RETURN_TYPE(/list)
+/proc/attack_log_recipients() as /list
 	var/list/recipients = list()
 	for(var/client/C in GLOB.admins)
 		if(admin_holder_of(C)?.receives_attack_logs())

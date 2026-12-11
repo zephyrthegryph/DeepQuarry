@@ -270,7 +270,7 @@ TYPE_TABLE(/datum/cargo_market_counterparty/veymed, buyer_profiles, list(/datum/
 
 /datum/cargo_market_listing
 	var/id as text|null
-	var/counterparty_id
+	var/counterparty_id as text|null
 	var/datum/supply_pack/pack
 	var/unit_price = 0 as num
 	var/stock = 0 as num
@@ -282,7 +282,7 @@ TYPE_TABLE(/datum/cargo_market_counterparty/veymed, buyer_profiles, list(/datum/
 
 /datum/cargo_market_bid
 	var/id as text|null
-	var/counterparty_id
+	var/counterparty_id as text|null
 	var/datum/cargo_market_profile/profile
 	var/target_units = 0 as num
 	var/fulfilled_units = 0 as num
@@ -325,7 +325,7 @@ CAPABILITIES(/datum/cargo_market_bid)
 /obj/structure/closet/crate
 	/// Optional routing selected at the Cargo console. Unmatched contents still
 	/// receive the ordinary spot-market price rather than being destroyed.
-	var/cargo_market_bid_id
+	var/cargo_market_bid_id as text|null
 	var/cargo_market_router_account = 0 as num
 	var/cargo_market_contract_key
 
@@ -439,12 +439,12 @@ CAPABILITIES(/datum/cargo_market_bid)
 	counterparty.change_trader_standing(delta)
 	log_game("Trade standing: [counterparty.name] ([counterparty.id]) trader standing [before] -> [counterparty.trader_standing] ([delta > 0 ? "+" : ""][delta], [reason]).")
 
-/datum/system/supply/proc/cargo_market_seller_price(datum/cargo_market_counterparty/counterparty, datum/supply_pack/pack)
+/datum/system/supply/proc/cargo_market_seller_price(datum/cargo_market_counterparty/counterparty, datum/supply_pack/pack) as num
 	var/reputation_factor = 1 - trade_standing_effect(counterparty)
 	var/market_factor = rand(90, 115) / 100
 	return max(1, round(pack_price(pack) * counterparty.seller_price_multiplier * reputation_factor * market_factor))
 
-/datum/system/supply/proc/cargo_market_buyer_multiplier(datum/cargo_market_counterparty/counterparty, datum/cargo_market_profile/profile)
+/datum/system/supply/proc/cargo_market_buyer_multiplier(datum/cargo_market_counterparty/counterparty, datum/cargo_market_profile/profile) as num
 	var/reputation_factor = 1 + trade_standing_effect(counterparty)
 	var/market_factor = rand(90, 115) / 100
 	return max(1.05, round(profile.base_price_multiplier * counterparty.buyer_price_multiplier * reputation_factor * market_factor, 0.01))
@@ -789,7 +789,7 @@ CAPABILITIES(/datum/cargo_market_bid)
 		spent(profile)
 	return /datum/cargo_market_profile/general_manufactured
 
-/datum/system/supply/proc/create_reserved_market_listing(datum/cargo_market_counterparty/counterparty, reserved_account, reservation_key, expires_at, excluded_group)
+/datum/system/supply/proc/create_reserved_market_listing(datum/cargo_market_counterparty/counterparty, reserved_account, reservation_key, expires_at, excluded_group) as /datum/cargo_market_listing
 	var/list/eligible_packs = list()
 	var/list/groups = TYPE_TABLE_GET(counterparty, seller_groups)
 	for(var/pack_name in supply_pack)
@@ -813,7 +813,7 @@ CAPABILITIES(/datum/cargo_market_bid)
 	rel_add(src, nameof(market_listings), listing, listing.id)
 	return listing
 
-/datum/system/supply/proc/create_reserved_market_bid(datum/cargo_market_counterparty/counterparty, profile_id, reserved_account, reservation_key, expires_at, target_units = 12)
+/datum/system/supply/proc/create_reserved_market_bid(datum/cargo_market_counterparty/counterparty, profile_id, reserved_account, reservation_key, expires_at, target_units = 12) as /datum/cargo_market_bid
 	var/profile_path = cargo_market_profile_path(profile_id)
 	var/datum/cargo_market_profile/profile = new profile_path
 	var/datum/cargo_market_bid/bid = new

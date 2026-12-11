@@ -11,13 +11,11 @@
 /mob/living/carbon/human/var/datum/forms/character_forms
 // Form type -> this character's form instance; `current` is one of them.
 
-/mob/living/carbon/human/proc/get_forms()
-	RETURN_TYPE(/datum/forms)
+/mob/living/carbon/human/proc/get_forms() as /datum/forms
 	return character_forms
 
 /// Gives the character a forms datum of `forms_type` unless it already has one.
-/mob/living/carbon/human/proc/add_forms(forms_type = /datum/forms)
-	RETURN_TYPE(/datum/forms)
+/mob/living/carbon/human/proc/add_forms(forms_type = /datum/forms) as /datum/forms
 	if(!character_forms)
 		rel_set(src, nameof(character_forms), new forms_type(src))
 	return character_forms
