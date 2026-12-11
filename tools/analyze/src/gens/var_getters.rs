@@ -19,6 +19,11 @@
 //! variable from a deep type (an `/atom` var on a human, past about 350 cases and 6 calls) cost 6.4-8.0 us against 0.39-0.50 us
 //! for `vars[k]` (bworld 8.0-9.8 us against 0.33-0.38 us), and 4.4 % of a profiled boot ran inside the readers. The guarded
 //! host read gives the analysis the same bound at about the cost of `vars[k]` plus one call.
+//!
+//! A typed list whose elements the census may trust (`var/list/T` that nothing reaches by name, `sem::field_census::by_name`) is handed
+//! out as a copy by `get_var_by_name()` / `global_var_by_name()`, so no by-name reader can add to the live list: an editor changes its
+//! copy and writes it back with `set_var_by_name()`, which tests the elements and stores a copy (`gens::var_setters`). One static
+//! table maps each such name to the types that declare it (one keyed lookup per read); every other var is the host read as before.
 
 use crate::sem::gen::{GenCx, GenOut, Generator};
 
@@ -61,19 +66,61 @@ impl Generator for VarGetters {
         "var_getters.dm"
     }
 
-    fn generate(&self, _cx: &GenCx, out: &mut GenOut) {
-        let emit = |out: &mut GenOut, head: String, missing: &str, read: String| {
+    fn generate(&self, cx: &GenCx, out: &mut GenOut) {
+        // name -> the types declaring it as an element-trusted typed list (the root `/` for a global).
+        let mut copied: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = std::collections::BTreeMap::new();
+        if let Some(sem) = cx.sem() {
+            let reached = sem.reached_lists();
+            for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+                let path = if t.get().path.is_empty() { "/".to_string() } else { t.get().path.clone() };
+                for (n, v) in &t.get().vars {
+                    let Some(d) = &v.declaration else { continue };
+                    if !reached.contains(n) && d.var_type.type_path.len() > 1 && d.var_type.type_path[0] == "list" {
+                        copied.entry(n.clone()).or_default().insert(path.clone());
+                    }
+                }
+            }
+        }
+        let table = |roots: &dyn Fn(&str) -> bool| -> Vec<String> {
+            copied
+                .iter()
+                .filter_map(|(n, ts)| {
+                    let ts: Vec<&String> = ts.iter().filter(|t| roots(t)).collect();
+                    if ts.is_empty() {
+                        None
+                    } else {
+                        Some(format!("\"{n}\" = list({})", ts.iter().map(|t| t.as_str()).collect::<Vec<_>>().join(", ")))
+                    }
+                })
+                .collect()
+        };
+        let emit = |out: &mut GenOut, head: String, missing: &str, read: String, copies: Option<(Vec<String>, bool)>| {
             out.line(head);
             // The guard is what bounds the read: past it the name is not "vars", so no reader returns a vars list.
             out.line("	if(name == \"vars\")");
             out.line(format!("		return {missing}"));
+            if let Some((rows, global)) = copies.filter(|(rows, _)| !rows.is_empty()) {
+                out.line(format!("	var/static/alist/copied = alist({}) // the element-trusted typed lists, handed out as copies", rows.join(", ")));
+                out.line("	var/list/owners = copied[name]");
+                out.line("	if(owners)");
+                if global {
+                    out.line(format!("		var/list/held = {read}"));
+                    out.line("		return islist(held) ? held.Copy() : held");
+                } else {
+                    out.line("		for(var/owner in owners)");
+                    out.line("			if(istype(src, owner))");
+                    out.line(format!("				var/list/held = {read}"));
+                    out.line("				return islist(held) ? held.Copy() : held");
+                }
+            }
             out.line(format!("	return {read}"));
             out.blank();
         };
         for root in ROOTS {
             for r in TYPE_READERS {
                 out.doc(&format!("`{}` by a computed name, never the vars list (tools/analyze/src/gens/var_getters.rs).", r.proc_name));
-                emit(out, format!("{root}/proc/{}(name)", r.proc_name), r.missing, r.expr.replace("{}", "vars[name]"));
+                let copies = (r.proc_name == "get_var_by_name").then(|| (table(&|t: &str| t != "/"), false));
+                emit(out, format!("{root}/proc/{}(name)", r.proc_name), r.missing, r.expr.replace("{}", "vars[name]"), copies);
             }
         }
         out.doc("`initial_var_by_name` of a type path by a computed name, never the vars list (tools/analyze/src/gens/var_getters.rs).");
@@ -85,7 +132,7 @@ impl Generator for VarGetters {
         out.line("	return initial(proto.vars[name])");
         out.blank();
         out.doc("A real global by name, never `global.vars` itself (tools/analyze/src/gens/var_getters.rs); `GLOB` globals are `GLOB.get_var_by_name()`.");
-        emit(out, "/proc/global_var_by_name(name)".to_string(), "null", "global.vars[name]".to_string());
+        emit(out, "/proc/global_var_by_name(name)".to_string(), "null", "global.vars[name]".to_string(), Some((table(&|t: &str| t == "/"), true)));
     }
 }
 

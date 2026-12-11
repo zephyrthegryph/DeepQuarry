@@ -91,7 +91,7 @@ impl Generator for VarSetters {
         let mut rows: BTreeMap<String, (Vec<(String, Option<String>)>, Vec<(String, Option<String>)>)> = BTreeMap::new();
         // A capability's callback fields take only the names the program gives them (`sem::cap_callbacks`).
         let callbacks = crate::sem::cap_callbacks::callback_fields(&sem);
-        let reached = crate::sem::field_census::by_name::reached_list_names(&sem, true);
+        let reached = sem.reached_lists();
         for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
             let path = t.get().path.clone();
             if path.is_empty() || !ROOTS.iter().any(|r| path == *r || sem.is_subtype(&path, r)) {
