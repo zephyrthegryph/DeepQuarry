@@ -596,3 +596,20 @@ Left as they were, on purpose: `lookup_read_binding.rebind` and `lazy_field_writ
 tables (`spec[...]`, `row[...]`), not from a slot, and `loot_decl.hook` / `map_resolver_info.resolver` are filled from entry arguments.
 The analyzer's one unparsed proc body (`/datum/benchmark/map_plan_cost/Run()`, `new row[1](at)`, the same on master) now makes the
 turf through a local.
+
+## 11. Proposal (not built): proc gates and proc contributions as their own declaration forms
+
+`op_pure_call()` (a condition: `when()`, `not()` / `all_of()` / `any_of()`, a hook's gate, a stat contribution's gate) and `stat_call()`
+(a contribution's value, a formula, a `factors()` argument) are the last engine callers of the guard in the boot (0.06 s and 0.03 s of
+it, section 10). They stay guarded because their name is not a slot: one field holds a var name (`nameof(v)`), a stat id or a proc name
+(`PROC_REF(x)`), all three text or number, and the kind is told apart at run time (`CG_VAR` / `CG_PROC`, `CV_VAR` / `CV_PROC`: is the text
+one of the holder's vars?). A slot needs every value at every site to be a proc reference, so the field cannot be one as it is.
+
+The split: a proc is given through a form of its own, and the plain form takes only var names and ids. `when(PROC_REF(x))` becomes
+`when_proc(PROC_REF(x))` (or `when(proc = PROC_REF(x))`), `contributes(..., value = PROC_REF(x))` becomes `contributes(..., value_proc =
+PROC_REF(x))`, and `STAT(..., formula =)` is already proc-only. Each proc form opens with `PROC_SLOT()`, its entry keeps the name in a field
+of its own, and the plan row records the kind at build time, so `op_pure_call()` / `stat_call()` read a planned name and call it with
+`PLANNED_CALL(holder, name)`, bounded by type-infer like `hook_call()`. A codemod rewrites the sites from the kind the run-time test
+picks today (a `PROC_REF()` literal is a proc; `nameof()` a var), and the `proc_slots` lint then refuses a `PROC_REF()` in the plain form.
+Cost: one more form per family in `api_reference.md` and a sweep of every `when()` / `contributes()` site; gain: the boot's last guarded
+engine calls go, and the condition evaluator loses its two vars scans per proc gate.

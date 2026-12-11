@@ -23,7 +23,8 @@ SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 /datum/shared_cache
 	/// The declared name (the store is the global `_scs_<name>`).
 	var/name
-	/// Proc path called on a miss: a proc-ref slot field, set only from New()'s slot (the proc_slots lint), so no guard.
+	/// Proc path called on a miss: a proc-ref slot field, set only from New()'s slot (the proc_slots lint), so no guard. Null for a cache
+	/// its owner fills itself through recall() and keep() (type_lists): such a cache has no CACHED() lookup.
 	var/builder
 	/// The SC_* policy list (null: SC_NEVER).
 	var/list/policy
@@ -84,6 +85,8 @@ SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 /// Builds and stores the value for `key`. Extra arguments go to the builder instead of the key.
 PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /datum/shared_cache/proc/miss(key, ...)
+	if(!builder)
+		CRASH("shared cache [name]: declared without a builder (filled by its owner through recall() and keep()), so it has no CACHED() lookup")
 	var/list/known = recall(key)
 	if(known)
 		return known[1]
@@ -143,6 +146,8 @@ PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the w
 		resolve_store()
 	if(!isnum(index) || index < 1 || index != round(index))
 		CRASH("shared cache [name]: CACHED_INT key must be a positive integer, got [index]")
+	if(!builder)
+		CRASH("shared cache [name]: declared without a builder (filled by its owner through recall() and keep()), so it has no CACHED_INT() lookup")
 	misses++
 	if(index <= length(store) && !isnull(store[index]))
 		return store[index]
