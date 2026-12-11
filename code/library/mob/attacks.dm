@@ -100,7 +100,7 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 	return OP_OK
 
 /// The mob's special attack (ISpecialAttack(): in the stance the brain set).
-/datum/capability/lib/mob_attacks/proc/special(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/special(datum/act/op/A) as num
 	var/mob/living/L = A.actor
 	var/atom/victim = A.target
 	if(!istype(L) || !istype(victim) || QDELETED(victim))

@@ -142,7 +142,7 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	return (core in cores) ? TRUE : FALSE
 
 /// Does it carry an exotic core (one that cannot be made on the station)?
-/datum/chem_structure/proc/has_exotic_core()
+/datum/chem_structure/proc/has_exotic_core() as num
 	for(var/core in cores)
 		if(core in GLOB.chem_exotic_cores)
 			return TRUE

@@ -59,7 +59,7 @@
 /obj/machinery/atmospherics/tvalve/get_neighbor_nodes_for_init()
 	return list(node1, node2, node3)
 
-/obj/machinery/atmospherics/tvalve/proc/go_to_side()
+/obj/machinery/atmospherics/tvalve/proc/go_to_side() as num
 
 	if(state) return 0
 
@@ -69,7 +69,7 @@
 
 	return 1
 
-/obj/machinery/atmospherics/tvalve/proc/go_straight()
+/obj/machinery/atmospherics/tvalve/proc/go_straight() as num
 
 	if(!state)
 		return 0

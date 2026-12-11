@@ -55,13 +55,13 @@ CAPABILITIES(/datum/pipe_network)
 /datum/pipe_network/proc/volume()
 	return air ? air.return_volume() : 0
 
-/datum/pipe_network/proc/add_normal_member(obj/machinery/atmospherics/member)
+/datum/pipe_network/proc/add_normal_member(obj/machinery/atmospherics/member) as num
 	if(!member || QDELETED(member))
 		return FALSE
 	rel_add(src, nameof(normal_members), member)
 	return TRUE
 
-/datum/pipe_network/proc/add_line_member(datum/pipeline/member)
+/datum/pipe_network/proc/add_line_member(datum/pipeline/member) as num
 	if(!member || QDELETED(member))
 		return FALSE
 	rel_add(src, nameof(line_members), member)

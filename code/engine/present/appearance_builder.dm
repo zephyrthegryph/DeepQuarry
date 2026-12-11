@@ -578,7 +578,7 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 	touched = TRUE
 
 /// The change key: equal keys draw equally (the flick is part of it, so a new flick re-applies).
-/datum/look/proc/change_key()
+/datum/look/proc/change_key() as text
 	var/list/parts = list(icon_state, look_icon_key(icon), color, alpha, invisibility, transform ? jointext(list(transform.a, transform.b, transform.c, transform.d, transform.e, transform.f), ",") : null, dir, plane, layer, isnull(offset_x) ? null : "[offset_x],[offset_y]", flick_state, light_spec ? jointext(light_spec, ",") : null, held_state, identity_name, identity_desc)
 	var/list/overlay_keys = list()
 	for(var/entry in overlays)

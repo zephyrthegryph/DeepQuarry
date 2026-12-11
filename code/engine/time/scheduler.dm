@@ -416,7 +416,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	last_run_ms = TICK_USAGE_TO_MS(pass_start)
 	return pass_done
 
-/datum/time_scheduler/proc/out_of_budget()
+/datum/time_scheduler/proc/out_of_budget() as num
 	if(TICK_USAGE > limit)
 		return TRUE
 	if(cap && ++calls >= cap)

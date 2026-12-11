@@ -380,7 +380,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 
 /// How many more rows the grid would need for every thing it holds (and `extra`, things about to go in) to have a place (a mapped or spawned bag
 /// that starts fuller than its grid, a closet taking in the loose things on its turf).
-/datum/capability/lib/cell_grid/proc/rows_short(atom/holder, list/extra = null)
+/datum/capability/lib/cell_grid/proc/rows_short(atom/holder, list/extra = null) as num
 	var/list/occ = new /list(width(holder) * height(holder))
 	var/list/left = list()
 	for(var/atom/movable/AM as anything in things_in(holder) + (extra || list()))

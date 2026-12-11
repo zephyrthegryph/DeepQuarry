@@ -533,13 +533,13 @@ CAPABILITIES(/turf)
 
 // Tells the turf that it currently contains something that automated movement should consider if planning to enter the tile.
 // This uses lazy list macros to reduce memory footprint, since for 99% of turfs the list would've been empty anyways.
-/turf/proc/register_dangerous_object(obj/O)
+/turf/proc/register_dangerous_object(obj/O) as num
 	if(!istype(O))
 		return FALSE
 	LAZYDISTINCTADD(dangerous_objects, handle_of(O))
 
 // Similar to above, for when the dangerous object stops being dangerous/gets deleted/moved/etc.
-/turf/proc/unregister_dangerous_object(obj/O)
+/turf/proc/unregister_dangerous_object(obj/O) as num
 	if(!istype(O))
 		return FALSE
 	LAZYREMOVE(dangerous_objects, entity_handle_of(O))

@@ -177,7 +177,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 // ---------------------------------------------------------------- writing
 
 /// "Can't go below": the own dose lasts at least `amount` units from now. Never shortens.
-/mob/proc/status_at_least(id, amount)
+/mob/proc/status_at_least(id, amount) as num
 	var/datum/status_policy/P = status_policy(id)
 	amount = status_increase(P, amount)
 	if(amount <= 0)
@@ -194,7 +194,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 	return TRUE
 
 /// Exactly `amount` units from now for the own dose; 0 ends it (other sources' holds stay).
-/mob/proc/status_set(id, amount)
+/mob/proc/status_set(id, amount) as num
 	var/datum/status_policy/P = status_policy(id)
 	if(amount <= 0)
 		release(src, id, SRC_STATUS)
@@ -210,7 +210,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 
 /// Adds `amount` units to the own dose; negative shortens it, and at or below now ends it. An increase is admitted and scaled like
 /// status_at_least(); a capped status never exceeds its cap.
-/mob/proc/status_adjust(id, amount)
+/mob/proc/status_adjust(id, amount) as num
 	var/datum/status_policy/P = status_policy(id)
 	if(amount > 0)
 		amount = status_increase(P, amount)

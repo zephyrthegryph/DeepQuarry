@@ -46,7 +46,7 @@
 	), "evidence-registered:[id]", source)
 	return id
 
-/datum/system/contracts/proc/retain_evidence(evidence_id)
+/datum/system/contracts/proc/retain_evidence(evidence_id) as num
 	var/datum/contract_evidence/evidence = evidence_by_id[evidence_id]
 	if(!evidence)
 		return FALSE

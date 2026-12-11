@@ -179,7 +179,7 @@
 
 // FLUFF code calls assume_gas(gas_id, moles, temp) directly on a TURF
 // expecting it to absorb the gas into the turf's air. Forward through.
-/turf/proc/assume_gas(gas_id, amount, temp)
+/turf/proc/assume_gas(gas_id, amount, temp) as num
 	var/datum/gas_mixture/air = return_air()
 	if(!air || amount <= 0)
 		return FALSE

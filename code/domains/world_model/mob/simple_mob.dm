@@ -514,7 +514,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	if(myid)
 		return myid
 
-/mob/living/simple_mob/proc/will_eat(mob/living/M)
+/mob/living/simple_mob/proc/will_eat(mob/living/M) as num
 	if(client) //You do this yourself, dick!
 		// ai_log("vr/wont eat [M] because we're player-controlled", 3) // AI TEMPORARY REMOVAL
 		return 0

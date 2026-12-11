@@ -156,7 +156,7 @@
 	return TRUE
 
 /// The only way an affliction leaves a body (cure, organ removal, heal-all).
-/datum/body/proc/remove_affliction(datum/affliction/A)
+/datum/body/proc/remove_affliction(datum/affliction/A) as num
 	if(!A || A.body != src)
 		return FALSE
 	// Detached, not deleted: the caller deletes it or hands it on (detach_part()).
@@ -173,7 +173,7 @@
 
 /// Teardown only: drop `A` from the indexes with no hooks, invalidation, wake or signal. For a
 /// body whose owner is being deleted (on_destroy()).
-/datum/body/proc/unlink_affliction(datum/affliction/A)
+/datum/body/proc/unlink_affliction(datum/affliction/A) as num
 	if(!A || A.body != src)
 		return FALSE
 	own_take_member(src, nameof(afflictions), A)

@@ -119,7 +119,7 @@ CAPABILITIES(/datum/simulation_condition)
 		return null
 	return D
 
-/datum/simulation_condition_compiler/proc/unit_matches(datum/property_def/D, value, unit)
+/datum/simulation_condition_compiler/proc/unit_matches(datum/property_def/D, value, unit) as num
 	if(!isnum(value))
 		error("compares [D.id] with [value], which is not a number")
 		return FALSE
