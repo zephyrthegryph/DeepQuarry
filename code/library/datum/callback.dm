@@ -121,7 +121,7 @@
 // Makes a call in the context of a different usr
 // Use sparingly
 /world/proc/PushUsr(mob/M, datum/callback/CB)
-	return with_actor(M, CB)
+	return with_actor_callback(M, CB)
 
 /// GLOBAL_PROC, the datum this callback calls, or null once that datum is deleted.
 /datum/callback/proc/target_object()

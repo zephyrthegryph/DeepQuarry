@@ -663,7 +663,7 @@ ADMIN_VERB(view_runtimes, R_DEBUG, "View Runtimes", "Opens the runtime viewer.",
 ADMIN_VERB(change_weather, R_DEBUG|R_EVENT, "Change Weather", "Changes the current weather.", ADMIN_CATEGORY_DEBUG_EVENTS)
 	ask_steps(user, /datum/ask_sequence/admin_verb, list(
 		question_step("planet", /datum/prompt/choice, question = "Which planet do you want to modify the weather on?", title = "Change Weather", choices = planets_planets()),
-		PROC_REF(ask_new_weather)), PROC_REF(weather_chosen))
+		ask_call(PROC_REF(ask_new_weather))), PROC_REF(weather_chosen))
 
 /// The second question of Change Weather: the weathers the chosen planet allows.
 /datum/admin_verb/change_weather/proc/ask_new_weather(datum/ask_sequence/admin_verb/asked)
@@ -703,8 +703,8 @@ ADMIN_VERB(toggle_firework_override, R_DEBUG|R_EVENT, "Toggle Weather Firework O
 ADMIN_VERB(change_time, R_DEBUG|R_EVENT, "Change Planet Time", "Changes the time of a planet.", ADMIN_CATEGORY_DEBUG_EVENTS)
 	ask_steps(user, /datum/ask_sequence/admin_verb, list(
 		question_step("planet", /datum/prompt/choice, question = "Which planet do you want to modify time on?", title = "Change Time", choices = planets_planets()),
-		PROC_REF(ask_new_hour),
-		PROC_REF(ask_new_minute)), PROC_REF(time_chosen))
+		ask_call(PROC_REF(ask_new_hour)),
+		ask_call(PROC_REF(ask_new_minute))), PROC_REF(time_chosen))
 
 /// The hour question of Change Planet Time, from the chosen planet's day.
 /datum/admin_verb/change_time/proc/ask_new_hour(datum/ask_sequence/admin_verb/asked)
@@ -777,7 +777,7 @@ ADMIN_VERB(cmd_reload_robot_sprite_test, R_DEBUG|R_SERVER, "Reload Robot Test Sp
 ADMIN_VERB(quick_nif, R_ADMIN, "Quick NIF", "Spawns a NIF into someone in quick-implant mode.", ADMIN_CATEGORY_FUN_ADD_NIF)
 	ask_steps(user, /datum/ask_sequence/admin_verb, list(
 		question_step("target", /datum/prompt/choice, question = "Pick a mob with a player", title = "Quick NIF", choices = REGISTRY_MEMBERS(REGISTRY_PLAYERS)),
-		PROC_REF(ask_nif_type)), PROC_REF(nif_chosen))
+		ask_call(PROC_REF(ask_nif_type))), PROC_REF(nif_chosen))
 
 /// The NIF types a body can be given, by their capitalized names.
 /datum/admin_verb/quick_nif/proc/nif_choices()

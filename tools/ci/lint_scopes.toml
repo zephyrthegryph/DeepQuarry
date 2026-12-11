@@ -38,7 +38,7 @@ exempt_files = [
 
 [lint."sys/usr_use"]
 # usr_use.py SKIP_PREFIXES: a `#define` in the macro library is read in the caller's context. code/engine/ is the engine's one reader and
-# writer of usr: the generated native input overrides and with_actor() (code/engine/lifeforms/input.dm).
+# writer of usr: the generated native input overrides, with_actor() and with_actor_callback() (code/engine/lifeforms/input.dm).
 exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/__defines/", "code/defines/engine/", "code/defines/library/", "code/defines/host/", "code/defines/base/", "code/defines/content/", "code/engine/"]
 
 [lint.ui_actions]

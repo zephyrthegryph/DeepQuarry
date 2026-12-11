@@ -9,15 +9,15 @@
 /datum/ask_sequence/admin/vv_mass/initial_steps()
 	return list(
 		question_step("sure", /datum/prompt/choice, question = "Are you sure you'd like to mass-modify every instance of the [var_name] variable? This can break everything if you do not know what you are doing.", title = "Slow down, chief!", choices = list("Yes", "No"), timeout = 60 SECONDS, buttons = TRUE),
-		TYPE_PROC_REF(/client, mass_gate),
-		TYPE_PROC_REF(/client, mass_ask_subtypes),
-		TYPE_PROC_REF(/client, mass_ask_var),
-		TYPE_PROC_REF(/client, mass_check_var),
-		TYPE_PROC_REF(/client, mass_check_gliding),
-		TYPE_PROC_REF(/client, mass_ask_value),
-		TYPE_PROC_REF(/client, mass_ask_parse),
-		TYPE_PROC_REF(/client, mass_ask_unique),
-		TYPE_PROC_REF(/client, mass_ask_many))
+		ask_call(TYPE_PROC_REF(/client, mass_gate)),
+		ask_call(TYPE_PROC_REF(/client, mass_ask_subtypes)),
+		ask_call(TYPE_PROC_REF(/client, mass_ask_var)),
+		ask_call(TYPE_PROC_REF(/client, mass_check_var)),
+		ask_call(TYPE_PROC_REF(/client, mass_check_gliding)),
+		ask_call(TYPE_PROC_REF(/client, mass_ask_value)),
+		ask_call(TYPE_PROC_REF(/client, mass_ask_parse)),
+		ask_call(TYPE_PROC_REF(/client, mass_ask_unique)),
+		ask_call(TYPE_PROC_REF(/client, mass_ask_many)))
 
 /client/proc/cmd_mass_modify_object_variables(datum/target, var_name)
 	ask_admin(/datum/ask_sequence/admin/vv_mass, target, null, PROC_REF(mass_apply), list("var_name" = var_name))

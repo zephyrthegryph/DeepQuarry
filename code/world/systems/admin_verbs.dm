@@ -164,7 +164,7 @@ SYSTEM_DEF(admin_verbs)
 	METRICS_EVENT(METRICS_EVENT_ADMIN_VERB, verb_singleton.category, "[verb_type]", admin.ckey, verb_singleton.name, null)
 
 	// THE MACRO ENSURES THIS EXISTS. IF IT EVER DOESNT EXIST SOMEONE DIDNT USE THE DAMN MACRO!
-	with_actor(arglist(list(admin.mob, verb_singleton, "__avd_do_verb") + verb_args))
+	with_actor(admin.mob, verb_singleton, TYPE_PROC_REF(/datum/admin_verb, __avd_do_verb), verb_args)
 
 /**
  * Assosciates and/or resyncs an admin with their accessible admin verbs.

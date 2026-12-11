@@ -188,6 +188,35 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                     .filter(|s| s.owners.contains(&path))
                     .map(|s| s.slots.iter().map(|(_, n)| n.as_str()).collect())
                     .unwrap_or_default();
+                // The declared types of the proc's parameters and locals: `J.on_done = x` on a `datum/io_job/J` is not a slot field of
+                // another type, and `step_call.proc_ref` on a `datum/ask_call/step_call` is one.
+                let mut typed: Vec<(String, String)> = Vec::new();
+                for p in v.parameters.iter() {
+                    if !p.var_type.type_path.is_empty() {
+                        typed.push((p.name.to_string(), format!("/{}", p.var_type.type_path.join("/"))));
+                    }
+                }
+                local_types(code, &mut typed);
+                let related = |a: &str, b: &str| a == b || sem.is_subtype(a, b) || sem.is_subtype(b, a);
+                let type_of = |x: &str| -> Option<String> {
+                    if x == "src" {
+                        return Some(path.clone()); // a global proc's src ("") is related to no type
+                    }
+                    typed.iter().rev().find(|(n, _)| n == x).map(|(_, t)| t.clone())
+                };
+                // A read of a slot field: `f` in a proc of its type, or `x.f` / `src.f` with x declared as that type. The field holds only
+                // what its slot proc's slot was given, which the lint proves at each call of that proc.
+                let field_read = |e: &Expression| -> bool {
+                    let Expression::Base { term, follow } = crate::sem::ast::strip_parens(e) else { return false };
+                    match (&term.elem, follow.len()) {
+                        (Term::Ident(id), 0) => !path.is_empty() && fields.iter().any(|(o, f, _)| f == id.as_str() && (path == *o || sem.is_subtype(&path, o))),
+                        (Term::Ident(x), 1) => match &follow[0].elem {
+                            Follow::Field(_, f) => type_of(x.as_str()).is_some_and(|ty| fields.iter().any(|(o, ff, _)| ff == f.as_str() && (ty == *o || sem.is_subtype(&ty, o)))),
+                            _ => false,
+                        },
+                        _ => false,
+                    }
+                };
                 let mut judge = |name: &str, args: &[Expression], line: u32, out: &mut Vec<(String, u32, String)>| {
                     let Some(want) = slots.get(name) else { return };
                     seen += 1;
@@ -208,7 +237,7 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                             own.contains(&id)
                                 || (!path.is_empty() && callbacks.keys().any(|(o, f)| f == id && (path == *o || sem.is_subtype(&path, o))))
                         });
-                        if !(proc_ref(value) || is_null(value) || forwarded) {
+                        if !(proc_ref(value) || is_null(value) || forwarded || field_read(value)) {
                             out.push((file.to_string(), line, format!("{name}({param} = ...) is given a value that is not PROC_REF(), null or a proc-ref slot of {pname}()")));
                         }
                     }
@@ -235,10 +264,15 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                                 // `src.f = ...` is the calling type's own var: a slot field only when that type has it; any other receiver is
                                 // judged by the name.
                                 Some(Follow::Field(_, n)) => {
-                                    let on_src = follow.len() == 1 && matches!(&term.elem, Term::Ident(x) if x == "src");
+                                    // A receiver of a declared type (`src`, a typed parameter or local) writes a slot field only when that
+                                    // type is related to the field's owner; any other receiver is judged by the name.
+                                    let receiver = match (&term.elem, follow.len()) {
+                                        (Term::Ident(x), 1) => type_of(x.as_str()),
+                                        _ => None,
+                                    };
                                     fields
                                         .iter()
-                                        .find(|(o, f, by)| f == n.as_str() && *by != *pname && (!on_src || (!path.is_empty() && (path == *o || sem.is_subtype(&path, o)))))
+                                        .find(|(o, f, by)| f == n.as_str() && *by != *pname && receiver.as_ref().is_none_or(|ty| related(ty, o)))
                                         .map(|(_, f, _)| f.clone())
                                 }
                                 _ => None,
