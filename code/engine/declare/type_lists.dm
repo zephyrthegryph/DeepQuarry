@@ -50,10 +50,6 @@
 		result = PLANNED_CALL_GLOBAL(post)(result)
 	return result
 
-/// type_lists' cache builder, never called: type_list() builds its own misses (build_type_list()).
-/proc/type_list_cache_unbuilt(key)
-	CRASH("type_lists: [key] reached the cache's builder; type_list() builds its own entries")
-
 /// The names of the vars of D's type that count toward its signature (saved vars, not "vars" or "tag"), built once per type: whether a
 /// var is saved depends on the type alone, so the per-var issaved() test need not run again for every datum signed.
 /proc/signature_vars_of(datum/D) as /list
@@ -110,7 +106,7 @@
 		return "d[D.type]{[jointext(parts, ";")]}"
 	return "x[value]"
 
-DECLARE_SHARED_CACHE(type_lists, GLOBAL_PROC_REF(type_list_cache_unbuilt), SC_NEVER)
+DECLARE_SHARED_CACHE(type_lists, null, SC_NEVER) // no builder: type_list() builds its own misses (build_type_list())
 
 /// "[type]|[proc]" -> the first instance's ref, until a second instance has been compared (then TRUE).
 GLOBAL_LIST_EMPTY(type_list_purity)
