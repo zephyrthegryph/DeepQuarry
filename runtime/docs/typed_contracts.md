@@ -507,6 +507,21 @@ The last boot ran on a loaded machine (196 s profiled for the same 127 s of CPU)
 What remains is `hook_call()` (0.32 s), `build_type_list()` (0.32 s, a builder reached through a shared cache, so its name is not a
 slot) and `op_pure_call()` (0.09 s): 44 386 guarded calls where the boot made 547 562.
 
+The second batch (lane 6, written by reading, measured once at its end) takes the 245 by-name calls the solve still left dynamic, bucket
+by bucket. `safe_call()`'s `proc_ref` is a slot (its 75 rows traced to its `arglist()`), and so are the review flows' steps
+(`run_review_step(step)`); the three sites whose step name arrives as prompt data call `safe_call_named()`, through the guard.
+`/datum/callback`'s `New(thingtocall, proctocall)` and `INVOKE_ASYNC` take slots, the sorts' comparator, the priority queue's, the
+shared cache's builder, the A* searches' turf procs, `map_resolver()`'s resolver, `map_resolve_later()`'s and `loot()`'s hook likewise.
+Where the slot is stored for later the var is a **slot field**: its slot proc assigns it from the slot (`delegate = proctocall`, `sorter.cmp
+= cmp` through a typed local), the lint refuses any other write, and the generated `set_var_by_name()` refuses it by name, so the
+dispatcher reading it (`Invoke()`, `miss()`, the sorts) needs no guard. A type's `New()` is a slot proc of its own type (`New@<type>`),
+judged at each `new` of it, a var initializer's included. The pathfinding searches no longer call by name at all: their
+`adjacency_call` / `heuristic_call` vars and the context datum were never set at run time, so each `search()` names its fixed proc (121
+rows). The slot dispatchers' generated row gives the slot, the receiver and the arguments passed (`"<slot>:<receiver>:<args>"`), so
+`Interp::slot_site_call` calls the slot's procs on the right object with the right arguments. Left guarded: `then()`'s handler (its
+tables of handlers keyed by event: `container_events[event_path]`, `experiment_events[...]`), `type_list()`'s builder (reached through
+the shared cache's `arglist()`), and the truly external names (admin Call Proc, NTSL, SDQL, topic).
+
 **Built after (lane 6, the same landing): change 7, a capability's callback field is a closed set of procs.** `fabricator.dm`'s
 `run.build_time = build_time ? call_named(M, build_time, D) : D.construction_time` was an unproven store (`typed_stores` baseline
 row 4715): `build_time` is a capability parameter (`fabricator(build_time = PROC_REF(design_build_time))`), written by name by the
