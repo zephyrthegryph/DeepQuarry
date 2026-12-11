@@ -49,7 +49,7 @@ CAPABILITIES(/datum/tgui_panel)
  *
  * Initializes tgui panel.
  */
-/datum/tgui_panel/proc/initialize(force = FALSE)
+/datum/tgui_panel/proc/initialize(force = FALSE as num)
 	initialize_window()
 
 /// The page, its bundle (CSS and JS) and fonts go out now, at connect, like the stat panel's: a timer here waited for the whole
@@ -137,7 +137,7 @@ CAPABILITIES(/datum/tgui_panel)
 
 /// The chat's connect messages to `window`: the round and chatlog settings ("connected") and the client's config (`update_type`: the
 /// column page's "update"; a floating chat window's "chat/config", since a tgui window's own update is its data).
-/datum/tgui_panel/proc/send_chat_config(datum/tgui_window/window, update_type = "update")
+/datum/tgui_panel/proc/send_chat_config(datum/tgui_window/window, update_type = "update" as text)
 	var/list/stored_rounds = CONFIG_GET(flag/chatlog_database_backend) ? vchatlog_get_recent_roundids(client().ckey) : null
 	window.send_message("connected", list(
 		"round_id" = GLOB.round_id, // Sends the round ID to the chat, requires round IDs

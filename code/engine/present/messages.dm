@@ -30,8 +30,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/msg)
 /datum/msg/instance
 
 /// msg_reason(self_text, display =): the message instance for one refusal's text.
-/proc/msg_reason(self_text, display = MSG_DISPLAY_CHAT)
-	RETURN_TYPE(/datum/msg/instance)
+/proc/msg_reason(self_text, display = MSG_DISPLAY_CHAT as num) as /datum/msg/instance
 	var/datum/msg/instance/M = new
 	M.self = self_text
 	M.display = display

@@ -208,7 +208,7 @@ ACTION(world_mob_created, mob/mob, FIXED, notice = /datum/notice/world_mob_creat
 /mob/proc/cannot_stand()
 	return incapacitated(INCAPACITATION_KNOCKDOWN)
 
-/mob/proc/incapacitated(incapacitation_flags = INCAPACITATION_DEFAULT)
+/mob/proc/incapacitated(incapacitation_flags = INCAPACITATION_DEFAULT) as num
 	if((incapacitation_flags & INCAPACITATION_STUNNED) && has_status(STAT_STUNNED))
 		return 1
 

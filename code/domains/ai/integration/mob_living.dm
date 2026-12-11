@@ -67,7 +67,7 @@ TYPE_TABLE_DECLARE(/mob/living, get_ai_target_selectors, null)
 /// Modern brain implementation of taunt(). Replaces the legacy ai_holder
 /// version. External code (cyborg guns, hivebot tank, slime feral subtype)
 /// calls mob.taunt(attacker, TRUE) to force a target switch.
-/mob/living/proc/taunt(atom/movable/taunter, force_target_switch = FALSE)
+/mob/living/proc/taunt(atom/movable/taunter, force_target_switch = FALSE as num)
 	if(!ai_brain || !ismob(taunter))
 		return
 	ai_brain.add_personal(taunter, DISPOSITION_HOSTILE, 60 SECONDS, "taunted")

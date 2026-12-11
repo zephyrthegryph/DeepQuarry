@@ -16,7 +16,7 @@
 	botcard_access = list(ACCESS_MEDICAL, ACCESS_MORGUE, ACCESS_SURGERY, ACCESS_CHEMISTRY, ACCESS_VIROLOGY, ACCESS_GENETICS)
 	max_frustration = 7
 
-	var/skin = null //Set to "tox", "ointment" or "o2" for the other two firstaid kits.
+	var/skin = null as text|null //Set to "tox", "ointment" or "o2" for the other two firstaid kits.
 
 	//AI vars
 	COOLDOWN_DECLARE(newpatient_speak_cooldown)

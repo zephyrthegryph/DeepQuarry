@@ -78,8 +78,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_trait)
 DECLARE_SHARED_CACHE(type_traits_of_entry, GLOBAL_PROC_REF(type_trait_build), SC_NEVER)
 
 /// The type_traits_of_entry builder: a trait of `trait_type` holding entry `E`'s arguments.
-/proc/type_trait_build(datum/entry/E, trait_type)
-	RETURN_TYPE(/datum/type_trait)
+/proc/type_trait_build(datum/entry/E, trait_type) as /datum/type_trait
 	var/datum/type_trait/made = new trait_type
 	made.kind = E.kind
 	made.apply_args(E.args)
@@ -89,9 +88,8 @@ DECLARE_SHARED_CACHE(type_traits_of_entry, GLOBAL_PROC_REF(type_trait_build), SC
 GLOBAL_LIST_EMPTY(type_trait_defaults)
 
 /// The trait of `kind` that `holder` reads: its own override, else its type's declaration, else the kind's defaults. Read only.
-/proc/type_trait_of(datum/holder, kind)
+/proc/type_trait_of(datum/holder, kind) as /datum/type_trait
 	READS_FROM() // the domain's reader names the key it reads as (READS_AS), and its setters publish it
-	RETURN_TYPE(/datum/type_trait)
 	if(isnull(holder))
 		return type_trait_default(kind) // a read through an empty slot (worn?.x): the kind's defaults
 	if(GLOB.per_type_copies[kind]) // only a kind some holder copied on write has an instance's own trait to look for
@@ -107,19 +105,16 @@ GLOBAL_LIST_EMPTY(type_trait_defaults)
 	return type_trait_default(kind)
 
 /// The trait of `kind` that `type` declares (no instance), or the kind's defaults.
-/proc/type_trait_of_type(type, kind)
+/proc/type_trait_of_type(type, kind) as /datum/type_trait
 	READS_FROM() // declared per type: constant once built
-	RETURN_TYPE(/datum/type_trait)
 	return type_trait_shared(type, kind) || type_trait_default(kind)
 
 /// The shared trait of `kind` that `type`'s table declares, or null.
-/proc/type_trait_shared(type, kind)
-	RETURN_TYPE(/datum/type_trait)
+/proc/type_trait_shared(type, kind) as /datum/type_trait
 	return static_built_of(static_table_of(type), kind)
 
 /// The kind's defaults (a type under no declaration).
-/proc/type_trait_default(kind)
-	RETURN_TYPE(/datum/type_trait)
+/proc/type_trait_default(kind) as /datum/type_trait
 	var/datum/type_trait/known = GLOB.type_trait_defaults[kind]
 	if(known)
 		return known
@@ -134,8 +129,7 @@ GLOBAL_LIST_EMPTY(type_trait_defaults)
 	return made
 
 /// `holder`'s own copy of its trait of `kind`, made on first use (copy on write): the one a domain's setter writes.
-/proc/type_trait_own(datum/holder, kind)
-	RETURN_TYPE(/datum/type_trait)
+/proc/type_trait_own(datum/holder, kind) as /datum/type_trait
 	var/datum/type_trait/own = per_type_copy_peek(holder, kind)
 	if(own && !GLOB.type_trait_interned[own])
 		return own
@@ -192,8 +186,7 @@ GLOBAL_LIST_EMPTY(type_trait_interned)
 	return TRUE
 
 /// The engine of a trait kind (its trait type, published key, base type and old var names).
-/proc/type_trait_engine(kind)
-	RETURN_TYPE(/datum/entry_engine/type_trait)
+/proc/type_trait_engine(kind) as /datum/entry_engine/type_trait
 	return entry_engine_for(kind)
 
 /// Every trait kind's engine.

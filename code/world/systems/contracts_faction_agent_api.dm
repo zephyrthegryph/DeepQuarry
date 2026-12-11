@@ -27,7 +27,7 @@
 		"offer_kind" = CONTRACT_OFFER_OPPORTUNITY,
 	), "Authenticated candidate vetting", "agent-vetting:[faction_id]:[account_number]:[sequence]", 120)
 
-/datum/system/contracts/proc/queue_agent_offers(account_number, faction_id)
+/datum/system/contracts/proc/queue_agent_offers(account_number, faction_id) as num
 	var/datum/faction_agent_record/record = GLOB.station_faction_relations.get_agent_record(account_number)
 	if(!record || record.faction_id != faction_id || record.tier < FACTION_AGENT_TIER_ACCREDITED)
 		return FALSE

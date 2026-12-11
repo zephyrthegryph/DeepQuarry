@@ -5,7 +5,7 @@
 // A capability key that changes redraws its holder (capability_key_changed -> look_key_changed): the layers a key gates need no call after the setter.
 
 /// look_layer(name, when = condition): the layer is part of the holder's look while the condition holds.
-/proc/look_layer(layer_name, when = null, under = FALSE, list/reads = null)
+/proc/look_layer(layer_name, when = null, under = FALSE as num, list/reads = null)
 	if(!istext(layer_name) || !length(layer_name))
 		declare_report("look_layer(): the first argument is the layer's name (a LOOK_* text), got [isnull(layer_name) ? "null" : "[layer_name]"]")
 		return null
@@ -34,8 +34,7 @@
 	return T.look_layers_known
 
 /// The names of the layers that are part of `holder`'s look now, in order, each once.
-/proc/look_layers_of(datum/holder)
-	RETURN_TYPE(/list)
+/proc/look_layers_of(datum/holder) as /list
 	if(!holder || QDELETED(holder))
 		return list()
 	return look_layer_rows_read(holder)[1]
@@ -43,8 +42,7 @@
 /// One walk of the holder's look_layer() rows (its table's, then each running granted definition's): list(layer names in order, each once; the glow
 /// of the last look_glow() row that holds, or null). A draw reads both from one walk, with no row record made per entry; each row is evaluated in a
 /// context of its own, as look_layers_of() and look_glow_of() do.
-/proc/look_layer_rows_read(datum/holder)
-	RETURN_TYPE(/list)
+/proc/look_layer_rows_read(datum/holder) as /list
 	var/list/names = list()
 	var/list/glow = null
 	var/datum/type_table/T = table_of(holder)

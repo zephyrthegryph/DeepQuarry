@@ -74,8 +74,7 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 // ---- the grid ----
 
 /// The holder's cell grid capability, or null.
-/proc/cell_grid_of(atom/holder)
-	RETURN_TYPE(/datum/capability/lib/cell_grid)
+/proc/cell_grid_of(atom/holder) as /datum/capability/lib/cell_grid
 	return holder ? cap_of(holder, CAP_CELL_GRID) : null
 
 /// A size: the number written in the declaration, or what the holder's var of that name says now.
@@ -93,7 +92,7 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 	return clamp(sized ? sized[2] : setting(holder, h, 1), 1, CELL_GRID_MAX_H)
 
 /// The op "take_out" (its `access` passed): the thing named comes out to the actor's hands, the holder's own way.
-/datum/capability/lib/cell_grid/proc/grid_take_op(datum/act/op/A)
+/datum/capability/lib/cell_grid/proc/grid_take_op(datum/act/op/A) as num
 	var/obj/holder = A.holder
 	var/atom/movable/thing = handle_get(A.arg("thing"))
 	if(!istype(thing) || !(thing in things_in(holder)))
@@ -259,7 +258,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	return occ
 
 /// Whether a fw x fh rectangle at column x, row y lies on the grid and on free cells only.
-/datum/capability/lib/cell_grid/proc/cells_free(list/occ, gw, gh, x, y, fw, fh)
+/datum/capability/lib/cell_grid/proc/cells_free(list/occ, gw, gh, x, y, fw, fh) as num
 	if(x < 1 || y < 1 || x + fw - 1 > gw || y + fh - 1 > gh)
 		return FALSE
 	for(var/row in y to y + fh - 1)
@@ -381,7 +380,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 
 /// How many more rows the grid would need for every thing it holds (and `extra`, things about to go in) to have a place (a mapped or spawned bag
 /// that starts fuller than its grid, a closet taking in the loose things on its turf).
-/datum/capability/lib/cell_grid/proc/rows_short(atom/holder, list/extra = null)
+/datum/capability/lib/cell_grid/proc/rows_short(atom/holder, list/extra = null) as num
 	var/list/occ = new /list(width(holder) * height(holder))
 	var/list/left = list()
 	for(var/atom/movable/AM as anything in things_in(holder) + (extra || list()))
@@ -505,8 +504,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 // ---- the window ----
 
 /// The window `user` has open on `holder`, or null.
-/proc/cell_grid_view_of(atom/holder, mob/user)
-	RETURN_TYPE(/datum/cell_grid_view)
+/proc/cell_grid_view_of(atom/holder, mob/user) as /datum/cell_grid_view
 	var/datum/activation/act_state = cap_activation(holder, CAP_CELL_GRID, null)
 	var/datum/cap_data/cell_grid/D = act_state?.data
 	for(var/datum/cell_grid_view/V as anything in D?.views)
@@ -642,7 +640,7 @@ CAPABILITIES(/datum/cell_grid_view)
 		. += preview
 
 /// The screen_loc of the tile `dx`, `dy` tiles from where the window's bottom left cell is drawn (with a pixel offset).
-/datum/cell_grid_view/proc/loc_at(dx, dy, px = 16, py = 16)
+/datum/cell_grid_view/proc/loc_at(dx, dy, px = 16 as num, py = 16 as num)
 	if(carried())
 		return "[4 + dx]:[px],[2 + dy]:[py]"
 	// Over the holder in the world: the screen's centre is the viewer's eye, so the holder is (its tile - the eye's tile) from the centre. The grid
@@ -798,7 +796,7 @@ CAPABILITIES(/datum/cell_grid_view)
 
 /// Turns the thing the viewer holds before it is put down (a right click on a cell, or R, while the mouse is over this window): the preview shows the
 /// turned footprint and a click puts it down that way. TRUE when there was a thing to turn.
-/datum/cell_grid_view/proc/turn_held()
+/datum/cell_grid_view/proc/turn_held() as num
 	var/atom/movable/held = viewer?.grid_held_thing()
 	if(!held || held == holder)
 		return FALSE
@@ -929,7 +927,7 @@ CAPABILITIES(/atom/movable/screen/grid_piece)
 	if(shown)
 		look.overlay(shown)
 
-/atom/movable/screen/grid_piece/proc/show_thing(atom/movable/AM, rotated, fw, fh)
+/atom/movable/screen/grid_piece/proc/show_thing(atom/movable/AM, rotated, fw as num, fh as num)
 	set_shown(cell_grid_thing_appearance(AM, rotated, fw, fh))
 	set_outline_w(fw)
 	set_outline_h(fh)
@@ -970,7 +968,7 @@ CAPABILITIES(/atom/movable/screen/grid_preview)
 	if(ghost)
 		look.overlay(ghost)
 
-/atom/movable/screen/grid_preview/proc/show(atom/movable/AM, rotated, fw, fh, fits)
+/atom/movable/screen/grid_preview/proc/show(atom/movable/AM, rotated, fw as num, fh as num, fits as num)
 	var/mutable_appearance/MA = cell_grid_thing_appearance(AM, rotated, fw, fh)
 	MA.alpha = 140
 	MA.color = fits ? "#a0ffa0" : "#ffa0a0"

@@ -147,7 +147,7 @@ TYPE_TABLE(/datum/trade_ship_profile/pharma_runner, ship_cover_names, list("Merc
 	var/id as text|null
 	var/datum/trade_ship_profile/profile
 	var/name
-	var/counterparty_id
+	var/counterparty_id as text|null
 	var/arrived_at = 0 as num
 	COOLDOWN_DECLARE(departs_at)
 	/// Market listing and bid ids the ship opened.
@@ -160,11 +160,11 @@ CAPABILITIES(/datum/trade_ship_visit)
 
 /datum/cargo_market_listing
 	/// The visiting ship (its visit id) selling this, or null for a fixed counterparty.
-	var/visit_id
+	var/visit_id as text|null
 
 /datum/cargo_market_bid
 	/// The visiting ship (its visit id) buying against this, or null for a fixed counterparty.
-	var/visit_id
+	var/visit_id as text|null
 
 /datum/system/supply
 	/// Docked trade ships, keyed by visit id.
@@ -217,7 +217,7 @@ CAPABILITIES(/datum/trade_ship_visit)
 	return trade_standing_effect(market_counterparties?[visit?.counterparty_id], department)
 
 /// The price a docked ship asks for `pack`: its sell rate, better with standing.
-/datum/system/supply/proc/trade_ship_sell_price(datum/trade_ship_visit/visit, datum/supply_pack/pack)
+/datum/system/supply/proc/trade_ship_sell_price(datum/trade_ship_visit/visit, datum/supply_pack/pack) as num
 	return max(1, round(pack_price(pack) * visit.profile.sell_rate * (1 - trade_ship_standing_factor(visit))))
 
 /// What a ship charges to ship `pack` in on request.

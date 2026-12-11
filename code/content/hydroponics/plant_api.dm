@@ -25,7 +25,7 @@
 	return line
 
 // Proc for creating a random seed type.
-/datum/system/plants/proc/create_random_seed(survive_on_station)
+/datum/system/plants/proc/create_random_seed(survive_on_station) as /datum/seed
 	var/datum/seed/seed = make(/datum/seed)
 	seed.randomize()
 	seed.set_uid(length(seeds) + 1)

@@ -70,7 +70,7 @@
 /// rad_insulation (admin var edits and tracked_lint go through it); the batch flush to Rust stays in the radiation
 /// world service (flush_shielding), one FFI call for every dirty turf.
 SETTER(/atom, rad_insulation)
-/atom/proc/set_rad_insulation(new_insulation)
+/atom/proc/set_rad_insulation(new_insulation as num)
 	if(rad_insulation == new_insulation)
 		return
 	rad_insulation = new_insulation

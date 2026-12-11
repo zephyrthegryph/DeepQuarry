@@ -144,7 +144,7 @@ MSG_DEF(dose/dissolved, "You put %I% in %T%; it dissolves.", "%U% puts something
 	return isnull(target.inject_refusal(user, null, pierce, INJECT_METHOD_NEEDLE, FALSE)) ? null : /datum/msg/dose/limb_covered
 
 /// The roll of a thick hide, for the limb aimed at: TRUE when the thing is turned away.
-/datum/capability/lib/dose/proc/hide_turns_it_away(datum/act/op/A)
+/datum/capability/lib/dose/proc/hide_turns_it_away(datum/act/op/A) as num
 	var/mob/living/carbon/human/target = A.target
 	var/obj/item/organ/external/affecting = limb_aimed(A)
 	if(!affecting || !target.thick_skin_holds(affecting))
@@ -155,7 +155,7 @@ MSG_DEF(dose/dissolved, "You put %I% in %T%; it dissolves.", "%U% puts something
 // ---- effects ----
 
 /// The thing goes on the one who aims it at themselves.
-/datum/capability/lib/dose/proc/put_on(datum/act/op/A)
+/datum/capability/lib/dose/proc/put_on(datum/act/op/A) as num
 	var/mob/living/carbon/human/target = A.target
 	var/obj/item/organ/external/affecting = limb_aimed(A)
 	if(hide_turns_it_away(A))
@@ -164,7 +164,7 @@ MSG_DEF(dose/dissolved, "You put %I% in %T%; it dissolves.", "%U% puts something
 	return OP_OK
 
 /// The thing goes on another (the wait is over).
-/datum/capability/lib/dose/proc/put_on_other(datum/act/op/A)
+/datum/capability/lib/dose/proc/put_on_other(datum/act/op/A) as num
 	var/mob/living/carbon/human/target = A.target
 	var/mob/user = A.actor
 	var/obj/item/organ/external/affecting = limb_aimed(A)
@@ -177,7 +177,7 @@ MSG_DEF(dose/dissolved, "You put %I% in %T%; it dissolves.", "%U% puts something
 	return OP_OK
 
 /// Somebody else is made to swallow it (the wait is over).
-/datum/capability/lib/dose/proc/forced_down(datum/act/op/A)
+/datum/capability/lib/dose/proc/forced_down(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/holder = A.holder
 	user.setClickCooldown(user.get_attack_speed(holder))
@@ -202,7 +202,7 @@ MSG_DEF(dose/dissolved, "You put %I% in %T%; it dissolves.", "%U% puts something
 	return OP_OK
 
 /// It is dissolved in a container.
-/datum/capability/lib/dose/proc/dose_dissolved(datum/act/op/A)
+/datum/capability/lib/dose/proc/dose_dissolved(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/holder = A.holder
 	add_attack_logs(user, A.target, "Spiked [A.target] with a pill containing [holder.reagents.get_reagents()]")

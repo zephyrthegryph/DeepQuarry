@@ -12,8 +12,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_construction)
 /proc/state_new_unmaterialized(path, loc, ...)
 	return state_construction().create(args)
 
-/proc/state_construction()
-	RETURN_TYPE(/datum/state_construction)
+/proc/state_construction() as /datum/state_construction
 	if(!GLOB.state_construction)
 		GLOB.state_construction = new /datum/state_construction
 	return GLOB.state_construction

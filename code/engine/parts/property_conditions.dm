@@ -2,7 +2,7 @@
 // Unit-aware simulation conditions. No library/content/provider subclass references.
 
 // Immutable flyweights: declarations own no temporary leaves.
-/proc/cond_measure(property, compare, value, unit, subject = "holder")
+/proc/cond_measure(property, compare, value, unit, subject = "holder" as text)
 	return entry_make(SIM_ENTRY_KIND, null, list("leaf_kind" = SIM_CONDITION_MEASURE, "subject" = subject, "property" = property, "compare" = compare, "value" = value, "unit" = unit))
 /proc/cond_compare(property, compare, other_property)
 	return entry_make(SIM_ENTRY_KIND, null, list("leaf_kind" = SIM_CONDITION_COMPARE, "subject" = "holder", "property" = property, "compare" = compare, "other_property" = other_property))
@@ -119,7 +119,7 @@ CAPABILITIES(/datum/simulation_condition)
 		return null
 	return D
 
-/datum/simulation_condition_compiler/proc/unit_matches(datum/property_def/D, value, unit)
+/datum/simulation_condition_compiler/proc/unit_matches(datum/property_def/D, value, unit) as num
 	if(!isnum(value))
 		error("compares [D.id] with [value], which is not a number")
 		return FALSE
@@ -128,7 +128,7 @@ CAPABILITIES(/datum/simulation_condition)
 		return FALSE
 	return TRUE
 
-/datum/simulation_condition_compiler/proc/compile(spec, negate = FALSE)
+/datum/simulation_condition_compiler/proc/compile(spec, negate = FALSE as num)
 	rel_clear(src, nameof(scratch))
 	var/error_count = length(errors)
 	var/datum/simulation_condition/result
@@ -152,7 +152,7 @@ CAPABILITIES(/datum/simulation_condition)
 	rel_set(node, nameof(node.registry_static), registry_static)
 	return node
 
-/datum/simulation_condition_compiler/proc/build(spec, negate = FALSE, datum/simulation_condition/parent = null)
+/datum/simulation_condition_compiler/proc/build(spec, negate = FALSE as num, datum/simulation_condition/parent = null)
 	// all_of(), any_of() and not() over conditions build ("all" | "any" | "not", ...) trees; with no condition among their arguments (all_of() with none
 	// at all) they are requirement parts, read here as the same groups.
 	if(istype(spec, /datum/entry/part/req/negation))

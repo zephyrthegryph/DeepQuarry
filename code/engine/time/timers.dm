@@ -49,8 +49,7 @@
 /// Deleted arguments resolve_captured_value() replaced with null during the current resolution.
 GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 
-/proc/timer_global_owner()
-	RETURN_TYPE(/datum/timer_owner)
+/proc/timer_global_owner() as /datum/timer_owner
 	var/datum/time_scheduler/sched = time_scheduler()
 	if(!sched.global_owner)
 		sched.global_owner = sched.make_timer_owner()
@@ -68,7 +67,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 /// deleted before the timer fires, or already deleted when it is scheduled, is passed as null and the
 /// call runs. FALSE (the default): the call is dropped, and an already-deleted argument is
 /// refused up front (returns 0).
-/proc/timer_schedule_list(datum/E, delay, proc_ref, list/call_args, nulls_for_gone = FALSE, owner_first = FALSE)
+/proc/timer_schedule_list(datum/E, delay, proc_ref, list/call_args, nulls_for_gone = FALSE as num, owner_first = FALSE as num)
 	if(isnull(E))
 		E = timer_global_owner()
 	else if(!isdatum(E))
@@ -339,7 +338,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 	var/datum/clock_definition/C = definition_registry().clock_by_id[clock_id]
 	return C ? clock_rate(rec, C.idx) : 1
 
-/proc/timer_local(datum/scheduler_record/rec)
+/proc/timer_local(datum/scheduler_record/rec) as num
 	var/list/K = rec.tclock
 	if(!K)
 		rec.tclock = K = list(OWN_CLOCK_START, rec.sched.now(), timer_rate(rec))
@@ -596,7 +595,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 	return timer_schedule(arglist(list(E, delay, proc_ref) + call_args))
 
 /// Cancels every pending timer on E that calls `proc_ref`, whatever its arguments.
-/datum/time_scheduler/proc/cancel_calls(datum/E, proc_ref)
+/datum/time_scheduler/proc/cancel_calls(datum/E, proc_ref) as num
 	var/datum/scheduler_record/rec = E?.sched_rec
 	var/list/T = rec?.timers
 	. = 0
@@ -632,7 +631,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 
 
 /// The timer owner is extensible so downstream compatibility-owned relations survive.
-/datum/time_scheduler/proc/make_timer_owner()
+/datum/time_scheduler/proc/make_timer_owner() as /datum/timer_owner
 	return new /datum/timer_owner
 
 /// Set by an every() fire that ran none of its holder's work (its gate skipped the run, or it only queued it): the timer that fired it does not

@@ -161,11 +161,11 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 /obj/machinery/atmospherics/proc/no_shell(datum/act/A)
 	return (!engineered_material_id) ? null : MSG(atmospherics/has_shell)
 
-/obj/machinery/atmospherics/proc/painter_swallowed(datum/act/op/A)
+/obj/machinery/atmospherics/proc/painter_swallowed(datum/act/op/A) as num
 	return OP_OK
 
 /// The sheet (the op's cost) becomes the device's structure and liner.
-/obj/machinery/atmospherics/proc/material_fitted(datum/act/op/A)
+/obj/machinery/atmospherics/proc/material_fitted(datum/act/op/A) as num
 	var/obj/item/stack/material/stock = A.held
 	var/datum/material/material = stock?.material
 	if(!material)
@@ -290,7 +290,7 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 	rust_register_pipe_topology()
 
 // This sets our piping layer.  Hopefully its cool.
-/obj/machinery/atmospherics/proc/setPipingLayer(new_layer)
+/obj/machinery/atmospherics/proc/setPipingLayer(new_layer as num)
 	if(pipe_flags & (PIPING_DEFAULT_LAYER_ONLY|PIPING_ALL_LAYER))
 		new_layer = PIPING_LAYER_DEFAULT
 	piping_layer = new_layer

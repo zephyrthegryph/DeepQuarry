@@ -35,7 +35,7 @@
 		return default_db
 	return databases[key]
 
-/datum/system/transcore/proc/db_by_mind_name(name)
+/datum/system/transcore/proc/db_by_mind_name(name) as /datum/transcore_db
 	if(isnull(name))
 		return null
 	for(var/key in databases)

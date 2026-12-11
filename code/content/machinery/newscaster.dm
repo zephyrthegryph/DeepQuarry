@@ -148,7 +148,7 @@ CAPABILITIES(/datum/feed_network)
 	var/title = "";				// Feed title
 	var/datum/news_photo/photo_data = null
 	var/channel_name = ""; //the feed channel which will be receiving the feed, or being created
-	var/c_locked=0;        //Will our new channel be locked to public submissions?
+	var/c_locked=0 as num        //Will our new channel be locked to public submissions?
 	var/hitstaken = 0 as num      //Death at 3 hits from an item with force>=15
 	var/datum/feed_channel/viewing_channel
 	anchored = TRUE

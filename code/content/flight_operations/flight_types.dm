@@ -74,7 +74,7 @@
 	/// Authoritative celestial context; replaces hidden overmap tile coordinates.
 	var/orbit_parent_id
 	/// Reserved port occupied by the vessel, if physically docked.
-	var/docked_port_id
+	var/docked_port_id as text|null
 
 CAPABILITIES(/datum/flight_vessel)
 	owns_one(nameof(active_plan), /datum/flight_plan)

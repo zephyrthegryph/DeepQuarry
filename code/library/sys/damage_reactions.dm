@@ -4,7 +4,7 @@
 /// For an entry that lands nothing through a packet (a zero-damage round, a pulse on a type
 /// that takes no ionic damage, a mob family's own explosion ladder): delivers an empty packet so
 /// the type's hit hooks for `entry` fire. Returns TRUE if a hook cancelled the hit.
-/atom/proc/react_to_entry(entry, severity = 0, atom/source = null, atom/attacker = null)
+/atom/proc/react_to_entry(entry, severity = 0 as num, atom/source = null, atom/attacker = null) as num
 	var/datum/damage_packet/packet = damage_packet(source, attacker, null, null, DAMAGE_PACKET_SILENT, 0, 0, null, entry, severity)
 	// The engine's hit action first (a silent entry is a hit too: an EMP or a blast that lands no integrity loss still reaches the hooks).
 	var/hit = (entry == DAMAGE_ENTRY_PROJECTILE && projectile_hit_open(src)) ? ACT_PASS : hit_try(src, packet) // bullet_act() already started the round's hit action
@@ -88,7 +88,7 @@ GLOBAL_LIST_EMPTY(projectile_hits)
 
 /// Projectiles matching `kinds` (projectile type paths, or BRUTE / BURN) bounce with `chance` percent (a number, or
 /// a PROC_REF of a holder proc answering it).
-/proc/reflects(list/kinds, chance = 100)
+/proc/reflects(list/kinds, chance = 100 as num)
 	if(!islist(kinds))
 		CRASH("reflects(): kinds must be a list of projectile types or BRUTE / BURN")
 	var/datum/capability/reflects/C = new

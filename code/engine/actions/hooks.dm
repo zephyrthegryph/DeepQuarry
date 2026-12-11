@@ -76,7 +76,7 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 /// then(PROC_REF(x), checks = /datum/act/y): calls x(datum/act/A). CAP_PROC(x) names a proc of the capability datum. `checks` is an op effect's declaration of the
 /// world action it starts (the op engine pre-checks it; a hook ignores it).
 /// `early` (an op effect only): the effect runs before the op's other effects, in declaration order among the early ones (a shock a touch takes first).
-/proc/then(handler, checks = null, early = FALSE)
+/proc/then(handler, checks = null, early = FALSE as num)
 	PROC_SLOT(handler)
 	if(isnull(handler))
 		declare_report("then(): no handler: this part would run nothing") // a PROC_REF held in an unset var, say
@@ -130,8 +130,7 @@ GLOBAL_LIST_EMPTY(hook_caps_interned)
 /// hook_capability_of() calls answered from the pool, and the ones that built a definition (the boot log prints both).
 GLOBAL_VAR_INIT(hook_caps_reused, 0)
 
-/proc/hook_capability_of(list/entries, on_listener)
-	RETURN_TYPE(/datum/capability/hook)
+/proc/hook_capability_of(list/entries, on_listener as num) as /datum/capability/hook
 	var/list/sigs = list()
 	for(var/datum/entry/E in entries)
 		sigs += E.sig
@@ -342,7 +341,7 @@ GLOBAL_VAR_INIT(observe_shapes_reused, 0)
 		H.op_key = E.args["op"]
 		. += H
 
-/proc/hook_make(kind, target, datum/entry/entry, datum/entry/source_entry, datum/centry/C, datum/activation/A, serial)
+/proc/hook_make(kind, target, datum/entry/entry, datum/entry/source_entry, datum/centry/C, datum/activation/A, serial as num)
 	var/datum/hook/H = new
 	H.kind = kind
 	H.target = target
@@ -439,8 +438,7 @@ GLOBAL_VAR_INIT(observe_shapes_reused, 0)
 
 /// The hooks that apply to `act_type` on holder now: the static plan's and the live activations', each list in order. A hook of a shadowed or
 /// dead activation is left out; a static hook of a capability that has activations on the holder is represented by them.
-/proc/act_plan_for(datum/holder, act_type)
-	RETURN_TYPE(/datum/act_plan)
+/proc/act_plan_for(datum/holder, act_type) as /datum/act_plan
 	var/datum/act_plan/P = new
 	var/datum/type_table/T = table_of(holder)
 	var/static_plan = act_plan_static(T, act_type)
@@ -639,7 +637,7 @@ PROC_SUMMARY(/proc/hook_gate) // vars[] / call() dispatcher: the walk cannot ent
 	if(!length(holder.rx.hooks))
 		holder.rx.hooks = null
 
-/datum/rx_state/proc/set_hooks_generation(value)
+/datum/rx_state/proc/set_hooks_generation(value as num)
 	if(TRACKED_UNCHANGED(hooks_generation, value))
 		return FALSE
 	hooks_generation = value

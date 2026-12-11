@@ -34,8 +34,7 @@
 
 /// The entry engine of a declaration kind (owns_one, ref_many, ...), or null. A static, not a GLOB list: a global datum made while the
 /// globals are still being built (the underwear catalog's rel_add()) compiles its table through here, before a GLOB list is made.
-/proc/entry_engine_for(kind)
-	RETURN_TYPE(/datum/entry_engine)
+/proc/entry_engine_for(kind) as /datum/entry_engine
 	var/static/list/engines
 	if(!engines)
 		engines = list()
@@ -156,8 +155,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
  * grants() effect running under an activation passes it): the child ends with its parent, however the parent ends.
  * A `what` that is not an engine capability (a verb path, a bit) is the legacy grant of code/engine/change/state.dm.
  */
-/proc/grant(datum/holder, what, source, lasts, bound = FALSE, datum/activation/parent = null)
-	RETURN_TYPE(/datum/activation)
+/proc/grant(datum/holder, what, source, lasts, bound = FALSE as num, datum/activation/parent = null) as /datum/activation
 	// A client is not a datum: its grants (verbs, admin verbs) live on its /datum/client_verbs holder.
 	if(istype(holder, /client))
 		holder = verb_grant_target(holder)
@@ -167,7 +165,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 	return activation_attach(holder, def, source, lasts, SCOPE_SOURCE, null, parent)
 
 /// The one attach path. `scope` and `scope_data` say what ends it besides revoke; `parent` is the owning activation.
-/proc/activation_attach(datum/holder, datum/capability/def, source, lasts, scope, scope_data, datum/activation/parent)
+/proc/activation_attach(datum/holder, datum/capability/def, source, lasts as num, scope as num, scope_data, datum/activation/parent)
 	OP_PURE_GUARD("[def?.key] was granted to [holder?.type]")
 	if(!isdatum(holder) || QDELETED(holder))
 		declare_report("grant([def?.key]): the holder is deleted or not a datum")
@@ -414,8 +412,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 			. += A
 
 /// The winning activation of a BEST or UNIQUE capability (the first running one), or null.
-/proc/winning_activation(datum/holder, cap_id, selector)
-	RETURN_TYPE(/datum/activation)
+/proc/winning_activation(datum/holder, cap_id, selector) as /datum/activation
 	var/list/running = running_activations(holder, cap_id, selector)
 	return length(running) ? running[1] : null
 
@@ -488,15 +485,13 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 
 /// The typed per-activation data of A, made on first use (the capability's data type, section 11). The legacy form
 /// cap_data(holder, capability) of the datum capabilities keeps working: a first argument that is no activation is that call.
-/proc/cap_data(datum/A, datum/capability/C)
-	RETURN_TYPE(/datum)
+/proc/cap_data(datum/A, datum/capability/C) as /datum
 	if(!istype(A, /datum/activation))
 		return capability_instance_data(A, C)
 	var/datum/activation/act = A
 	return activation_data(act)
 
-/proc/activation_data(datum/activation/A)
-	RETURN_TYPE(/datum/cap_data)
+/proc/activation_data(datum/activation/A) as /datum/cap_data
 	if(!A.data)
 		var/data_type = A.def.cap_data_type()
 		if(data_type)
@@ -528,7 +523,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 	return !!(A.state & (1 << (CAPKEY_BIT(key_id) - 1)))
 
 /// The type-level (or only) activation of `cap_id` on holder, created lazily: the one whose state the accessors read and write.
-/proc/cap_activation(datum/holder, cap_id, selector, create = FALSE)
+/proc/cap_activation(datum/holder, cap_id, selector, create = FALSE as num)
 	READS_FROM(holder)
 	var/datum/capability/def = cap_of(holder, cap_id, selector)
 	if(!def)
@@ -627,7 +622,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 			stack_text = "  stacks [stacks[1]]: [A.runs ? "winning" : "shadowed"]"
 	return "[activation_def_text(A.def)]  source [source_text]  scope [scope_text][stack_text][A.dead ? "  (dead)" : ""][cap && A.applied ? "  contributes [length(A.applied)]" : ""]"
 
-/datum/rx_state/proc/set_capability_generation(value)
+/datum/rx_state/proc/set_capability_generation(value as num)
 	if(TRACKED_UNCHANGED(capability_generation, value))
 		return FALSE
 	capability_generation = value

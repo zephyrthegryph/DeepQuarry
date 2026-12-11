@@ -63,8 +63,7 @@ CAPABILITIES(/datum/trait_state)
 /mob/living/var/list/trait_states
 
 /// First trait state of `state_type` (or a subtype) this mob holds, or null.
-/mob/living/proc/get_trait_state(state_type)
-	RETURN_TYPE(/datum/trait_state)
+/mob/living/proc/get_trait_state(state_type) as /datum/trait_state
 	for(var/datum/trait_state/S as anything in trait_states)
 		if(istype(S, state_type))
 			return S
@@ -73,8 +72,7 @@ CAPABILITIES(/datum/trait_state)
 /// Adds a trait state of `state_type`, passing any extra args to its setup(). Returns the new
 /// state, the existing one when the mob already holds one of its unique type, or null when the
 /// state refused this mob.
-/mob/living/proc/add_trait_state(state_type, ...)
-	RETURN_TYPE(/datum/trait_state)
+/mob/living/proc/add_trait_state(state_type, ...) as /datum/trait_state
 	if(!ispath(state_type, /datum/trait_state))
 		CRASH("add_trait_state: [state_type] is not a /datum/trait_state")
 	var/datum/trait_state/proto = state_type

@@ -24,7 +24,7 @@ ADMIN_VERB(atmos_toggle_debug, R_DEBUG, "Toggle Debug Messages", "Allows to togg
 
 /// A device's flow reading, written only when the value its gauge and window show (one decimal) changes: a settled station's vents reported a
 /// slightly different flow every frame, and each tracked write is published, re-derived and redrawn (8,700 writes in 138 s of idle on one vent type).
-/proc/atmos_note_flow_rate(obj/machinery/atmospherics/device, rate)
+/proc/atmos_note_flow_rate(obj/machinery/atmospherics/device, rate as num)
 	if(round(rate, 0.1) != round(device.last_flow_rate, 0.1))
 		device.set_last_flow_rate(rate)
 
@@ -105,7 +105,7 @@ ADMIN_VERB(atmos_toggle_debug, R_DEBUG, "Toggle Debug Messages", "Allows to togg
 //Calculates the APPROXIMATE amount of moles that would need to be transferred to change the pressure of sink by pressure_delta
 //If set, sink_volume_mod adjusts the effective output volume used in the calculation. This is useful when the output gas_mixture is
 //part of a pipenetwork, and so it's volume isn't representative of the actual volume since the gas will be shared across the pipenetwork when it processes.
-/proc/calculate_transfer_moles(datum/gas_mixture/source, datum/gas_mixture/sink, pressure_delta, sink_volume_mod=0)
+/proc/calculate_transfer_moles(datum/gas_mixture/source, datum/gas_mixture/sink, pressure_delta, sink_volume_mod=0 as num)
 	// One Rust solve (vg_moles_to_pressure): exact mixing temperature, no estimate. The sink's
 	// pressure is taken over its volume plus sink_volume_mod, the delta is applied on top.
 	var/sink_volume = sink.return_volume()

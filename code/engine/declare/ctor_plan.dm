@@ -11,9 +11,9 @@ GLOBAL_REAL_VAR(list/ctor_plans)
 /// The CTOR_* bits of the atom whose Initialize() chain InitAtom() runs (GLOB.atom_initializing's), or 0. Saved and restored around a nested init.
 GLOBAL_REAL_VAR(ctor_plan_current) = 0
 /// Plans built (the bench reads it).
-GLOBAL_REAL_VAR(ctor_plans_built) = 0
+GLOBAL_REAL_VAR(ctor_plans_built) = 0 as num
 /// Atoms CreateAtoms() initialized through InitAtomInert() (the plan census logs it).
-GLOBAL_REAL_VAR(ctor_inert_inits) = 0
+GLOBAL_REAL_VAR(ctor_inert_inits) = 0 as num
 
 /// The CTOR_* bits of A's type, or 0 while they cannot be worked out yet (the steps take their old path then).
 /proc/ctor_plan_of(atom/A)
@@ -120,7 +120,7 @@ GLOBAL_REAL_VAR(list/ctor_plan_scanned)
 	return length(held) ? jointext(held, "+") : "planned, no work"
 
 /// Logs the atoms the world scan initialized by type, the most numerous first: count, the type's plan bits and its derive flags (type_derive_flags()).
-/proc/ctor_plan_census_scanned_report(label, limit = 15)
+/proc/ctor_plan_census_scanned_report(label, limit = 15 as num)
 	var/list/left = ctor_plan_scanned?.Copy()
 	var/total = 0
 	for(var/type in left)

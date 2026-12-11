@@ -36,7 +36,7 @@
  * Mirrors this log entry to log_access when access_log_mirror is TRUE, so this proc
  * doesn't need to be used alongside log_access and can replace it where appropriate.
  */
-/proc/log_suspicious_login(text, list/data, access_log_mirror = TRUE)
+/proc/log_suspicious_login(text, list/data, access_log_mirror = TRUE as num)
 	logger.Log(LOG_CATEGORY_SUSPICIOUS_LOGIN, text)
 	if(access_log_mirror)
 		log_access(text)

@@ -53,7 +53,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/fluffball, get_ai_behaviors, list( \
 
 /// Find the nearest creature the fluffball should flee from. Skips food-carriers
 /// and anyone it's friendly toward (gift-givers, faction-mates).
-/datum/ai_behavior/fluffball_flee_pounce/proc/find_scary(datum/ai_brain/brain)
+/datum/ai_behavior/fluffball_flee_pounce/proc/find_scary(datum/ai_brain/brain) as /mob/living
 	var/mob/living/simple_mob/vore/fluffball/F = brain.holder
 	if(!istype(F))
 		return null

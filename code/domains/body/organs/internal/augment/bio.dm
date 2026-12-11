@@ -40,7 +40,7 @@
 		return MSG(req_silent)
 	return null
 
-/mob/living/carbon/human/proc/toggle_shades_chosen(datum/act/op/A)
+/mob/living/carbon/human/proc/toggle_shades_chosen(datum/act/op/A) as num
 	toggle_shades()
 	return OP_OK
 

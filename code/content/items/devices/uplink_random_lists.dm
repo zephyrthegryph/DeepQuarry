@@ -27,7 +27,7 @@ CAPABILITIES(/datum/uplink_random_selection)
 /datum/uplink_random_selection/New()
 	..()
 
-/datum/uplink_random_selection/proc/get_random_item(telecrystals, obj/item/uplink/U, list/bought_items, items_override = 0)
+/datum/uplink_random_selection/proc/get_random_item(telecrystals, obj/item/uplink/U, list/bought_items, items_override = 0) as /datum/uplink_item
 	var/const/attempts = 50
 
 	for(var/i = 0; i < attempts; i++)

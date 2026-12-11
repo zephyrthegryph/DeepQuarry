@@ -11,8 +11,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_good, /datum/gene/trait)
 GLOBAL_LIST_EMPTY_TYPED(dna_genes_neutral, /datum/gene/trait)
 GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 
-/proc/get_gene_from_trait(trait_path) // ALWAYS USE THIS
-	RETURN_TYPE(/datum/gene/trait)
+/proc/get_gene_from_trait(trait_path) as /datum/gene/trait	// ALWAYS USE THIS
 	var/G = GLOB.trait_to_dna_genes[trait_path]
 	#ifndef UNIT_TESTS
 	if(!G) // This SHOULD NOT HAPPEN, be sure any viruses or injectors that give trait paths are actually traitgenes.
@@ -71,7 +70,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 // Make a copy of this strand.
 // USE THIS WHEN COPYING STUFF OR YOU'LL GET CORRUPTION!
 // Can you imagine, this used to be done manually, var by var?
-/datum/dna/proc/Clone()
+/datum/dna/proc/Clone() as /datum/dna
 	var/datum/dna/new_dna = new()
 	for(var/A in vars)
 		switch(A)

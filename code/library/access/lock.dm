@@ -82,8 +82,7 @@ cap_keys(CAP_LOCK, LOCKED = MSG(lock/is_unlocked))
 	return req_fails_wrap(part_make(/datum/entry/part/req/credential, list("types" = types, "in_hand" = TRUE, "because" = because)), fails)
 
 /// req_credential_worn(types): the actor carries (worn ID or PDA, a silicon's own access) what grants the holder's access.
-/proc/req_credential_worn(list/types, because = null, fails = null)
-	RETURN_TYPE(/datum/entry/part/req/credential)
+/proc/req_credential_worn(list/types, because = null, fails = null) as /datum/entry/part/req/credential
 	return req_fails_wrap(part_make(/datum/entry/part/req/credential, list("types" = types, "in_hand" = FALSE, "because" = because)), fails)
 
 /datum/entry/part/req/credential

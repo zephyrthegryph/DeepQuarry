@@ -28,7 +28,7 @@
 
 /// True if P is a valid heal patient: edible, alive, hurt below 95% HP. Also
 /// barks an occasional "hold still" line, rate-limited via healbelly_speak_cooldown.
-/mob/living/simple_mob/proc/confirm_patient(mob/living/P)
+/mob/living/simple_mob/proc/confirm_patient(mob/living/P) as num
 	if(!istype(P))
 		return FALSE
 	if(!will_eat(P))
@@ -58,7 +58,7 @@
 /// Performs the HELP-intent heal pounce: swallow the patient into a heal belly
 /// and top them off with a few stabilising chems so they don't die mid-swallow.
 /// Mirrors the legacy healbelly/melee_attack on I_HELP.
-/mob/living/simple_mob/proc/heal_pounce(mob/living/L)
+/mob/living/simple_mob/proc/heal_pounce(mob/living/L) as num
 	if(!istype(L) || !will_eat(L))
 		return FALSE
 	var/old_stance = input_stance()

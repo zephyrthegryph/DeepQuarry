@@ -20,7 +20,7 @@
 /datum/stockEvent/proc/transition()
 	return
 
-/datum/stockEvent/proc/spacetime(ticks)
+/datum/stockEvent/proc/spacetime(ticks) as text
 	var/seconds = round(ticks / 10)
 	var/minutes = round(seconds / 60)
 	seconds -= minutes * 60
@@ -118,7 +118,7 @@
 				company().affectPublicOpinion(-abs(effect) / 2)
 			company().generateEvent(type)
 
-/datum/stockEvent/bankruptcy/proc/generateBankruptcyArticle()
+/datum/stockEvent/bankruptcy/proc/generateBankruptcyArticle() as /datum/article
 	var/datum/article/A = new
 	var/list/bankrupt_reason = list("investor pessimism", "failure of product lines", "economic recession", "overblown inflation", "overblown deflation", "collapsed pyramid schemes", "a Ponzi scheme", "economic terrorism", "extreme hedonism", "unfavourable economic climate", "rampant government corruption", "divine conspiracy", "some total bullshit", "volatile plans")
 	rel_set(A, nameof(A.about), company())
@@ -209,7 +209,7 @@
 			company().affectPublicOpinion(effect)
 			company().generateEvent(type)
 
-/datum/stockEvent/arrest/proc/generateArrestArticle()
+/datum/stockEvent/arrest/proc/generateArrestArticle() as /datum/article
 	var/datum/article/A = new
 	rel_set(A, nameof(A.about), company())
 	A.headline = company().industry.detokenize(pick( \

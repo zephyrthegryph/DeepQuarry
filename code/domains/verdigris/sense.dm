@@ -88,8 +88,7 @@ CAPABILITIES(/datum/sense_sub)
 			SSsense.forget(sub)
 
 /// The subscription of `holder`'s declaration `def`, or null while that sensing has never had anything to arm.
-/proc/sensed_sub(datum/holder, datum/capability/lib/sensed/def)
-	RETURN_TYPE(/datum/sense_sub)
+/proc/sensed_sub(datum/holder, datum/capability/lib/sensed/def) as /datum/sense_sub
 	var/datum/sense_sub/sub = capability_data(holder)?[SENSED_DATA_KEY(def.id)]
 	return istype(sub) ? sub : null
 
@@ -179,8 +178,7 @@ CAPABILITIES(/datum/sense_sub)
 /// Senses channel `reading` of `mixture` against the increasing `levels` (`stricts`: a list parallel to them, TRUE for a level counted only once the value is
 /// past it): `owner`'s `handler` runs as x(band, was) when the band changes. The subscription is the caller's to hold (owns_many) and to qdel; it follows
 /// the mixture when the turfs register, and is told the band it is in only when that is not the band read here.
-/proc/sense_gas(datum/owner, handler, datum/gas_mixture/mixture, reading, list/levels, list/stricts, hysteresis = -1)
-	RETURN_TYPE(/datum/sense_sub)
+/proc/sense_gas(datum/owner, handler, datum/gas_mixture/mixture, reading, list/levels, list/stricts, hysteresis = -1 as num) as /datum/sense_sub
 	var/datum/sense_sub/sub = new
 	rel_set(sub, nameof(sub.owner), owner)
 	sub.handler = handler
@@ -229,11 +227,11 @@ SYSTEM_DEF(sense)
 	. = ..()
 	. += every(1, PROC_REF(flush), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/sense/proc/key_text(key)
+/datum/system/sense/proc/key_text(key) as text
 	return num2text(key, 12)
 
 /// Subscribers alive.
-/datum/system/sense/proc/live_count()
+/datum/system/sense/proc/live_count() as num
 	return length(subs)
 
 /// Registers (or replaces) `sub`'s levels on `cell`.
@@ -322,7 +320,7 @@ SYSTEM_DEF(sense)
 	return STEP_PARK
 
 /// Rust reported subscriber `key` in `band` (it was in `was`): its owner's handler runs.
-/datum/system/sense/proc/heard(key, band, was)
+/datum/system/sense/proc/heard(key, band as num, was)
 	records_heard++
 	var/datum/sense_sub/sub = handle_get(subs[key_text(key)])
 	var/datum/target = sub?.owner

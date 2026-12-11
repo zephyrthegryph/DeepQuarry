@@ -5,7 +5,7 @@
 /// Builds a generated station on an expedition-owned z-level. Registering the
 /// result as a site gives the ordinary expedition lifecycle sole ownership of
 /// the z-level, materialized areas, and entry landmark.
-/datum/system/expedition/proc/generate_debug_station(seed, list/validation_messages)
+/datum/system/expedition/proc/generate_debug_station(seed, list/validation_messages) as /datum/expedition_site
 	seed = round(seed)
 	var/datum/generated_station_planner/planner = new
 	var/datum/generated_station_spec/spec = planner.plan(seed, 160, 160)

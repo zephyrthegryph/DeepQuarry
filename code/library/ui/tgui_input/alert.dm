@@ -10,7 +10,7 @@
  * * timeout - The timeout of the alert, after which the modal will close and qdel itself. Set to zero for no timeout.
  * * autofocus - The bool that controls if this alert should grab window focus.
  */
-/proc/tgui_alert(mob/user, message = "", title, list/buttons = list("Ok"), timeout = 0, autofocus = TRUE, ui_state = GLOB.tgui_always_state)
+/proc/tgui_alert(mob/user, message = "" as text, title, list/buttons = list("Ok"), timeout = 0 as num, autofocus = TRUE as num, ui_state = GLOB.tgui_always_state)
 	if (istext(buttons))
 		stack_trace("tgui_alert() received text for buttons instead of list")
 		return
@@ -60,7 +60,7 @@
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 
-/datum/tgui_alert/New(mob/user, message, title, list/buttons, timeout, autofocus, ui_state)
+/datum/tgui_alert/New(mob/user, message, title, list/buttons, timeout, autofocus, datum/tgui_state/ui_state)
 	src.autofocus = autofocus
 	src.buttons = buttons.Copy()
 	src.message = message
@@ -138,7 +138,7 @@ CAPABILITIES(/datum/tgui_alert)
  * * then, owner, with - Once a choice is made, after(owner, 0, then, with = with + choice) runs (the shape of after()); a deleted owner or datum argument drops the call.
  * * timeout - The timeout of the alert, after which the modal will close and qdel itself. Disabled by default, can be set to seconds otherwise.
  */
-/proc/tgui_alert_async(mob/user, message = "", title, list/buttons = list("Ok"), timeout = 0, autofocus = TRUE, ui_state = GLOB.tgui_always_state, then = null, datum/owner = null, list/with = null)
+/proc/tgui_alert_async(mob/user, message = "" as text, title, list/buttons = list("Ok"), timeout = 0 as num, autofocus = TRUE as num, ui_state = GLOB.tgui_always_state, then = null, datum/owner = null, list/with = null)
 	if (istext(buttons))
 		stack_trace("tgui_alert() received text for buttons instead of list")
 		return

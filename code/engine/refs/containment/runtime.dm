@@ -32,7 +32,7 @@
 
 /atom/movable/proc/containment_move_flags()
 	return rx?.containment_move_hooks || 0
-/atom/movable/proc/set_containment_move_flags(value)
+/atom/movable/proc/set_containment_move_flags(value as num)
 	if(!value && !rx)
 		return
 	var/datum/rx_state/S = rx_of(src)

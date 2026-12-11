@@ -102,7 +102,7 @@ CAPABILITIES(/datum/slime_state)
 // Command logic — returns SLIME_COMMAND_* code or FALSE.
 // ---------------------------------------------------------------------------
 
-/datum/slime_state/proc/can_command(mob/living/commander)
+/datum/slime_state/proc/can_command(mob/living/commander) as num
 	if(rabid)
 		return FALSE
 	if(!holder().ai_brain?.get_hostile())

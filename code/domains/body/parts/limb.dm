@@ -65,8 +65,7 @@
 
 /// Wound afflictions located on this limb, attached or detached. D24: a cached
 /// read-only view rebuilt only when a wound changed; `.Copy()` it before mutating.
-/obj/item/organ/external/proc/get_wounds()
-	RETURN_TYPE(/list)
+/obj/item/organ/external/proc/get_wounds() as /list
 	if(integrity_dirty || !wound_view)
 		recalc_integrity()
 	return wound_view

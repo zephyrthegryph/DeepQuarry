@@ -474,7 +474,7 @@ GLOBAL_LIST_EMPTY(PDA_Manifest)
 
 /// The person's portraits are only enqueued here (G.request_photos(): the portrait cache translates the look a layer per job step and renders it off the
 /// tick); the record holds the no-image picture until each lands.
-/datum/datacore/proc/CreateGeneralRecord(mob/living/carbon/human/H, id, hidden)
+/datum/datacore/proc/CreateGeneralRecord(mob/living/carbon/human/H, id, hidden) as /datum/data/record
 	ResetPDAManifest()
 	// Sending null things through browse_rsc() makes a runtime and breaks the console trying to view the record: the no-image picture stands
 	// until the person's own portraits land (request_photos()).
@@ -520,7 +520,7 @@ GLOBAL_LIST_EMPTY(PDA_Manifest)
 
 	return G
 
-/datum/datacore/proc/CreateSecurityRecord(name, id, hidden)
+/datum/datacore/proc/CreateSecurityRecord(name, id, hidden) as /datum/data/record
 	ResetPDAManifest()
 	var/datum/data/record/R = new /datum/data/record()
 	R.set_name("Security Record #[id]")
@@ -541,7 +541,7 @@ GLOBAL_LIST_EMPTY(PDA_Manifest)
 
 	return R
 
-/datum/datacore/proc/CreateMedicalRecord(name, id, hidden)
+/datum/datacore/proc/CreateMedicalRecord(name, id, hidden) as /datum/data/record
 	ResetPDAManifest()
 	var/datum/data/record/M = new()
 	M.set_name("Medical Record #[id]")

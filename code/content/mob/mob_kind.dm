@@ -4,8 +4,7 @@
 
 STATIC_ENTRY(mob_kind)
 
-/proc/mob_kind(mob_class = null, attack_cooldown = null, self_surgery = null, inventory_panel = null, can_be_antagged = null, use_me = null, emote_type = null, death_message = null, attack_icon = null, attack_icon_state = null, voice_name = null)
-	RETURN_TYPE(/datum/entry)
+/proc/mob_kind(mob_class = null, attack_cooldown = null, self_surgery = null, inventory_panel = null, can_be_antagged = null, use_me = null, emote_type = null, death_message = null, attack_icon = null, attack_icon_state = null, voice_name = null) as /datum/entry
 	return entry_make(ENTRY_MOB_KIND, null, list("mob_class" = mob_class, "attack_cooldown" = attack_cooldown, "self_surgery" = self_surgery, "inventory_panel" = inventory_panel, "can_be_antagged" = can_be_antagged, "use_me" = use_me, "emote_type" = emote_type, "death_message" = death_message, "attack_icon" = attack_icon, "attack_icon_state" = attack_icon_state, "voice_name" = voice_name))
 
 /datum/type_trait/mob_kind

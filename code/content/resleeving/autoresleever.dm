@@ -234,7 +234,7 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 		set_spawn_slots(spawn_slots - 1)
 
 /// Build the ghost's loaded character at `spawnloc`, move their mind in and restore antag roles.
-/obj/machinery/transhuman/autoresleever/proc/build_autoresleeved_character(mob/observer/dead/ghost, client/ghost_client, turf/spawnloc, player_key, picked_ckey, picked_slot)
+/obj/machinery/transhuman/autoresleever/proc/build_autoresleeved_character(mob/observer/dead/ghost, client/ghost_client, turf/spawnloc, player_key, picked_ckey, picked_slot) as /mob/living/carbon/human
 	var/mob/living/carbon/human/new_character = new(spawnloc)
 
 	//We were able to spawn them, right?

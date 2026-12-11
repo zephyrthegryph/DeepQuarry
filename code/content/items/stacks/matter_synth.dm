@@ -63,7 +63,7 @@
 /datum/matter_synth/beacon
 	name = "Beacon Synthesizer"
 
-/datum/matter_synth/proc/set_energy(value)
+/datum/matter_synth/proc/set_energy(value) as num
 	if(energy == value)
 		return FALSE
 	energy = value

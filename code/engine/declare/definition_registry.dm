@@ -8,8 +8,7 @@
 
 GLOBAL_DATUM(definition_store, /datum/definition_registry)
 
-/proc/definition_registry()
-	RETURN_TYPE(/datum/definition_registry)
+/proc/definition_registry() as /datum/definition_registry
 	if(!GLOB.definition_store)
 		GLOB.definition_store = new /datum/definition_registry
 		GLOB.definition_store.build()
@@ -89,7 +88,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 
 // ---------------------------------------------------------------- bundles
 
-/datum/definition_registry/proc/bundle_instance(path)
+/datum/definition_registry/proc/bundle_instance(path) as /datum/definition_bundle
 	var/datum/definition_bundle/B = bundle_by_type[path]
 	if(B)
 		return B
@@ -804,7 +803,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 	if(D.type != /datum/derived_definition)
 		derived_by_name[D.type] = D
 
-/datum/definition_registry/proc/parse_derived_row(row, datum/definition_bundle/B)
+/datum/definition_registry/proc/parse_derived_row(row, datum/definition_bundle/B) as /datum/derived_definition
 	if(!islist(row))
 		error("[B.type] derived: row must be a DERIVE*() list")
 		return null
@@ -877,8 +876,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		var/datum/derived_definition/D = derived[order[pos]]
 		D.order = pos
 
-/datum/definition_registry/proc/derived_def(name_or_type)
-	RETURN_TYPE(/datum/derived_definition)
+/datum/definition_registry/proc/derived_def(name_or_type) as /datum/derived_definition
 	var/datum/derived_definition/D = derived_by_name[name_or_type]
 	if(!D)
 		CRASH("om: unknown derived [name_or_type]")
@@ -898,8 +896,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 
 /// The compiled table for `path`: every decl whose `of` is an ancestor,
 /// general first, with includes expanded. Built once per concrete type.
-/datum/definition_registry/proc/type_table(path)
-	RETURN_TYPE(/datum/scheduler_type_table)
+/datum/definition_registry/proc/type_table(path) as /datum/scheduler_type_table
 	var/datum/scheduler_type_table/T = type_tables[path]
 	if(T)
 		return T
@@ -950,8 +947,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 /proc/cmp_behaviour_id(datum/scheduled_behaviour/a, datum/scheduled_behaviour/b)
 	return a.id - b.id
 
-/datum/definition_registry/proc/behaviour(path_or_def)
-	RETURN_TYPE(/datum/scheduled_behaviour)
+/datum/definition_registry/proc/behaviour(path_or_def) as /datum/scheduled_behaviour
 	if(istype(path_or_def, /datum/scheduled_behaviour))
 		return path_or_def
 	var/datum/scheduled_behaviour/B = behaviour_by_type[compatibility_type(path_or_def)]
@@ -959,8 +955,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		CRASH("om: unknown behaviour [path_or_def]")
 	return B
 
-/datum/definition_registry/proc/relation(path)
-	RETURN_TYPE(/datum/relation_definition)
+/datum/definition_registry/proc/relation(path) as /datum/relation_definition
 	var/datum/relation_definition/R = relation_by_type[compatibility_type(path)]
 	if(!R)
 		CRASH("om: unknown relation [path]")
@@ -974,7 +969,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 	return path
 
 /// A synthesized callback carrier, overridable by compatibility presentation/profiling.
-/datum/definition_registry/proc/make_inline_behaviour()
+/datum/definition_registry/proc/make_inline_behaviour() as /datum/scheduled_behaviour/inline
 	return new /datum/scheduled_behaviour/inline
 
 

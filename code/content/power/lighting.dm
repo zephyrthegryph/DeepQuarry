@@ -428,8 +428,7 @@ CAPABILITIES(/obj/machinery/light)
 	return installed_light || stock_bulb
 
 /// The fitted bulb, made real if it was the stock one. Null when empty.
-/obj/machinery/light/proc/bulb()
-	RETURN_TYPE(/obj/item/light)
+/obj/machinery/light/proc/bulb() as /obj/item/light
 	if(stock_bulb)
 		stock_bulb = FALSE
 		var/obj/item/light/made = new light_type(src)
@@ -449,8 +448,7 @@ CAPABILITIES(/obj/machinery/light)
 	return cell || !isnull(stock_cell_charge)
 
 /// The emergency cell, made real if it was the stock one. Null when none.
-/obj/machinery/light/proc/emergency_cell()
-	RETURN_TYPE(/obj/item/cell/emergency_light)
+/obj/machinery/light/proc/emergency_cell() as /obj/item/cell/emergency_light
 	if(!isnull(stock_cell_charge))
 		var/charge = stock_cell_charge
 		stock_cell_charge = null

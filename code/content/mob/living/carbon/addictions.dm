@@ -198,8 +198,7 @@
 	SHOULD_NOT_OVERRIDE(TRUE)
 	STATE_SET(src, carbon_misc, addiction_counters, null)
 
-/mob/living/carbon/proc/get_all_addictions()
-	RETURN_TYPE(/list)
+/mob/living/carbon/proc/get_all_addictions() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	var/list/addict = list()
 	for(var/key in STATE_GET(src, carbon_misc, addiction_counters))
@@ -212,8 +211,7 @@
 #undef POISONADDICT_PROC
 #undef ADDICTION_PEAK
 
-/proc/get_addictive_reagents(addict_type)
-	RETURN_TYPE(/list)
+/proc/get_addictive_reagents(addict_type) as /list
 	switch(addict_type)
 		if(ADDICT_NORMAL)
 			return GLOB.reagent_addictive_standard // Most reagents go here

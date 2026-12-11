@@ -84,8 +84,7 @@ GLOBAL_VAR(restart_counter)
  * I'M NOT EVEN GOING TO TELL YOU WHERE IT'S CALLED FROM BECAUSE I'M DECLARING THAT FORBIDDEN KNOWLEDGE
  * SO HELP ME GOD IF I FIND ABSTRACTION LAYERS OVER THIS!
  */
-/world/proc/Genesis(tracy_initialized = FALSE)
-	RETURN_TYPE(/datum/controller/kernel)
+/world/proc/Genesis(tracy_initialized = FALSE as num) as /datum/controller/kernel
 
 	if(!tracy_initialized)
 		Tracy = new
@@ -766,7 +765,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 			return "unknown"
 
 /// Returns TRUE if the world should do a TGS hard reboot.
-/world/proc/check_hard_reboot()
+/world/proc/check_hard_reboot() as num
 	if(!TgsAvailable())
 		return FALSE
 	// byond-tracy can't clean up itself, and thus we should always hard reboot if its enabled, to avoid an infinitely growing trace.
@@ -1008,7 +1007,7 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 	max_z_changed()
 
 // Call this to change world.fps, don't modify it directly.
-/world/proc/change_fps(new_value = 40)
+/world/proc/change_fps(new_value = 40 as num)
 	if(new_value <= 0)
 		CRASH("change_fps() called with [new_value] new_value.")
 	if(fps == new_value)
@@ -1055,6 +1054,6 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 /proc/auxtools_expr_stub()
 	CRASH("auxtools not loaded")
 
-/hook/startup/proc/loadMode()
+/hook/startup/proc/loadMode() as num
 	world.load_mode()
 	return 1

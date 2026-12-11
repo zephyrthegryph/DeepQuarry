@@ -27,7 +27,7 @@
 	anchored = TRUE
 	max_integrity = 100
 	var/station_id
-	var/department_id
+	var/department_id as text|null
 	/// Relation views: the defense runtime it reports to, and its camera.
 	var/datum/generated_station_defense_runtime/defense_runtime
 	var/obj/machinery/camera/camera

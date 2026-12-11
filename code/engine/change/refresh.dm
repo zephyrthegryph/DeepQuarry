@@ -245,7 +245,7 @@ GLOBAL_LIST_EMPTY(atoms_init_outer)
 /// its setter; a plain var the call wrote is read by no draw. A redraw after every fire repainted turrets, power monitors and sensors
 /// on each interval at idle (doc/rewrite/server_bench_20261027.md). The other outputs (values, windows, the Rust push,
 /// on_state_changed) still re-run.
-/proc/refresh_dispatched(datum/E, spare_draw = FALSE)
+/proc/refresh_dispatched(datum/E, spare_draw = FALSE as num)
 	if(!E || QDELING(E) || E == GLOB.refresh_applying)
 		return
 	refresh_trace_note(E, CHANGE_EXPLICIT)
@@ -267,7 +267,7 @@ GLOBAL_VAR_INIT(refresh_marks_raised, 0)
 /// capabilities draws E. `channel` reaches on_state_changed() (refresh_bits) with a plain mark.
 /// An atom whose pending outputs are its look alone is filed in the draw queue, by the chunk it stands in (draw_queue.dm); any other entity is in the
 /// refresh queue, which runs every output. A fresh atom of the boot map load waits in the boot hold (DF_BOOT_HELD) and is marked by the settle.
-/proc/refresh_mark(datum/E, mask, channel = 0)
+/proc/refresh_mark(datum/E, mask, channel = 0 as num)
 	GLOB.refresh_marks_raised++ // the MOVE_COST trace diffs it over a step
 	if(GLOB.refresh_mark_probe_type && istype(E, GLOB.refresh_mark_probe_type))
 		refresh_mark_probe_note(mask)
@@ -507,8 +507,7 @@ GLOBAL_ALIST_EMPTY(refresh_traced)
  *		if(dexterous_trait)
  *			. += /mob/living/proc/toggle_pass_table
  */
-/atom/proc/granted_verbs()
-	RETURN_TYPE(/list)
+/atom/proc/granted_verbs() as /list
 	SHOULD_CALL_PARENT(TRUE)
 	SHOULD_NOT_SLEEP(TRUE)
 	. = list()
@@ -572,7 +571,7 @@ GLOBAL_ALIST_EMPTY(refresh_traced)
 /// Runs the outputs `D` has pending, now (its entry in a queue is consumed by the caller): the refresh queue's entries and the draw queue's. An entry whose
 /// atom has nothing pending any more (it was run since, by the other queue) is skipped. The first refresh of a fresh atom of a stamped type (look_stamp.dm)
 /// does nothing; the first one of a type nobody sampled records its verdict.
-/proc/refresh_run(datum/D, pass, datum/time_scheduler/sched, datum/km_attr/attr)
+/proc/refresh_run(datum/D, pass as num, datum/time_scheduler/sched, datum/km_attr/attr)
 	var/pending = D.refresh_queued
 	D.refresh_queued = 0
 	if(QDELETED(D))
@@ -711,7 +710,7 @@ GLOBAL_ALIST_EMPTY(refresh_traced)
 
 /// Builds A's look and applies it when its key changed. Returns the key. An atom whose inputs a finished look was built from is served that look
 /// (look_cache.dm): its draw does not run. Every draw's cost is noted by type (look_cost_note()).
-/proc/refresh_look(atom/A, apply = TRUE)
+/proc/refresh_look(atom/A, apply = TRUE as num)
 	var/started = TICK_USAGE_REAL
 	var/cache_key = apply ? look_cache_key(A) : null
 	if(cache_key)
@@ -792,7 +791,7 @@ GLOBAL_ALIST_EMPTY(refresh_traced)
 /// Brings A's derived verb hides in line with hidden_verbs(). The verb store stays the only writer of a
 /// verbs list: a hidden verb is one more reason verb_store_wants() says no, and only the keys whose
 /// hidden state flipped are re-synced.
-/proc/refresh_verbs(atom/A, apply = TRUE)
+/proc/refresh_verbs(atom/A, apply = TRUE as num)
 	var/list/hidden = call_output(A, "hidden_verbs", TYPE_PROC_REF(/atom, hidden_verbs)) || list()
 	if(!length(hidden) && !length(A.rx?.refresh_hidden_verbs))
 		return hidden
@@ -807,7 +806,7 @@ GLOBAL_ALIST_EMPTY(refresh_traced)
 
 /// Brings A's derived granted verbs in line with granted_verbs(); only the flipped keys are re-synced
 /// through the verb store (which keeps hidden_verbs() winning).
-/proc/refresh_granted_verbs(atom/A, apply = TRUE)
+/proc/refresh_granted_verbs(atom/A, apply = TRUE as num)
 	var/list/granted = call_output(A, "granted_verbs", TYPE_PROC_REF(/atom, granted_verbs)) || list()
 	if(!length(granted) && !length(A.rx?.refresh_granted_verbs))
 		return granted
@@ -863,7 +862,7 @@ GLOBAL_VAR_INIT(refresh_look_log_next, 0)
 	stats[typed] = (stats[typed] || 0) + 1
 
 /// The look counters as text: the totals and the `top` busiest kind-and-type rows.
-/proc/refresh_look_stats_text(top = 8)
+/proc/refresh_look_stats_text(top = 8 as num)
 	var/list/stats = GLOB.refresh_look_stats
 	var/list/rows = list()
 	for(var/key in stats)
@@ -897,7 +896,7 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 
 /// Re-checks up to `budget` swept atoms: a derived result that differs from what is applied means a
 /// change was never marked. A debug build repairs it and logs REFRESH DRIFT; test builds report it and fail. Production has no audit.
-/proc/refresh_sweep_step(budget = 50)
+/proc/refresh_sweep_step(budget = 50 as num)
 #if defined(LOOK_AUDIT) && !defined(BENCHMARK)
 	// H3 / review 2 M3: test builds sweep everything strictly (drift fails the run). Production checks
 	// only atoms a player can see or has open, at a small budget; skipping a far atom costs a scan,
@@ -934,7 +933,7 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 #ifdef LOOK_AUDIT
 /// Whether A's applied outputs still match what its derived procs give now. `check_draw` FALSE leaves the look to the caller (the strict staleness
 /// checker draws it dry and compares it itself, with the culprit var named).
-/proc/refresh_check_drift(atom/A, check_draw = TRUE)
+/proc/refresh_check_drift(atom/A, check_draw = TRUE as num)
 	var/list/drift = list()
 	if(check_draw)
 		var/key = refresh_look(A, apply = FALSE)

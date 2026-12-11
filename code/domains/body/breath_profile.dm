@@ -54,13 +54,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/breath_profile)
 	return !!breath_profile()
 
 /// How this mob breathes (a /datum/breath_profile), or null.
-/mob/living/proc/breath_profile()
-	RETURN_TYPE(/datum/breath_profile)
+/mob/living/proc/breath_profile() as /datum/breath_profile
 	return body?.breath_profile()
 
 /// The one writer of does_not_breathe (changeling self-respiration, the nobreathe trait,
 /// xenochimera): the physiology re-reads whether the body breathes.
-/mob/living/carbon/proc/set_does_not_breathe(value)
+/mob/living/carbon/proc/set_does_not_breathe(value as num)
 	value = !!value
 	if(does_not_breathe == value)
 		return
@@ -178,7 +177,7 @@ SETTER(/mob/living/carbon, does_not_breathe)
 	H.life_breathing_exhale(breath)
 
 /// Where the skin's air comes from: internals under a sealed suit or in thin air, else the room.
-/datum/breath_profile/skin/proc/skin_breath_source(mob/living/carbon/human/H)
+/datum/breath_profile/skin/proc/skin_breath_source(mob/living/carbon/human/H) as /datum/gas_mixture
 	var/datum/gas_mixture/breath
 	if(H.is_fully_sealed())
 		breath = H.get_breath_from_internal()

@@ -133,7 +133,7 @@
 	)
 
 /// The Kernel view of the MC stat panel: the top `top_n` systems, the input row and the tick counters.
-/proc/km_panel_data(top_n = 14)
+/proc/km_panel_data(top_n = 14 as num)
 	var/datum/tick_meter/meter = km_meter()
 	var/datum/km_stats_set/stats_set = meter.live
 	var/list/systems = km_report_systems(stats_set, GLOB.live_scheduler)
@@ -175,7 +175,7 @@
 // ---------------------------------------------------------------- Tick Report
 
 /// The flight recorder as an HTML table, newest tick first.
-/proc/km_tick_report_html(overruns_only = FALSE)
+/proc/km_tick_report_html(overruns_only = FALSE as num)
 	var/datum/tick_meter/meter = km_meter()
 	var/list/entries = meter.recorded_entries(overruns_only)
 	var/tick_ms = world.tick_lag * 100

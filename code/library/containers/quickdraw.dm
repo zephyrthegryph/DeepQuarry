@@ -49,7 +49,7 @@ cap_keys(CAP_QUICKDRAW, DRAWS = MSG(quickdraw/is_off))
 		return TRUE
 	return H.get_equipped_item(SLOT_ID_POCKET_L) == S || H.get_equipped_item(SLOT_ID_POCKET_R) == S
 
-/datum/capability/lib/quickdraw/proc/draw_or_open(datum/act/op/A)
+/datum/capability/lib/quickdraw/proc/draw_or_open(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.actor
 	var/obj/item/storage/S = A.holder
 	if(quickdraw_draws(S) && length(S.slot_contents(CONTAINER_SLOT_STORAGE)))
@@ -65,7 +65,7 @@ cap_keys(CAP_QUICKDRAW, DRAWS = MSG(quickdraw/is_off))
 	return holder.loc == A.actor
 
 /// The alt-click opens or closes a carried case, and switches its mode.
-/datum/capability/lib/quickdraw/proc/alt_switch(datum/act/op/A)
+/datum/capability/lib/quickdraw/proc/alt_switch(datum/act/op/A) as num
 	var/obj/item/storage/S = A.holder
 	S.toggle_window(A.actor)
 	key_set(S, QUICKDRAW_DRAWS, !quickdraw_draws(S))

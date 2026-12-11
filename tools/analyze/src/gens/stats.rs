@@ -106,7 +106,9 @@ fn emit(cx: &GenCx, out: &mut GenOut, rows: &[Row], vars: &HashMap<String, HashS
         let is_virtual = r.opts.iter().any(|(k, v)| k == "virtual" && v == "TRUE");
         if !is_virtual && !BUILTIN_VARS.contains(&r.name.as_str()) && !declares_var(vars, &r.ty, &r.name) {
             let base = base_opt.clone().unwrap_or_else(|| rule_base(&r.rule).to_string());
-            out.line(format!("{}/var/{} = {} // ALLOW(base_vars): a stat's var is its settled value (STAT, code/engine/stats)", r.ty, r.name, base));
+            // A number base (the rules' TRUE/FALSE/0/1 or a numeric `base`) declares the var `as num`; a `null` base leaves it untyped.
+            let kind = if base == "TRUE" || base == "FALSE" || base.parse::<f64>().is_ok() { " as num" } else { "" };
+            out.line(format!("{}/var/{} = {}{} // ALLOW(base_vars): a stat's var is its settled value (STAT, code/engine/stats)", r.ty, r.name, base, kind));
         }
         let mut opts = vec![format!("id = STAT_{}", up(&r.name))];
         for (k, v) in r.opts.iter().filter(|(k, _)| k != "virtual") {

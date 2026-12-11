@@ -34,7 +34,7 @@
 	for(var/i in 1 to KM_HIST_BINS)
 		bins[i] = 0
 
-/datum/km_hist/proc/add(value)
+/datum/km_hist/proc/add(value as num)
 	var/bin = KM_HIST_BIN(value)
 	bins[bin] = bins[bin] + 1
 	if(!count || value < min_seen)
@@ -122,13 +122,13 @@
 CAPABILITIES(/datum/system_stats)
 	owns_one(nameof(hist), /datum/km_hist)
 
-/datum/system_stats/New(key, kind)
+/datum/system_stats/New(key, kind as num)
 	src.key = key
 	src.kind = kind
 	rel_set(src, nameof(hist), new /datum/km_hist)
 
 /// Folds one tick's charge in.
-/datum/system_stats/proc/record(ms, overrun, late)
+/datum/system_stats/proc/record(ms as num, overrun, late as num)
 	hist.add(ms)
 	ticks++
 	ms_lo += ms

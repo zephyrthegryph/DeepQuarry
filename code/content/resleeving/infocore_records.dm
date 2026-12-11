@@ -62,8 +62,7 @@
 /// The character this record restores: name, flavour text, languages, OOC
 /// notes and persistent traits all come from the mind's identity (by
 /// reference), never from a body record.
-/datum/transhuman/mind_record/proc/get_identity()
-	RETURN_TYPE(/datum/character_identity)
+/datum/transhuman/mind_record/proc/get_identity() as /datum/character_identity
 	return mind_ref?.get_identity()
 
 /////// Body Record ///////
@@ -235,7 +234,7 @@ CAPABILITIES(/datum/transhuman/body_record)
  */
 
 /// The core of resleeving, creates a mob based on the current record
-/datum/transhuman/body_record/proc/produce_human_mob(location, is_synthfab, force_unlock, backup_name)
+/datum/transhuman/body_record/proc/produce_human_mob(location, is_synthfab, force_unlock, backup_name) as /mob/living/carbon/human
 	// These are broken up into steps, otherwise the proc gets massive and hard to read.
 	var/mob/living/carbon/human/H = internal_producebody(location,backup_name)
 	internal_producebody_handlesleevelock(H,force_unlock)
@@ -245,7 +244,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 	return H
 
 /// Creates a human mob with the correct species, name, and a stable state.
-/datum/transhuman/body_record/proc/internal_producebody(location,backup_name)
+/datum/transhuman/body_record/proc/internal_producebody(location,backup_name) as /mob/living/carbon/human
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 

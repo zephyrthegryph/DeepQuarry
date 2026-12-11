@@ -7,8 +7,7 @@
 
 STATIC_ENTRY(machine_rules)
 
-/proc/machine_rules(heat_dissipation = null, maintenance_flags = null, heat_output = null, circuit_type = null)
-	RETURN_TYPE(/datum/entry)
+/proc/machine_rules(heat_dissipation = null, maintenance_flags = null, heat_output = null, circuit_type = null) as /datum/entry
 	return entry_make(ENTRY_MACHINE_RULES, null, list("heat_dissipation" = heat_dissipation, "maintenance_flags" = maintenance_flags, "heat_output" = heat_output, "circuit_type" = circuit_type))
 
 /datum/type_trait/machine_rules

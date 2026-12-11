@@ -39,7 +39,7 @@
 	failed_steps = 0
 
 /// Asks the path system for a path from the holder to `goal`. The answer arrives in have_path().
-/datum/ai_brain/proc/request_path(turf/goal, min_dist = 1, max_path = 128)
+/datum/ai_brain/proc/request_path(turf/goal, min_dist = 1 as num, max_path = 128 as num) as num
 	var/turf/start = get_turf(holder)
 	if(!start || !goal)
 		return FALSE
@@ -70,7 +70,7 @@
 /// One smart step toward an atom. Re-uses a cached path when the goal is
 /// close to the previous goal; recomputes otherwise. Returns TRUE if the mob
 /// moved this call, FALSE if the path is exhausted or movement failed.
-/datum/ai_brain/proc/smart_step_toward(atom/target, get_to = 1)
+/datum/ai_brain/proc/smart_step_toward(atom/target, get_to = 1 as num) as num
 	if(!target || !holder)
 		clear_path()
 		return FALSE

@@ -46,7 +46,7 @@ GLOBAL_LIST_EMPTY(req_console_information)
 	var/msgStamped = "" as text //If a message is stamped, this will contain the stamp name
 	var/message = "";
 	var/recipient = ""; //the department which will be receiving the message
-	var/priority = -1 ; //Priority of the message being sent
+	var/priority = -1 as num //Priority of the message being sent
 	var/datum/announcement/announcement
 
 CAPABILITIES(/obj/machinery/requests_console)

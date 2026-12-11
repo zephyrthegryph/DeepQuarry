@@ -12,7 +12,7 @@ SYSTEM_DEF(nerdle)
 	target_word = pick(l)
 	l = null
 
-/datum/system/nerdle/proc/report_winner_or_loser(guesses, failure = FALSE)
+/datum/system/nerdle/proc/report_winner_or_loser(guesses, failure = FALSE as num)
 	guesses = clamp(guesses,1,7)
 	if(failure)
 		guesses = 7 //fail

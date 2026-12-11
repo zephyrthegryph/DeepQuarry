@@ -46,8 +46,7 @@
 
 /// The human's layers as a list of TOTAL_LAYERS entries (an image, a list of images, or null), indexed by the *_LAYER defines. `look`
 /// is the draw's builder (null for a reader outside a draw): the items read are watched through it.
-/mob/living/carbon/human/proc/look_layers(datum/look/look, list/body_image)
-	RETURN_TYPE(/list)
+/mob/living/carbon/human/proc/look_layers(datum/look/look, list/body_image) as /list
 	. = new /list(TOTAL_LAYERS)
 	var/datum/look/drawing = look // null for a reader outside a draw: a bake it needs is then asked for at once
 	if(!look)
@@ -100,8 +99,7 @@
 
 
 /// The human's layers as one flat list of images (look_layers()), less the layer indices in `discarded`.
-/mob/living/carbon/human/proc/look_layer_images(list/discarded)
-	RETURN_TYPE(/list)
+/mob/living/carbon/human/proc/look_layer_images(list/discarded) as /list
 	. = list()
 	var/list/layers = look_layers()
 	for(var/index in 1 to TOTAL_LAYERS)
@@ -194,8 +192,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 
 /// The eyes organ in whichever attached limb holds it (the head, for nearly every body), or null. Each limb's organ slot is read through the
 /// draw, so an eye taken out or put in redraws the human, and the eyes found are watched.
-/mob/living/carbon/human/proc/eyes_organ(datum/look/look)
-	RETURN_TYPE(/obj/item/organ/internal/eyes)
+/mob/living/carbon/human/proc/eyes_organ(datum/look/look) as /obj/item/organ/internal/eyes
 	for(var/obj/item/organ/external/E as anything in organs)
 		for(var/obj/item/organ/internal/eyes/eyes in look.things_in(E, SLOT_ID_PART_ORGANS, /obj/item/organ/internal/eyes))
 			if(eyes.organ_tag == O_EYES)
@@ -593,7 +590,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 		levels += glows[i] * alpha / 255
 
 /// The head the eyes are drawn on, or null when they glow nowhere: no glow level, a head or mask item that hides the eyes, a species with no eyes, no head or a stump.
-/mob/living/carbon/human/proc/glowing_eyes_head()
+/mob/living/carbon/human/proc/glowing_eyes_head() as /obj/item/organ/external/head
 	if(!looks.eyes_glow)
 		return null
 	var/obj/item/head_item = get_equipped_item(SLOT_ID_HEAD)
@@ -1099,7 +1096,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 
 /// The item in `slot`, watched by the draw: its own changes (a visor flipped, a light on, an accessory clipped on) and its look redraw the wearer.
 /// An item whose own draw composes the wearer's look (the voodoo doll in a hand) is not followed through its look: each would redraw the other for good.
-/mob/living/carbon/human/proc/worn_item(datum/look/look, slot)
+/mob/living/carbon/human/proc/worn_item(datum/look/look, slot) as /obj/item
 	var/obj/item/I = get_equipped_item(slot)
 	if(I && look)
 		look.watch_worn(I)

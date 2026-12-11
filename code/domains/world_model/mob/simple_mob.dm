@@ -214,7 +214,7 @@ CAPABILITIES(/mob/living/simple_mob)
 // Verbs every simple mob has, or doesn't, by what it is (code/engine/grant_verbs.dm).
 
 /// Its ID card, when its type gives it one (owns_one(starts =)), with the type's access.
-/mob/living/simple_mob/proc/start_id(current, mapload)
+/mob/living/simple_mob/proc/start_id(current, mapload) as /obj/item/card/id
 	if(!ID_provided)
 		return null
 	var/obj/item/card/id/card = new /obj/item/card/id(src)
@@ -432,7 +432,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	else if(COOLDOWN_TIMELEFT(src, hunting_cooldown))
 		to_chat(src, "You must wait for a while before using this again.")
 
-/mob/living/simple_mob/proc/character_directory_species()
+/mob/living/simple_mob/proc/character_directory_species() as text
 	return "simplemob"
 
 /mob/living/simple_mob/proc/toggle_vore_icons()
@@ -451,7 +451,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	toggle_vore_icons()
 
 /// Simple mob slip logic, should be overriden if you want the simple mob to slip under certain conditions
-/mob/living/simple_mob/proc/animal_slip(wet_level, dirtslip)
+/mob/living/simple_mob/proc/animal_slip(wet_level, dirtslip) as num
 	return FALSE
 
 // === merged from simple_mob_vr.dm during hard-fork de-suffix (verified no override-order change) ===
@@ -514,7 +514,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	if(myid)
 		return myid
 
-/mob/living/simple_mob/proc/will_eat(mob/living/M)
+/mob/living/simple_mob/proc/will_eat(mob/living/M) as num
 	if(client) //You do this yourself, dick!
 		// ai_log("vr/wont eat [M] because we're player-controlled", 3) // AI TEMPORARY REMOVAL
 		return 0
@@ -566,7 +566,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	else
 		return ..()
 
-/mob/living/simple_mob/proc/CanPounceTarget(mob/living/M) //returns either FALSE or a %chance of success
+/mob/living/simple_mob/proc/CanPounceTarget(mob/living/M) as num //returns either FALSE or a %chance of success
 	if(!M.canmove || issilicon(M) || !COOLDOWN_FINISHED(src, vore_pounce_cooldown)) //eliminate situations where pouncing CANNOT happen
 		return FALSE
 	if(M.is_incorporeal())
@@ -581,7 +581,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	else
 		return max(0,(vore_pounce_successrate - (vore_pounce_falloff * TargetHealthPercent)))
 
-/mob/living/simple_mob/proc/PounceTarget(mob/living/M, successrate = 100)
+/mob/living/simple_mob/proc/PounceTarget(mob/living/M, successrate = 100 as num)
 	COOLDOWN_START(src, vore_pounce_cooldown, 20 SECONDS) // don't attempt another pounce for a while
 	if(prob(successrate)) // pounce success!
 		M.status_at_least(STAT_WEAKENED, 5)

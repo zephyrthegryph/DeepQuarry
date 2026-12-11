@@ -12,7 +12,7 @@
 /datum/system/job/proc/is_initialized()
 	return initialized
 
-/datum/system/job/proc/department_count()
+/datum/system/job/proc/department_count() as num
 	return length(department_datums)
 
 /datum/system/job/proc/department_by_name(name)
@@ -24,7 +24,7 @@
 /datum/system/job/proc/record_shift_keys(title, list/keys)
 	LAZYADDASSOC(shift_keys, title, keys)
 
-/datum/system/job/proc/has_restricted_keys()
+/datum/system/job/proc/has_restricted_keys() as num
 	return length(restricted_keys)
 
 /datum/system/job/proc/is_restricted_key(title, key)

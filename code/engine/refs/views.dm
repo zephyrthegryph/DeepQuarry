@@ -55,7 +55,7 @@ GLOBAL_REAL(rel_names_by_id, /list)
 
 /// `target`'s reverse index (source slot -> var name or list of names), made when `create`. Rows the running init frame queued for `target`
 /// are merged in first, so every reader sees the linked state.
-/proc/_rel_index_of(datum/target, create = FALSE)
+/proc/_rel_index_of(datum/target, create = FALSE as num)
 	rel_pending_flush(target) // one alist lookup; never length(GLOB.rel_pending): an alist's length counts its keys, linear in the frame's queued targets
 	if(isturf(target))
 		var/turf/where = target
@@ -192,7 +192,7 @@ GLOBAL_ALIST_EMPTY(rel_pending)
 
 /// TRUE when `source` still names `target` through one of `names` (a var name or a list of them).
 /// `live_only`: a source being destroyed doesn't count (pruning); otherwise it still holds the reference.
-/proc/_rel_source_names(datum/source, names, datum/target, live_only = FALSE)
+/proc/_rel_source_names(datum/source, names, datum/target, live_only = FALSE as num)
 	if(!isdatum(source) || (live_only && QDELETED(source)))
 		return FALSE
 	for(var/name in (islist(names) ? names : list(names)))
@@ -262,14 +262,14 @@ GLOBAL_ALIST_EMPTY(rel_pending)
 
 /// The REF entry for source.var_name (reported and null when undeclared, reported when
 /// the var is another kind).
-/proc/_rel_entry(datum/source, var_name, is_list = FALSE)
+/proc/_rel_entry(datum/source, var_name, is_list = FALSE as num)
 	return own_entry_of_kind(source, var_name, OWNK_REL, is_list)
 
 // ---------------------------------------------------------------- writes
 
 /// Points source.var_name (a single REF view) at `target`, or clears it with null. A pair view
 /// sets the partner's side too; the old partner stops naming source. Returns the target.
-/proc/rel_view_set(datum/source, var_name, datum/target, refusable = FALSE)
+/proc/rel_view_set(datum/source, var_name, datum/target, refusable = FALSE as num)
 	// Nothing changes (e.g. New() linking null into an empty view): no table needed, which also
 	// keeps datums made during global init (before the shared caches exist) off the table.
 	if(source.get_var_by_name(var_name) == target)
@@ -392,7 +392,7 @@ GLOBAL_ALIST_EMPTY(rel_pending)
 GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 
 /// Adds `target` to source.var_name (a list REF view). A symmetric or pair view adds the other side.
-/proc/rel_view_add(datum/source, var_name, datum/target, key = null, refusable = FALSE)
+/proc/rel_view_add(datum/source, var_name, datum/target, key = null, refusable = FALSE as num)
 	var/list/entry = _rel_entry(source, var_name, TRUE)
 	if(!entry)
 		return null
@@ -518,7 +518,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 		_rel_detach(source, var_name, value, entry)
 
 /// Links source.var_name -> target: writes the view, indexes it, and sets the partner side.
-/proc/_rel_attach(datum/source, var_name, datum/target, list/entry, with_partner = TRUE)
+/proc/_rel_attach(datum/source, var_name, datum/target, list/entry, with_partner = TRUE as num)
 	BOOT_PHASE_COUNT("rel_attach: [source.type].[var_name]")
 	if(entry[OWNE_LIST])
 		var/list/L = source.get_var_by_name(var_name)
@@ -595,7 +595,7 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 		_rel_watch(source, target)
 
 /// Unlinks source.var_name -> target, and the partner side when it names source.
-/proc/_rel_detach(datum/source, var_name, datum/target, list/entry, notify_source = TRUE)
+/proc/_rel_detach(datum/source, var_name, datum/target, list/entry, notify_source = TRUE as num)
 	var/value = source.get_var_by_name(var_name)
 	if(istype(value, /alist))
 		rel_alist_remove(value, source, var_name, target)

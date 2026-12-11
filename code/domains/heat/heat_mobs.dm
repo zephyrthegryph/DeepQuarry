@@ -32,7 +32,7 @@
 
 /// Shifts this mob's body temperature by `amount` K, clamping the result to [min_temp, max_temp]: the joules it takes, booked under `source`.
 /// Returns the change applied.
-/mob/proc/adjust_bodytemperature(amount, min_temp = 0, max_temp = INFINITY, source = HEAT_SOURCE_METABOLISM)
+/mob/proc/adjust_bodytemperature(amount, min_temp = 0 as num, max_temp = INFINITY, source = HEAT_SOURCE_METABOLISM)
 	var/old = body_temperature()
 	var/target = clamp(old + amount, min_temp, max_temp)
 	if(target == old)
@@ -44,7 +44,7 @@
 #define LIFE_ENVIRONMENT_SECONDS LIFE_CYCLE_SECONDS
 
 /// The heat capacity of this mob's body (J/K).
-/mob/proc/body_heat_capacity()
+/mob/proc/body_heat_capacity() as num
 	return HUMAN_HEAT_CAPACITY
 
 /// The body's coupling to its surroundings (Life, environment), re-made only on a real change or a move:
@@ -53,7 +53,7 @@
 ///   surface_conductance  W/K of contact with the floor solid it stands on; each wall solid beside it takes BODY_WALL_CONDUCTANCE_FRACTION
 ///                        of it (contact and radiation to the surface)
 ///   sky_area             m² radiating to the 2.7 K sky (in space or near vacuum), 0 for none
-/mob/living/proc/set_surroundings(air_conductance, surface_conductance, sky_area = 0)
+/mob/living/proc/set_surroundings(air_conductance as num, surface_conductance as num, sky_area = 0 as num)
 	air_conductance = max(0, air_conductance)
 	surface_conductance = max(0, surface_conductance)
 	sky_area = max(0, sky_area)
@@ -133,7 +133,7 @@
 	return ..()
 
 /// The body's own heat, W (metabolism, an overheating prosthetic): booked as metabolism by Rust.
-/mob/living/proc/set_metabolic_power(watts)
+/mob/living/proc/set_metabolic_power(watts as num)
 	if(!body || watts == body.metabolic_power)
 		return
 	body.metabolic_power = watts

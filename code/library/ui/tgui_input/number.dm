@@ -15,7 +15,7 @@
  * * timeout - The timeout of the number input, after which the modal will close and qdel itself. Set to zero for no timeout.
  * * round_value - whether the inputted number is rounded down into an integer.
  */
-/proc/tgui_input_number(mob/user, message, title = "Number Input", default = 0, max_value = INFINITY, min_value = 0, timeout = 0, round_value = TRUE, ui_state = GLOB.tgui_always_state)
+/proc/tgui_input_number(mob/user, message, title = "Number Input" as text, default = 0 as num, max_value = INFINITY, min_value = 0 as num, timeout = 0 as num, round_value = TRUE as num, ui_state = GLOB.tgui_always_state)
 	if (!istype(user))
 		if (istype(user, /client))
 			var/client/client = user
@@ -64,7 +64,7 @@
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 
-/datum/tgui_input_number/New(mob/user, message, title, default, max_value, min_value, timeout, round_value, ui_state)
+/datum/tgui_input_number/New(mob/user, message, title, default, max_value, min_value, timeout, round_value, datum/tgui_state/ui_state)
 	src.default = default
 	src.max_value = max_value
 	src.message = message

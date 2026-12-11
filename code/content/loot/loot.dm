@@ -119,8 +119,7 @@ CAPABILITIES(/datum/loot_decl)
 
 /// The loot declaration for `path`: a type with a loot() entry or under one that has it. Null when there is none. Built the first time a type of
 /// its table is asked for, and checked then for a roll that comes round to itself (loot_self_check()).
-/proc/loot_decl_for(path)
-	RETURN_TYPE(/datum/loot_decl)
+/proc/loot_decl_for(path) as /datum/loot_decl
 	if(isnull(path))
 		return null
 	var/datum/loot_decl/decl = static_built_of(static_table_of(path), ENTRY_LOOT)

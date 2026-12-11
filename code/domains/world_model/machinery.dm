@@ -248,7 +248,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 /// One-off power draw from the machine's area. The library's machine capabilities (fabricators) pay through these; the draw channel
 /// is the machine's own (`power_of`, code/content/machinery/machinery_power.dm).
 // DEPRECATED! - USE use_power_oneoff() instead!
-/obj/machinery/proc/use_power(amount, chan = -1) // defaults to power_channel
+/obj/machinery/proc/use_power(amount, chan = -1 as num) // defaults to power_channel
 	return src.use_power_oneoff(amount, chan);
 
 // This will have this machine have its area eat this much power next tick, and not afterwards. Do not use for continued power draw.
@@ -367,7 +367,7 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 
 /// Returns the sum of the rating values of all installed parts that are
 /// subtypes of part_type (roadmap C6): the parts in CONTAINER_SLOT_INTERNALS.
-/obj/machinery/proc/total_component_rating_of_type(part_type)
+/obj/machinery/proc/total_component_rating_of_type(part_type) as num
 	. = 0
 	for(var/obj/item/stock_parts/P in slot_contents(CONTAINER_SLOT_INTERNALS))
 		if(istype(P, part_type))
@@ -379,7 +379,7 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 
 /// Returns how many installed parts are subtypes of part_type, in
 /// CONTAINER_SLOT_INTERNALS (roadmap C6).
-/obj/machinery/proc/get_part_count(part_type)
+/obj/machinery/proc/get_part_count(part_type) as num
 	. = 0
 	for(var/obj/item/stock_parts/P in slot_contents(CONTAINER_SLOT_INTERNALS))
 		if(istype(P, part_type))
@@ -486,7 +486,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 /// Finalize the physical machine from its real installed parts. Individual
 /// machines still calculate functional ratings in RefreshParts(); this common
 /// pass retains their materials and supplies chassis/EMP behavior.
-/obj/machinery/proc/finalize_material_assembly()
+/obj/machinery/proc/finalize_material_assembly() as num
 	var/list/manifest = list()
 	var/total_integrity = 0
 	var/total_dielectric = 0
@@ -553,7 +553,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 	adopt_internals() // the default parts are the machine's from the start, so loose_contents() never counts them as things put in
 	RefreshParts()
 
-/obj/machinery/proc/default_use_hicell()
+/obj/machinery/proc/default_use_hicell() as /obj/item/cell
 	adopt_parts()
 	var/obj/item/cell/C = locate_in_list(component_parts, /obj/item/cell)
 	if(C)
@@ -566,7 +566,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 		RefreshParts()
 		return C
 
-/obj/machinery/proc/default_part_replacement(mob/user, obj/item/storage/part_replacer/R)
+/obj/machinery/proc/default_part_replacement(mob/user, obj/item/storage/part_replacer/R) as num
 	var/parts_replaced = FALSE
 	if(!istype(R))
 		return 0

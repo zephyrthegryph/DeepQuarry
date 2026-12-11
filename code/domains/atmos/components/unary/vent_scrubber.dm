@@ -194,7 +194,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	set_use_power(!use_power)
 
 /// Panic siphons everything (and keeps the scrubber on); ending it goes back to filtering.
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/apply_panic(on)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/apply_panic(on as num)
 	set_panic(on)
 	if(panic)
 		set_use_power(USE_POWER_IDLE)
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	apply_panic(!panic)
 
 /// Filtering ends a panic.
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/apply_scrubbing(on)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/apply_scrubbing(on as num)
 	set_scrubbing(on)
 	if(scrubbing)
 		set_panic(0)
@@ -242,7 +242,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	return TRUE
 SETTER(/obj/machinery/atmospherics/unary/vent_scrubber, id_tag)
 
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/set_frequency(value)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/set_frequency(value as num)
 	if(TRACKED_UNCHANGED(frequency, value))
 		return FALSE
 	frequency = value

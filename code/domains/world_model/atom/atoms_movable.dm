@@ -304,7 +304,7 @@
 	// set_dir(direct) //Don't think this is necessary
 
 ///Called after a successful Move(). By this point, we've already moved
-/atom/movable/proc/Moved(atom/old_loc, direction, forced = FALSE, movetime)
+/atom/movable/proc/Moved(atom/old_loc, direction, forced = FALSE as num, movetime)
 	// BYOND turns a mover natively on Move(), bypassing set_dir(): publish the dir a drawn atom now shows, only when it changed.
 	if((rx?.look_key || rel_watchers) && dir != rx?.look_seen_dir)
 		rx_of(src).look_seen_dir = dir
@@ -583,7 +583,7 @@ ACTION(movable_z_changed, old_z, new_z, FIXED, notice = /datum/notice/movable_z_
 
 /// Anchors or frees it. Anchored is a tracked base var (G8): this is its only writer. A change publishes
 /// nameof(anchored) to its readers.
-/atom/movable/proc/set_anchored(state)
+/atom/movable/proc/set_anchored(state as num)
 	if(anchored == state)
 		return FALSE
 	anchored = state
@@ -624,7 +624,7 @@ ACTION(movable_impact, atom/hit_atom, datum/throwingdatum, FIXED, notice = /datu
 		var/turf/T = hit_atom
 		T.hitby(src, throwingdatum)
 
-/atom/movable/proc/throw_at(atom/target, range, speed, mob/thrower, spin = TRUE, then = null, datum/then_owner = null, list/then_with = null) //If this returns FALSE then then_owner.then() will not be called.
+/atom/movable/proc/throw_at(atom/target, range, speed, mob/thrower, spin = TRUE as num, then = null, datum/then_owner = null, list/then_with = null) //If this returns FALSE then then_owner.then() will not be called.
 	. = TRUE
 	if (!target || speed <= 0 || QDELETED(src) || (target.z != src.z))
 		return FALSE
@@ -658,7 +658,7 @@ CAPABILITIES(/atom/movable/overlay)
 	op("pass_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 2), then(PROC_REF(overlay_pass_item)))
 	ref_one(nameof(master))
 
-/atom/movable/overlay/proc/overlay_pass_touch(datum/act/op/A)
+/atom/movable/overlay/proc/overlay_pass_touch(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(master)
 		master.attack_hand(user)
@@ -733,7 +733,7 @@ CAPABILITIES(/atom/movable/overlay)
 	src.transform = M
 
 // Use this to set the object's scale.
-/atom/movable/proc/adjust_scale(new_scale_x, new_scale_y)
+/atom/movable/proc/adjust_scale(new_scale_x as num, new_scale_y as num)
 	if(isnull(new_scale_y))
 		new_scale_y = new_scale_x
 	if(new_scale_x != 0)
@@ -759,7 +759,7 @@ CAPABILITIES(/atom/movable/overlay)
 
 /// Cloaking without waiting: marks the atom cloaked and starts the fade. TRUE when it did work.
 /// cloak_finish() completes it after the animation (cloak() sleeps for it; a task doesn't).
-/atom/movable/proc/cloak_begin()
+/atom/movable/proc/cloak_begin() as num
 	if(get_cloaked(src))
 		return FALSE
 	assign_cloaked(src, TRUE)
@@ -879,7 +879,7 @@ CAPABILITIES(/atom/movable/overlay)
 	STATE_SET(src, movable_misc, listening_recursive, set_to)
 
 ///Returns a list of all locations (except the area) the movable is within.
-/proc/get_nested_locs(atom/movable/atom_on_location, include_turf = FALSE)
+/proc/get_nested_locs(atom/movable/atom_on_location, include_turf = FALSE as num)
 	. = list()
 	var/atom/location = atom_on_location.loc
 	var/turf/our_turf = get_turf(atom_on_location)
@@ -919,7 +919,7 @@ CAPABILITIES(/atom/movable/overlay)
 	VV_DROPDOWN_OPTION(VV_HK_EDIT_PARTICLES, "Edit Particles")
 
 
-/atom/movable/proc/vv_topic_get_movable(datum/act/op/A)
+/atom/movable/proc/vv_topic_get_movable(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(ismob(src)) // incase there was a client inside an object being yoinked
 		var/mob/M = src
@@ -927,7 +927,7 @@ CAPABILITIES(/atom/movable/overlay)
 	forceMove(get_turf(user))
 	return TRUE
 
-/atom/movable/proc/vv_topic_edit_particles(datum/act/op/A)
+/atom/movable/proc/vv_topic_edit_particles(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.client?.open_particle_editor(src)
 	return TRUE

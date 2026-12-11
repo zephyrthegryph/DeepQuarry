@@ -217,7 +217,7 @@ CAPABILITIES(/datum/rule_compiler)
 	errors += "[text]"
 
 /// The domain provider answering `id` on the rule's types, or null.
-/datum/rule_compiler/proc/domain_provider(id)
+/datum/rule_compiler/proc/domain_provider(id) as /datum/property_provider/domain
 	var/datum/property_provider/domain/found
 	for(var/datum/property_provider/provider as anything in registry().base_providers[id])
 		if(provider.source != PROP_SOURCE_DOMAIN)

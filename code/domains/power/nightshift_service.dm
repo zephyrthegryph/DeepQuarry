@@ -24,7 +24,7 @@ SYSTEM_DEF(nightshift)
 	. = ..()
 	. += every(60 SECONDS, PROC_REF(nightshift_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/nightshift/proc/nightshift_step(dt)
+/datum/system/nightshift/proc/nightshift_step(dt) as num
 	if(automatic && ELAPSED(SSticker, round_start_time, CLOCK_WORLD) >= nightshift_first_check)
 		check_nightshift()
 	return STEP_DONE

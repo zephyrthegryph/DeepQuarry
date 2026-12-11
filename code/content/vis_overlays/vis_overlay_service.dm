@@ -38,7 +38,7 @@ CAPABILITIES(/datum/system/vis_overlays)
 			return STEP_YIELD
 	return STEP_DONE
 
-/datum/system/vis_overlays/proc/_create_new_vis_overlay(icon, iconstate, layer, plane, dir, alpha, add_appearance_flags, add_vis_flags)
+/datum/system/vis_overlays/proc/_create_new_vis_overlay(icon, iconstate, layer, plane, dir, alpha, add_appearance_flags, add_vis_flags) as /obj/effect/overlay/vis
 	var/obj/effect/overlay/vis/overlay = new
 	overlay.set_icon(icon)
 	overlay.set_icon_state(iconstate)

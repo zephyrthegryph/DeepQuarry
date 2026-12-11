@@ -42,7 +42,7 @@
 
 // XGM: adjust_gas_temp(gas_id, moles, temp) — add moles + their heat.
 // Weighted thermal energy: T_new = (n_old*T_old + n_new*T_new) / (n_old+n_new).
-/datum/gas_mixture/proc/adjust_gas_temp(gas_id, moles, temp, update = 1)
+/datum/gas_mixture/proc/adjust_gas_temp(gas_id, moles, temp, update = 1 as num)
 	if (moles <= 0)
 		return
 	var/datum/gas/gas_type = istext(gas_id) ? get_xgm_id_for_gas(gas_id) : gas_id
@@ -110,7 +110,7 @@
 // gases.dm). GLOB.gas_data.flags[gas_id_string] gives the bitmask, populated
 // by /datum/xgm_gas_data/New() below.
 
-/datum/gas_mixture/proc/get_by_flag(flag)
+/datum/gas_mixture/proc/get_by_flag(flag) as num
 	if(!flag)
 		return 0
 	. = 0
@@ -122,7 +122,7 @@
 
 // XGM: remove moles of flag-matching gases up to `amount` total, proportionally.
 // Returns a /datum/gas_mixture containing only the removed moles.
-/datum/gas_mixture/proc/remove_by_flag(flag, amount)
+/datum/gas_mixture/proc/remove_by_flag(flag, amount) as /datum/gas_mixture
 	if(!flag || amount <= 0)
 		return null
 	var/total_matching = get_by_flag(flag)
@@ -153,7 +153,7 @@
 // XGM: get_mass() — sum of moles × molar mass across all gases. Used by
 // gas thruster (code/modules/overmap/ships/engines/gas_thruster.dm) for
 // exhaust momentum calculation.
-/datum/gas_mixture/proc/get_mass()
+/datum/gas_mixture/proc/get_mass() as num
 	. = 0
 	var/list/cached = get_gases()
 	for(var/datum/gas/g as anything in cached)
@@ -179,7 +179,7 @@
 
 // FLUFF code calls assume_gas(gas_id, moles, temp) directly on a TURF
 // expecting it to absorb the gas into the turf's air. Forward through.
-/turf/proc/assume_gas(gas_id, amount, temp)
+/turf/proc/assume_gas(gas_id, amount, temp) as num
 	var/datum/gas_mixture/air = return_air()
 	if(!air || amount <= 0)
 		return FALSE
@@ -230,7 +230,7 @@
 // ZAS: /atom/movable.update_nearby_tiles() — was called whenever an object
 // moved or changed state that could affect zone connectivity. Now: republish
 // the turf's air-block mask, since this atom may block or unblock a face.
-/atom/movable/proc/update_nearby_tiles(need_rebuild = 0)
+/atom/movable/proc/update_nearby_tiles(need_rebuild = 0 as num)
 	var/turf/T = get_turf(src)
 	if(T && SSair?.initialized)
 		T.air_update_turf(TRUE, FALSE)
@@ -375,7 +375,7 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // K_S = IDEAL_GAS_ENTROPY_CONSTANT (1164), R = R_IDEAL_GAS_EQUATION (8.31).
 #define SPECIFIC_ENTROPY_VACUUM 150
 
-/datum/gas_mixture/proc/specific_entropy()
+/datum/gas_mixture/proc/specific_entropy() as num
 	var/n_total = total_moles()
 	if(n_total <= 0)
 		return SPECIFIC_ENTROPY_VACUUM
@@ -481,13 +481,13 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // blocks contact attacks. A clothing item with permeability_coefficient ≤ 0.1
 // is considered sealed.
 
-/mob/living/carbon/human/proc/pl_suit_protected()
+/mob/living/carbon/human/proc/pl_suit_protected() as num
 	var/obj/item/clothing/C = get_equipped_item(SLOT_ID_SUIT)
 	if(istype(C) && protection_of(C).permeability <= 0.1)
 		return TRUE
 	return FALSE
 
-/mob/living/carbon/human/proc/pl_head_protected()
+/mob/living/carbon/human/proc/pl_head_protected() as num
 	var/obj/item/clothing/C = get_equipped_item(SLOT_ID_HEAD)
 	if(istype(C) && protection_of(C).permeability <= 0.1)
 		return TRUE
@@ -502,7 +502,7 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // catch calls on /turf (walls, untyped) so untyped turf var references compile.
 /turf/proc/lingering_fire()
 	return null
-/turf/proc/feed_lingering_fire(intensity = 1)
+/turf/proc/feed_lingering_fire(intensity = 1 as num)
 	return
 /turf/proc/create_fire(temp = T0C + 300)
 	return

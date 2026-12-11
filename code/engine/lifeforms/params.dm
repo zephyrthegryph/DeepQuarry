@@ -49,7 +49,7 @@
 // an Initialize() that remains read it; when Initialize() has returned (an atom) or the init ran (a plain datum), the var goes back to its
 // compiled default, so the instance holds no reference to it.
 
-/proc/param(var_name, schema = null, default = null, required = FALSE, pos = null, apply = null, keep = TRUE, overrides = FALSE, early = FALSE)
+/proc/param(var_name, schema = null, default = null, required = FALSE as num, pos = null, apply = null, keep = TRUE as num, overrides = FALSE as num, early = FALSE as num)
 	if(!istext(var_name))
 		declare_report("param(): the var is nameof(var), got [var_name]")
 		return null
@@ -266,7 +266,7 @@ GLOBAL_REAL_VAR(list/param_given)
 
 /// Above 0 while param_write() writes a relation before init (lifeform_published() ignores the write). A real global: atoms take
 /// positional params while the globals are still being made.
-GLOBAL_REAL_VAR(param_writing) = 0
+GLOBAL_REAL_VAR(param_writing) = 0 as num
 
 /// At init: each param declared with apply = is put into effect through its setter, with its value (given, defaulted or the compiled one).
 /// The keep = FALSE params are marked to drop when Initialize() returns (params_drop()).

@@ -26,7 +26,7 @@
 	var/icon_edge = 'icons/turf/outdoors_edge.dmi'	//Allows for alternative edge icon files
 
 // This is not great.
-/turf/simulated/proc/wet_floor(wet_val = 1)
+/turf/simulated/proc/wet_floor(wet_val = 1 as num)
 	if(wet >= TURFSLIP_ICE)	//Can't mop up ice
 		return
 	set_wet(wet_val)
@@ -65,7 +65,7 @@
 		. += "This [src] looks climbable."
 
 
-/turf/simulated/proc/AddTracks(typepath,bloodDNA,comingdir,goingdir,bloodcolor="#A10808")
+/turf/simulated/proc/AddTracks(typepath,bloodDNA,comingdir,goingdir,bloodcolor="#A10808" as text)
 	var/obj/effect/decal/cleanable/blood/tracks/tracks = locate_on(src, typepath)
 	if(!tracks)
 		tracks = new typepath(src)

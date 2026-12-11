@@ -606,7 +606,7 @@
 		"flaws" = flaws,
 	)
 
-/datum/material_batch/proc/copy_batch()
+/datum/material_batch/proc/copy_batch() as /datum/material_batch
 	var/datum/material_batch/copy = new
 	copy.composition = LAZYCOPY(composition)
 	copy.process_history = LAZYCOPY(process_history)
@@ -630,7 +630,7 @@
 
 /// Preserve intensive properties while dividing quantity, provenance, energy,
 /// reagents, and expense with a physical piece of stock.
-/datum/material_batch/proc/copy_for_amount(new_amount)
+/datum/material_batch/proc/copy_for_amount(new_amount) as /datum/material_batch
 	var/datum/material_batch/copy = copy_batch()
 	var/ratio = max(0, new_amount / max(amount, 0.01))
 	copy.amount = new_amount

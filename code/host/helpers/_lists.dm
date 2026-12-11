@@ -838,8 +838,7 @@ DECLARE_SHARED_CACHE_EX(json_decoded, GLOBAL_PROC_REF(build_json_decoded), SC_NE
  * * to_flatten - The alist with sequential numeric keys to extract values from into a normal list.
  * * assert - Whether to assert every key is numeric and in bounds.
  */
-/proc/flatten_numeric_alist(alist/to_flatten, assert=TRUE)
-	RETURN_TYPE(/list)
+/proc/flatten_numeric_alist(alist/to_flatten, assert=TRUE) as /list
 
 	var/count = length(to_flatten)
 	if(assert)

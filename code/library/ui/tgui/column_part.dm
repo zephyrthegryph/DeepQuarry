@@ -12,7 +12,7 @@
 	/// The body height (CSS px) the entry opens at, from a native window that docked (null: the page's saved height).
 	var/height as num|null
 
-/datum/tgui_window/column_part/New(client/client, id, kind = COLUMN_PART_TGUI)
+/datum/tgui_window/column_part/New(client/client, id, kind = COLUMN_PART_TGUI as text)
 	..(client, id, FALSE)
 	src.kind = kind
 

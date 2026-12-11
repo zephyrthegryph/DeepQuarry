@@ -32,8 +32,7 @@
 /proc/world_tick_of(time)
 	return CEILING(time / world.tick_lag, 1)
 
-/proc/world_watch_new(datum/owner, callback, lane)
-	RETURN_TYPE(/datum/native_watch/world)
+/proc/world_watch_new(datum/owner, callback, lane) as /datum/native_watch/world
 	if(!owner || !callback)
 		CRASH("a world watch needs an owner and a proc")
 	return new /datum/native_watch/world(owner, callback, isnull(lane) ? LANE_SIMULATION : lane)

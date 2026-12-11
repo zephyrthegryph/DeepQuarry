@@ -225,7 +225,7 @@ CAPABILITIES(/mob/living)
 /// P2-S9: why `user` cannot inject this mob at `target_zone` by `method` (INJECT_METHOD_*), or null when it can.
 /// Every injector calls this one proc; overrides honour armour and hide. It never prints: the one player action that asked shows the reason.
 /// `roll` = FALSE leaves out a thick hide's chance roll (only a human has one).
-/mob/living/proc/inject_refusal(mob/user, target_zone, ignore_thickness = FALSE, method = INJECT_METHOD_NEEDLE, roll = TRUE)
+/mob/living/proc/inject_refusal(mob/user, target_zone, ignore_thickness = FALSE as num, method = INJECT_METHOD_NEEDLE, roll = TRUE as num)
 	return null
 
 /// Whether this mob permits `feeder` to feed it whole things and has a belly that takes them.

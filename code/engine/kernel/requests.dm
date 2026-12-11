@@ -181,8 +181,7 @@ CAPABILITIES(/datum/system/requests)
 /// A new request of `request_type` for `owner`, before its fields are set (the open_request() macro, code/defines/engine/kernel.dm): null when
 /// `owner` is already gone. Its fields come next, as named arguments of its generated `request_set()` (code/engine/_generated/request_fields.dm,
 /// one parameter per field), then request_open(). A type that is not a request kind is a CRASH.
-/proc/request_new(datum/owner, request_type)
-	RETURN_TYPE(/datum/request)
+/proc/request_new(datum/owner, request_type) as /datum/request
 	if(!ispath(request_type, /datum/request))
 		CRASH("open_request(): [request_type] is not a request kind (/datum/prompt, /datum/io, /datum/client_query)")
 	if(!owner || QDELETED(owner))
@@ -216,8 +215,7 @@ CAPABILITIES(/datum/system/requests)
 
 /// Opens `R` (made by request_new(), its fields set by request_set()): `handler` is a PROC_REF on the owner, run when it ends, and `valid` one
 /// asked when the answer arrives (`open_request_valid()`). Returns the open request, or null when there is none (the owner was gone).
-/proc/request_open(datum/request/R, handler, valid = null, datum/act/context = null)
-	RETURN_TYPE(/datum/request)
+/proc/request_open(datum/request/R, handler, valid = null, datum/act/context = null) as /datum/request
 	if(!R)
 		return null
 	var/datum/owner = R.owner
@@ -277,8 +275,7 @@ CAPABILITIES(/datum/system/requests)
 	return R.payer || R.answerer
 
 /// A transient context for a request's resource adapters (they read A.actor, A.held, A.key, as an op's do). The caller releases it.
-/proc/request_cost_context(datum/request/R)
-	RETURN_TYPE(/datum/act/op)
+/proc/request_cost_context(datum/request/R) as /datum/act/op
 	var/datum/act/op/A = take(/datum/act/op)
 	var/datum/payer = request_payer(R)
 	A.holder = payer // ALLOW(ownership): a pooled transient: reset on release
@@ -454,8 +451,7 @@ CAPABILITIES(/datum/system/requests)
 /// Answers `actor`'s oldest open request (the one of the op named `op_key`, when given) with `value`, or ends it with `outcome` (REQ_CANCELLED, REQ_TIMED_OUT). Returns the
 /// /datum/op_result of the op that was waiting (the record an earlier call handed out, now advanced), or null when the request
 /// had no op waiting or `actor` has nothing open.
-/proc/request_answer(datum/actor, value, outcome = REQ_ANSWERED, op_key = null)
-	RETURN_TYPE(/datum/op_result)
+/proc/request_answer(datum/actor, value, outcome = REQ_ANSWERED, op_key = null) as /datum/op_result
 	var/datum/request/R = SSrequests.open_for(actor, op_key)
 	if(!R)
 		return null

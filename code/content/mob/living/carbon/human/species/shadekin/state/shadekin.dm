@@ -120,8 +120,7 @@
 /mob/living/var/datum/shadekin/shadekin
 
 /// Gives this mob shadekin state of `path` (or returns the existing one, like LoadComponent did).
-/mob/living/proc/add_shadekin(path = /datum/shadekin, manual = FALSE)
-	RETURN_TYPE(/datum/shadekin)
+/mob/living/proc/add_shadekin(path = /datum/shadekin, manual = FALSE) as /datum/shadekin
 	if(shadekin)
 		return shadekin
 	var/datum/shadekin/SK = new path(src, manual)

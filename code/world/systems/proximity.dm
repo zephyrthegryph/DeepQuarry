@@ -80,7 +80,7 @@ CAPABILITIES(/datum/system/proximity)
 		eye_place(R, get_turf(C.eye))
 
 /// The cell for `id`, made on demand.
-/datum/system/proximity/proc/cell_of(id, z, cx, cy)
+/datum/system/proximity/proc/cell_of(id, z, cx, cy) as /datum/proximity_cell
 	var/datum/proximity_cell/P = cells["[id]"]
 	if(!P)
 		P = new
@@ -105,7 +105,7 @@ CAPABILITIES(/datum/system/proximity)
 	return PROXIMITY_CELL_KEY(T.z, PROXIMITY_CELL_COORD(T.x), PROXIMITY_CELL_COORD(T.y))
 
 /// Adds `step` to the near count of the nine cells around (cx, cy) on z; a cell going near holds relevance on its members, one going far releases it.
-/datum/system/proximity/proc/spread(z, cx, cy, step)
+/datum/system/proximity/proc/spread(z, cx, cy, step as num)
 	for(var/dx in -1 to 1)
 		for(var/dy in -1 to 1)
 			var/nx = cx + dx
@@ -133,7 +133,7 @@ CAPABILITIES(/datum/system/proximity)
 				reconcile_cell(P)
 
 /// The members of `P` hold RELEVANCE_NEAR under it while it is near and release it when it is not. Returns the members touched.
-/datum/system/proximity/proc/reconcile_cell(datum/proximity_cell/P)
+/datum/system/proximity/proc/reconcile_cell(datum/proximity_cell/P) as num
 	var/want = P.near > 0
 	if(want == P.applied)
 		return 0
@@ -183,7 +183,7 @@ CAPABILITIES(/datum/system/proximity)
 	defer_holds = FALSE
 
 /// Cells waiting for their members to hold or release (tests, the admin view).
-/datum/system/proximity/proc/reconcile_waiting_count()
+/datum/system/proximity/proc/reconcile_waiting_count() as num
 	return length(reconcile_queue)
 
 /// Test hook: every queued cell reconciled now.
@@ -290,7 +290,7 @@ CAPABILITIES(/datum/system/proximity)
 	cell_prune(P)
 
 /// How many cells the tracker holds (tests, the admin view).
-/datum/system/proximity/proc/cell_count()
+/datum/system/proximity/proc/cell_count() as num
 	return length(cells)
 
 

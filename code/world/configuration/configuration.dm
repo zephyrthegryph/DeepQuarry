@@ -71,7 +71,7 @@
 	full_wipe()
 	Load(world.params[OVERRIDE_CONFIG_DIRECTORY_PARAMETER])
 
-/datum/controller/configuration/proc/PreConfigReload(mob/user)
+/datum/controller/configuration/proc/PreConfigReload(mob/user) as num
 	if(reload_in_progress)
 		to_chat(user, span_warning("Another user is already reloading the config!"))
 		return FALSE
@@ -81,7 +81,7 @@
 	reload_in_progress = FALSE
 	return TRUE
 
-/datum/controller/configuration/proc/Load(_directory)
+/datum/controller/configuration/proc/Load(_directory as text)
 	if(IsAdminAdvancedProcCall()) //If admin proccall is detected down the line it will horribly break everything.
 		return
 	if(_directory)

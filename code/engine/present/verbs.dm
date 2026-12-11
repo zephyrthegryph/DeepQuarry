@@ -22,7 +22,7 @@
 // when a verb is added or removed. A verb a gameplay ability starts is an op (menu()) under "Abilities"; a verb entry is for what the client does.
 
 /// verb_entry(path, login =, when =, hidden =, name =, desc =, on =): see the header.
-/proc/verb_entry(verb_path, login = FALSE, when = null, hidden = FALSE, name = null, desc = null, on = ON_HOLDER)
+/proc/verb_entry(verb_path, login = FALSE as num, when = null, hidden = FALSE as num, name = null, desc = null, on = ON_HOLDER)
 	if(isnull(verb_path) || istext(verb_path))
 		declare_report("verb_entry(): the first argument must be a verb or proc path, got [isnull(verb_path) ? "null" : "[verb_path]"]")
 		return null
@@ -52,8 +52,7 @@
 GLOBAL_LIST_EMPTY(verb_entry_sets) // type -> /datum/verb_entry_set, or FALSE for a type with none
 
 /// The verb entries of `holder`'s type (a type-level capability's included), or null when it declares none.
-/proc/verb_entries_of(atom/holder)
-	RETURN_TYPE(/datum/verb_entry_set)
+/proc/verb_entries_of(atom/holder) as /datum/verb_entry_set
 	if(!GLOB.verb_entry_sets)
 		return null // the globals are still being built
 	var/known = GLOB.verb_entry_sets[holder.type]

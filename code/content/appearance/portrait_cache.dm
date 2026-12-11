@@ -58,7 +58,7 @@ CAPABILITIES(/datum/portrait_cache)
 	var/polling = FALSE as num
 	COOLDOWN_DECLARE(timeout_at)
 	/// What the render was of, for the fallback and the trace.
-	var/described
+	var/described as text|null
 	/// The appearances that map to this picture (held, so their refs stay theirs while the cache names them).
 	var/list/appearances
 	/// The tokens (portrait_key_of() before the translation finished) of the requests this picture answers, besides its own key.
@@ -73,8 +73,7 @@ CAPABILITIES(/datum/portrait)
 
 /// The portrait of `A` facing `dir`: a /datum/portrait whose b64/picture are set when it is ready (now, from the cache or the getFlatIcon
 /// fallback) or null while it renders, in which case `asker`'s `callback` (a proc name: callback(datum/portrait/P)) is called when it lands.
-/proc/portrait_request(atom/A, dir = SOUTH, datum/asker = null, callback = null, animated = FALSE)
-	RETURN_TYPE(/datum/portrait)
+/proc/portrait_request(atom/A, dir = SOUTH, datum/asker = null, callback = null, animated = FALSE) as /datum/portrait
 	if(!A)
 		return null
 	var/datum/portrait_cache/cache = GLOB.portrait_cache
@@ -165,7 +164,7 @@ CAPABILITIES(/datum/portrait_translation)
 
 /// What the translation cannot express is drawn the old way (the exact-match rule), and not cached (no key names it). It is drawn here, in a job
 /// step of its own, never inside the request.
-/datum/portrait_translation/proc/fallback_portrait(datum/portrait_cache/cache, why)
+/datum/portrait_translation/proc/fallback_portrait(datum/portrait_cache/cache, why) as /datum/portrait
 	cache.set_fallbacks(cache.fallbacks + 1)
 	var/datum/portrait/P = new
 	P.picture = animated ? getFlatIcon(appearance, defdir = dir) : getFlatIcon(appearance, defdir = dir, no_anim = TRUE)

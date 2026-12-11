@@ -144,7 +144,7 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 	return A.dragged == A.actor ? /datum/msg/occupant_pod/climbs_in : /datum/msg/occupant_pod/puts_in
 
 /// Puts the op's mob in. The requirements were asked again when the wait ended, so it goes in.
-/datum/capability/lib/occupant_pod/proc/put_victim_in(datum/act/op/A)
+/datum/capability/lib/occupant_pod/proc/put_victim_in(datum/act/op/A) as num
 	if(!enter(A.holder, victim_of(A), A.actor))
 		return OP_FAILED
 	return OP_OK
@@ -242,14 +242,12 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 // ---- reads and code entry points ----
 
 /// The occupant pod capability of `holder`, or null.
-/proc/occupant_pod_of(atom/holder)
-	RETURN_TYPE(/datum/capability/lib/occupant_pod)
+/proc/occupant_pod_of(atom/holder) as /datum/capability/lib/occupant_pod
 	READS_FROM() // the type's compiled table, not an entity's state
 	return cap_of(holder, CAP_OCCUPANT_POD)
 
 /// Who is inside `holder`'s pod, or null. The one accessor of a pod's occupant: conditions that read it follow OCCUPANT_KEY.
-/proc/occupant_of(atom/holder)
-	RETURN_TYPE(/mob/living)
+/proc/occupant_of(atom/holder) as /mob/living
 	READS_FROM() // the ledger slot it reads is published as OCCUPANT_KEY (READS_AS below)
 	var/datum/capability/lib/occupant_pod/pod = occupant_pod_of(holder)
 	if(!pod)

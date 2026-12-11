@@ -124,8 +124,7 @@ TYPE_TABLE_DECLARE(/datum/affliction_symptom, get_public_emotes, null)
 	return (audiences & SYMPTOM_AUDIENCE_SCANNER) && scanner_phrase
 
 /// The shared singleton for a symptom type.
-/proc/affliction_symptom(symptom_type)
-	RETURN_TYPE(/datum/affliction_symptom)
+/proc/affliction_symptom(symptom_type) as /datum/affliction_symptom
 	var/static/list/singletons = list()
 	. = singletons[symptom_type]
 	if(!.)

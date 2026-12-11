@@ -49,8 +49,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 
 /// Amount of each role for a given total. Every role but the last is rounded; the
 /// last takes the remainder, so the amounts always sum to exactly `total`.
-/datum/material_template/proc/role_amounts(total)
-	RETURN_TYPE(/list)
+/datum/material_template/proc/role_amounts(total) as /list
 	. = list()
 	var/remaining = total
 	var/count = length(roles)
@@ -73,8 +72,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 
 /// Role -> material, filling unspecified roles with defaults. Null if a required
 /// role has no valid material.
-/datum/material_template/proc/resolve(list/requested)
-	RETURN_TYPE(/list)
+/datum/material_template/proc/resolve(list/requested) as /list
 	var/list/resolved = list()
 	for(var/role in roles)
 		var/list/spec = roles[role]

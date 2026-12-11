@@ -88,8 +88,7 @@ CAPABILITIES(/datum/rx_node)
 	return QDELETED(node_atom) ? null : node_atom
 
 /// The atom's heat node (LK_RX_NODE, gone with the atom), if a rule made one.
-/proc/rx_node_of(atom/A)
-	RETURN_TYPE(/datum/rx_node)
+/proc/rx_node_of(atom/A) as /datum/rx_node
 	return link_get(A, LK_RX_NODE)
 
 

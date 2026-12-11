@@ -44,7 +44,7 @@
 
 /// DECLARE_SHARED_CACHE() with a max entry count (0: unbounded; otherwise an
 /// approximate LRU in two generations) and SC_* flags.
-#define DECLARE_SHARED_CACHE_EX(N, BUILDER, POLICY, MAX, FLAGS) var/list/_scs_##N = list();var/_sch_##N = 0;var/datum/shared_cache/_sc_##N = new /datum/shared_cache(#N, BUILDER, POLICY, MAX, FLAGS)
+#define DECLARE_SHARED_CACHE_EX(N, BUILDER, POLICY, MAX, FLAGS) var/list/_scs_##N = list();var/_sch_##N = 0 as num;var/datum/shared_cache/_sc_##N = new /datum/shared_cache(#N, BUILDER, POLICY, MAX, FLAGS)
 
 /// A stable, never-reused string id for datum D, for cache keys of datums with no registry id
 /// (a key must never embed a ref: refs are recycled). Registered materials use

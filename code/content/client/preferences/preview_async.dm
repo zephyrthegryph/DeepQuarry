@@ -37,7 +37,7 @@
 	/// Set after an async render failed: the next render uses getFlatIcon for every direction.
 	var/preview_force_sync = FALSE as num
 	/// Why the most recent direction fell back to getFlatIcon, for debugging.
-	var/last_preview_fallback
+	var/last_preview_fallback as text|null
 
 /// rust-g won't create output directories, so make sure ours exist.
 /proc/preview_ensure_dirs()
@@ -189,8 +189,7 @@ GLOBAL_LIST_EMPTY(preview_runtime_icon_paths)
 	return F.result
 
 /// The first part of flatten(): everything up to drawing the layers. The frame is `done` when the appearance needed none.
-/datum/preview_flattener/proc/flatten_open(image/appearance, defdir, deficon, defstate, defblend, start = TRUE)
-	RETURN_TYPE(/datum/flatten_frame)
+/datum/preview_flattener/proc/flatten_open(image/appearance, defdir, deficon, defstate, defblend, start = TRUE) as /datum/flatten_frame
 	var/datum/flatten_frame/F = new
 	F.appearance = appearance
 	// Same layer sort as getFlatIcon's PROCESS_OVERLAYS_OR_UNDERLAYS.

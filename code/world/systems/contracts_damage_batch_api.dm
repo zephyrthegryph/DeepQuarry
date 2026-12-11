@@ -45,7 +45,7 @@
 	return contract_batch_depth > 0
 
 /// Adds one hit to `source`'s pending report for this batch.
-/datum/system/contracts/proc/queue_damage_report(atom/source, amount)
+/datum/system/contracts/proc/queue_damage_report(atom/source, amount as num)
 	var/key = handle_of(source)
 	var/datum/contract_damage_report/report = ALAZYACCESS(pending_damage_reports, key)
 	if(!report)

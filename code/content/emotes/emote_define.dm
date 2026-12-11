@@ -27,8 +27,8 @@
 	var/emote_message_synthetic_1p_target as text|null               // First person targeted message for robits.
 	var/emote_message_synthetic_3p_target as text|null               // Third person targeted message for robits.
 
-	var/emote_message_radio                             // A message to send over the radio if one picks up this emote.
-	var/emote_message_radio_synthetic                   // As above, but for synthetics.
+	var/emote_message_radio as text|null                             // A message to send over the radio if one picks up this emote.
+	var/emote_message_radio_synthetic as text|null                   // As above, but for synthetics.
 	var/emote_message_muffled as text|null                           // A message to show if the emote is audible and the user is muzzled.
 
 	/// The sound set (an SFX_* id) the emote plays.

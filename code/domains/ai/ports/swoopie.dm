@@ -49,7 +49,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie, get_ai_t
 /mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/settings_ready(datum/act/op/A)
 	return (ai_brain && IIsAlly(A.actor)) ? null : span_warning("\The [src] does not respond to your input.")
 
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/change_settings_op(datum/act/op/A)
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/change_settings_op(datum/act/op/A) as num
 	var/mob/user = A.actor
 	switch(A.step_value("setting"))
 		if("Swoop Pests")

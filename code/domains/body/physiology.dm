@@ -86,12 +86,12 @@ CAPABILITIES(/datum/body)
 
 /// A floor on `factor_id` from `source` for `duration` (0 = until removed or
 /// `still_valid` fails). Re-adding from the same source refreshes it.
-/datum/body/proc/add_support(datum/source, factor_id, floor, duration = 0, still_valid)
+/datum/body/proc/add_support(datum/source, factor_id, floor, duration = 0 as num, still_valid)
 	return set_support(source, factor_id, floor, null, duration, still_valid)
 
 /// A multiplier below 1 on `factor_id` from `source`: a restriction (a
 /// chokehold on the airway, a crushing grip on the chest).
-/datum/body/proc/add_restriction(datum/source, factor_id, multiplier, duration = 0, still_valid)
+/datum/body/proc/add_restriction(datum/source, factor_id, multiplier, duration = 0 as num, still_valid)
 	return set_support(source, factor_id, null, multiplier, duration, still_valid)
 
 /datum/body/proc/set_support(datum/source, factor_id, floor, multiplier, duration, still_valid)
@@ -151,7 +151,7 @@ CAPABILITIES(/datum/body)
 	return value
 
 /// Is a support (not a restriction) holding `id` above what the body manages alone?
-/datum/body/proc/is_supported(id)
+/datum/body/proc/is_supported(id) as num
 	for(var/datum/body_support/S as anything in supports)
 		if(S.factor_id == id && !isnull(S.floor))
 			return TRUE
@@ -226,7 +226,7 @@ CAPABILITIES(/datum/body)
 /// The Breathing system's report of the last breath (0 = nothing usable,
 /// 1 = normal air). Where the owner is breathing can spoil it further
 /// (/atom/proc/breath_quality_for(): a belly's stale air).
-/datum/body/proc/set_breath_quality(quality)
+/datum/body/proc/set_breath_quality(quality as num)
 	if(!physiology)
 		return
 	var/atom/where = owner?.loc
@@ -242,7 +242,7 @@ CAPABILITIES(/datum/body)
 	invalidate(BODY_DIRTY_PHYSIOLOGY)
 
 /// The Blood system's report of circulating blood volume (fraction of normal).
-/datum/body/proc/note_blood_fraction(fraction)
+/datum/body/proc/note_blood_fraction(fraction as num)
 	if(!physiology || abs(fraction - physiology.blood_fraction) < PHYSIOLOGY_BLOOD_EPSILON)
 		return
 	physiology.blood_fraction = fraction
@@ -321,7 +321,7 @@ CAPABILITIES(/datum/body)
 /mob/living/losebreath()
 	return body?.physiology?.losebreath || 0
 
-/mob/living/set_losebreath(amount)
+/mob/living/set_losebreath(amount as num)
 	var/datum/physiology/P = body?.physiology
 	if(!P)
 		return 0
@@ -459,7 +459,7 @@ CAPABILITIES(/datum/body)
 	return TRUE
 
 /// Gas exchange the lungs themselves manage.
-/datum/physiology/humanoid/proc/lung_condition(mob/living/carbon/human/H)
+/datum/physiology/humanoid/proc/lung_condition(mob/living/carbon/human/H) as num
 	var/obj/item/organ/internal/lungs/L = H.organ_in(O_LUNGS)
 	if(!L || (L.status & ORGAN_DEAD))
 		return 0
@@ -470,7 +470,7 @@ CAPABILITIES(/datum/body)
 	return 1
 
 /// Pumping the heart itself manages (rhythm is STAT_PUMP, from the arrhythmia).
-/datum/physiology/humanoid/proc/heart_condition(mob/living/carbon/human/H)
+/datum/physiology/humanoid/proc/heart_condition(mob/living/carbon/human/H) as num
 	var/obj/item/organ/internal/heart/heart = H.organ_in(O_HEART)
 	if(!heart || (heart.status & ORGAN_DEAD))
 		return 0
@@ -598,7 +598,7 @@ CAPABILITIES(/datum/body)
 /// Settled: no oxygen debt, no shortfall, nothing stale, and no support that lapses by a
 /// validity check. Woken by MOB_KEY_HEALTH through the body's invalidate() (factors, organs,
 /// breath quality, blood volume, supports); a timed support's expiry is the rewake.
-/mob/living/proc/life_physiology_due()
+/mob/living/proc/life_physiology_due() as num
 	var/datum/body/B = src.body
 	if(!B?.physiology)
 		return FALSE

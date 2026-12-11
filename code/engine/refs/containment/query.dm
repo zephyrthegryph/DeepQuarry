@@ -35,7 +35,7 @@
 
 // Engine structural collector: records both source and destination even when
 // the first refusal currently hides a later requirement. No effects are run.
-/proc/ledger_read_keys(atom/movable/thing, atom/holder, slot_id, mob/actor, check_removal = TRUE)
+/proc/ledger_read_keys(atom/movable/thing, atom/holder, slot_id, mob/actor, check_removal = TRUE as num)
 	. = list()
 	if(!thing || QDELETED(thing) || !holder || QDELETED(holder))
 		return

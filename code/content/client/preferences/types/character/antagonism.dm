@@ -33,5 +33,5 @@ TYPE_TABLE(/datum/preference/choiced/human/vantag_preference, pref_choices, GLOB
 		out["[choice]"] = GLOB.vantag_choices_list[choice]
 	return out
 
-/datum/preference/choiced/human/vantag_preference/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/human/vantag_preference/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.set_vantag_pref(value)

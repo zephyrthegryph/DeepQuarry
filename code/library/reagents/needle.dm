@@ -280,7 +280,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 // ---- effects (x(datum/act/op/A) -> OP_*) ----
 
 /// Used in hand: capped, draw, inject, draw.
-/datum/capability/lib/needle/proc/cycled(datum/act/op/A)
+/datum/capability/lib/needle/proc/cycled(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	switch(mode_of(holder))
 		if(NEEDLE_CAPPED)
@@ -292,11 +292,11 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 			mode_set(holder, NEEDLE_DRAW)
 	return OP_OK
 
-/datum/capability/lib/needle/proc/told_broken(datum/act/op/A)
+/datum/capability/lib/needle/proc/told_broken(datum/act/op/A) as num
 	to_chat(A.actor, span_warning("[A.holder] is broken!"))
 	return OP_OK
 
-/datum/capability/lib/needle/proc/settled(datum/act/op/A)
+/datum/capability/lib/needle/proc/settled(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	if(mode_of(holder) == NEEDLE_DRAW)
 		to_chat(A.actor, span_warning("[holder] is full."))
@@ -307,7 +307,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 	return OP_OK
 
 /// One transfer is drawn from the container or tank. A syringe that is full after it is set to inject.
-/datum/capability/lib/needle/proc/drew(datum/act/op/A)
+/datum/capability/lib/needle/proc/drew(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	var/atom/target = A.target
 	var/mob/user = A.actor
@@ -318,7 +318,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 	return OP_OK
 
 /// One transfer is put into the container. A syringe that is empty after it is set to draw.
-/datum/capability/lib/needle/proc/put_in_done(datum/act/op/A)
+/datum/capability/lib/needle/proc/put_in_done(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	var/atom/target = A.target
 	var/mob/user = A.actor
@@ -350,7 +350,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 		holder.reagents.handle_reactions()
 	return blood_taken(holder, target, user)
 
-/datum/capability/lib/needle/proc/blood_taken(atom/holder, mob/living/carbon/target, mob/user)
+/datum/capability/lib/needle/proc/blood_taken(atom/holder, mob/living/carbon/target, mob/user) as num
 	to_chat(user, span_notice("You take a blood sample from [target]."))
 	for(var/mob/O in viewers(4, user))
 		O.show_message(span_notice("[user] takes a blood sample from [target]."), 1)

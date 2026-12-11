@@ -25,8 +25,7 @@
 /// The declaration table for D's type, or null when the type declares nothing.
 /// Hot (every update_icon() asks), so a type with no declarations caches its table too (with
 /// work = 0) rather than FALSE: a falsy entry would miss the cache's fast path.
-/proc/lifecycle_decls_of(datum/D)
-	RETURN_TYPE(/datum/lifecycle_decls)
+/proc/lifecycle_decls_of(datum/D) as /datum/lifecycle_decls
 	var/datum/lifecycle_decls/decls = CACHED_KEY(lifecycle_decls, D.type, D)
 	return decls.work ? decls : null
 
@@ -112,7 +111,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
  * `starts = nameof(cell_type)` follows a map or subtype override). A list var takes a list of paths or
  * list(path = count). Children are created with `new type(D)` and adopted through rel_set() / rel_add().
  */
-/proc/own_init_starts(datum/D, datum/own_table/T, mapload = FALSE, early_pass = FALSE)
+/proc/own_init_starts(datum/D, datum/own_table/T, mapload = FALSE as num, early_pass = FALSE as num)
 	if(!T)
 		T = own_table_of(D)
 	var/list/starts = T.start_vars

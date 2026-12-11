@@ -23,7 +23,7 @@ CAPABILITIES(/datum/lookup_read_scope)
 	owns_many(nameof(bindings), /datum/lookup_read_binding)
 	ref_many(nameof(participants), /datum, on_other_deleted = OTHER_DELETE_ME)
 
-/datum/lookup_read_scope/proc/ensure(datum/reader, datum/root, list/spec)
+/datum/lookup_read_scope/proc/ensure(datum/reader, datum/root, list/spec) as /datum/lookup_read_binding
 	READS_FROM()
 	var/key = "[handle_text(handle_of(reader))]|[spec["key"]]|[root ? handle_text(handle_of(root)) : "literal"]"
 	var/datum/lookup_read_binding/existing = bindings?[key]

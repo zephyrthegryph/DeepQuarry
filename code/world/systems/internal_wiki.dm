@@ -82,7 +82,7 @@ SYSTEM_DEF(internal_wiki)
 	donation_add(paying_amount)
 	return TRUE
 
-/datum/system/internal_wiki/proc/donation_add(paying_amount)
+/datum/system/internal_wiki/proc/donation_add(paying_amount as num)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	var/old_dono = cur_donation
@@ -93,7 +93,7 @@ SYSTEM_DEF(internal_wiki)
 		if(cur_donation >= donation_goal) // Reached goal!
 			message_admins("Bingle donation goal reached! Winner was [get_highest_donor_name()] with [get_highest_donor_value()]") // TODO - Removed me for something actually interesting
 
-/datum/system/internal_wiki/proc/update_highest_donator(no_cache = FALSE)
+/datum/system/internal_wiki/proc/update_highest_donator(no_cache = FALSE as num)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	if(no_cache)
@@ -151,98 +151,79 @@ SYSTEM_DEF(internal_wiki)
 // Accessors for safely talking with the subsystem
 ///////////////////////////////////////////////////////////////////////////////////
 // get a page from a search
-/datum/system/internal_wiki/proc/get_page_food(search)
-	RETURN_TYPE(/datum/internal_wiki/page/food)
+/datum/system/internal_wiki/proc/get_page_food(search) as /datum/internal_wiki/page/food
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_KITCHEN)
 	return foodrecipe[search]
-/datum/system/internal_wiki/proc/get_page_drink(search)
-	RETURN_TYPE(/datum/internal_wiki/page/drink)
+/datum/system/internal_wiki/proc/get_page_drink(search) as /datum/internal_wiki/page/drink
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_REAGENT)
 	return drinkreact[search]
-/datum/system/internal_wiki/proc/get_page_chem(search)
-	RETURN_TYPE(/datum/internal_wiki/page/chemical)
+/datum/system/internal_wiki/proc/get_page_chem(search) as /datum/internal_wiki/page/chemical
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_REAGENT)
 	return chemreact[search]
-/datum/system/internal_wiki/proc/get_page_seed(search)
-	RETURN_TYPE(/datum/internal_wiki/page/seed)
+/datum/system/internal_wiki/proc/get_page_seed(search) as /datum/internal_wiki/page/seed
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_SEED)
 	return botseeds[search]
-/datum/system/internal_wiki/proc/get_page_virus(search)
-	RETURN_TYPE(/datum/internal_wiki/page/virus)
+/datum/system/internal_wiki/proc/get_page_virus(search) as /datum/internal_wiki/page/virus
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_VIRUS)
 	return viruses[search]
-/datum/system/internal_wiki/proc/get_page_gene(search)
-	RETURN_TYPE(/datum/internal_wiki/page/gene)
+/datum/system/internal_wiki/proc/get_page_gene(search) as /datum/internal_wiki/page/gene
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_GENE)
 	return genes[search]
-/datum/system/internal_wiki/proc/get_page_catalog(search)
-	RETURN_TYPE(/datum/internal_wiki/page/catalog)
+/datum/system/internal_wiki/proc/get_page_catalog(search) as /datum/internal_wiki/page/catalog
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_LORE)
 	return catalogs[search]
-/datum/system/internal_wiki/proc/get_page_material(search)
-	RETURN_TYPE(/datum/internal_wiki/page/material)
+/datum/system/internal_wiki/proc/get_page_material(search) as /datum/internal_wiki/page/material
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_MATERIAL)
 	return materials[search]
-/datum/system/internal_wiki/proc/get_page_particle(search)
-	RETURN_TYPE(/datum/internal_wiki/page/smasher)
+/datum/system/internal_wiki/proc/get_page_particle(search) as /datum/internal_wiki/page/smasher
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_SMASHER)
 	return smashers[search]
-/datum/system/internal_wiki/proc/get_page_ore(search)
-	RETURN_TYPE(/datum/internal_wiki/page/ore)
+/datum/system/internal_wiki/proc/get_page_ore(search) as /datum/internal_wiki/page/ore
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_ORE)
 	return ores[search]
 // Search lists
-/datum/system/internal_wiki/proc/get_appliances()
-	RETURN_TYPE(/list)
+/datum/system/internal_wiki/proc/get_appliances() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return appliance_list
-/datum/system/internal_wiki/proc/get_searchcache_food(appliance)
-	RETURN_TYPE(/list)
+/datum/system/internal_wiki/proc/get_searchcache_food(appliance) as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_KITCHEN)
 	return searchcache_foodrecipe[appliance] || list()
-/datum/system/internal_wiki/proc/get_searchcache_drink()
-	RETURN_TYPE(/list)
+/datum/system/internal_wiki/proc/get_searchcache_drink() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_REAGENT)
 	return searchcache_drinkreact
-/datum/system/internal_wiki/proc/get_searchcache_chem()
-	RETURN_TYPE(/list)
+/datum/system/internal_wiki/proc/get_searchcache_chem() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_REAGENT)
 	return searchcache_chemreact
-/datum/system/internal_wiki/proc/get_searchcache_seed()
-	RETURN_TYPE(/list)
+/datum/system/internal_wiki/proc/get_searchcache_seed() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_SEED)
 	return searchcache_botseeds
-/datum/system/internal_wiki/proc/get_searchcache_viruses()
-	RETURN_TYPE(/list)
+/datum/system/internal_wiki/proc/get_searchcache_viruses() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_VIRUS)
 	return searchcache_viruses
-/datum/system/internal_wiki/proc/get_searchcache_genes()
-	RETURN_TYPE(/list)
+/datum/system/internal_wiki/proc/get_searchcache_genes() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_GENE)
 	return searchcache_genes
-/datum/system/internal_wiki/proc/get_catalogs()
-	RETURN_TYPE(/list)
+/datum/system/internal_wiki/proc/get_catalogs() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_LORE)
 	return catalog_list
-/datum/system/internal_wiki/proc/get_searchcache_catalog(section)
-	RETURN_TYPE(/list)
+/datum/system/internal_wiki/proc/get_searchcache_catalog(section) as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_LORE)
 	var/list/known_entries = list()
@@ -253,18 +234,15 @@ SYSTEM_DEF(internal_wiki)
 		if(C.visible || C.value <= CATALOGUER_REWARD_TRIVIAL)
 			known_entries.Add(PG)
 	return known_entries
-/datum/system/internal_wiki/proc/get_searchcache_material()
-	RETURN_TYPE(/list)
+/datum/system/internal_wiki/proc/get_searchcache_material() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_MATERIAL)
 	return searchcache_material
-/datum/system/internal_wiki/proc/get_searchcache_particle()
-	RETURN_TYPE(/list)
+/datum/system/internal_wiki/proc/get_searchcache_particle() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_SMASHER)
 	return searchcache_smasher
-/datum/system/internal_wiki/proc/get_searchcache_ore()
-	RETURN_TYPE(/list)
+/datum/system/internal_wiki/proc/get_searchcache_ore() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_ORE)
 	return searchcache_ore
@@ -766,7 +744,7 @@ SYSTEM_DEF(internal_wiki)
 			pages.Add(P)
 		catalog_list.Add(G.name)
 
-/datum/system/internal_wiki/proc/allow_reagent(reagent_id)
+/datum/system/internal_wiki/proc/allow_reagent(reagent_id) as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 
@@ -787,8 +765,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 /datum/internal_wiki/page/proc/assemble()
 	return
 
-/datum/internal_wiki/page/proc/get_data()
-	RETURN_TYPE(/list)
+/datum/internal_wiki/page/proc/get_data() as /list
 	return data
 
 /datum/internal_wiki/page/proc/get_print()

@@ -56,10 +56,7 @@ impl Generator for CallableProcs {
         let sig_of = |v: &dreammaker::objtree::ProcValue| -> Sig {
             v.parameters
                 .iter()
-                .map(|p| {
-                    let declared = if p.var_type.type_path.is_empty() { String::new() } else { format!("/{}", p.var_type.type_path.join("/")) };
-                    (!declared.is_empty() && crate::gens::var_setters::checkable(&sem, &declared)).then_some(declared)
-                })
+                .map(|p| guard_check(&sem, p))
                 .collect()
         };
         // Which builds compile a definition: every build (code/, or a maps/ or interface/ file fluffstation.dme itself includes: `Some(None)`),
@@ -308,85 +305,9 @@ impl Generator for CallableProcs {
             out.blank();
         }
 
-        // The plan dispatchers: each proc whose `PLANNED_CALL(target, name)` (code/defines/engine/planned_calls.dm) calls by a name a plan row
-        // read from a proc-ref slot. runtime/crates/type-infer (`guard.rs`) reads this list and bounds their calls by name by the callable names.
-        let mut planned: Vec<String> = Vec::new();
-        // A slot dispatcher: a planned dispatcher whose `PLANNED_CALL()` calls its own proc-ref slot (`safe_call()`), with that slot's
-        // 1-based position. Its call is modelled at each call site, where the slot holds a `PROC_REF()` literal (the `proc_slots` lint).
-        // (dispatcher, its slot's position, its receiver's position: 0 when the receiver is the calling proc's src, as safe_call()'s is)
-        // and the arguments it passes: positions of its own parameters, or None for `arglist()` of everything after the slot or of one list
-        // parameter (then its position: `with_actor(actor, target, proc_ref, list/call_args)` passes `arglist(call_args)`)
-        let mut slot_sites: Vec<(String, usize, usize, Option<Vec<usize>>, Option<usize>)> = Vec::new();
-        // A proc that also calls with a raw `call()` is no plan dispatcher: the analysis could not tell that call from its planned ones.
-        let mut mixed: Vec<String> = Vec::new();
-        for home in PLANNED_HOMES {
-            let Some(f) = cx.tree.get(home) else { continue };
-            let mut def: Option<String> = None;
-            let mut params: Vec<String> = Vec::new();
-            let mut slot: Option<String> = None;
-            for line in f.text().lines() {
-                if line.starts_with('/') {
-                    if let Some(i) = line.find('(') {
-                        def = Some(proc_literal(&line[..i]));
-                        params = top_level_params(&line[i + 1..]);
-                        slot = None;
-                    }
-                }
-                let t = line.trim();
-                if let Some(rest) = t.strip_prefix("PROC_SLOT(") {
-                    slot = Some(rest.trim_end_matches(')').trim().to_string());
-                }
-                if raw_call(t.split("//").next().unwrap_or("")) {
-                    if let Some(d) = &def {
-                        mixed.push(d.clone());
-                    }
-                }
-                if (line.contains("PLANNED_CALL(") || line.contains("PLANNED_CALL_GLOBAL(")) && !t.starts_with("//") {
-                    if let Some(d) = &def {
-                        if !planned.contains(d) {
-                            planned.push(d.clone());
-                        }
-                        if let Some(s) = &slot {
-                            let margs: Vec<&str> = line.split("PLANNED_CALL(").nth(1).and_then(|a| a.split(')').next()).map(|a| a.split(',').map(str::trim).collect()).unwrap_or_default();
-                            let own = margs.iter().any(|x| x == s);
-                            if own {
-                                if let Some(i) = params.iter().position(|p| p == s) {
-                                    let recv = margs.first().and_then(|r| params.iter().position(|p| p == r)).map_or(0, |r| r + 1);
-                                    // The call's own arguments: `PLANNED_CALL(x, s)(a, b)`.
-                                    let passed = line.split("PLANNED_CALL(").nth(1).and_then(|a| a.split_once(")(")).map(|(_, rest)| rest.split(')').next().unwrap_or("").to_string()).unwrap_or_default();
-                                    let listed: Option<usize> = passed
-                                        .trim()
-                                        .strip_prefix("arglist(")
-                                        .map(|x| x.trim())
-                                        .and_then(|x| params.iter().position(|p| p == x))
-                                        .map(|j| j + 1);
-                                    let pos: Option<Vec<usize>> = if passed.contains("arglist(") {
-                                        None
-                                    } else {
-                                        Some(passed.split(',').map(str::trim).filter(|x| !x.is_empty()).filter_map(|x| params.iter().position(|p| p == x).map(|j| j + 1)).collect())
-                                    };
-                                    match slot_sites.iter_mut().find(|(p, _, _, _, _)| p == d) {
-                                        None => slot_sites.push((d.clone(), i + 1, recv, pos, listed)),
-                                        Some(e) => match (&mut e.3, pos) {
-                                            (Some(a), Some(b)) => {
-                                                for x in b {
-                                                    if !a.contains(&x) {
-                                                        a.push(x);
-                                                    }
-                                                }
-                                            }
-                                            (a, _) => *a = None,
-                                        },
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        planned.retain(|d| !mixed.contains(d));
-        slot_sites.retain(|(d, _, _, _, _)| !mixed.contains(d));
+        // The plan dispatchers (`plan_dispatchers`): runtime/crates/type-infer (`guard.rs`) reads this list and bounds their calls by name
+        // by the callable names; a slot dispatcher's call is modelled at each call site, where the slot holds a `PROC_REF()` literal.
+        let (planned, slot_sites) = plan_dispatchers(&|home: &str| cx.tree.get(home).map(|f| f.text().to_string()));
         out.doc("The procs that call by a name read from a proc-ref slot (PLANNED_CALL(); tools/analyze/src/gens/callable_procs.rs). Read only by runtime/crates/type-infer.");
         out.line("/proc/planned_dispatchers()");
         out.line(format!("	return list({})", planned.join(", ")));
@@ -396,6 +317,103 @@ impl Generator for CallableProcs {
         out.line(format!("	return list({})", slot_sites.iter().map(|(p, i, r, a, l)| format!("{p}, \"{i}:{r}:{}\"", match (l, a) { (Some(n), _) => format!("@{n}"), (None, None) => "*".to_string(), (None, Some(v)) => v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",") })).collect::<Vec<_>>().join(", ")));
         out.blank();
     }
+}
+
+/// What the guard checks an argument for parameter `p` against: its declared type when DM can test it (`var_setters::checkable`), else
+/// None (any value passes). The typed-locations sidecar trusts a guarded parameter only when this is Some (`ParamStatic`), so a kind the
+/// guard learns to check is trusted with no second change.
+pub(crate) fn guard_check(sem: &crate::sem::Sem, p: &dreammaker::ast::Parameter) -> Option<String> {
+    let declared = if p.var_type.type_path.is_empty() { String::new() } else { format!("/{}", p.var_type.type_path.join("/")) };
+    (!declared.is_empty() && crate::gens::var_setters::checkable(sem, &declared)).then_some(declared)
+}
+
+/// The plan dispatchers: each proc of a `PLANNED_HOMES` file whose `PLANNED_CALL()` calls by a name a plan row read from a proc-ref slot,
+/// as its DM proc constant, and the slot dispatchers among them (a `PLANNED_CALL()` of the proc's own proc-ref slot) with that slot's
+/// 1-based position, its receiver's position (0 for the calling proc's src) and the positions of the arguments it passes (None for
+/// `arglist()` of everything after the slot). A proc that also calls with a raw `call()` is no dispatcher. `text_of` gives a home file's text.
+/// A slot dispatcher: (proc, its slot's 1-based position, its receiver's position (0: the calling proc's src), the positions of the
+/// arguments it passes (None: `arglist()`), the position of the list parameter it passes as `arglist(L)`).
+pub(crate) type SlotDispatcher = (String, usize, usize, Option<Vec<usize>>, Option<usize>);
+
+pub(crate) fn plan_dispatchers(text_of: &dyn Fn(&str) -> Option<String>) -> (Vec<String>, Vec<SlotDispatcher>) {
+    let mut planned: Vec<String> = Vec::new();
+    // A slot dispatcher: a planned dispatcher whose `PLANNED_CALL()` calls its own proc-ref slot (`safe_call()`), with that slot's
+    // 1-based position. Its call is modelled at each call site, where the slot holds a `PROC_REF()` literal (the `proc_slots` lint).
+    // (dispatcher, its slot's position, its receiver's position: 0 when the receiver is the calling proc's src, as safe_call()'s is)
+    // and the arguments it passes: positions of its own parameters, or None for `arglist()` of everything after the slot or of one list
+    // parameter (then its position: `with_actor(actor, target, proc_ref, list/call_args)` passes `arglist(call_args)`)
+    let mut slot_sites: Vec<SlotDispatcher> = Vec::new();
+    // A proc that also calls with a raw `call()` is no plan dispatcher: the analysis could not tell that call from its planned ones.
+    let mut mixed: Vec<String> = Vec::new();
+    for home in PLANNED_HOMES {
+        let Some(text) = text_of(home) else { continue };
+        let mut def: Option<String> = None;
+        let mut params: Vec<String> = Vec::new();
+        let mut slot: Option<String> = None;
+        for line in text.lines() {
+            if line.starts_with('/') {
+                if let Some(i) = line.find('(') {
+                    def = Some(proc_literal(&line[..i]));
+                    params = top_level_params(&line[i + 1..]);
+                    slot = None;
+                }
+            }
+            let t = line.trim();
+            if let Some(rest) = t.strip_prefix("PROC_SLOT(") {
+                slot = Some(rest.trim_end_matches(')').trim().to_string());
+            }
+            if raw_call(t.split("//").next().unwrap_or("")) {
+                if let Some(d) = &def {
+                    mixed.push(d.clone());
+                }
+            }
+            if (line.contains("PLANNED_CALL(") || line.contains("PLANNED_CALL_GLOBAL(")) && !t.starts_with("//") {
+                if let Some(d) = &def {
+                    if !planned.contains(d) {
+                        planned.push(d.clone());
+                    }
+                    if let Some(s) = &slot {
+                        let margs: Vec<&str> = line.split("PLANNED_CALL(").nth(1).and_then(|a| a.split(')').next()).map(|a| a.split(',').map(str::trim).collect()).unwrap_or_default();
+                        let own = margs.iter().any(|x| x == s);
+                        if own {
+                            if let Some(i) = params.iter().position(|p| p == s) {
+                                let recv = margs.first().and_then(|r| params.iter().position(|p| p == r)).map_or(0, |r| r + 1);
+                                // The call's own arguments: `PLANNED_CALL(x, s)(a, b)`.
+                                let passed = line.split("PLANNED_CALL(").nth(1).and_then(|a| a.split_once(")(")).map(|(_, rest)| rest.split(')').next().unwrap_or("").to_string()).unwrap_or_default();
+                                let listed: Option<usize> = passed
+                                    .trim()
+                                    .strip_prefix("arglist(")
+                                    .map(|x| x.trim())
+                                    .and_then(|x| params.iter().position(|p| p == x))
+                                    .map(|j| j + 1);
+                                let pos: Option<Vec<usize>> = if passed.contains("arglist(") {
+                                    None
+                                } else {
+                                    Some(passed.split(',').map(str::trim).filter(|x| !x.is_empty()).filter_map(|x| params.iter().position(|p| p == x).map(|j| j + 1)).collect())
+                                };
+                                match slot_sites.iter_mut().find(|(p, _, _, _, _)| p == d) {
+                                    None => slot_sites.push((d.clone(), i + 1, recv, pos, listed)),
+                                    Some(e) => match (&mut e.3, pos) {
+                                        (Some(a), Some(b)) => {
+                                            for x in b {
+                                                if !a.contains(&x) {
+                                                    a.push(x);
+                                                }
+                                            }
+                                        }
+                                        (a, _) => *a = None,
+                                    },
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    planned.retain(|d| !mixed.contains(d));
+    slot_sites.retain(|(d, _, _, _, _)| !mixed.contains(d));
+    (planned, slot_sites)
 }
 
 /// Whether a code line calls with a raw `call(` (not `PLANNED_CALL(`, `call_named(`, ...).

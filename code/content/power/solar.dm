@@ -333,8 +333,7 @@ CAPABILITIES(/obj/item/solar_assembly)
 	rel_remove(src, nameof(connected_panels), P)
 	rel_remove(src, nameof(solar_pending), P) // leave the solar service's current pass
 
-/obj/machinery/power/solar_control/proc/get_connected_panels()
-	RETURN_TYPE(/list)
+/obj/machinery/power/solar_control/proc/get_connected_panels() as /list
 	return connected_panels
 
 /obj/machinery/power/solar_control/drain_power()

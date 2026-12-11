@@ -94,7 +94,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/schema)
 	return S
 
 /// A string no longer than max_len; sanitize = names a rule from the closed list.
-/proc/schema_text(max_len = null, sanitize = SANITIZE_NONE, default = null)
+/proc/schema_text(max_len = null, sanitize = SANITIZE_NONE as num, default = null)
 	var/datum/schema/S = new
 	S.kind = SCHEMA_TEXT
 	S.max_len = max_len
@@ -250,8 +250,7 @@ GLOBAL_VAR_INIT(schemas_built, FALSE)
 			declare_report("[type].[var_name]: the annotation's default [S.default] does not satisfy the schema ([problem[2] || "rejected"])")
 
 /// The schema of `type`'s var (the nearest ancestor that declares it), or null.
-/proc/schema_of(type, var_name)
-	RETURN_TYPE(/datum/schema)
+/proc/schema_of(type, var_name) as /datum/schema
 	if(!islist(GLOB?.schemas))
 		return null
 	if(!GLOB.schemas_built)
@@ -276,7 +275,7 @@ GLOBAL_VAR_INIT(schemas_built, FALSE)
  * request: an int refuses a fractional number there instead of rounding it.
  */
 PROC_SUMMARY(/proc/schema_check) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/schema_check(datum/schema/S, value, boundary = FALSE, datum/holder = null)
+/proc/schema_check(datum/schema/S, value, boundary = FALSE as num, datum/holder = null)
 	if(S.allow_null && isnull(value))
 		return list(null, null)
 	switch(S.kind)

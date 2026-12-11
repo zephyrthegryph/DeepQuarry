@@ -88,8 +88,7 @@ CAPABILITIES(/obj/machinery/hologram/holopad)
 
 /// The hologram this pad projects for `user`, or null. (Replaces LAZYACCESS(masters, user): masters
 /// is now a plain list of AIs, and the pad owns the holograms.)
-/obj/machinery/hologram/holopad/proc/hologram_of(mob/living/silicon/ai/user)
-	RETURN_TYPE(/obj/effect/overlay/aiholo)
+/obj/machinery/hologram/holopad/proc/hologram_of(mob/living/silicon/ai/user) as /obj/effect/overlay/aiholo
 	if(!user)
 		return null
 	for(var/obj/effect/overlay/aiholo/H as anything in holograms)

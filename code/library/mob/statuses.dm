@@ -134,8 +134,7 @@ GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
 	return GLOB.status_policies
 
 /// The policy of status `id`.
-/proc/status_policy(id)
-	RETURN_TYPE(/datum/status_policy)
+/proc/status_policy(id) as /datum/status_policy
 	var/datum/status_policy/P = status_policies()["[id]"]
 	if(!P)
 		CRASH("[id] is not a status")
@@ -178,7 +177,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 // ---------------------------------------------------------------- writing
 
 /// "Can't go below": the own dose lasts at least `amount` units from now. Never shortens.
-/mob/proc/status_at_least(id, amount)
+/mob/proc/status_at_least(id, amount) as num
 	var/datum/status_policy/P = status_policy(id)
 	amount = status_increase(P, amount)
 	if(amount <= 0)
@@ -195,7 +194,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 	return TRUE
 
 /// Exactly `amount` units from now for the own dose; 0 ends it (other sources' holds stay).
-/mob/proc/status_set(id, amount)
+/mob/proc/status_set(id, amount) as num
 	var/datum/status_policy/P = status_policy(id)
 	if(amount <= 0)
 		release(src, id, SRC_STATUS)
@@ -211,7 +210,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 
 /// Adds `amount` units to the own dose; negative shortens it, and at or below now ends it. An increase is admitted and scaled like
 /// status_at_least(); a capped status never exceeds its cap.
-/mob/proc/status_adjust(id, amount)
+/mob/proc/status_adjust(id, amount) as num
 	var/datum/status_policy/P = status_policy(id)
 	if(amount > 0)
 		amount = status_increase(P, amount)
@@ -263,7 +262,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 		call_named(src, P.on_increase)
 
 /// Admission of an increase: the immunity; an admitted one is announced (its notice) before it applies.
-/mob/proc/status_admit(datum/status_policy/P, amount)
+/mob/proc/status_admit(datum/status_policy/P, amount) as num
 	if(status_immune(P.id))
 		return FALSE
 	if(P.announce)
@@ -311,7 +310,7 @@ PROC_SUMMARY(/mob/proc/status_flipped) // vars[] / call() dispatcher: the walk c
 	return !!stat_value(M, STAT_GODMODE)
 
 /// Puts the mob in godmode. FALSE if it already was.
-/mob/proc/enable_godmode()
+/mob/proc/enable_godmode() as num
 	if(in_godmode(src))
 		return FALSE
 	hold(src, STAT_GODMODE, source = SRC_GODMODE)

@@ -48,12 +48,12 @@
 
 /// Puts `item` into `holder`'s place `slot_id`: the one transfer. TRUE when it is there now (or already was; a quantity move answers the units that
 /// landed), FALSE when refused (nothing changed; `actor` was told). See the header for the full contract.
-/proc/move_into(datum/holder, slot_id, datum/item, mob/actor = null, ledger_slot = null, force = FALSE, log = null, key = null, amount = null)
+/proc/move_into(datum/holder, slot_id, datum/item, mob/actor = null, ledger_slot = null, force = FALSE as num, log = null, key = null, amount = null)
 	var/result = move_into_attempt(holder, slot_id, item, actor, ledger_slot, force, log, key, amount)
 	return istype(result, /datum/act_refusal) ? FALSE : result
 
 /// move_into() that answers why: null when `item` is in `holder`'s `slot_id` now, else the refusal reason (text or a /datum/msg).
-/proc/move_into_reason(datum/holder, slot_id, datum/item, mob/actor = null, ledger_slot = null, force = FALSE, log = null, key = null, amount = null)
+/proc/move_into_reason(datum/holder, slot_id, datum/item, mob/actor = null, ledger_slot = null, force = FALSE as num, log = null, key = null, amount = null)
 	var/result = move_into_attempt(holder, slot_id, item, actor, ledger_slot, force, log, key, amount)
 	if(!istype(result, /datum/act_refusal))
 		return null
@@ -61,7 +61,7 @@
 	return refused.reason || /datum/msg/op/not_available
 
 /// The transfer itself: TRUE or the units that landed, or a /datum/act_refusal (its outcome says whether a hook refused or took the insert over).
-/proc/move_into_attempt(datum/holder, slot_id, datum/item, mob/actor = null, ledger_slot = null, force = FALSE, log = null, key = null, amount = null)
+/proc/move_into_attempt(datum/holder, slot_id, datum/item, mob/actor = null, ledger_slot = null, force = FALSE as num, log = null, key = null, amount = null)
 	if(!isdatum(holder) || QDELETED(holder) || !isdatum(item))
 		return act_refusal_of(ACT_REFUSED, "there is nowhere to put it")
 	var/atom/movable/thing = ismovable(item) ? item : null

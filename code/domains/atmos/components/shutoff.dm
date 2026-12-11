@@ -45,7 +45,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 	hide(1)
 	leaks_changed()
 
-/obj/machinery/atmospherics/valve/shutoff/proc/circuit_toggled(datum/act/op/A)
+/obj/machinery/atmospherics/valve/shutoff/proc/circuit_toggled(datum/act/op/A) as num
 	animate_toggle()
 	set_close_on_leaks(!close_on_leaks)
 	if(close_on_leaks)
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 /obj/machinery/atmospherics/valve/shutoff/proc/circuit_off(datum/act/A)
 	return close_on_leaks ? /datum/msg/shutoff/automatic : null
 
-/obj/machinery/atmospherics/valve/shutoff/proc/manual_toggled(datum/act/op/A)
+/obj/machinery/atmospherics/valve/shutoff/proc/manual_toggled(datum/act/op/A) as num
 	if(open)
 		close()
 	else

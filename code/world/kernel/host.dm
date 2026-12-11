@@ -186,7 +186,7 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 
 	return data
 
-/datum/controller/kernel/proc/ui_act_toggle_fast_update(datum/act/op/A)
+/datum/controller/kernel/proc/ui_act_toggle_fast_update(datum/act/op/A) as num
 	set_overview_fast_update(!overview_fast_update)
 	return TRUE
 
@@ -429,7 +429,7 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 /// Where the tick's `usage` went, as list(list("name", "usage"), ...) in percent of a tick: each hosted
 /// system, the engine's charged work (`charged_ms`, from the tick meter), the rest of the MC's
 /// own iteration, and what ran before the kernel this tick (perf_tick_start_usage).
-/datum/controller/kernel/proc/performance_tick_breakdown(usage, charged_ms = 0)
+/datum/controller/kernel/proc/performance_tick_breakdown(usage, charged_ms = 0 as num)
 	var/list/breakdown = list()
 	var/attributed_usage = 0
 	for(var/subsystem_name in perf_tick_breakdown)
@@ -508,7 +508,7 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 	var/real_last
 
 /// The walk of the last `seconds` of samples (or the last `count` samples), or null when there are none.
-/datum/controller/kernel/proc/performance_walk_begin(seconds, count)
+/datum/controller/kernel/proc/performance_walk_begin(seconds, count) as /datum/perf_window_walk
 	var/sample_count = count || min(perf_tick_usage.len, max(round(world.fps * seconds), 1))
 	sample_count = min(sample_count, perf_tick_usage.len)
 	if(!sample_count)
@@ -521,7 +521,7 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 	return W
 
 /// Reads samples for `budget_ms` (at least a few). TRUE when the window has been read to its end.
-/datum/controller/kernel/proc/performance_walk_step(datum/perf_window_walk/W, budget_ms)
+/datum/controller/kernel/proc/performance_walk_step(datum/perf_window_walk/W, budget_ms) as num
 	var/started = TICK_USAGE_REAL
 	var/oldest = perf_samples_total - perf_tick_usage.len + 1
 	if(W.next_pos < oldest)
@@ -621,7 +621,7 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 
 /// Attempts to dump our current profile info into a file, triggered if the MC thinks shit is going down
 /// Accepts a delay in deciseconds of how long ago our last dump can be, this saves causing performance problems ourselves
-/datum/controller/kernel/proc/AttemptProfileDump(delay)
+/datum/controller/kernel/proc/AttemptProfileDump(delay) as num
 	// Drift snapshots serialize BYOND's full proc profile synchronously. If the
 	// full profiler is not explicitly enabled, PROFILE_REFRESH can still return
 	// retained startup data and perform the expensive serialization anyway.

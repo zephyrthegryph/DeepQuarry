@@ -121,7 +121,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 		return get_step(holder, holder.dir)
 	return get_turf(holder)
 
-/datum/capability/lib/climb/proc/climb_over(datum/act/op/A)
+/datum/capability/lib/climb/proc/climb_over(datum/act/op/A) as num
 	var/atom/movable/holder = A.holder
 	var/mob/living/climber = A.actor
 	if(!istype(climber) || QDELETED(holder))

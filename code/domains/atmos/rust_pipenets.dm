@@ -150,7 +150,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		var/port_id = rust_new_pipe_port(src, index) // a numeric Rust port id, not an entity
 		rust_pipe_port_ids[index] = port_id
 
-/obj/machinery/atmospherics/proc/rust_register_pipe_topology(commit = TRUE)
+/obj/machinery/atmospherics/proc/rust_register_pipe_topology(commit = TRUE as num)
 	rust_allocate_pipe_ports()
 	rust_register_pipe_port_data()
 	rust_register_pipe_edges()
@@ -180,7 +180,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	for(var/edge_index = 1, edge_index < length(internal_edges), edge_index += 2)
 		SSair.rust_queue_pipe_operation(RUST_PIPE_OP_CONNECT, rust_pipe_port_ids[internal_edges[edge_index]], rust_pipe_port_ids[internal_edges[edge_index + 1]])
 
-/obj/machinery/atmospherics/proc/rust_set_physical_edges(enabled, commit = TRUE)
+/obj/machinery/atmospherics/proc/rust_set_physical_edges(enabled, commit = TRUE as num)
 	if(!length(rust_pipe_port_ids))
 		return
 	for(var/index = 1 to rust_pipe_port_count())
@@ -239,7 +239,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /// One topology edit (RUST_PIPE_OP_*), applied to the Rust network now;
 /// rust_commit_pending_pipenets() commits the batch and rebuilds wrappers.
 /// `first`/`second` are port handles (REMOVE_TO_MIXTURE: port, mixture handle).
-/datum/system/air/proc/rust_queue_pipe_operation(opcode, first, second = 0, volume = 0)
+/datum/system/air/proc/rust_queue_pipe_operation(opcode, first, second = 0 as num, volume = 0 as num)
 	rust_pipe_topology_dirty = TRUE
 	switch(opcode)
 		if(RUST_PIPE_OP_UPSERT)
@@ -271,7 +271,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /// `id` is the device's entity handle; SET uses `f1`/`f2` as the two port
 /// handles, SET_TURF `f1` the port and `f2` the turf's /datum/gas_mixture (its handle is checked against its generation). A device's
 /// flow(s) and valve are rows set through the generated component accessors.
-/datum/system/air/proc/rust_queue_device_operation(opcode, id, f1 = 0, f2 = 0)
+/datum/system/air/proc/rust_queue_device_operation(opcode, id, f1 = 0 as num, f2 = 0 as num)
 	switch(opcode)
 		if(RUST_DEVICE_OP_SET)
 			vg_pipe_device_set(id, f1, f2)
@@ -295,7 +295,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	SSvg.unbind_datum(machine, id)
 
 /// Whether `id` is one of this machine's device edges.
-/obj/machinery/atmospherics/proc/rust_owns_device(id)
+/obj/machinery/atmospherics/proc/rust_owns_device(id) as num
 	if(id == rust_device_id)
 		return TRUE
 	for(var/slot in rust_device_ids)
@@ -321,7 +321,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /// Registers (or replaces) `machine`'s device edge between its two ports
 /// `port_index_a`/`port_index_b` (1-based, `rust_pipe_port_ids` indices).
 /// Carries no flow law of its own: a single-edge device's law is its own Rust component on its entity (rust_device_binds_self()).
-/obj/machinery/atmospherics/proc/rust_set_device(port_index_a, port_index_b)
+/obj/machinery/atmospherics/proc/rust_set_device(port_index_a, port_index_b) as num
 	if(!rust_pipe_port_ids || port_index_a > length(rust_pipe_port_ids) || port_index_b > length(rust_pipe_port_ids))
 		return FALSE
 	if(!rust_ensure_device_id())
@@ -335,7 +335,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /// mixture `turf_air` faces (a vent pump or scrubber). Allocates a stable
 /// device id on first use. `device::VentPump`/`Scrubber`'s `a` side is the
 /// turf, so pass flow fields with that convention.
-/obj/machinery/atmospherics/proc/rust_set_turf_device(port_index, datum/gas_mixture/turf_air)
+/obj/machinery/atmospherics/proc/rust_set_turf_device(port_index, datum/gas_mixture/turf_air) as num
 	if(!rust_pipe_port_ids || port_index > length(rust_pipe_port_ids) || !turf_air)
 		return FALSE
 	// Space, walls and fixed-fabric turfs hand back a shared immutable vacuum
@@ -386,7 +386,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 
 /// `rust_set_device()`'s N-edge counterpart: registers (or replaces)
 /// `slot`'s device edge between ports `port_index_a`/`port_index_b`.
-/obj/machinery/atmospherics/proc/rust_set_device_n(slot, port_index_a, port_index_b)
+/obj/machinery/atmospherics/proc/rust_set_device_n(slot, port_index_a, port_index_b) as num
 	if(!rust_pipe_port_ids || port_index_a > length(rust_pipe_port_ids) || port_index_b > length(rust_pipe_port_ids))
 		return FALSE
 	var/id = rust_ensure_device_id_n(slot)
@@ -396,7 +396,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 
 /// A budget leg's flow: sets (creating on first
 /// use) `slot`'s one flow law.
-/obj/machinery/atmospherics/proc/rust_set_device_flow_n(slot, gases, rate_kind, rate, direction, stop_side = RUST_SIDE_A, stop_cmp = RUST_STOP_NONE, stop_kpa = 0, limit_side = RUST_SIDE_A, limit_cmp = RUST_STOP_NONE, limit_kpa = 0, group = 0, role = 0, ratio = 0, power_w = 0, efficiency = 1)
+/obj/machinery/atmospherics/proc/rust_set_device_flow_n(slot, gases, rate_kind, rate, direction, stop_side = RUST_SIDE_A, stop_cmp = RUST_STOP_NONE, stop_kpa = 0 as num, limit_side = RUST_SIDE_A, limit_cmp = RUST_STOP_NONE, limit_kpa = 0 as num, group = 0 as num, role = 0 as num, ratio = 0 as num, power_w = 0 as num, efficiency = 1 as num)
 	LAZYINITLIST(rust_device_ids)
 	var/id = rust_device_ids[slot]
 	if(!id)

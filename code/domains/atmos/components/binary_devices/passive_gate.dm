@@ -95,7 +95,7 @@
 
 //Radio remote control
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/set_frequency(new_frequency)
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_frequency(new_frequency as num)
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)
@@ -190,11 +190,11 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 		"last_flow_rate" = round(last_flow_rate*10),
 	)
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/valve_switched(datum/act/op/A)
+/obj/machinery/atmospherics/binary/passive_gate/proc/valve_switched(datum/act/op/A) as num
 	set_unlocked(!unlocked)
 	return OP_OK
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_regulate_mode(datum/act/op/A, mode)
+/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_regulate_mode(datum/act/op/A, mode) as num
 	switch(mode)
 		if("off")
 			set_regulate_mode(REGULATE_NONE)
@@ -223,7 +223,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 /obj/machinery/atmospherics/binary/passive_gate/proc/flow_limit(datum/act/A)
 	return air1.return_volume()
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_press(datum/act/op/A, press)
+/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_press(datum/act/op/A, press) as num
 	switch(press)
 		if("min")
 			set_target_pressure(0)

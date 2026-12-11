@@ -120,8 +120,7 @@
 
 /// The mixture a living mob inside this atom breathes and stands in, kept (so a watch on it stays valid), or null when there
 /// is none to watch: made up per breath, picked at random, or a container that hasn't said (the default).
-/atom/proc/air_watch_source(mob/living/L)
-	RETURN_TYPE(/datum/gas_mixture)
+/atom/proc/air_watch_source(mob/living/L) as /datum/gas_mixture
 	return null
 
 /turf/air_watch_source(mob/living/L)
@@ -181,7 +180,7 @@
 /// level (the body heat watch): the steps that read the air run now instead of on the next Life frame (up to
 /// LIFE_CYCLE away), so the first alert and the first damage tick come at once. Damage pacing stays on the Life
 /// cycle: this is one extra run at the change. One per tick: several crossings in the same tick run them once.
-/mob/living/proc/air_hazard_now(reason, breath = TRUE)
+/mob/living/proc/air_hazard_now(reason, breath = TRUE as num)
 	if(QDELETED(src) || !src.loc || src.transforming)
 		return
 	if(src.clock_rate_bio < 1)
@@ -347,7 +346,7 @@
 	air_watch_add(., CH_GAS_PRESSURE, list(S.hazard_low_pressure, S.warning_low_pressure, S.warning_high_pressure, S.hazard_high_pressure))
 
 /// The body temperature the environment levels are relative to, rounded to a kelvin (a change of it re-arms the watch).
-/mob/living/carbon/human/proc/air_watch_body_reference()
+/mob/living/carbon/human/proc/air_watch_body_reference() as num
 	return round(src.body_temperature(), 1)
 
 /// The atmos-adjacent turfs' air the plume temperature averages (life_environment_plume_temperature()).

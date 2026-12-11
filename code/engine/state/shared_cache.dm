@@ -49,7 +49,7 @@ SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 	/// entries (invalidate(), and a bounded cache's generation turn), so it stays bounded too.
 	var/list/interned
 
-/datum/shared_cache/New(name, build_proc, policy, max_entries, flags)
+/datum/shared_cache/New(name, build_proc, list/policy, max_entries as num, flags as num)
 	PROC_SLOT(build_proc)
 	src.name = name
 	builder = build_proc
@@ -161,7 +161,7 @@ PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the w
 	snapshots = null
 #endif
 
-/datum/shared_cache/proc/entry_count()
+/datum/shared_cache/proc/entry_count() as num
 	return length(store) + length(old) + length(falsy)
 
 /// Hits, or null when this build doesn't count them (release without -DSHARED_CACHE_STATS).
@@ -174,7 +174,7 @@ PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the w
 #endif
 
 /// Rough bytes: 24 per entry plus the contents of up to 64 sampled values, scaled.
-/datum/shared_cache/proc/approx_bytes()
+/datum/shared_cache/proc/approx_bytes() as num
 	if(!store)
 		resolve_store()
 	var/n = entry_count()

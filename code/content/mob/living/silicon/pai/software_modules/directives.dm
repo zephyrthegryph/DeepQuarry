@@ -22,7 +22,7 @@ CAPABILITIES(/datum/pai_software/directives)
 	return data
 
 /// The living carrier of the pAI (its card's holder, up to a few containers out), or null when nobody carries it.
-/datum/pai_software/directives/proc/dna_carrier(mob/living/silicon/pai/P)
+/datum/pai_software/directives/proc/dna_carrier(mob/living/silicon/pai/P) as /atom
 	var/atom/M = P.loc
 	var/count = 0
 	// Find the carrier

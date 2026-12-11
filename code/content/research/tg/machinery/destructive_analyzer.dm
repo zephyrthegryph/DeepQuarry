@@ -167,7 +167,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 	rped_recycler_ready = TRUE
 	play_sfx(get_turf(src), SFX_MACHINES_CHIME)
 
-/obj/machinery/rnd/destructive_analyzer/proc/get_silo_material_container_datum(verbose)
+/obj/machinery/rnd/destructive_analyzer/proc/get_silo_material_container_datum(verbose) as /datum/material_container
 	var/datum/material_container/materials = rmat.mat_container()
 	if(!materials)
 		if(verbose)
