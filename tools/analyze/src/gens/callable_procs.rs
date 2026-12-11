@@ -340,7 +340,7 @@ impl Generator for CallableProcs {
                         mixed.push(d.clone());
                     }
                 }
-                if line.contains("PLANNED_CALL(") && !t.starts_with("//") {
+                if (line.contains("PLANNED_CALL(") || line.contains("PLANNED_CALL_GLOBAL(")) && !t.starts_with("//") {
                     if let Some(d) = &def {
                         if !planned.contains(d) {
                             planned.push(d.clone());
@@ -426,7 +426,7 @@ fn top_level_params(rest: &str) -> Vec<String> {
 pub const GENERATED_FILE: &str = "code/engine/_generated/callable_procs.dm";
 
 /// The files whose procs may write `PLANNED_CALL()`: the plan dispatchers (the `open_call` lint's rule `planned`).
-pub const PLANNED_HOMES: &[&str] = &["code/engine/lifeforms/setup.dm", "code/engine/lifeforms/per_type.dm", "code/world/systems/atoms_init.dm", "code/engine/kernel/safe.dm", "code/engine/change/derived.dm", "code/engine/lifeforms/adjacency.dm", "code/library/datum/callback.dm"];
+pub const PLANNED_HOMES: &[&str] = &["code/engine/lifeforms/setup.dm", "code/engine/lifeforms/per_type.dm", "code/world/systems/atoms_init.dm", "code/engine/kernel/safe.dm", "code/engine/change/derived.dm", "code/engine/lifeforms/adjacency.dm", "code/library/datum/callback.dm", "code/host/helpers/sorts/__main.dm"];
 
 /// The DM constant of a proc defined by `def` (a definition line up to its `(`): `/T/x` is `/T/proc/x`.
 fn proc_literal(def: &str) -> String {

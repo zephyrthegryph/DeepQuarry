@@ -171,7 +171,7 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                                 _ => None,
                             },
                             Expression::Base { follow, .. } => match follow.last().map(|x| &x.elem) {
-                                Some(Follow::Field(_, n)) => fields.iter().find(|(_, f, _)| f == n.as_str()).map(|(_, f, _)| f.clone()),
+                                Some(Follow::Field(_, n)) => fields.iter().find(|(_, f, by)| f == n.as_str() && *by != *pname).map(|(_, f, _)| f.clone()),
                                 _ => None,
                             },
                             _ => None,
@@ -265,29 +265,75 @@ fn implicit_news<'a>(b: &'a Block, out: &mut Vec<(String, &'a [Expression], u32)
     }
 }
 
-/// The proc-ref slot fields: a var of a slot proc's type that the slot proc assigns from its slot (`delegate = proctocall` in
-/// `/datum/callback/New()`): (the type, the var, the slot proc's name). Nothing else may write one (the lint), and its by-name setter
-/// refuses every write (`gens/var_setters.rs`), so the field holds only what the slot was given.
+/// The proc-ref slot fields: a var that a slot proc assigns from its slot, its own (`delegate = proctocall` in `/datum/callback/New()`) or a
+/// typed local's (`sorter.cmp = cmp` in `sortTim()`): (the var's type, the var, the slot proc's name). Nothing else may write one (the
+/// lint), and its by-name setter refuses every write (`gens/var_setters.rs`), so the field holds its declared default or what a slot was given.
 pub fn slot_fields(tree: &Tree, sem: &crate::sem::Sem) -> Vec<(String, String, String)> {
     let slots = declared_slots(tree, sem);
-    let mut out = Vec::new();
+    let mut out: Vec<(String, String, String)> = Vec::new();
     for (pname, sp) in &slots {
-        for owner in sp.owners.iter().filter(|o| !o.is_empty()) {
-            let Some(t) = sem.ty(owner) else { continue };
+        for owner in &sp.owners {
+            let t = if owner.is_empty() { Some(sem.objtree.root()) } else { sem.ty(owner) };
+            let Some(t) = t else { continue };
             let Some(tp) = t.get().procs.get(pname.as_str()) else { continue };
             for v in &tp.value {
                 let Some(code) = v.code.as_ref() else { continue };
+                let mut locals: Vec<(String, String)> = Vec::new();
+                local_types(code, &mut locals);
                 crate::sem::ast::walk_block(code, &mut |e, _| {
                     let Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } = e else { return };
-                    let (Some(f), Some(r)) = (crate::sem::ast::as_ident(lhs), crate::sem::ast::as_ident(crate::sem::ast::strip_parens(rhs))) else { return };
-                    if sp.slots.iter().any(|(_, n)| n == r) && t.get_value(f).is_some() && !out.iter().any(|(o, x, _): &(String, String, String)| o == owner && x == f) {
-                        out.push((owner.clone(), f.to_string(), pname.clone()));
+                    let Some(r) = crate::sem::ast::as_ident(crate::sem::ast::strip_parens(rhs)) else { return };
+                    if !sp.slots.iter().any(|(_, n)| n == r) {
+                        return;
+                    }
+                    let field = match &**lhs {
+                        Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
+                            Term::Ident(f) if !owner.is_empty() && t.get_value(f).is_some() => Some((owner.clone(), f.to_string())),
+                            _ => None,
+                        },
+                        Expression::Base { term, follow } if follow.len() == 1 => match (&term.elem, &follow[0].elem) {
+                            (Term::Ident(x), Follow::Field(_, f)) => locals
+                                .iter()
+                                .find(|(n, _)| n == x.as_str())
+                                .filter(|(_, ty)| sem.var_decl(ty, f).is_some())
+                                .map(|(_, ty)| (ty.clone(), f.to_string())),
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    if let Some((o, f)) = field {
+                        if !out.iter().any(|(a, b, _)| *a == o && *b == f) {
+                            out.push((o, f, pname.clone()));
+                        }
                     }
                 });
             }
         }
     }
     out
+}
+
+/// The typed locals of a block, nested blocks included: (name, type path).
+fn local_types(b: &Block, out: &mut Vec<(String, String)>) {
+    for st in b.iter() {
+        let mut one = |name: &str, vt: &dreammaker::ast::VarType| {
+            if !vt.type_path.is_empty() {
+                out.push((name.to_string(), format!("/{}", vt.type_path.join("/"))));
+            }
+        };
+        match &st.elem {
+            Statement::Var(v) => one(&v.name, &v.var_type),
+            Statement::Vars(vs) => {
+                for v in vs.iter() {
+                    one(&v.name, &v.var_type);
+                }
+            }
+            _ => {}
+        }
+        for nb in crate::sem::ast::stmt_blocks(&st.elem) {
+            local_types(nb, out);
+        }
+    }
 }
 
 struct ProcSlots;
