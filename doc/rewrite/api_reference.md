@@ -290,6 +290,13 @@ Example: `grant(Tar, granted_verb(/mob/living/proc/ventcrawl), Tar)`, `code/cont
 Replaces / bans: `om_grant`, `DECLARE_VERB`.
 Notes: `what` is a capability id or `granted_verb(path)`.
 
+#### `cap_activation(holder, cap_id, selector)` and `cap_activation_make(holder, cap_id, selector)`
+Need: the type-level activation of a capability on one holder, to reach its state or its `/datum/cap_data`.
+Defined: `code/engine/declare/activation.dm:528`, `cap_activation_make` at `code/engine/declare/activation.dm:534`
+Example: `cap_activation(src, CAP_WRAPPED_SPECIES_FORM, null)` (a read), `cap_activation_make(src, CAP_WRAPPED_SPECIES_FORM, null)` (a write), `code/content/mob/living/carbon/human/species/species_shapeshift.dm:32`
+Replaces / bans: a `create` flag on the lookup.
+Notes: `cap_activation()` never attaches: a read (a draw, a condition, a getter) uses it and gets null while there is none. A writer that needs the record uses `cap_activation_make()`, which attaches it. A read through the making form takes in everything an attach reads, such as the holder's container ledger, so a draw would redraw on every move.
+
 ### Time as a value
 
 Choose by shape; section 18 lists why there are several.

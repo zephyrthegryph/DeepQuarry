@@ -317,7 +317,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 
 /// The graph state of E for a graph capability, made on first use. `create` makes the activation if E has none yet.
 /proc/graph_state(datum/E, cap_id = CAP_CONSTRUCTION, create = TRUE as num)
-	var/datum/activation/A = cap_activation(E, cap_id, null, create)
+	var/datum/activation/A = create ? cap_activation_make(E, cap_id, null) : cap_activation(E, cap_id, null)
 	if(!A)
 		return null
 	var/datum/cap_data/graph_state/S = cap_data(A)

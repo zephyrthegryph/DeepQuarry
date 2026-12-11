@@ -10,7 +10,7 @@ CAPABILITY_TYPE(wrapped_species_form, CAP_WRAPPED_SPECIES_FORM, /datum/capabilit
 	return /datum/cap_data/wrapped_species_form
 /datum/capability/lib/wrapped_species_form/on_holder_init(datum/act/eval/A)
 	var/mob/living/carbon/human/H = A.holder
-	var/datum/activation/activation = cap_activation(H, CAP_WRAPPED_SPECIES_FORM, null, TRUE)
+	var/datum/activation/activation = cap_activation_make(H, CAP_WRAPPED_SPECIES_FORM, null)
 	var/datum/cap_data/wrapped_species_form/S = cap_data(activation)
 	rel_set(S, nameof(S.holder), H)
 /datum/cap_data/wrapped_species_form
@@ -27,17 +27,17 @@ SETTER(/datum/cap_data/wrapped_species_form, bodytype)
 		GLOB.wrapped_species_by_ref[handle_of(holder)] = value
 	tracked_changed(src, nameof(bodytype))
 	return TRUE
-/mob/living/carbon/human/proc/wrapped_species_state(create = FALSE) as /datum/cap_data/wrapped_species_form
-	var/datum/activation/A = cap_activation(src, CAP_WRAPPED_SPECIES_FORM, null, create)
-	if(!A)
-		return null
-	var/datum/cap_data/wrapped_species_form/S = create ? cap_data(A) : A.data
+/// The wrapped form's record, or null while it has none. A read (the body's draw reads the bodytype through it): it never makes the record.
+/mob/living/carbon/human/proc/wrapped_species_state() as /datum/cap_data/wrapped_species_form
+	var/datum/activation/A = cap_activation(src, CAP_WRAPPED_SPECIES_FORM, null)
+	var/datum/cap_data/wrapped_species_form/S = A?.data
 	return S
 /mob/living/carbon/human/proc/wrapped_bodytype()
 	var/datum/cap_data/wrapped_species_form/S = wrapped_species_state()
 	return S?.bodytype
 /mob/living/carbon/human/proc/set_wrapped_bodytype(value)
-	var/datum/cap_data/wrapped_species_form/S = wrapped_species_state(TRUE)
+	var/datum/activation/A = cap_activation_make(src, CAP_WRAPPED_SPECIES_FORM, null)
+	var/datum/cap_data/wrapped_species_form/S = A ? cap_data(A) : null
 	return S ? S.set_bodytype(value) : FALSE
 
 /datum/species/shapeshifter

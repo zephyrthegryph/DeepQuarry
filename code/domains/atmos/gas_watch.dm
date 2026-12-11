@@ -46,7 +46,7 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 
 /// The watch record of `holder`, or null.
 /proc/gas_watch_data(datum/holder) as /datum/cap_data/gas_watch
-	var/datum/activation/act = cap_activation(holder, CAP_GAS_WATCH, null, TRUE)
+	var/datum/activation/act = cap_activation_make(holder, CAP_GAS_WATCH, null)
 	return act ? activation_data(act) : null
 
 /// The mixture the holder's watch is on now.
