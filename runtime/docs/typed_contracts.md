@@ -502,6 +502,7 @@ never builds the other rows.
 | one cached lookup per call | 6.1 s of 110.2 s | 4.6 s |
 | direct global initializers, bucketed tables, slots on the entry constructors | 1.38 s of 123.7 s | 0.67 s |
 | and `call_output()`, `adjacency()` as slots | **0.90 s** of 196.4 s | 0.30 s |
+| the second batch below (pinned to 2 cores) | **0.87 s** of 162.3 s | 0.26 s |
 
 The last boot ran on a loaded machine (196 s profiled for the same 127 s of CPU), which inflates every figure, the guard's included.
 What remains is `hook_call()` (0.32 s), `build_type_list()` (0.32 s, a builder reached through a shared cache, so its name is not a
@@ -520,7 +521,10 @@ judged at each `new` of it, a var initializer's included. The pathfinding search
 rows). The slot dispatchers' generated row gives the slot, the receiver and the arguments passed (`"<slot>:<receiver>:<args>"`), so
 `Interp::slot_site_call` calls the slot's procs on the right object with the right arguments. Left guarded: `then()`'s handler (its
 tables of handlers keyed by event: `container_events[event_path]`, `experiment_events[...]`), `type_list()`'s builder (reached through
-the shared cache's `arglist()`), and the truly external names (admin Call Proc, NTSL, SDQL, topic).
+the shared cache's `arglist()`), and the truly external names (admin Call Proc, NTSL, SDQL, topic). `loot_decl.hook` and
+`map_resolver_info.resolver` are filled from entry arguments, not from a slot, so they are not slot fields and stay writable by name.
+After the batch the solve leaves 101 by-name calls dynamic (from 245); 68 of them trace to `with_actor()`'s `arglist(args.Copy(4))`,
+the new first unknown. The guard's cost barely moved (the boot's guarded calls are `hook_call()`'s `then()` handlers).
 
 **Built after (lane 6, the same landing): change 7, a capability's callback field is a closed set of procs.** `fabricator.dm`'s
 `run.build_time = build_time ? call_named(M, build_time, D) : D.construction_time` was an unproven store (`typed_stores` baseline
