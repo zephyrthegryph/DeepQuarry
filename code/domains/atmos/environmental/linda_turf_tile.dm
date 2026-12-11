@@ -203,13 +203,15 @@ GLOBAL_VAR_INIT(air_turfs_registered_alone, 0)
 	air_update_turf(FALSE, FALSE)
 	return removed
 
-/turf/return_air() as /datum/gas_mixture
+/turf/return_air()
+	RETURN_TYPE(/datum/gas_mixture)
 	var/static/datum/gas_mixture/immutable/space/vacuum
 	if(!vacuum)
 		vacuum = new
 	return vacuum
 
-/turf/open/return_air() as /datum/gas_mixture
+/turf/open/return_air()
+	RETURN_TYPE(/datum/gas_mixture)
 	// After the /turf/simulated → /turf/open reparent, walls / dense / vacuum tiles
 	// are /turf/open subtypes with air = null. Stock /tg/ never hits this (walls are
 	// a separate /turf/closed type with no return_air), so its ~260 return_air()
