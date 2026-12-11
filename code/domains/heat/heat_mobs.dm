@@ -32,7 +32,7 @@
 
 /// Shifts this mob's body temperature by `amount` K, clamping the result to [min_temp, max_temp]: the joules it takes, booked under `source`.
 /// Returns the change applied.
-/mob/proc/adjust_bodytemperature(amount, min_temp = 0, max_temp = INFINITY, source = HEAT_SOURCE_METABOLISM)
+/mob/proc/adjust_bodytemperature(amount, min_temp = 0 as num, max_temp = INFINITY, source = HEAT_SOURCE_METABOLISM)
 	var/old = body_temperature()
 	var/target = clamp(old + amount, min_temp, max_temp)
 	if(target == old)

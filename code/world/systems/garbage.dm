@@ -420,7 +420,7 @@ SYSTEM_DEF(garbage)
 /// Should be treated as a replacement for the 'del' keyword.
 ///
 /// Datums passed to this will be given a chance to clean up references to allow the GC to collect them.
-/proc/qdel(datum/to_delete, force = FALSE)
+/proc/qdel(datum/to_delete, force = FALSE as num)
 	if(!istype(to_delete))
 		if(isnull(to_delete))
 			return

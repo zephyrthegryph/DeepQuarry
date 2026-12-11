@@ -18,7 +18,7 @@
 // its typed fields are not available: read the state the trigger changed, not the trigger).
 
 /// coalesce(interval): the part. The interval is a positive number of deciseconds or a PROC_REF.
-/proc/coalesce(interval, leading = FALSE)
+/proc/coalesce(interval, leading = FALSE as num)
 	if(!(istext(interval) && length(interval)) && (!isnum(interval) || interval <= 0))
 		declare_report("coalesce(): the interval must be a positive number of deciseconds or a PROC_REF, got [isnull(interval) ? "null" : "[interval]"]")
 		return null

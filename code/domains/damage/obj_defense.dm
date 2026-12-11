@@ -69,7 +69,7 @@
  *
  * * disassembled - TRUE means we cleanly took this atom apart using tools. FALSE means this was destroyed in a violent way
  */
-/obj/proc/atom_deconstruct(disassembled = TRUE)
+/obj/proc/atom_deconstruct(disassembled = TRUE as num)
 	PROTECTED_PROC(TRUE)
 
 	return
@@ -83,13 +83,13 @@
  *
  * * disassembled - TRUE means we cleanly took this atom apart using tools. FALSE means this was destroyed in a violent way
  */
-/obj/proc/handle_deconstruct(disassembled = TRUE)
+/obj/proc/handle_deconstruct(disassembled = TRUE as num)
 	SHOULD_CALL_PARENT(FALSE)
 
 	if(!(STATE_PEEK(src, obj_misc, obj_flags) & NO_DEBRIS_AFTER_DECONSTRUCTION))
 		atom_deconstruct(disassembled)
 
-/obj/proc/deconstruct(disassembled = TRUE)
+/obj/proc/deconstruct(disassembled = TRUE as num)
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	//allow objects to deconstruct themselves

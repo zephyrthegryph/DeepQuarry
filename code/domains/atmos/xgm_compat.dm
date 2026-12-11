@@ -42,7 +42,7 @@
 
 // XGM: adjust_gas_temp(gas_id, moles, temp) — add moles + their heat.
 // Weighted thermal energy: T_new = (n_old*T_old + n_new*T_new) / (n_old+n_new).
-/datum/gas_mixture/proc/adjust_gas_temp(gas_id, moles, temp, update = 1)
+/datum/gas_mixture/proc/adjust_gas_temp(gas_id, moles, temp, update = 1 as num)
 	if (moles <= 0)
 		return
 	var/datum/gas/gas_type = istext(gas_id) ? get_xgm_id_for_gas(gas_id) : gas_id
@@ -230,7 +230,7 @@
 // ZAS: /atom/movable.update_nearby_tiles() — was called whenever an object
 // moved or changed state that could affect zone connectivity. Now: republish
 // the turf's air-block mask, since this atom may block or unblock a face.
-/atom/movable/proc/update_nearby_tiles(need_rebuild = 0)
+/atom/movable/proc/update_nearby_tiles(need_rebuild = 0 as num)
 	var/turf/T = get_turf(src)
 	if(T && SSair?.initialized)
 		T.air_update_turf(TRUE, FALSE)
@@ -502,7 +502,7 @@ GLOBAL_DATUM_INIT(gas_data, /datum/xgm_gas_data, new())
 // catch calls on /turf (walls, untyped) so untyped turf var references compile.
 /turf/proc/lingering_fire()
 	return null
-/turf/proc/feed_lingering_fire(intensity = 1)
+/turf/proc/feed_lingering_fire(intensity = 1 as num)
 	return
 /turf/proc/create_fire(temp = T0C + 300)
 	return

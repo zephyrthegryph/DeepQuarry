@@ -2,7 +2,7 @@
 // Unit-aware simulation conditions. No library/content/provider subclass references.
 
 // Immutable flyweights: declarations own no temporary leaves.
-/proc/cond_measure(property, compare, value, unit, subject = "holder")
+/proc/cond_measure(property, compare, value, unit, subject = "holder" as text)
 	return entry_make(SIM_ENTRY_KIND, null, list("leaf_kind" = SIM_CONDITION_MEASURE, "subject" = subject, "property" = property, "compare" = compare, "value" = value, "unit" = unit))
 /proc/cond_compare(property, compare, other_property)
 	return entry_make(SIM_ENTRY_KIND, null, list("leaf_kind" = SIM_CONDITION_COMPARE, "subject" = "holder", "property" = property, "compare" = compare, "other_property" = other_property))
@@ -128,7 +128,7 @@ CAPABILITIES(/datum/simulation_condition)
 		return FALSE
 	return TRUE
 
-/datum/simulation_condition_compiler/proc/compile(spec, negate = FALSE)
+/datum/simulation_condition_compiler/proc/compile(spec, negate = FALSE as num)
 	rel_clear(src, nameof(scratch))
 	var/error_count = length(errors)
 	var/datum/simulation_condition/result

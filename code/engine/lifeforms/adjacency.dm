@@ -170,7 +170,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 
 /// Recomputes each held member once, oldest first; a recompute asked while draining joins the list. With `tick_checked`, stops when the tick is
 /// over budget and returns FALSE (call again); returns TRUE when the hold is drained and closed.
-/proc/adjacency_hold_drain(tick_checked = TRUE)
+/proc/adjacency_hold_drain(tick_checked = TRUE as num)
 	var/list/held = GLOB.adjacency_held
 	if(!held)
 		return TRUE
@@ -282,7 +282,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 
 /// Recomputes every adjacency() entry of `holder` now (a change the index cannot see: a material, a flip); with `neighbours`, the members it
 /// sees as well. The old update_connections(propagate) callers land here.
-/proc/adjacency_refresh(atom/holder, neighbours = FALSE)
+/proc/adjacency_refresh(atom/holder, neighbours = FALSE as num)
 	if(!holder?.adj_handle || QDELETED(holder))
 		return
 	var/datum/lifeform_plan/P = lifeform_plan_of(holder)

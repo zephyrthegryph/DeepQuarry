@@ -316,7 +316,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 	return /datum/cap_data/graph_state
 
 /// The graph state of E for a graph capability, made on first use. `create` makes the activation if E has none yet.
-/proc/graph_state(datum/E, cap_id = CAP_CONSTRUCTION, create = TRUE)
+/proc/graph_state(datum/E, cap_id = CAP_CONSTRUCTION, create = TRUE as num)
 	var/datum/activation/A = cap_activation(E, cap_id, null, create)
 	if(!A)
 		return null
@@ -338,7 +338,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 
 /// The history, seeded first when the instance was placed part-built: along the unique path from the graph's start, or the path `via` names.
 /// Seeded entries carry empty ledger entries, so undoing past the seed refunds nothing.
-/proc/graph_history(datum/E, cap_id = CAP_CONSTRUCTION, create = TRUE)
+/proc/graph_history(datum/E, cap_id = CAP_CONSTRUCTION, create = TRUE as num)
 	var/datum/cap_data/graph_state/S = graph_state(E, cap_id, create)
 	if(!S)
 		// A read of an instance that has taken no step yet: the seeded path of its placed stage, built without making the activation (a read never grants).

@@ -70,7 +70,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 
 /// The datum grants on `target` are stored on: a client's holder, or `target` itself.
 /// `create`: make a client's holder when it has none (grants); FALSE for reads and revokes.
-/proc/verb_grant_target(target, create = TRUE)
+/proc/verb_grant_target(target, create = TRUE as num)
 	if(!istype(target, /client))
 		return target
 	var/client/C = target

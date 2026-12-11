@@ -371,7 +371,7 @@ GLOBAL_VAR_INIT(air_turfs_registered_alone, 0)
 	///How much delta pressure is needed for us to move
 	var/pressure_resistance = 10 as num
 
-/atom/movable/proc/experience_pressure_difference(pressure_difference, direction, pressure_resistance_prob_delta = 0)
+/atom/movable/proc/experience_pressure_difference(pressure_difference, direction, pressure_resistance_prob_delta = 0 as num)
 	var/const/PROBABILITY_OFFSET = 25
 	var/const/PROBABILITY_BASE_PRECENT = 75
 	var/max_force = sqrt(pressure_difference) * (MOVE_FORCE_DEFAULT / 5)

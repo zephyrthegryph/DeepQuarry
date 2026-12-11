@@ -31,7 +31,7 @@
 // OWNER is a placeholder for the instance that does the creating: in starts_args, initial_contents(args =) and make_args() it becomes the holder; in
 // a make(..., x = OWNER) call it becomes `by =`.
 
-/proc/initial_contents(type, slot = null, count = 1, when = null, args = null, chance = null)
+/proc/initial_contents(type, slot = null, count = 1 as num, when = null, args = null, chance = null)
 	if(!ispath(type) && !istext(type) && !(istype(type, /datum/entry) && type:kind == "pick_one"))
 		declare_report("initial_contents(): the first argument is a type, a pick_one() or a PROC_REF, got [type]")
 		return null
@@ -72,7 +72,7 @@
 /// knows(LANGUAGE_X): the mob learns it at init. `language` may also be nameof(var) holding a language name or a list of them (a
 /// simple mob's `has_langs`): each is learned, in order; a null var teaches nothing. `speaks = FALSE` learns it without speaking it (a silicon's speech synthesizer leaves it out).
 /// `default = TRUE` makes it (the list's first) the mob's default language.
-/proc/knows(language, when = null, speaks = TRUE, default = FALSE)
+/proc/knows(language, when = null, speaks = TRUE as num, default = FALSE as num)
 	return entry_make(ENTRY_KNOWS, "knows:[language]", list("language" = language, "when" = when, "speaks" = !!speaks, "default" = !!default))
 
 /// starts_args with OWNER resolved to `holder` (a make_args() record becomes a copy with its values resolved and `by` the holder).
@@ -148,7 +148,7 @@
 	return null
 
 /// A language declaration is delivered by the mob implementation.
-/mob/proc/lifeform_learn(language, speaks = TRUE)
+/mob/proc/lifeform_learn(language, speaks = TRUE as num)
 	return null
 
 /// knows(..., default = TRUE): the mob speaks `language` when it names none.

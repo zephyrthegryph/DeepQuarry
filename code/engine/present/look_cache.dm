@@ -86,7 +86,7 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 
 /// The cache key of `A`'s next draw, or null when A is not cacheable now. `base` FALSE leaves the base vars (icon_state, dir, ...) out: the key of the
 /// vars the type's draw names alone, which is what the default-look stamp compares (a space turf's icon_state differs per turf and its draw reads none).
-/proc/look_cache_key(atom/A, base = TRUE)
+/proc/look_cache_key(atom/A, base = TRUE as num)
 	if(!GLOB.look_cache_on)
 		return null
 	var/list/names = CACHED_KEY(look_cache_vars_of, A.type, A)
@@ -245,7 +245,7 @@ GLOBAL_VAR_INIT(look_cost_all_ms, 0)
 	return 0
 
 /// Draw cost over every draw (mean and p95 ms) and the `top` types by time spent, as one line.
-/proc/look_cost_text(top = 5)
+/proc/look_cost_text(top = 5 as num)
 	var/draws = GLOB.look_cost_all_draws
 	var/list/all = look_cost_row()
 	var/list/ranked = list()
@@ -281,7 +281,7 @@ GLOBAL_ALIST_EMPTY(look_kinds)
 	row[kind]++
 
 /// The `top` types whose draws ran draw() most (everything but a served hit), with how each of their draws went: the types a boot should not be drawing.
-/proc/look_kinds_text(top = 12)
+/proc/look_kinds_text(top = 12 as num)
 	var/list/ranked = list()
 	for(var/type in GLOB.look_kinds)
 		var/list/row = GLOB.look_kinds[type]

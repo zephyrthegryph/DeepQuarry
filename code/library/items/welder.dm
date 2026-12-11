@@ -11,7 +11,7 @@
 MSG_DEF_SELF(welder/off, "Turn on the welding tool first!")
 
 /// A lit welding tool in hand, spending `fuel` units of it at the commit (the welder profile's wait, sound and verbs come with tool()).
-/proc/lit_welder(fuel = 1)
+/proc/lit_welder(fuel = 1 as num)
 	return list(tool(TOOL_WELDER), costs(RES_FUEL, fuel), needs(req_welder_lit()))
 
 /// The welding tool in hand is lit.

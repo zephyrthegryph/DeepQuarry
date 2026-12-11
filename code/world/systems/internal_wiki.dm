@@ -93,7 +93,7 @@ SYSTEM_DEF(internal_wiki)
 		if(cur_donation >= donation_goal) // Reached goal!
 			message_admins("Bingle donation goal reached! Winner was [get_highest_donor_name()] with [get_highest_donor_value()]") // TODO - Removed me for something actually interesting
 
-/datum/system/internal_wiki/proc/update_highest_donator(no_cache = FALSE)
+/datum/system/internal_wiki/proc/update_highest_donator(no_cache = FALSE as num)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	if(no_cache)

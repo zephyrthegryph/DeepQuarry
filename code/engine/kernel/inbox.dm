@@ -896,7 +896,7 @@ CAPABILITIES(/datum/system/input)
 /// Resolves one event now (from its arrival, or from the drain). `waited` events were queued: their wait is recorded.
 /// `on_arrival`: it is resolving in the call that received it, so a player's own input (not a driver-built one) cannot have gone
 /// stale since BYOND handed it over, and its gate is not asked.
-/datum/system/input/proc/run_event(datum/input_event/E, waited = TRUE, datum/kernel_latency/latency = null, on_arrival = FALSE)
+/datum/system/input/proc/run_event(datum/input_event/E, waited = TRUE as num, datum/kernel_latency/latency = null, on_arrival = FALSE as num)
 	latency ||= Kernel.latency_state || kernel_latency()
 	if(waited)
 		latency.record_input((world.time - E.arrived_time) / world.tick_lag)
@@ -950,7 +950,7 @@ CAPABILITIES(/datum/system/input)
 	usr = temp
 
 /// Phase K: serves the queues round-robin, each client's oldest first, under the input budget (one event at least).
-/datum/system/input/proc/drain_step(dt, unlimited = FALSE)
+/datum/system/input/proc/drain_step(dt, unlimited = FALSE as num)
 	if(op_now() >= next_lane_prune)
 		next_lane_prune = op_now() + 1 MINUTES
 		prune_lanes()

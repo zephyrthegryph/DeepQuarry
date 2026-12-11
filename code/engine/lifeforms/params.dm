@@ -49,7 +49,7 @@
 // an Initialize() that remains read it; when Initialize() has returned (an atom) or the init ran (a plain datum), the var goes back to its
 // compiled default, so the instance holds no reference to it.
 
-/proc/param(var_name, schema = null, default = null, required = FALSE, pos = null, apply = null, keep = TRUE, overrides = FALSE, early = FALSE)
+/proc/param(var_name, schema = null, default = null, required = FALSE as num, pos = null, apply = null, keep = TRUE as num, overrides = FALSE as num, early = FALSE as num)
 	if(!istext(var_name))
 		declare_report("param(): the var is nameof(var), got [var_name]")
 		return null

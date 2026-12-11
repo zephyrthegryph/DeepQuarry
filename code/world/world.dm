@@ -84,7 +84,7 @@ GLOBAL_VAR(restart_counter)
  * I'M NOT EVEN GOING TO TELL YOU WHERE IT'S CALLED FROM BECAUSE I'M DECLARING THAT FORBIDDEN KNOWLEDGE
  * SO HELP ME GOD IF I FIND ABSTRACTION LAYERS OVER THIS!
  */
-/world/proc/Genesis(tracy_initialized = FALSE) as /datum/controller/kernel
+/world/proc/Genesis(tracy_initialized = FALSE as num) as /datum/controller/kernel
 
 	if(!tracy_initialized)
 		Tracy = new
@@ -1007,7 +1007,7 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 	max_z_changed()
 
 // Call this to change world.fps, don't modify it directly.
-/world/proc/change_fps(new_value = 40)
+/world/proc/change_fps(new_value = 40 as num)
 	if(new_value <= 0)
 		CRASH("change_fps() called with [new_value] new_value.")
 	if(fps == new_value)

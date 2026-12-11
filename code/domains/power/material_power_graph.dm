@@ -64,7 +64,7 @@
 	return ((T.z - 1) * world.maxy + (T.y - 1)) * world.maxx + T.x
 
 /// `region_id`: the power region the cables are on (0 for a detached test overlay).
-/datum/material_power_graph/proc/build(list/cables, region_id = 0)
+/datum/material_power_graph/proc/build(list/cables, region_id = 0 as num)
 	vertices = list()
 	indices = alist()
 	edges = list()
@@ -433,7 +433,7 @@
 
 /// Heat exactly the energy debited for cable loss, apportioned by the solved
 /// I^2 R distribution. No thermal energy is minted by an accounting estimate.
-/datum/material_power_graph/proc/deposit_losses(joules, elapsed = 1)
+/datum/material_power_graph/proc/deposit_losses(joules, elapsed = 1 as num)
 	var/started = REALTIMEOFDAY
 	// Baseline station cable loss remains part of the power ledger, but does not
 	// become thousands of individually simulated heat reservoirs. Standard cable

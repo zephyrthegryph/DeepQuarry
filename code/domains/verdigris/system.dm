@@ -158,7 +158,7 @@
 
 /// Logs a frame that took NATIVE_SLOW_FRAME_MS or more with the Rust phases (`frame.us.<phase>`, microseconds) that grew since the
 /// previous slow frame: a multi-second frame names its phase here instead of showing as an anonymous native_step overrun.
-/datum/system/native/proc/report_slow_frame(vg_ms = 0)
+/datum/system/native/proc/report_slow_frame(vg_ms = 0 as num)
 	slow_frames++
 	if(abs(REALTIMEOFDAY - slow_log_minute_start) >= 1 MINUTES)
 		slow_log_minute_start = REALTIMEOFDAY
@@ -203,7 +203,7 @@
 
 /// Hands every record of `box` to its consumer, in emission order. A `budgeted` (paced) frame stops after NATIVE_DELIVERY_BUDGET_MS and keeps the
 /// rest for the next frame, which delivers it first; a hand-stepped frame (tests, drain()) delivers all of it.
-/datum/system/native/proc/deliver(list/box, budgeted = FALSE)
+/datum/system/native/proc/deliver(list/box, budgeted = FALSE as num)
 	var/started = TICK_USAGE_REAL
 	var/had_deferred = !!deferred_box
 	if(had_deferred)
@@ -290,7 +290,7 @@
 
 /// Logs the closed deferral streaks as one NATIVE_DELIVERY_DEFERRED line, at most once per NATIVE_DELIVERY_SUMMARY_INTERVAL (`force`: now).
 /// Called after the frame's time is taken, so the log write is never counted in, or stalls, the delivery it describes.
-/datum/system/native/proc/flush_deferral_summary(force = FALSE)
+/datum/system/native/proc/flush_deferral_summary(force = FALSE as num)
 	if(!summary_streaks)
 		return FALSE
 	if(!force && summary_logged_at && abs(REALTIMEOFDAY - summary_logged_at) < NATIVE_DELIVERY_SUMMARY_INTERVAL)
@@ -441,7 +441,7 @@ ACTION(native, kind, record, FIXED, notice = /datum/notice/native)
 /// entity number); `index` selects an element of an array field. Returns the stored value (Rust clamps or
 /// rejects). This is the one write door: a DM var that mirrors a field is TRACKED with a rust_push read,
 /// and its push_to_rust() calls this; a Rust-only field has one hand-written setter that calls it.
-/proc/native_write(E, key, value, index = -1)
+/proc/native_write(E, key, value, index = -1 as num)
 	var/entity = isnum(E) ? E : native_entity_of(E)
 	if(!entity)
 		return null
@@ -460,7 +460,7 @@ ACTION(native, kind, record, FIXED, notice = /datum/notice/native)
 
 /// The Rust-owned value of `key` (NATIVE_KEY) on `E` (a bound atom or an entity number), read through the
 /// frame's cache. `index` selects an element of an array field.
-/proc/native_read(E, key, index = 0)
+/proc/native_read(E, key, index = 0 as num)
 	var/entity = isnum(E) ? E : native_entity_of(E)
 	if(!entity)
 		return null

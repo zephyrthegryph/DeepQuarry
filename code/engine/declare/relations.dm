@@ -117,7 +117,7 @@
 	return entry_make("pick_one", null, list("weights" = weighted))
 
 /// Resolves a starts spec entry for holder D into a type path (or a list of paths) and the constructor arguments.
-/proc/starts_resolve(datum/D, datum/entry/spec, mapload = FALSE)
+/proc/starts_resolve(datum/D, datum/entry/spec, mapload = FALSE as num)
 	var/value = spec
 	var/list/ctor_args = null
 	if(spec.kind == "starts") // owns_one()/owns_many() wrap the spec with its starts_args; a legacy owns(starts = when()/pick_one()) passes it bare

@@ -106,7 +106,7 @@ GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
 	after(holder, every_interval(holder, E, A), GLOBAL_PROC_REF(activation_every_fire), key = activation_every_key(A, E), with = list(A, E), keeps_dead = TRUE)
 
 /// One run of an every(): the handler (unless the activation is shadowed or its when fails), then the next arming unless the handler ended the activation.
-/proc/activation_every_fire(datum/activation/A, datum/entry/E, dispatched = FALSE)
+/proc/activation_every_fire(datum/activation/A, datum/entry/E, dispatched = FALSE as num)
 	if(!A || !E || A.dead)
 		return
 	var/datum/holder = A.holder()
@@ -258,7 +258,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	phase -= round(phase)
 	return max(1 TICKS, round(interval * (TYPE_EVERY_PHASE_FLOOR + (1 - TYPE_EVERY_PHASE_FLOOR) * phase), 1 TICKS))
 
-/proc/type_every_schedule(datum/holder, datum/centry/C, index, phased = FALSE)
+/proc/type_every_schedule(datum/holder, datum/centry/C, index, phased = FALSE as num)
 	var/datum/entry/E = C.item
 	var/delay = every_interval(holder, E)
 	if(phased)
@@ -370,7 +370,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	return known
 
 /// One run of a type-level every(): the handler unless the gate fails, then the next arming. A parkable every() whose gate fails parks instead of re-arming.
-/proc/type_every_fire(datum/holder, datum/centry/C, index, dispatched = FALSE)
+/proc/type_every_fire(datum/holder, datum/centry/C, index, dispatched = FALSE as num)
 	if(!holder || QDELETED(holder) || !C)
 		return
 	var/datum/entry/E = C.item

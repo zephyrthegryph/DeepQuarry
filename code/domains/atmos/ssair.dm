@@ -258,7 +258,7 @@ SYSTEM_DEF(air)
 /// Test hook: runs `frames` gas frames to completion, deterministically (no
 /// wall clock), and dispatches their events like the frame does (the native
 /// system's drain()).
-/datum/system/air/proc/run_gas_frames(frames = 1)
+/datum/system/air/proc/run_gas_frames(frames = 1 as num)
 	gas_events_last = 0
 	gas_reactions_last = 0
 	gas_visuals_last = 0
@@ -268,7 +268,7 @@ SYSTEM_DEF(air)
 	gas_frames += frames
 	process_high_pressure_delta()
 
-/datum/system/air/proc/process_pipenets(resumed = FALSE)
+/datum/system/air/proc/process_pipenets(resumed = FALSE as num)
 	if (!resumed)
 		var/stage_timer = TICK_USAGE_REAL
 		rust_commit_pending_pipenets()
@@ -296,7 +296,7 @@ SYSTEM_DEF(air)
 // process_super_conductivity removed — LINDA's DM superconduction engine is
 // deleted; auxmos' Rust heat subsystem is not wired.
 
-/datum/system/air/proc/process_high_pressure_delta(resumed = FALSE)
+/datum/system/air/proc/process_high_pressure_delta(resumed = FALSE as num)
 	while (high_pressure_delta.len)
 		var/turf/open/T = high_pressure_delta[high_pressure_delta.len]
 		high_pressure_delta.len--
@@ -326,7 +326,7 @@ SYSTEM_DEF(air)
 
 ///Legacy API: a turf's air changed and should be reconsidered. Pushes its air
 ///ref to the Rust arena. (Was: add to the DM active-turf list.)
-/datum/system/air/proc/add_to_active(turf/open/activate, blockchanges = FALSE)
+/datum/system/air/proc/add_to_active(turf/open/activate, blockchanges = FALSE as num)
 	if(!activate)
 		return
 	// During mapload we can't register turfs whose air isn't set up yet; queue

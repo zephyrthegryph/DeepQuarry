@@ -248,7 +248,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 /// One-off power draw from the machine's area. The library's machine capabilities (fabricators) pay through these; the draw channel
 /// is the machine's own (`power_of`, code/content/machinery/machinery_power.dm).
 // DEPRECATED! - USE use_power_oneoff() instead!
-/obj/machinery/proc/use_power(amount, chan = -1) // defaults to power_channel
+/obj/machinery/proc/use_power(amount, chan = -1 as num) // defaults to power_channel
 	return src.use_power_oneoff(amount, chan);
 
 // This will have this machine have its area eat this much power next tick, and not afterwards. Do not use for continued power draw.

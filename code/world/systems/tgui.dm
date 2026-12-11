@@ -129,7 +129,7 @@ CAPABILITIES(/datum/system/tgui)
 	load_chunk_manifest()
 	load_window_geometry_manifest()
 
-/datum/system/tgui/proc/load_chunk_manifest(manifest_path = "tgui/public/tgui-chunk-manifest.json")
+/datum/system/tgui/proc/load_chunk_manifest(manifest_path = "tgui/public/tgui-chunk-manifest.json" as text)
 	chunk_manifest = null
 	chunk_files = null
 	if(fexists(manifest_path))
@@ -147,7 +147,7 @@ CAPABILITIES(/datum/system/tgui)
 				seen_files[filename] = TRUE
 				chunk_files += filename
 
-/datum/system/tgui/proc/load_window_geometry_manifest(manifest_path = "tgui/public/tgui-window-manifest.json")
+/datum/system/tgui/proc/load_window_geometry_manifest(manifest_path = "tgui/public/tgui-window-manifest.json" as text)
 	if(fexists(manifest_path))
 		var/raw = file2text(manifest_path)
 		if(raw)
@@ -604,7 +604,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return int The number of UIs closed.
  */
-/datum/system/tgui/proc/close_user_uis(mob/user, datum/src_object, logout = FALSE)
+/datum/system/tgui/proc/close_user_uis(mob/user, datum/src_object, logout = FALSE as num)
 	var/count = 0
 	if(length(user?.tgui_open_uis) == 0)
 		return count

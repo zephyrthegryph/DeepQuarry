@@ -21,7 +21,7 @@
 	var/login = FALSE as num
 
 /// A type_verbs() entry: the verb path itself, or with login = TRUE an entry the verb store applies at Login.
-/proc/type_verb(verb_path, login = FALSE)
+/proc/type_verb(verb_path, login = FALSE as num)
 	if(!login)
 		return verb_path
 	var/datum/type_verb/entry = new

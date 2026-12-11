@@ -381,7 +381,7 @@ CAPABILITIES(/turf)
 	for(var/obj/O in turf_contents_of_type(src, /obj))
 		O.hide(O.hides_under_flooring() && !is_plating())
 
-/turf/proc/AdjacentTurfs(check_blockage = TRUE)
+/turf/proc/AdjacentTurfs(check_blockage = TRUE as num)
 	. = list()
 	for(var/turf/T as anything in (trange(1,src) - src))
 		if(check_blockage)
@@ -391,7 +391,7 @@ CAPABILITIES(/turf)
 		else
 			. += T
 
-/turf/proc/CardinalTurfs(check_blockage = TRUE)
+/turf/proc/CardinalTurfs(check_blockage = TRUE as num)
 	. = list()
 	for(var/turf/T as anything in AdjacentTurfs(check_blockage))
 		if(T.x == src.x || T.y == src.y)
@@ -565,7 +565,7 @@ CAPABILITIES(/turf)
 /turf/proc/post_translate_B(turf/A)
 	return
 
-/turf/proc/add_vomit_floor(mob/living/M, toxvomit = NONE, purge = TRUE)
+/turf/proc/add_vomit_floor(mob/living/M, toxvomit = NONE as num, purge = TRUE as num)
 
 	var/obj/effect/decal/cleanable/vomit/V = new /obj/effect/decal/cleanable/vomit(src, contagion_copies(M.get_spreadable_contagions()))
 

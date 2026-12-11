@@ -80,7 +80,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 /// Takes a slot for D, which has none. Slot 0 is never a valid key: when no slot can be had (the table is spent, or D is past its slot
 /// release) this fails loudly. With `soft` (handle_of(), whose callers read null as "gone") it reports and returns 0; otherwise it
 /// throws, so no caller ever files state under slot 0 where unrelated datums would share it.
-/proc/slot_make(datum/D, soft = FALSE)
+/proc/slot_make(datum/D, soft = FALSE as num)
 	// The table holds D, so a datum that is past phase 5 (its slot already released) must not be named again: the new slot would keep it alive for good.
 	if(D.destroy_phase >= LIFECYCLE_PHASE_SLOTS_RELEASED)
 		lifecycle_report("SLOT: a [D.type] was named after its destroy transaction released its slot; the table would hold it for good")
@@ -303,7 +303,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 			. += id // the datum was freed with del(): the slot is still taken
 
 /// slot_leaks() by type: type text -> count. Logs one line per type (never a hard delete; the datum and its slot stay, so the holder can be found).
-/proc/slot_leak_report(log = TRUE)
+/proc/slot_leak_report(log = TRUE as num)
 	var/list/leaks = slot_leaks()
 	var/list/by_type = list()
 	for(var/id in leaks)

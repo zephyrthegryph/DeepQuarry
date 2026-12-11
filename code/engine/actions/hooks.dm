@@ -75,7 +75,7 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 /// then(PROC_REF(x), checks = /datum/act/y): calls x(datum/act/A). CAP_PROC(x) names a proc of the capability datum. `checks` is an op effect's declaration of the
 /// world action it starts (the op engine pre-checks it; a hook ignores it).
 /// `early` (an op effect only): the effect runs before the op's other effects, in declaration order among the early ones (a shock a touch takes first).
-/proc/then(handler, checks = null, early = FALSE)
+/proc/then(handler, checks = null, early = FALSE as num)
 	if(isnull(handler))
 		declare_report("then(): no handler: this part would run nothing") // a PROC_REF held in an unset var, say
 		return null

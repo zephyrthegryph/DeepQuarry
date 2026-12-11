@@ -15,7 +15,7 @@ GLOBAL_VAR_INIT(rx_timer_seq, 0)
  * unless `keeps_dead` is set: then it arrives as null.
  * `key`: names the timer; a pending timer of the same key on the same owner is replaced.
  */
-/proc/rx_after(datum/owner, delay, handler, key, clock = CLOCK_OWN, list/handler_args, keeps_dead = FALSE)
+/proc/rx_after(datum/owner, delay, handler, key, clock = CLOCK_OWN, list/handler_args, keeps_dead = FALSE as num)
 	if(!isnull(owner) && !isdatum(owner))
 		// DM does not check a typed parameter at runtime: a call written after(delay, handler, ...) lands its delay here as the owner.
 		stack_trace("after(): the owner must be a datum or null, got [owner] ([handler]); arguments are after(owner, delay, handler, ...)")
@@ -126,7 +126,7 @@ GLOBAL_VAR_INIT(rx_timer_seq, 0)
  *   The owner's own deletion always drops the call.
  * Returns the timer id (never store it in a var; use a key).
  */
-/proc/after(datum/owner, delay, handler, key = null, clock = CLOCK_OWN, list/with = null, keeps_dead = FALSE)
+/proc/after(datum/owner, delay, handler, key = null, clock = CLOCK_OWN, list/with = null, keeps_dead = FALSE as num)
 	return rx_after(owner, delay, handler, key, clock, with, keeps_dead)
 
 /// after() with the default (drop on a deleted datum argument) spelled out; kept for callers that name it.

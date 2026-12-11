@@ -19,7 +19,7 @@
 		return strip_name_tokens(text)
 	return text
 
-/proc/tgui_input_text(mob/user, message = "", title = "Text Input", default, max_length = MAX_TGUI_INPUT, multiline = FALSE, encode = TRUE, timeout = 0, prevent_enter = FALSE, ui_state = GLOB.tgui_always_state) // 130k limit due to chunking limit... if we need longer that needs fixing
+/proc/tgui_input_text(mob/user, message = "" as text, title = "Text Input" as text, default, max_length = MAX_TGUI_INPUT, multiline = FALSE as num, encode = TRUE as num, timeout = 0 as num, prevent_enter = FALSE as num, ui_state = GLOB.tgui_always_state) // 130k limit due to chunking limit... if we need longer that needs fixing
 	if (!istype(user))
 		if (istype(user, /client))
 			var/client/client = user

@@ -130,7 +130,7 @@
 /// Runs the due items of `phase`, in order. `lane` (phase P) restricts the run to that lane. `limit_abs` is the
 /// absolute tick usage to stay under; an item that runs out of budget mid-sweep resumes next pass. Returns TRUE
 /// when nothing was left unfinished. `now` is the time due dates are compared against (tests inject it).
-/datum/controller/kernel/proc/work_run_phase(phase, limit_abs, lane = 0, now)
+/datum/controller/kernel/proc/work_run_phase(phase, limit_abs, lane = 0 as num, now)
 	. = TRUE
 	if(work_dirty || !phase_items)
 		rebuild_work_graph()

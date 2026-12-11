@@ -132,7 +132,7 @@
 /// external part takes it. Internal parts (core, cooling) are only reached by
 /// their own afflictions or targeted injury. `skip_armour` for surges that
 /// bypass plating.
-/datum/body/simple/machine/robot/proc/pick_damageable_component(skip_armour = FALSE)
+/datum/body/simple/machine/robot/proc/pick_damageable_component(skip_armour = FALSE as num)
 	var/mob/living/silicon/robot/R = owner
 	if(!skip_armour)
 		var/datum/robot_component/armour = R.get_component(ROBOT_SLOT_ARMOUR)

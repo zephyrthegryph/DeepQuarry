@@ -180,7 +180,7 @@
 /// level (the body heat watch): the steps that read the air run now instead of on the next Life frame (up to
 /// LIFE_CYCLE away), so the first alert and the first damage tick come at once. Damage pacing stays on the Life
 /// cycle: this is one extra run at the change. One per tick: several crossings in the same tick run them once.
-/mob/living/proc/air_hazard_now(reason, breath = TRUE)
+/mob/living/proc/air_hazard_now(reason, breath = TRUE as num)
 	if(QDELETED(src) || !src.loc || src.transforming)
 		return
 	if(src.clock_rate_bio < 1)

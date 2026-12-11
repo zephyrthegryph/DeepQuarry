@@ -72,7 +72,7 @@
  *   is made instead, an instance in it makes nothing. A PROC_REF decides everything: it is called with the var's current value and
  *   returns what the var starts with (a type, a list of types, instances it made, or key = instance for an associative owns_many).
  */
-/proc/owns(var_name, policy = OWN_DELETE, policy_proc = null, if_var = null, else_policy = OWN_DELETE, keep_after_destroy = FALSE, pool_reset = FALSE, forward = FALSE, type = null, starts = null, is_list = FALSE, successor = null, successor_var = null)
+/proc/owns(var_name, policy = OWN_DELETE, policy_proc = null, if_var = null, else_policy = OWN_DELETE, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num, type = null, starts = null, is_list = FALSE as num, successor = null, successor_var = null)
 	if(policy == OWN_PRIVATE_COPY)
 		if(!isnull(starts))
 			CRASH("owns([var_name]): OWN_PRIVATE_COPY holds a prototype or a private copy of one; it has no starting occupant")
@@ -104,7 +104,7 @@
 /// The OWN_PRIVATE_COPY entry (rel_one/owns(policy = OWN_PRIVATE_COPY)): var_name holds a registered prototype or a
 /// private copy the holder owns (proto_private / proto_set). Teardown deletes private copies only. Internal: write
 /// `rel_one(nameof(v), kind = RELK_OWNED, policy = OWN_PRIVATE_COPY)`.
-/proc/proto(var_name, keep_after_destroy = FALSE, pool_reset = FALSE, forward = FALSE)
+/proc/proto(var_name, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num)
 	return _own_entry(var_name, list(OWNK_PROTO, null, null, null, FALSE, null, CLEAR, null, null), keep_after_destroy, pool_reset, forward)
 
 /**
@@ -123,13 +123,13 @@
  *   (draw, should_run, hidden_verbs, tgui_data, needs procs) read. While linked, a state_changed() of the
  *   target (every TRACKED setter raises one) marks the holder changed too.
  */
-/proc/rel_one(var_name, type = null, kind = null, back = null, other_deleted = CLEAR, on_unlink = null, keyed = null, keyed_target = null, list/watch = null, keep_after_destroy = FALSE, pool_reset = FALSE, forward = FALSE, policy = OWN_DELETE, starts = null)
+/proc/rel_one(var_name, type = null, kind = null, back = null, other_deleted = CLEAR, on_unlink = null, keyed = null, keyed_target = null, list/watch = null, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num, policy = OWN_DELETE, starts = null)
 	return _rel_kind_decl(var_name, FALSE, type, kind, back, other_deleted, on_unlink, keyed, keyed_target, watch, keep_after_destroy, pool_reset, forward, policy, starts)
 
 /// A list relation view: var_name lists any number of entities, each dropped when it dies. The
 /// options are rel_one()'s; with `back` naming this same var the membership is symmetric (linking
 /// A to B lists each in the other's var).
-/proc/rel_many(var_name, type = null, kind = null, back = null, other_deleted = CLEAR, on_unlink = null, keyed = null, keyed_target = null, list/watch = null, keep_after_destroy = FALSE, pool_reset = FALSE, forward = FALSE, policy = OWN_DELETE, starts = null)
+/proc/rel_many(var_name, type = null, kind = null, back = null, other_deleted = CLEAR, on_unlink = null, keyed = null, keyed_target = null, list/watch = null, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num, policy = OWN_DELETE, starts = null)
 	return _rel_kind_decl(var_name, TRUE, type, kind, back, other_deleted, on_unlink, keyed, keyed_target, watch, keep_after_destroy, pool_reset, forward, policy, starts)
 
 /**
@@ -169,7 +169,7 @@
 	E.keyed_key = key_var
 	return E
 
-/proc/_rel_decl(var_name, is_list, type, back, other_deleted, on_unlink, keyed, keyed_target, list/watch, keep_after_destroy, pool_reset, forward, unindexed = FALSE)
+/proc/_rel_decl(var_name, is_list, type, back, other_deleted, on_unlink, keyed, keyed_target, list/watch, keep_after_destroy, pool_reset, forward, unindexed = FALSE as num)
 	var/shape = RELS_PLAIN
 	if(back)
 		shape = (is_list && back == var_name) ? RELS_SYMMETRIC : RELS_PAIR
@@ -577,7 +577,7 @@ GLOBAL_VAR_INIT(own_field_full_paths, 0)
 /// (owns_one / owns_many with `starts =` for a starting occupant, ref_one / ref_many, a links() end) in the type's CAPABILITIES block, and
 /// the `rel_write_undeclared` lint holds the line statically (doc/rewrite/proposals/relations.md D1). Nothing is learned from a write.
 /// A var of another kind is reported and null is returned.
-/proc/own_entry_of_kind(datum/holder, var_name, kind, is_list = FALSE)
+/proc/own_entry_of_kind(datum/holder, var_name, kind, is_list = FALSE as num)
 	var/datum/own_table/T = own_table_of(holder)
 	var/list/entry = T.entries[var_name]
 	if(!entry)

@@ -172,7 +172,7 @@ CAPABILITIES(/datum/system/job)
 	if(debug_messages)
 		log_world("JOB DEBUG: [message]")
 
-/datum/system/job/proc/assign_role(mob/new_player/player, rank, latejoin = FALSE)
+/datum/system/job/proc/assign_role(mob/new_player/player, rank, latejoin = FALSE as num)
 	job_debug_message("Running AR, Player: [player], Rank: [rank], LJ: [latejoin]")
 	if(player && player.mind && rank)
 		var/datum/job/job = get_job(rank)
@@ -460,7 +460,7 @@ CAPABILITIES(/datum/system/job)
 
 /// The free roundstart landmarks for a job: the ones named for its title, else the ones named for one of its alt titles
 /// (maps name some landmarks for an alt title, such as "Barista").
-/datum/system/job/proc/roundstart_spawns_for(rank, datum/job/job, include_occupied = FALSE, list/candidates = null)
+/datum/system/job/proc/roundstart_spawns_for(rank, datum/job/job, include_occupied = FALSE as num, list/candidates = null)
 	var/list/exact = list()
 	var/list/by_alt = list()
 	for(var/obj/effect/landmark/start/sloc in (candidates || REGISTRY_MEMBERS(REGISTRY_LANDMARKS)))
@@ -472,7 +472,7 @@ CAPABILITIES(/datum/system/job)
 			by_alt += sloc
 	return length(exact) ? exact : by_alt
 
-/datum/system/job/proc/equip_rank(mob/living/carbon/human/human_mob, rank, joined_late = 0, announce = TRUE)
+/datum/system/job/proc/equip_rank(mob/living/carbon/human/human_mob, rank, joined_late = 0 as num, announce = TRUE as num)
 	if(!human_mob)
 		return null
 
@@ -916,7 +916,7 @@ CAPABILITIES(/datum/system/job)
 	var/cancel_answer
 
 /// Asks `answerer` (the pred, prey or carrier) to let `joiner` in; the joiner's do_late_spawn() runs again with the answer.
-/datum/system/job/proc/late_spawn_ask_consent(mob/new_player/joiner, mob/living/answerer, rank, list/answers, question, cancel_answer = null, timeout = 0)
+/datum/system/job/proc/late_spawn_ask_consent(mob/new_player/joiner, mob/living/answerer, rank, list/answers, question, cancel_answer = null, timeout = 0 as num)
 	open_request(joiner, /datum/prompt/choice/late_spawn_consent, TYPE_PROC_REF(/mob/new_player, late_spawn_consented), answerer = answerer, question = question, choices = list("No", "Yes"), rank = rank, answers = answers, cancel_answer = cancel_answer, timeout = timeout)
 
 /// Where a late joiner spawns. The vore and item spawnpoints ask the joiner first (the join op's questions, code/modules/tgui/modules/late_choices.dm,

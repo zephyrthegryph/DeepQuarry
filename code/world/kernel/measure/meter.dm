@@ -306,7 +306,7 @@ CAPABILITIES(/datum/tick_meter)
 // ---------------------------------------------------------------- the tick
 
 /// Closes the tick: `usage` is its percent of a tick at the end of the MC's run, `maptick` is world.map_cpu.
-/datum/tick_meter/proc/end_tick(usage, maptick, pre_usage = 0)
+/datum/tick_meter/proc/end_tick(usage, maptick, pre_usage = 0 as num)
 	var/overrun = usage > KM_OVERRUN_USAGE
 	total_ticks++
 	var/now_real = REALTIMEOFDAY
@@ -466,7 +466,7 @@ CAPABILITIES(/datum/tick_meter)
 
 /// Every held entry as list(tick, world time, usage, maptick, input ms, streak, list(top keys), list(top ms)),
 /// oldest first. Allocates: for admin surfaces and tests, never the tick path.
-/datum/tick_meter/proc/recorded_entries(overruns_only = FALSE)
+/datum/tick_meter/proc/recorded_entries(overruns_only = FALSE as num)
 	var/datum/km_systems/registry = km_systems()
 	var/list/out = list()
 	for(var/n in 1 to ring_count)

@@ -47,7 +47,7 @@ CAPABILITIES(/datum/rx_state)
 /// `destroying`: the destroy transaction's contents phase, which runs after
 /// phase 0 has marked the holder QDELETED and must still resolve a holder whose
 /// ledger was never built (an unmaterialized probe, a sealed kit).
-/proc/ledger_probe(atom/holder, destroying = FALSE) as /datum/ledger
+/proc/ledger_probe(atom/holder, destroying = FALSE as num) as /datum/ledger
 	READS_FROM(holder) // the ledger reflects this holder's containment state
 	if(!holder)
 		return null
@@ -74,7 +74,7 @@ CAPABILITIES(/datum/rx_state)
 GLOBAL_VAR_INIT(ledger_adopting, FALSE)
 
 /// ledger_probe()'s slow path: the ledger built if there is none, and synced.
-/proc/ledger_open(atom/holder, destroying = FALSE) as /datum/ledger
+/proc/ledger_open(atom/holder, destroying = FALSE as num) as /datum/ledger
 	var/datum/ledger/L = holder.containment_ledger()
 	if(!L)
 		var/list/defs = slot_defs_for(holder)
@@ -367,7 +367,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 		own_contents_exit(holder(), thing)
 
 /// Moves a thing already inside between two of the holder's slots.
-/datum/ledger/proc/reslot(atom/movable/thing, new_id, flags = 0)
+/datum/ledger/proc/reslot(atom/movable/thing, new_id, flags = 0 as num)
 	var/list/entry = entries[slot_known(thing)]
 	var/old_id = entry[LEDGER_E_SLOT]
 	if(old_id == new_id)
@@ -533,12 +533,12 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 /// qdel anything. Only called when `has_slot_hooks` is set. `flags` carries
 /// LEDGER_MOVE_FORCED and, during the destroy transaction's contents phase
 /// (L1 §3), LEDGER_MOVE_DESTROYING -- skip re-derivation work when it's set.
-/atom/movable/proc/on_slotted(atom/holder, slot_id, flags = 0)
+/atom/movable/proc/on_slotted(atom/holder, slot_id, flags = 0 as num)
 	return
 
 /// Called on `thing` right after it leaves `slot_id` on `holder`: from
 /// note_exit() and from reslot(). Same constraints and `flags` as on_slotted().
-/atom/movable/proc/on_unslotted(atom/holder, slot_id, flags = 0)
+/atom/movable/proc/on_unslotted(atom/holder, slot_id, flags = 0 as num)
 	return
 
 // ---- Keyed slots (J4) ----

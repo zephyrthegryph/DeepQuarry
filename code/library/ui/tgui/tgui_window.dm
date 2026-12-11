@@ -474,7 +474,7 @@
  *
  * optional can_be_suspended bool
  */
-/datum/tgui_window/proc/close(can_be_suspended = TRUE)
+/datum/tgui_window/proc/close(can_be_suspended = TRUE as num)
 	last_sent = null
 	if(!reachable())
 		abort_open("closed without a client")
@@ -631,7 +631,7 @@
  *
  * required inline_html string HTML to inject
  */
-/datum/tgui_window/proc/replace_html(inline_html = "")
+/datum/tgui_window/proc/replace_html(inline_html = "" as text)
 	client() << output(url_encode(inline_html), is_browser \
 		? "[id]:replaceHtml" \
 		: "[id].browser:replaceHtml")

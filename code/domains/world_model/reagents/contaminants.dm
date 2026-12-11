@@ -113,7 +113,7 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 
 /// The rows of a window's reagent listing: name, id, volume and `contaminant` (TRUE for an impurity, which the window draws grey), contaminants last. With
 /// `describe` each row also carries the reagent's catalogue line.
-/datum/reagents/proc/ui_rows(describe = FALSE)
+/datum/reagents/proc/ui_rows(describe = FALSE as num)
 	var/list/rows = list()
 	for(var/datum/reagent/R as anything in listed_reagents())
 		var/list/row = list("name" = R.name, "id" = R.id, "volume" = R.volume, "contaminant" = istype(R, /datum/reagent/contaminant))
@@ -124,7 +124,7 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 
 /// Adds `amount` units in all of the stock `id` together with the contaminants of `profile` (contaminant id -> units per unit of stock, chem_source_profile(); null
 /// for none): the impurities are taken out of the `amount`, never added to it, so the holder gains `amount` units (as much as fits). Returns the units added.
-/datum/reagents/proc/add_sourced_reagent(id, amount, list/profile, data = null, safety = 0)
+/datum/reagents/proc/add_sourced_reagent(id, amount, list/profile, data = null, safety = 0 as num)
 	var/scale = 1
 	for(var/contaminant_id in profile)
 		scale += profile[contaminant_id]
@@ -157,7 +157,7 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 /// come with each unit of stock, or null for a reagent that cannot carry impurities or a Reagent-grade source. Deterministic for the round seed (round_seed(),
 /// md5 streams, never rand_seed()) and the key: the same source always rolls the same profile, two sources differ. The units are what makes the mixture the
 /// grade asked for: stock and its contaminants together fall in the grade's purity band.
-/proc/chem_source_profile(reagent_id, source_key = "", grade = GRADE_STANDARD)
+/proc/chem_source_profile(reagent_id, source_key = "" as text, grade = GRADE_STANDARD)
 	var/datum/reagent/def = SSchemistry.ready().chemical_reagents[reagent_id]
 	if(!def || !def.source_contaminable() || grade >= GRADE_REAGENT)
 		return null

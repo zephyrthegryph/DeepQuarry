@@ -777,7 +777,7 @@ CAPABILITIES(/datum/work_item/sequence)
 /// Clears the sleep bit of position `i`. With `precheck` the step is asked should_run() before it next runs (a
 /// wake by a read: FALSE sends it back to sleep); without, it runs (a rewake: its work drifts with time, which no read
 /// announces). While a frame runs the wake waits in `pending` until it ends. Returns TRUE when the step woke now.
-/proc/seq_wake_pos(datum/seq_state/state, i, precheck = TRUE)
+/proc/seq_wake_pos(datum/seq_state/state, i, precheck = TRUE as num)
 	var/w = SEQ_WORD(i)
 	var/bit = SEQ_BIT(i)
 	if(!(state.bits[w] & bit))
@@ -1066,7 +1066,7 @@ CAPABILITIES(/datum/work_item/sequence)
 	return jointext(parts, "; ")
 
 /// Logs a missed wake, fails the unit test run (unless `expected`), and wakes the step. Returns the message.
-/datum/sequence/proc/report_missed(datum/E, datum/seq_step/S, expected = FALSE)
+/datum/sequence/proc/report_missed(datum/E, datum/seq_step/S, expected = FALSE as num)
 	var/datum/seq_state/state = SEQ_STATE_OF(E, idx)
 	missed++
 	var/changed = null
@@ -1092,7 +1092,7 @@ CAPABILITIES(/datum/work_item/sequence)
 /// Audits a sample of every sequence's parked members and of its awake members with a sleeping step. A miss is
 /// logged, fails the unit test run and wakes the step. Returns the messages. Runs with the pipeline audit (same
 /// interval, config flag and admin verb: SSbehaviours.audit_step()).
-/proc/seq_audit(parked_sample = SEQ_AUDIT_PARKED_SAMPLE, awake_sample = SEQ_AUDIT_AWAKE_SAMPLE, expected = FALSE)
+/proc/seq_audit(parked_sample = SEQ_AUDIT_PARKED_SAMPLE, awake_sample = SEQ_AUDIT_AWAKE_SAMPLE, expected = FALSE as num)
 	. = list()
 	for(var/datum/sequence/seq as anything in sequence_all())
 		var/list/sample = list()

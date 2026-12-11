@@ -42,7 +42,7 @@ GLOBAL_VAR_INIT(ai_trace_all, FALSE)
 	return get_turf(holder) != was
 
 /// One step away from `threat`, up to `distance` tiles of room (what step_away() did), through the step op.
-/datum/ai_brain/proc/act_step_away(atom/threat, distance = 0)
+/datum/ai_brain/proc/act_step_away(atom/threat, distance = 0 as num)
 	if(!holder || !threat)
 		return FALSE
 	var/turf/away = get_step_away(holder, threat, distance)
@@ -77,7 +77,7 @@ GLOBAL_VAR_INIT(ai_trace_all, FALSE)
 	return primary_threat
 
 /// The first step of a path to `goal` (a turf or atom), asking the path system for one when none is cached; null when there is none yet.
-/datum/ai_brain/proc/path_to(atom/goal, get_to = 1)
+/datum/ai_brain/proc/path_to(atom/goal, get_to = 1 as num)
 	if(!goal || !holder)
 		return null
 	if(!smart_step_toward(goal, get_to) && !length(planned_path))

@@ -304,7 +304,7 @@
 	// set_dir(direct) //Don't think this is necessary
 
 ///Called after a successful Move(). By this point, we've already moved
-/atom/movable/proc/Moved(atom/old_loc, direction, forced = FALSE, movetime)
+/atom/movable/proc/Moved(atom/old_loc, direction, forced = FALSE as num, movetime)
 	// BYOND turns a mover natively on Move(), bypassing set_dir(): publish the dir a drawn atom now shows, only when it changed.
 	if((rx?.look_key || rel_watchers) && dir != rx?.look_seen_dir)
 		rx_of(src).look_seen_dir = dir
@@ -624,7 +624,7 @@ ACTION(movable_impact, atom/hit_atom, datum/throwingdatum, FIXED, notice = /datu
 		var/turf/T = hit_atom
 		T.hitby(src, throwingdatum)
 
-/atom/movable/proc/throw_at(atom/target, range, speed, mob/thrower, spin = TRUE, then = null, datum/then_owner = null, list/then_with = null) //If this returns FALSE then then_owner.then() will not be called.
+/atom/movable/proc/throw_at(atom/target, range, speed, mob/thrower, spin = TRUE as num, then = null, datum/then_owner = null, list/then_with = null) //If this returns FALSE then then_owner.then() will not be called.
 	. = TRUE
 	if (!target || speed <= 0 || QDELETED(src) || (target.z != src.z))
 		return FALSE
@@ -879,7 +879,7 @@ CAPABILITIES(/atom/movable/overlay)
 	STATE_SET(src, movable_misc, listening_recursive, set_to)
 
 ///Returns a list of all locations (except the area) the movable is within.
-/proc/get_nested_locs(atom/movable/atom_on_location, include_turf = FALSE)
+/proc/get_nested_locs(atom/movable/atom_on_location, include_turf = FALSE as num)
 	. = list()
 	var/atom/location = atom_on_location.loc
 	var/turf/our_turf = get_turf(atom_on_location)

@@ -67,7 +67,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 /// deleted before the timer fires, or already deleted when it is scheduled, is passed as null and the
 /// call runs. FALSE (the default): the call is dropped, and an already-deleted argument is
 /// refused up front (returns 0).
-/proc/timer_schedule_list(datum/E, delay, proc_ref, list/call_args, nulls_for_gone = FALSE, owner_first = FALSE)
+/proc/timer_schedule_list(datum/E, delay, proc_ref, list/call_args, nulls_for_gone = FALSE as num, owner_first = FALSE as num)
 	if(isnull(E))
 		E = timer_global_owner()
 	else if(!isdatum(E))

@@ -15,7 +15,7 @@
 	var/turf/T = get_turf(A)
 	return T ? T.loc : null
 
-/proc/get_area_name(atom/X, format_text = FALSE)
+/proc/get_area_name(atom/X, format_text = FALSE as num)
 	var/area/A = isarea(X) ? X : get_area(X)
 	if(!A)
 		return null
@@ -73,7 +73,7 @@
 /proc/isNotAdminLevel(level)
 	return !isAdminLevel(level)
 
-/proc/circlerange(atom/center,radius=3)
+/proc/circlerange(atom/center,radius=3 as num)
 
 	var/turf/centerturf = get_turf(center)
 	if(!centerturf)
@@ -89,7 +89,7 @@
 
 	return turfs
 
-/proc/circleview(atom/center,radius=3)
+/proc/circleview(atom/center,radius=3 as num)
 
 	var/turf/centerturf = get_turf(center)
 	if(!centerturf)
@@ -105,7 +105,7 @@
 
 	return atoms
 
-/proc/trange(rad = 0, turf/centre = null) //alternative to range (ONLY processes turfs and thus less intensive)
+/proc/trange(rad = 0 as num, turf/centre = null) //alternative to range (ONLY processes turfs and thus less intensive)
 	if(!centre)
 		return
 
@@ -121,7 +121,7 @@
 
 	return dist
 
-/proc/circlerangeturfs(atom/center,radius=3)
+/proc/circlerangeturfs(atom/center,radius=3 as num)
 
 	var/turf/centerturf = get_turf(center)
 	if(!centerturf)
@@ -157,7 +157,7 @@
 // It will keep doing this until it checks every content possible. This will fix any problems with mobs, that are inside objects,
 // being unable to hear people due to being in a box within a bag.
 
-/proc/recursive_content_check(atom/O,  list/L = list(), recursion_limit = 3, client_check = 1, sight_check = 1, include_mobs = 1, include_objects = 1, ignore_show_messages = 0)
+/proc/recursive_content_check(atom/O,  list/L = list(), recursion_limit = 3 as num, client_check = 1 as num, sight_check = 1 as num, include_mobs = 1 as num, include_objects = 1 as num, ignore_show_messages = 0 as num)
 
 	if(!recursion_limit)
 		return L
@@ -187,7 +187,7 @@
 
 // Returns a list of mobs and/or objects in range of R from source. Used in radio and say code.
 
-/proc/get_mobs_or_objects_in_view(R, atom/source, include_mobs = 1, include_objects = 1)
+/proc/get_mobs_or_objects_in_view(R, atom/source, include_mobs = 1 as num, include_objects = 1 as num)
 
 	var/turf/T = get_turf(source)
 	var/list/hear = list()
@@ -216,7 +216,7 @@
 // then adds additional mobs or objects if they are in range 'smartly',
 // based on their presence in lists of players or registered objects
 // Type: 1-audio, 2-visual, 0-neither
-/proc/get_mobs_and_objs_in_view_fast(turf/T, range, type = 1, remote_ghosts = TRUE)
+/proc/get_mobs_and_objs_in_view_fast(turf/T, range, type = 1 as num, remote_ghosts = TRUE as num)
 	var/list/mobs = list()
 	var/list/objs = list()
 
@@ -270,7 +270,7 @@
 
 	return list("mobs" = mobs, "objs" = objs)
 
-/proc/inLineOfSight(X1,Y1,X2,Y2,Z=1,PX1=16.5,PY1=16.5,PX2=16.5,PY2=16.5)
+/proc/inLineOfSight(X1,Y1,X2,Y2,Z=1 as num,PX1=16.5 as num,PY1=16.5 as num,PX2=16.5 as num,PY2=16.5 as num)
 	var/turf/T
 	if(X1==X2)
 		if(Y1==Y2)
@@ -380,7 +380,7 @@
 
 
 // Will return a list of active candidates. It increases the buffer 5 times until it finds a candidate which is active within the buffer.
-/proc/get_active_candidates(buffer = 1)
+/proc/get_active_candidates(buffer = 1 as num)
 
 	var/list/candidates = list() //List of candidate KEYS to assume control of the new larva ~Carn
 	var/i = 0
@@ -407,7 +407,7 @@
 		i++
 	return candidates
 
-/proc/ScreenText(obj/O, maptext="", screen_loc="CENTER-7,CENTER-7", maptext_height=480, maptext_width=480)
+/proc/ScreenText(obj/O, maptext="" as text, screen_loc="CENTER-7,CENTER-7", maptext_height=480 as num, maptext_width=480 as num)
 	if(!isobj(O))	O = new /atom/movable/screen/text()
 	O.maptext = maptext
 	O.maptext_height = maptext_height
@@ -415,7 +415,7 @@
 	O.screen_loc = screen_loc
 	return O
 
-/proc/Show2Group4Delay(obj/O, list/group, delay=0)
+/proc/Show2Group4Delay(obj/O, list/group, delay=0 as num)
 	if(!isobj(O))	return
 	if(!group)	group = GLOB.clients
 	for(var/client/C in group)
@@ -584,7 +584,7 @@
 	return temps
 
 ///Flash the window of a player
-/proc/window_flash(client/flashed_client, ignorepref = FALSE)
+/proc/window_flash(client/flashed_client, ignorepref = FALSE as num)
 	if(ismob(flashed_client))
 		var/mob/player_mob = flashed_client
 		if(player_mob.client)
@@ -618,7 +618,7 @@
 // It will keep doing this until it checks every content possible. This will fix any problems with mobs, that are inside objects,
 // being unable to hear people due to being in a box within a bag.
 
-/proc/recursive_mob_check(atom/O,  list/L = list(), recursion_limit = 3, client_check = 1, sight_check = 1, include_radio = 1)
+/proc/recursive_mob_check(atom/O,  list/L = list(), recursion_limit = 3 as num, client_check = 1 as num, sight_check = 1 as num, include_radio = 1 as num)
 
 	if(!recursion_limit)
 		return L
@@ -645,7 +645,7 @@
 // The old system would loop through lists for a total of 5000 per function call, in an empty server.
 // This new system will loop at around 1000 in an empty server.
 
-/proc/get_mobs_in_view(R, atom/source, include_clientless = FALSE)
+/proc/get_mobs_in_view(R, atom/source, include_clientless = FALSE as num)
 	// Returns a list of mobs in range of R from source. Used in radio and say code.
 
 	var/turf/T = get_turf(source)
@@ -681,7 +681,7 @@
 		return loc_check
 	return null
 
-/proc/get_all_prey_recursive(mob/living/L, client_check = 1)			// returns all prey inside the target as well all prey of target's prey, as well as all prey inside target's prey, etc.
+/proc/get_all_prey_recursive(mob/living/L, client_check = 1 as num)			// returns all prey inside the target as well all prey of target's prey, as well as all prey inside target's prey, etc.
 	var/list/result = list()
 
 	if(!istype(L) || !(L.vore_organs) || !(length(L.vore_organs)))

@@ -295,7 +295,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 /// silent = TRUE refuses without telling the actor anything (a guard the old code refused with a bare return FALSE): the reason is the empty message.
 /// Silence is only the missing chat message; whether the Menu hides the row is `fails`, which a silent req() defaults to FAILS_HIDDEN (a guard that says nothing
 /// has no reason to show greyed) and `fails = FAILS_GREYED` overrides.
-/proc/req(what, of = ON_HELD, because = null, id = null, silent = FALSE, fails = null)
+/proc/req(what, of = ON_HELD, because = null, id = null, silent = FALSE as num, fails = null)
 	if(silent && isnull(because))
 		because = /datum/msg/req_silent
 	if(silent && isnull(fails))
@@ -348,7 +348,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	part_name = "req_is"
 
 /// req_is(KEY, value = TRUE, because =): the key's value is `value` (a boolean key is truthy or not).
-/proc/req_is(key, value = TRUE, because = null, of = ON_HOLDER, id = null, fails = null)
+/proc/req_is(key, value = TRUE as num, because = null, of = ON_HOLDER, id = null, fails = null)
 	return req_fails_wrap(part_make(/datum/entry/part/req/is, list("key" = key, "value" = value, "because" = because, "of" = of, "id" = id)), fails)
 
 /// req_stage(KEY, value): the key is exactly `value` (a stage of stages(), code/library/structures/stages.dm). req_is() reads TRUE and FALSE as
@@ -442,7 +442,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return FALSE
 
 /// req_capable(ignoring = ...): the actor can act now (no stun, restraint, absorption).
-/proc/req_capable(ignoring = 0, fails = null)
+/proc/req_capable(ignoring = 0 as num, fails = null)
 	return req_fails_wrap(part_make(/datum/entry/part/req/capable, list("ignoring" = ignoring)), fails)
 
 /// Non-living actors have no living action-state gate. Living providers supply it.
@@ -516,7 +516,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 /// req_actor_kind(types, because =, not = FALSE): the actor is one of the given kinds (a type or a list of types: /mob/living/silicon, /mob/observer).
 /// With not = TRUE it refuses those kinds instead ("a cyborg can't do this"). In a when() it picks the op by who is acting; in needs() it
 /// refuses everyone else with `because` (default: "That isn't something you can do."). The actor is the clicking mob, so it is never read from a var.
-/proc/req_actor_kind(types, because = null, not = FALSE, id = null, fails = null)
+/proc/req_actor_kind(types, because = null, not = FALSE as num, id = null, fails = null)
 	return req_fails_wrap(part_make(/datum/entry/part/req/actor_kind, list("types" = types, "because" = because, "not" = not, "id" = id)), fails)
 
 /datum/entry/part/req/actor_kind

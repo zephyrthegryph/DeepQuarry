@@ -480,7 +480,7 @@ CAPABILITIES(/obj/item/organ/external)
 			   DAMAGE PROCS
 ****************************************************/
 
-/obj/item/organ/external/proc/is_damageable(additional_damage = 0)
+/obj/item/organ/external/proc/is_damageable(additional_damage = 0 as num)
 	//Continued damage to vital organs can kill you, and robot organs don't count towards total damage so no need to cap them.
 	return (vital || (is_robotic()) || get_trauma() + get_burn() + additional_damage < max_damage)
 
@@ -497,7 +497,7 @@ CAPABILITIES(/obj/item/organ/external)
 /// receive_injury(); brute_mod / burn_mod are applied there, as the part
 /// multiplier in body.injury_multiplier(). Code outside code/modules/body and
 /// code/modules/body calls injure(), never this.
-/obj/item/organ/external/proc/apply_wound_damage(brute, burn, sharp, edge, used_weapon = null, list/forbidden_limbs = null, permutation = FALSE, projectile)
+/obj/item/organ/external/proc/apply_wound_damage(brute, burn, sharp, edge, used_weapon = null, list/forbidden_limbs = null, permutation = FALSE as num, projectile)
 	if(in_godmode(owner))
 		return 0
 	owner?.body?.invalidate(BODY_DIRTY_ORGANS)
@@ -655,7 +655,7 @@ CAPABILITIES(/obj/item/organ/external)
 /// Body-internal: heal this limb's wounds directly. Only for a limb that is
 /// NOT in a body (repairing a detached prosthetic on the bench); limbs in a
 /// body heal through mend().
-/obj/item/organ/external/proc/heal_wound_damage(brute, burn, internal = FALSE, robo_repair = FALSE)
+/obj/item/organ/external/proc/heal_wound_damage(brute, burn, internal = FALSE as num, robo_repair = FALSE as num)
 	owner?.body?.invalidate(BODY_DIRTY_ORGANS)
 	if(is_robotic() && !robo_repair)
 		return
@@ -1469,7 +1469,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 	var/total = get_trauma() + get_burn()
 	return ((is_robotic()) && total >= min_broken_damage*0.83 && prob(total)) // Makes robotic limb damage scalable
 
-/obj/item/organ/external/proc/embed(obj/item/W, silent = 0)
+/obj/item/organ/external/proc/embed(obj/item/W, silent = 0 as num)
 	if(!owner)
 		return
 	if(in_godmode(owner)) //Normally we'd let this proc continue on, but it's much less time consumptive to just do a godmode check here.
@@ -1545,7 +1545,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 			implant.forceMove(src)
 	rel_clear(src, nameof(implants))
 
-/obj/item/organ/external/proc/disfigure(type = "brute")
+/obj/item/organ/external/proc/disfigure(type = "brute" as text)
 	if (disfigured)
 		return
 	if(owner)
@@ -1667,7 +1667,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 			if(!istype(I,/obj/item/implant) && !istype(I,/obj/item/nif)) // NIFs
 				return 1
 
-/obj/item/organ/external/proc/is_hidden_by_sprite_accessory(clothing_only = FALSE)			// Clothing only will mean the check should only be used in places where we want to hide clothing icon, not organ itself.
+/obj/item/organ/external/proc/is_hidden_by_sprite_accessory(clothing_only = FALSE as num)			// Clothing only will mean the check should only be used in places where we want to hide clothing icon, not organ itself.
 	return owner?.limb_hidden(src, clothing_only)
 
 #undef DROPLIMB_THRESHOLD_EDGE

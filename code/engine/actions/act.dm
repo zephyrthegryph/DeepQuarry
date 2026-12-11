@@ -116,7 +116,7 @@ GLOBAL_VAR(act_next_authority)
 	R.reply = reply
 	return R
 
-/proc/act_resolve(datum/act/action/A, answer = FALSE)
+/proc/act_resolve(datum/act/action/A, answer = FALSE as num)
 	var/datum/act_plan/P = act_plan_for(A.holder, A.type)
 	var/forced = isnum(A.authority) && (A.authority & AUTH_ADMIN)
 	for(var/datum/hook/H as anything in P.needs)

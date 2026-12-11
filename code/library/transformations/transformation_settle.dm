@@ -230,7 +230,7 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 
 /// Makes an item or stack product of a rule and checks that its place takes it, before anything is spent. Returns the product (in nullspace) or null; a
 /// `why` list given gets the refusal reason. Items and stacks never truncate: a refused insert refuses the whole step, as slots always did.
-/proc/xform_prepare_item(datum/holder, slot_id, product_type, amount = 1, list/why = null)
+/proc/xform_prepare_item(datum/holder, slot_id, product_type, amount = 1 as num, list/why = null)
 	var/atom/movable/product
 	if(ispath(product_type, /obj/item/stack))
 		product = new product_type(null, amount)

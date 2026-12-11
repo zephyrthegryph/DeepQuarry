@@ -59,7 +59,7 @@
 /proc/cmp_graph_astar_node(list/a, list/b)
 	return a[ASTAR_GRAPHA_EST] - b[ASTAR_GRAPHA_EST]
 
-/proc/graph_astar(start, end, adjacent, dist, max_nodes, max_node_depth = 30, min_target_dist = 0, min_node_dist, id, datum/exclude)
+/proc/graph_astar(start, end, adjacent, dist, max_nodes, max_node_depth = 30 as num, min_target_dist = 0 as num, min_node_dist, id, datum/exclude)
 	var/datum/priority_queue/open = new /datum/priority_queue(/proc/cmp_graph_astar_node)
 	var/list/closed = list()
 	var/list/path

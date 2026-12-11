@@ -162,7 +162,7 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
  * value and scoped to the relation. A species change is therefore a relation write, and everything the old species gave goes in the
  * same step.
  */
-/proc/activations_relation_changed(datum/holder, var_name, init = FALSE)
+/proc/activations_relation_changed(datum/holder, var_name, init = FALSE as num)
 	if(!holder || (QDELETED(holder) && !init))
 		return
 	var/datum/type_table/T = type_table_store?[holder.type]

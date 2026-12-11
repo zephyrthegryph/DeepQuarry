@@ -33,7 +33,7 @@
 		if(candidate.offer_key == offer_key)
 			return candidate
 
-/datum/system/contracts/proc/withdraw_candidate(datum/contract_offer_candidate/candidate, reason = "The triggering opportunity ended before publication.")
+/datum/system/contracts/proc/withdraw_candidate(datum/contract_offer_candidate/candidate, reason = "The triggering opportunity ended before publication." as text)
 	if(!candidate || !(candidate in offer_candidates))
 		return FALSE
 	record_lifecycle("candidate-withdrawn", null, candidate, reason)
@@ -124,7 +124,7 @@
 /// Submit one currently eligible opportunity. The return value is the live
 /// contract when capacity allowed immediate publication; otherwise the
 /// candidate remains queued and will be reconsidered when the board changes.
-/datum/system/contracts/proc/queue_offer(definition_id, list/context, reason = "Gameplay eligibility event", offer_key, priority = 50) as /datum/contract
+/datum/system/contracts/proc/queue_offer(definition_id, list/context, reason = "Gameplay eligibility event" as text, offer_key, priority = 50 as num) as /datum/contract
 	var/datum/contract_definition/definition = definitions[definition_id]
 	if(!definition)
 		return null
@@ -192,7 +192,7 @@
 	notify_contract(contract, "New [contract.offer_kind] contract: [contract.title].")
 	return contract
 
-/datum/system/contracts/proc/reconcile_offer_board(reason = "Board capacity changed")
+/datum/system/contracts/proc/reconcile_offer_board(reason = "Board capacity changed" as text)
 	var/made_progress = TRUE
 	while(made_progress)
 		made_progress = FALSE
@@ -209,7 +209,7 @@
 	if(reason)
 		record_lifecycle("board-reconciled", null, null, reason)
 
-/datum/system/contracts/proc/reconcile_offer_eligibility(reason = "Gameplay state changed")
+/datum/system/contracts/proc/reconcile_offer_eligibility(reason = "Gameplay state changed" as text)
 	for(var/datum/contract/contract in offered_contracts.Copy())
 		var/datum/contract_definition/definition = definitions[contract.definition_id]
 		if(definition && !definition.offer_remains_available(contract))

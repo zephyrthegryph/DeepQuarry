@@ -64,7 +64,7 @@
 //returns a text string based on the direction flag input
 // if capitalize is true, it will return the string capitalized
 // otherwise it will return the direction string in lower case
-/proc/dir_name(dir, capitalize = 0)
+/proc/dir_name(dir, capitalize = 0 as num)
 	var/string = null
 	switch(dir)
 		if(NORTH)

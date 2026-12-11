@@ -275,7 +275,7 @@ GLOBAL_VAR_INIT(schemas_built, FALSE)
  * request: an int refuses a fractional number there instead of rounding it.
  */
 PROC_SUMMARY(/proc/schema_check) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/schema_check(datum/schema/S, value, boundary = FALSE, datum/holder = null)
+/proc/schema_check(datum/schema/S, value, boundary = FALSE as num, datum/holder = null)
 	if(S.allow_null && isnull(value))
 		return list(null, null)
 	switch(S.kind)

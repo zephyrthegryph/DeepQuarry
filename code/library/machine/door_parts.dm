@@ -59,7 +59,7 @@ SOURCE_DEF(door_bolts)
 	return istype(D) && cap_of(D, CAP_BOLTS) && D.bolted
 
 /// Drops (on) or raises the bolts of A through the holder's own mechanism; `forced` skips its refusals. TRUE when they moved.
-/proc/set_bolted(atom/A, on, forced = FALSE)
+/proc/set_bolted(atom/A, on, forced = FALSE as num)
 	var/datum/capability/lib/bolts/def = cap_of(A, CAP_BOLTS)
 	if(!def)
 		return FALSE

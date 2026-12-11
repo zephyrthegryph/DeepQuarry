@@ -82,7 +82,7 @@ SYSTEM_DEF(lighting)
 
 /// Drains the light sources in `queue` (one of the two source queues) in order until it is empty or the tick's budget is spent. TRUE when the budget stopped it
 /// with sources left. `handles`: the queue holds handles (the near queue), not the sources.
-/datum/system/lighting/proc/drain_sources(list/queue, init_tick_checks, handles = FALSE)
+/datum/system/lighting/proc/drain_sources(list/queue, init_tick_checks, handles = FALSE as num)
 	var/i = 0
 	while(i < length(queue)) //we don't use for loop here because i cannot be changed during an iteration
 		i += 1

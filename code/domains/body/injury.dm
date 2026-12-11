@@ -59,7 +59,7 @@
 /// /datum/notice/living_injury_explained (see explain_injury_stages()).
 /// Hot path: allocates nothing unless a listener or the trace needs it, and
 /// only marks the vitals dirty instead of recomputing them.
-/mob/living/proc/injure(kind, amount, zone = null, atom/source = null, armor_pen = 0, affliction = null, flags = NONE)
+/mob/living/proc/injure(kind, amount, zone = null, atom/source = null, armor_pen = 0 as num, affliction = null, flags = NONE as num)
 	if(amount <= 0 || !body || kind < 1 || kind > INJURY_KIND_COUNT)
 		return 0
 	if(in_godmode(src))
@@ -124,7 +124,7 @@
 
 /// Apply several kinds at once: alist(INJURY_BLUNT = 10, INJURY_BURN = 5).
 /// (alist, because DM forbids numeric keys in a plain list literal.)
-/mob/living/proc/injure_many(alist/amounts, zone = null, atom/source = null, armor_pen = 0, flags = NONE)
+/mob/living/proc/injure_many(alist/amounts, zone = null, atom/source = null, armor_pen = 0 as num, flags = NONE as num)
 	. = 0
 	for(var/kind in amounts)
 		. += injure(kind, amounts[kind], zone, source, armor_pen, null, flags)
@@ -133,7 +133,7 @@
 /// or its `injury_kinds` split for a mixed hit. Armour applies (INJURE_ARMORED)
 /// with the weapon's armour penetration unless `armor_pen` is given. Returns
 /// the amount applied.
-/mob/living/proc/injure_by(obj/item/weapon, amount, zone = null, armor_pen = null, flags = NONE)
+/mob/living/proc/injure_by(obj/item/weapon, amount, zone = null, armor_pen = null, flags = NONE as num)
 	if(!weapon)
 		return 0
 	if(isnull(armor_pen))
@@ -142,7 +142,7 @@
 
 /// `amount` as `kind`, or shared out over `kinds` (INJURY_* -> share) for a
 /// mixed hit. Returns the amount applied.
-/mob/living/proc/injure_split(kind, alist/kinds, amount, zone = null, atom/source = null, armor_pen = 0, flags = NONE)
+/mob/living/proc/injure_split(kind, alist/kinds, amount, zone = null, atom/source = null, armor_pen = 0 as num, flags = NONE as num)
 	if(!length(kinds))
 		return injure(kind, amount, zone, source, armor_pen, null, flags)
 	. = 0
@@ -223,7 +223,7 @@
 /// `armor_pen` points of penetration. Deterministic: the value callers use to
 /// scale secondary effects (stuns, embeds) of a hit whose harm goes through
 /// injure().
-/mob/living/proc/armor_against(kind, zone = null, armor_pen = 0)
+/mob/living/proc/armor_against(kind, zone = null, armor_pen = 0 as num)
 	if(armor_pen >= 100)
 		return 0
 	return clamp(injury_armor(kind, zone) - armor_pen, 0, 100)
@@ -280,7 +280,7 @@
 
 /// P2-S12: natural decay owned by the radiation model: acute dose falls by
 /// `amount` and `to_accumulated` of it settles into the long-term dose.
-/mob/proc/decay_radiation(amount, to_accumulated = 0)
+/mob/proc/decay_radiation(amount, to_accumulated = 0 as num)
 	set_radiation(max(radiation - amount, 0))
 	set_accumulated_rads(clamp(accumulated_rads() + to_accumulated, 0, RADIATION_CAP))
 	radiation_changed()

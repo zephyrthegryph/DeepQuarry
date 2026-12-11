@@ -107,7 +107,7 @@ GLOBAL_LIST_INIT(armor_keys, list(MELEE, BULLET, LASER, ENERGY, BOMB, BIO, ARMOR
 	return total / (2 * spread + 1)
 
 /// Effective protection, 0..100, of `points` of armour against `penetration`.
-/proc/armor_effective(points, penetration = 0)
+/proc/armor_effective(points, penetration = 0 as num)
 	if(penetration >= 100)
 		return 0
 	return clamp(points - max(penetration, 0), 0, 100)
@@ -203,11 +203,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/armor)
 
 /// Effective protection (0..100) against key `key` after `penetration`
 /// points, with `bonus` points added (body factors).
-/datum/armor/proc/effective(key, penetration = 0, bonus = 0)
+/datum/armor/proc/effective(key, penetration = 0 as num, bonus = 0 as num)
 	return armor_effective(value(key) + bonus, penetration)
 
 /// What is left of `amount` against key `key`: the deterministic soak.
-/datum/armor/proc/soak_key(key, amount, penetration = 0, bonus = 0)
+/datum/armor/proc/soak_key(key, amount, penetration = 0 as num, bonus = 0 as num)
 	if(!key || amount <= 0)
 		return amount
 	var/protection = effective(key, penetration, bonus)
@@ -224,7 +224,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/armor)
 /// armour, `penetration` points ignored, `bonus` points added (STAT_ARMOR).
 /// Returns list(amount left, kind that lands, effective protection) indexed by
 /// ARMOR_SOAK_*. The list is reused by the next call: read it at once.
-/datum/armor/proc/soak(kind, amount, penetration = 0, bonus = 0)
+/datum/armor/proc/soak(kind, amount, penetration = 0 as num, bonus = 0 as num)
 	var/static/list/result = list(0, 0, 0) // ALLOW(sys_static_getter): reused scratch buffer, not a table
 	var/key = injury_armor_key(kind)
 	var/protection = key ? effective(key, penetration, bonus) : 0
@@ -272,7 +272,7 @@ GLOBAL_LIST_INIT(shield_slots, list(SLOT_ID_HAND_L, SLOT_ID_HAND_R, SLOT_ID_SUIT
 /// block, negative for a special projectile outcome (PROJECTILE_FORCE_MISS,
 /// PROJECTILE_CONTINUE), 0 when nothing blocked. Hit resolution calls this
 /// before a hit lands, so a blocked hit never reaches injure().
-/mob/living/proc/check_shields(damage = 0, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/mob/living/proc/check_shields(damage = 0 as num, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack" as text)
 	for(var/slot in GLOB.shield_slots)
 		var/obj/item/shield = get_equipped_item(slot)
 		if(!shield)

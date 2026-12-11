@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 			growth.set_parent_organ(growth.force_location)
 	return
 
-/mob/living/carbon/human/proc/random_malignant_organ( allowtumors = TRUE, allowparasites = TRUE, allowengineered = TRUE)
+/mob/living/carbon/human/proc/random_malignant_organ( allowtumors = TRUE as num, allowparasites = TRUE as num, allowengineered = TRUE as num)
 	// get a list of valid malignant organs and spawn one
 	var/list/paths = list()
 	if(allowtumors)

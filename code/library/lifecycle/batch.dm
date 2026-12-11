@@ -84,7 +84,7 @@ GLOBAL_LIST_EMPTY(destroy_effect_turfs)
 /// location is doomed) and everything on `doomed_turfs` (turfs themselves are
 /// not deleted) as one batch. `roots[D]`, when set, is D's qdel force.
 /// Returns how many datums the batch destroyed.
-/proc/qdel_batch(list/roots, list/doomed_turfs, force = FALSE)
+/proc/qdel_batch(list/roots, list/doomed_turfs, force = FALSE as num)
 	var/datum/destroy_batch/batch = new
 	for(var/turf/T as anything in doomed_turfs)
 		batch.doomed_places[T] = TRUE
@@ -217,7 +217,7 @@ GLOBAL_LIST_EMPTY(destroy_effect_turfs)
 /// discarded) and frees the port datum. Returns TRUE when the batch queued
 /// both for its one removal call (`owner` doomed); FALSE: the caller removes
 /// and frees the port now.
-/proc/pipe_port_remove(datum/owner, port, mixture_handle = 0)
+/proc/pipe_port_remove(datum/owner, port, mixture_handle = 0 as num)
 	var/datum/destroy_batch/batch = GLOB.destroy_batch
 	if(!port || !batch?.doomed[owner])
 		return FALSE

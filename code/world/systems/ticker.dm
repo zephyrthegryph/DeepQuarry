@@ -293,7 +293,7 @@ SYSTEM_DEF(ticker)
 //These callbacks will fire after roundstart key transfer
 /// Runs `handler` at the start of the round, as after(owner, delay, handler, with = with) does from then on: a PROC_REF on `owner`, or a
 /// GLOBAL_PROC_REF (owner null) called with `with`. Already started: it is scheduled at once.
-/datum/system/ticker/proc/OnRoundstart(datum/owner, handler, list/with = null, delay = 0)
+/datum/system/ticker/proc/OnRoundstart(datum/owner, handler, list/with = null, delay = 0 as num)
 	var/list/row = list("owner" = owner, "handler" = handler, "with" = with, "delay" = delay)
 	if(!HasRoundStarted())
 		LAZYADD(round_start_events, list(row))

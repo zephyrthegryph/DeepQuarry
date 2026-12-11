@@ -249,7 +249,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 /// The one writer of the area's channel state (is each channel energized): its APC, an event that darkens the area, the area's own setup. The
 /// vars are tracked: every machine's has_power reads them (generated deps), so a flip reaches the machines through that stat's on_change hook,
 /// and `notify` publishes the area's own observer_apc notice. Returns TRUE when a channel flipped.
-/area/proc/set_channels(equip_on, light_on, environ_on, notify = TRUE)
+/area/proc/set_channels(equip_on, light_on, environ_on, notify = TRUE as num)
 	var/flipped = FALSE
 	draw_hop_batch_begin() // the draws that read the channels through the area hop: one walk of the area for all three
 	if(set_power_equip(!!equip_on))
@@ -314,7 +314,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 
 /// Watts the area's machines ask of `chan` (the standing draw, the sum of their contributions) plus the one-off draws booked since the last
 /// power step. `include_static` FALSE leaves the standing draw out.
-/area/proc/usage(chan, include_static = TRUE)
+/area/proc/usage(chan, include_static = TRUE as num)
 	var/used = 0
 	switch(chan)
 		if(LIGHT)
@@ -395,7 +395,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 	if(L.client && L.client.color != get_color_tint()) // Try to check if we should bother changing before doing blending
 		L.update_client_color()
 
-/area/proc/play_ambience(mob/living/L, initial = TRUE)
+/area/proc/play_ambience(mob/living/L, initial = TRUE as num)
 	// Ambience goes down here -- make sure to list each area seperately for ease of adding things in later, thanks! Note: areas adjacent to each other should have the same sounds to prevent cutoff when possible.- LastyScratch
 	var/volume_mod = L.get_preference_volume_channel(VOLUME_CHANNEL_AMBIENCE)
 
@@ -462,7 +462,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 			play_sfx(H, SFX_EFFECTS_TABLEHEADSMASH)
 		play_sfx(mob, SFX_BODYFALL)
 
-/area/proc/prison_break(break_lights = TRUE, open_doors = TRUE, open_blast_doors = FALSE) //set blast doors to FALSE
+/area/proc/prison_break(break_lights = TRUE as num, open_doors = TRUE as num, open_blast_doors = FALSE as num) //set blast doors to FALSE
 	var/obj/machinery/power/apc/theAPC = get_apc()
 	if(theAPC && theAPC.operating)
 		if(break_lights)
@@ -522,7 +522,7 @@ GLOBAL_LIST_EMPTY(ghostteleportlocs)
 	return TRUE
 SETTER(/area, flags)
 
-/area/proc/flag_check(flag, match_all = FALSE)
+/area/proc/flag_check(flag, match_all = FALSE as num)
 	if(match_all)
 		return (flags & flag) == flag
 	return flags & flag

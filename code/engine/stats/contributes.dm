@@ -141,7 +141,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_type_info)
 	return entry_make("contributes_to", key, list("rel" = rel_var, "stat" = stat_id, "value" = value, "priority" = priority, "reads" = reads))
 
 /// factors(table, scale =, stacks =, rel =, part =): see the header. `rel` is nameof(rel), the var naming the entity that receives the table.
-/proc/factors(table, scale = 1, stacks = 1, rel = null, part = null, priority = PRIORITY_DEFAULT, list/reads = null, key = null)
+/proc/factors(table, scale = 1 as num, stacks = 1 as num, rel = null, part = null, priority = PRIORITY_DEFAULT, list/reads = null, key = null)
 	if(isnull(rel))
 		declare_report("factors(): `rel` names the relation var of the entity that receives the table (rel = nameof(owner))")
 	return entry_make("factors", key, list("table" = table, "scale" = scale, "stacks" = stacks, "rel" = rel, "part" = part, "priority" = priority, "reads" = reads))

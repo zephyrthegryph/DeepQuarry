@@ -37,7 +37,7 @@ GLOBAL_COUNTER(standing_cache_drops)
 
 /// The H_KEY text of a subject, or null when it names none (a deleted datum cannot be given a row, an empty faction names nothing). `live` FALSE reads the
 /// key of a datum that is going away too, for the lookups and releases that name a subject whatever its state.
-/proc/standing_key(subject, live = TRUE)
+/proc/standing_key(subject, live = TRUE as num)
 	if(isdatum(subject))
 		var/datum/D = subject
 		if(live && QDELETED(D))

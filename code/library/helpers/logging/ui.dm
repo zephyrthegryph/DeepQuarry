@@ -51,7 +51,7 @@
 	log_tgui_client_report(user, payload, window, claimed_document)
 
 /// A page text field, bounded: the page chooses what it sends.
-/proc/tgui_client_text(value, max_length = 300)
+/proc/tgui_client_text(value, max_length = 300 as num)
 	if(istext(value))
 		return copytext(value, 1, max_length + 1)
 	if(isnum(value))

@@ -54,5 +54,5 @@ GLOBAL_DATUM(transfer_feedback_provider, /datum/transfer_feedback_provider)
 		GLOB.transfer_feedback_provider = new /datum/transfer_feedback_provider
 	return GLOB.transfer_feedback_provider
 
-/datum/transfer_feedback_provider/proc/send(mob/actor, datum/holder, datum/item, reason, raw = FALSE)
+/datum/transfer_feedback_provider/proc/send(mob/actor, datum/holder, datum/item, reason, raw = FALSE as num)
 	return

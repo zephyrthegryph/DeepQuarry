@@ -186,7 +186,7 @@ PROC_SUMMARY(/proc/vg_read_mixture_levels) // a read of Rust-owned gas: nothing 
 		.[paths[flat[i] + 1]] = flat[i + 1]
 
 /// Checks to see if gas amount exists in mixture.
-/datum/gas_mixture/proc/has_gas(gas_id, amount=0)
+/datum/gas_mixture/proc/has_gas(gas_id, amount=0 as num)
 	return amount < (vg_get_moles_hook(src, GAS_IDX(gas_id)) || 0)
 
 /// Calculate pressure in kilopascals
@@ -290,7 +290,7 @@ PROC_SUMMARY(/proc/vg_read_mixture_levels) // a read of Rust-owned gas: nothing 
 
 ///Copies variables from sample, moles multiplicated by partial
 ///Returns: TRUE if we are mutable, FALSE otherwise
-/datum/gas_mixture/proc/copy_from_ratio(datum/gas_mixture/sample, partial = 1)
+/datum/gas_mixture/proc/copy_from_ratio(datum/gas_mixture/sample, partial = 1 as num)
 	vg_copy_from_hook(src, sample)
 	if(partial != 1)
 		vg_multiply_hook(src, partial)
@@ -361,7 +361,7 @@ PROC_SUMMARY(/proc/vg_read_mixture_levels) // a read of Rust-owned gas: nothing 
 /// Moves gas from src into `sink` until the sink reaches `target_kpa`, capped at `max_moles`
 /// (null: no cap), only the gases in `gases_mask` (a 1 << gas id bitset, 0: all). One Rust
 /// solve of the ideal-gas mixing equation; returns the moles moved.
-/datum/gas_mixture/proc/transfer_to_pressure(datum/gas_mixture/sink, target_kpa, max_moles = null, gases_mask = 0)
+/datum/gas_mixture/proc/transfer_to_pressure(datum/gas_mixture/sink, target_kpa, max_moles = null, gases_mask = 0 as num)
 	return vg_transfer_to_pressure(src, sink, target_kpa, max_moles, gases_mask)
 
 // /datum/gas_mixture/proc/electrolyze removed. /tg/'s electrolyzer

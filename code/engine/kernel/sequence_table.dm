@@ -72,7 +72,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 
 /// A step of a sequence's table (see the top of this file). `when`, `after` and `reads` take one value or a list.
 /// Named seq_step() because step() is BYOND's movement proc.
-/proc/seq_step(handler, after = null, when = null, reads = null, should_run = null, rewake = null, key = null, woken_by = null, once = FALSE)
+/proc/seq_step(handler, after = null, when = null, reads = null, should_run = null, rewake = null, key = null, woken_by = null, once = FALSE as num)
 	var/datum/seq_step/S = new
 	if(once)
 		if(should_run)

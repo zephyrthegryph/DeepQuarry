@@ -251,7 +251,7 @@ SETTER(/obj/item/organ, organ_tag)
 /// `root` and its subtree left this body. Children first. `destroying`: the
 /// holder is being destroyed, so only the derived state is cleared (see the
 /// header).
-/datum/body/proc/release_subtree(obj/item/organ/root, destroying = FALSE)
+/datum/body/proc/release_subtree(obj/item/organ/root, destroying = FALSE as num)
 	// Moving within this body: the attach half re-adopts it at once, so this
 	// half neither reacts (left_body) nor counts a loss.
 	var/reparent = entity_handle_is(GLOB.part_reparenting, root)

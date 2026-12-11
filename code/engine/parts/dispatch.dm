@@ -79,7 +79,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 	return R
 
 /// The compiled resolution itself. `whole`: every survivor made a record in R.ordered at once (the parity check's copy).
-/proc/op_click_build(mob/actor, atom/target, obj/held, origin, authority, gesture, whole = FALSE) as /datum/op_resolution
+/proc/op_click_build(mob/actor, atom/target, obj/held, origin, authority, gesture, whole = FALSE as num) as /datum/op_resolution
 	var/datum/op_resolution/R = op_resolution_new(actor, target, held, origin, authority, gesture)
 	R.fast = TRUE
 	R.fast_rows = list()

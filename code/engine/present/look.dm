@@ -5,7 +5,7 @@
 // A capability key that changes redraws its holder (capability_key_changed -> look_key_changed): the layers a key gates need no call after the setter.
 
 /// look_layer(name, when = condition): the layer is part of the holder's look while the condition holds.
-/proc/look_layer(layer_name, when = null, under = FALSE, list/reads = null)
+/proc/look_layer(layer_name, when = null, under = FALSE as num, list/reads = null)
 	if(!istext(layer_name) || !length(layer_name))
 		declare_report("look_layer(): the first argument is the layer's name (a LOOK_* text), got [isnull(layer_name) ? "null" : "[layer_name]"]")
 		return null

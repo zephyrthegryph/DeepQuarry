@@ -36,7 +36,7 @@
 /// 0.5 already resolved those, tree-wide, before this ever runs.
 /// `forced`: the destroy is a forced one (qdel(force = TRUE): cleanup, admin delete). Its SPILL slots delete their contents instead of
 /// spilling them (admission.md D10: spill is the default for gameplay destruction; a forced delete leaves no litter).
-/atom/movable/proc/lifecycle_resolve_contents(forced = FALSE)
+/atom/movable/proc/lifecycle_resolve_contents(forced = FALSE as num)
 	var/datum/ledger/L = ledger_probe(src, destroying = TRUE) // builds it if this is its first use
 	if(!L)
 		return
@@ -119,7 +119,7 @@
 	return FALSE
 
 /// Applies `def`'s policy to the one `thing` already in its slot on `holder`.
-/proc/lifecycle_resolve_slot_entry(atom/movable/holder, datum/relation_definition/slot/def, atom/movable/thing, atom/drop, atom/movable/successor, forced = FALSE)
+/proc/lifecycle_resolve_slot_entry(atom/movable/holder, datum/relation_definition/slot/def, atom/movable/thing, atom/drop, atom/movable/successor, forced = FALSE as num)
 	var/flags = LEDGER_MOVE_FORCED | LEDGER_MOVE_DESTROYING
 	var/policy = def.drop_policy
 	if(forced && policy == SLOT_DROP_SPILL) // a forced delete leaves no litter (admission.md D10)
