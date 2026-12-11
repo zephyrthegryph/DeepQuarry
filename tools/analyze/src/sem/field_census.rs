@@ -1191,13 +1191,17 @@ impl<'a, 's> ProcCx<'a, 's> {
     }
 }
 
-/// A built-in var the host keeps of one kind whatever code does (it refuses or converts another value), read as that kind: the clocks and
-/// counters of `/world`, an atom's coordinates, a datum's type.
+/// The built-in vars the host keeps of one kind whatever code stores (it refuses or converts another value), by the type that declares
+/// them: read as that kind, trusted or not. The one table of host-kept vars; any other built-in var reads as unknown in the strict pass.
 fn host_kind(owner: &str, name: &str) -> Option<St> {
     match (owner, name) {
         ("/world", "time" | "timeofday" | "realtime" | "tick_usage" | "cpu" | "map_cpu" | "tick_lag" | "fps" | "maxx" | "maxy" | "maxz") => Some(St::Num),
         ("/atom", "x" | "y" | "z") => Some(St::Num),
+        ("/atom", "loc") => Some(St::Obj("/atom".into())),
+        ("/atom", "contents") => Some(St::List(None)),
+        ("/mob", "client") => Some(St::Obj("/client".into())),
         ("/datum", "type" | "parent_type") => Some(St::Path),
+        ("/datum", "vars") => Some(St::List(None)),
         _ => None,
     }
 }
