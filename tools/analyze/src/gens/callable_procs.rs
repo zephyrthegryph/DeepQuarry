@@ -56,10 +56,7 @@ impl Generator for CallableProcs {
         let sig_of = |v: &dreammaker::objtree::ProcValue| -> Sig {
             v.parameters
                 .iter()
-                .map(|p| {
-                    let declared = if p.var_type.type_path.is_empty() { String::new() } else { format!("/{}", p.var_type.type_path.join("/")) };
-                    (!declared.is_empty() && crate::gens::var_setters::checkable(&sem, &declared)).then_some(declared)
-                })
+                .map(|p| guard_check(&sem, p))
                 .collect()
         };
         // Which builds compile a definition: every build (code/, or a maps/ or interface/ file fluffstation.dme itself includes: `Some(None)`),
@@ -308,55 +305,9 @@ impl Generator for CallableProcs {
             out.blank();
         }
 
-        // The plan dispatchers: each proc whose `PLANNED_CALL(target, name)` (code/defines/engine/planned_calls.dm) calls by a name a plan row
-        // read from a proc-ref slot. runtime/crates/type-infer (`guard.rs`) reads this list and bounds their calls by name by the callable names.
-        let mut planned: Vec<String> = Vec::new();
-        // A slot dispatcher: a planned dispatcher whose `PLANNED_CALL()` calls its own proc-ref slot (`safe_call()`), with that slot's
-        // 1-based position. Its call is modelled at each call site, where the slot holds a `PROC_REF()` literal (the `proc_slots` lint).
-        let mut slot_sites: Vec<(String, usize)> = Vec::new();
-        // A proc that also calls with a raw `call()` is no plan dispatcher: the analysis could not tell that call from its planned ones.
-        let mut mixed: Vec<String> = Vec::new();
-        for home in PLANNED_HOMES {
-            let Some(f) = cx.tree.get(home) else { continue };
-            let mut def: Option<String> = None;
-            let mut params: Vec<String> = Vec::new();
-            let mut slot: Option<String> = None;
-            for line in f.text().lines() {
-                if line.starts_with('/') {
-                    if let Some(i) = line.find('(') {
-                        def = Some(proc_literal(&line[..i]));
-                        params = top_level_params(&line[i + 1..]);
-                        slot = None;
-                    }
-                }
-                let t = line.trim();
-                if let Some(rest) = t.strip_prefix("PROC_SLOT(") {
-                    slot = Some(rest.trim_end_matches(')').trim().to_string());
-                }
-                if !t.starts_with("//") && raw_call(t) {
-                    if let Some(d) = &def {
-                        mixed.push(d.clone());
-                    }
-                }
-                if line.contains("PLANNED_CALL(") && !t.starts_with("//") {
-                    if let Some(d) = &def {
-                        if !planned.contains(d) {
-                            planned.push(d.clone());
-                        }
-                        if let Some(s) = &slot {
-                            let own = line.split("PLANNED_CALL(").nth(1).is_some_and(|a| a.split(')').next().is_some_and(|a| a.split(',').map(str::trim).any(|x| x == s)));
-                            if own && !slot_sites.iter().any(|(p, _)| p == d) {
-                                if let Some(i) = params.iter().position(|p| p == s) {
-                                    slot_sites.push((d.clone(), i + 1));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        planned.retain(|d| !mixed.contains(d));
-        slot_sites.retain(|(d, _)| !mixed.contains(d));
+        // The plan dispatchers (`plan_dispatchers`): runtime/crates/type-infer (`guard.rs`) reads this list and bounds their calls by name
+        // by the callable names; a slot dispatcher's call is modelled at each call site, where the slot holds a `PROC_REF()` literal.
+        let (planned, slot_sites) = plan_dispatchers(&|home: &str| cx.tree.get(home).map(|f| f.text().to_string()));
         out.doc("The procs that call by a name read from a proc-ref slot (PLANNED_CALL(); tools/analyze/src/gens/callable_procs.rs). Read only by runtime/crates/type-infer.");
         out.line("/proc/planned_dispatchers()");
         out.line(format!("	return list({})", planned.join(", ")));
@@ -366,6 +317,65 @@ impl Generator for CallableProcs {
         out.line(format!("	return list({})", slot_sites.iter().map(|(p, i)| format!("{p}, \"{i}\"")).collect::<Vec<_>>().join(", ")));
         out.blank();
     }
+}
+
+/// What the guard checks an argument for parameter `p` against: its declared type when DM can test it (`var_setters::checkable`), else
+/// None (any value passes). The typed-locations sidecar trusts a guarded parameter only when this is Some (`ParamStatic`), so a kind the
+/// guard learns to check is trusted with no second change.
+pub(crate) fn guard_check(sem: &crate::sem::Sem, p: &dreammaker::ast::Parameter) -> Option<String> {
+    let declared = if p.var_type.type_path.is_empty() { String::new() } else { format!("/{}", p.var_type.type_path.join("/")) };
+    (!declared.is_empty() && crate::gens::var_setters::checkable(sem, &declared)).then_some(declared)
+}
+
+/// The plan dispatchers: each proc of a `PLANNED_HOMES` file whose `PLANNED_CALL()` calls by a name a plan row read from a proc-ref slot,
+/// as its DM proc constant, and the slot dispatchers among them (a `PLANNED_CALL()` of the proc's own proc-ref slot) with that slot's
+/// 1-based position. A proc that also calls with a raw `call()` is no dispatcher. `text_of` gives a home file's text.
+pub(crate) fn plan_dispatchers(text_of: &dyn Fn(&str) -> Option<String>) -> (Vec<String>, Vec<(String, usize)>) {
+    let mut planned: Vec<String> = Vec::new();
+    let mut slot_sites: Vec<(String, usize)> = Vec::new();
+    let mut mixed: Vec<String> = Vec::new();
+    for home in PLANNED_HOMES {
+        let Some(text) = text_of(home) else { continue };
+        let mut def: Option<String> = None;
+        let mut params: Vec<String> = Vec::new();
+        let mut slot: Option<String> = None;
+        for line in text.lines() {
+            if line.starts_with('/') {
+                if let Some(i) = line.find('(') {
+                    def = Some(proc_literal(&line[..i]));
+                    params = top_level_params(&line[i + 1..]);
+                    slot = None;
+                }
+            }
+            let t = line.trim();
+            if let Some(rest) = t.strip_prefix("PROC_SLOT(") {
+                slot = Some(rest.trim_end_matches(')').trim().to_string());
+            }
+            if !t.starts_with("//") && raw_call(t) {
+                if let Some(d) = &def {
+                    mixed.push(d.clone());
+                }
+            }
+            if line.contains("PLANNED_CALL(") && !t.starts_with("//") {
+                if let Some(d) = &def {
+                    if !planned.contains(d) {
+                        planned.push(d.clone());
+                    }
+                    if let Some(s) = &slot {
+                        let own = line.split("PLANNED_CALL(").nth(1).is_some_and(|a| a.split(')').next().is_some_and(|a| a.split(',').map(str::trim).any(|x| x == s)));
+                        if own && !slot_sites.iter().any(|(p, _)| p == d) {
+                            if let Some(i) = params.iter().position(|p| p == s) {
+                                slot_sites.push((d.clone(), i + 1));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    planned.retain(|d| !mixed.contains(d));
+    slot_sites.retain(|(d, _)| planned.contains(d));
+    (planned, slot_sites)
 }
 
 /// Whether a code line calls with a raw `call(` (not `PLANNED_CALL(`, `call_named(`, ...).

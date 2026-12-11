@@ -7,7 +7,8 @@
 //! only compares.
 //!
 //! Rows (tab-separated; `#` lines are comments): `F <declaring type> <var> <kind>`, `G <name> <kind>`,
-//! `L <owner type> <proc> <ordinal> <local> <kind>`, `R <owner type> <proc> <ordinal> <kind>`. `kind`: `num`, `text`, `path`, a type
+//! `L <owner type> <proc> <ordinal> <local> <kind>`, `A <owner type> <proc> <ordinal> <parameter> <kind>`, `R <owner type> <proc> <ordinal>
+//! <kind>`. `kind`: `num`, `text`, `path`, a type
 //! path, or several joined by `|`. The ordinal is the definition's place among the owner's procs of that name in image order (`/` owns the
 //! global procs).
 
@@ -25,6 +26,8 @@ pub struct Typed {
     pub fields: Vec<((String, String), String)>,
     pub globals: Vec<(String, String)>,
     pub locals: Vec<((String, String, u32, String), String)>,
+    /// Parameters every call that can reach them gives a proven value (`ParamStatic` in the sidecar's writer).
+    pub params: Vec<((String, String, u32, String), String)>,
     pub returns: Vec<((String, String, u32), String)>,
 }
 
@@ -46,6 +49,7 @@ impl Typed {
                 ("F", 4) => t.fields.push(((f[1].into(), f[2].into()), f[3].into())),
                 ("G", 3) => t.globals.push((f[1].into(), f[2].into())),
                 ("L", 6) => t.locals.push(((f[1].into(), f[2].into(), ord(f[3])?, f[4].into()), f[5].into())),
+                ("A", 6) => t.params.push(((f[1].into(), f[2].into(), ord(f[3])?, f[4].into()), f[5].into())),
                 ("R", 5) => t.returns.push(((f[1].into(), f[2].into(), ord(f[3])?), f[4].into())),
                 _ => return Err(bad()),
             }
@@ -133,7 +137,7 @@ pub struct Located<'t> {
 }
 
 /// Every row with its location: fields by (declaring type, name); globals by name (a name two globals share is no one location);
-/// returns and locals by (owner, proc name, ordinal), a local by its name when the proc declares it once.
+/// returns, locals and parameters by (owner, proc name, ordinal), a local by its name when the proc declares it once, a parameter by its name.
 pub fn locate<'t>(m: &Model, t: &'t Typed) -> Vec<Located<'t>> {
     let image = m.image;
     let mut out = Vec::new();
@@ -184,6 +188,14 @@ pub fn locate<'t>(m: &Model, t: &'t Typed) -> Vec<Located<'t>> {
             }
         });
         out.push(Located { class: "locals", label: format!("{owner}/proc/{pname}#{ord} local {local}"), kind, loc });
+    }
+    for ((owner, pname, ord, param), kind) in &t.params {
+        let loc = proc_of(owner, pname, *ord).and_then(|p| {
+            let d = &image.procs[p as usize];
+            let i = d.params.iter().position(|a| image.text(a.name) == param.as_str())?;
+            m.arg_loc(p, i as u32)
+        });
+        out.push(Located { class: "params", label: format!("{owner}/proc/{pname}#{ord} param {param}"), kind, loc });
     }
     out
 }
@@ -281,11 +293,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_the_four_row_classes() {
-        let t = Typed::parse("#fluff-typed-locations 1\n#proven fields 1 of 2\nF\t/obj/item\tw_class\tnum\nG\tround_id\ttext\nL\t/obj\tpush\t0\tT\t/turf\nR\t/\tget_area\t0\t/area\n").unwrap();
+    fn parses_the_five_row_classes() {
+        let t = Typed::parse("#fluff-typed-locations 1\n#proven fields 1 of 2\nF\t/obj/item\tw_class\tnum\nG\tround_id\ttext\nL\t/obj\tpush\t0\tT\t/turf\nA\t/\tslot_of_turf\t0\tT\t/turf\nR\t/\tget_area\t0\t/area\n").unwrap();
         assert_eq!(t.fields, vec![(("/obj/item".into(), "w_class".into()), "num".into())]);
         assert_eq!(t.globals, vec![("round_id".into(), "text".into())]);
         assert_eq!(t.locals, vec![(("/obj".into(), "push".into(), 0, "T".into()), "/turf".into())]);
+        assert_eq!(t.params, vec![(("/".into(), "slot_of_turf".into(), 0, "T".into()), "/turf".into())]);
         assert_eq!(t.returns, vec![(("/".into(), "get_area".into(), 0), "/area".into())]);
     }
 
