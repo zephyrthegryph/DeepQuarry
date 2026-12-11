@@ -249,7 +249,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	/// so none runs twice in one slot (leave and rejoin mid-slot).
 	var/list/pending_adds
 
-/datum/cadence_ring/New(datum/scheduled_behaviour/B, interval, now, slot_ds = SCHED_SLOT_DS)
+/datum/cadence_ring/New(datum/scheduled_behaviour/B, interval, now, slot_ds = SCHED_SLOT_DS as num)
 	behaviour_id = B.id
 	src.interval = interval
 	src.slot_ds = slot_ds
@@ -365,7 +365,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 		pass_done = FALSE
 
 /// 2. Borrow pass for rings near their staleness bound.
-/datum/time_scheduler/proc/pass_borrow(tick_limit)
+/datum/time_scheduler/proc/pass_borrow(tick_limit as num)
 	limit = tick_limit
 	for(var/lane in 1 to LANE_COUNT)
 		cap = harness_caps ? harness_caps[lane] : 0
@@ -400,7 +400,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	return admitted || kernel_admit_lane(lane)
 
 /// 4. Leftover budget.
-/datum/time_scheduler/proc/pass_leftovers(tick_limit)
+/datum/time_scheduler/proc/pass_leftovers(tick_limit as num)
 	if(!pass_done && TICK_USAGE < tick_limit && !harness_caps)
 		pass_done = TRUE
 		limit = tick_limit

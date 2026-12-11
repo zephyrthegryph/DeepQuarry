@@ -583,7 +583,7 @@ CAPABILITIES(/datum/ai_brain)
 	var/datum/behavior_state/state = behavior_state_of(btype)
 	return state && ELAPSED(state, cooldown_started_at, CLOCK_WORLD) < state.cooldown_duration
 
-/datum/ai_brain/proc/set_cooldown(btype, atom/source, duration)
+/datum/ai_brain/proc/set_cooldown(btype, atom/source, duration as num)
 	if(source)
 		return
 	var/datum/behavior_state/state = behavior_state_of(btype)

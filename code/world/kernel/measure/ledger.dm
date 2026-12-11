@@ -164,7 +164,7 @@ GLOBAL_LIST_INIT(km_phase_labels, list("phase K", "phase S", "phase N", "phase U
 		note(cur, cur_a, cur_b, seg)
 
 /// A region of `cat` begins (`a`: the owner's type or a constant text, `b`: the proc, an entry or a constant text). Returns the token that leave() takes.
-/datum/km_ledger/proc/enter(cat, a = null, b = null, now = TICK_USAGE)
+/datum/km_ledger/proc/enter(cat as num, a = null, b = null, now = TICK_USAGE)
 	if(!active)
 		return 0
 	var/ms = now * world.tick_lag
@@ -185,7 +185,7 @@ GLOBAL_LIST_INIT(km_phase_labels, list("phase K", "phase S", "phase N", "phase U
 	return token
 
 /// The region entered with `token` ends (and any region inside it that never got its own leave).
-/datum/km_ledger/proc/leave(token, now = TICK_USAGE)
+/datum/km_ledger/proc/leave(token as num, now = TICK_USAGE)
 	if(!active)
 		return
 	var/ms = now * world.tick_lag
@@ -419,7 +419,7 @@ GLOBAL_LIST_INIT(km_cat_names, list(
 	var/b_at = 1 as num
 	var/list/best
 
-/datum/km_ledger/proc/walk_begin(top_n = KM_LEDGER_TOP)
+/datum/km_ledger/proc/walk_begin(top_n = KM_LEDGER_TOP as num)
 	var/datum/km_ledger_walk/W = new
 	W.top_n = top_n
 	W.cats = list()

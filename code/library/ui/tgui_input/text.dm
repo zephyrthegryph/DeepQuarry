@@ -68,7 +68,7 @@
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 
-/datum/tgui_input_text/New(mob/user, message, title, default, max_length, multiline, encode, timeout, ui_state)
+/datum/tgui_input_text/New(mob/user, message, title, default, max_length, multiline, encode, timeout, datum/tgui_state/ui_state)
 	src.default = default
 	src.encode = encode
 	src.max_length = max_length

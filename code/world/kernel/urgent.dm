@@ -34,7 +34,7 @@
 	var/datum/controller/kernel/K = kernel()
 	return K.kernel_urgent(member, work, deadline)
 
-/datum/controller/kernel/proc/kernel_urgent(datum/member, work, deadline)
+/datum/controller/kernel/proc/kernel_urgent(datum/member, work, deadline as num)
 	var/datum/work_item/W = istype(work, /datum/work_item) ? work : work_by_key["[work]"]
 	if(!W || !W.urgent || W.parked)
 		return null

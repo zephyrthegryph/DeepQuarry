@@ -325,7 +325,7 @@ GLOBAL_VAR_INIT(air_turfs_registered_alone, 0)
 // SSair.high_pressure_delta, which the SSAIR_HIGHPRESSURE fire() step drains into
 // high_pressure_movements().
 
-/turf/open/proc/consider_pressure_difference(turf/target_turf, difference)
+/turf/open/proc/consider_pressure_difference(turf/target_turf, difference as num)
 	SSair.high_pressure_delta |= src
 	if(difference > pressure_difference)
 		pressure_direction = get_dir(src, target_turf)

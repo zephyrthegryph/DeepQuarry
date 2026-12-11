@@ -180,7 +180,7 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 	/// which a drop an adapter already checked (adapter.drag()) is not asked twice.
 	var/native = FALSE as num
 
-/datum/input_event/drag/New(mob/user, atom/dragged_atom, atom/dropped_on, list/drag_args, native_drop = FALSE)
+/datum/input_event/drag/New(mob/user, atom/dragged_atom, atom/dropped_on, list/drag_args, native_drop = FALSE as num)
 	..(user)
 	native = native_drop
 	if(dragged_atom)
@@ -254,7 +254,7 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 	var/delta_x = 0 as num
 	var/delta_y = 0 as num
 
-/datum/input_event/click/wheel/New(mob/user, atom/over, location, control, params, delta_x, delta_y)
+/datum/input_event/click/wheel/New(mob/user, atom/over, location, control, params, delta_x as num, delta_y as num)
 	..(user, over, location, control, params)
 	src.delta_x = delta_x
 	src.delta_y = delta_y
@@ -280,7 +280,7 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 	/// TRUE on enter, FALSE on exit.
 	var/entered = TRUE as num
 
-/datum/input_event/click/hover/New(mob/user, atom/over, location, control, params, entering = TRUE)
+/datum/input_event/click/hover/New(mob/user, atom/over, location, control, params, entering = TRUE as num)
 	..(user, over, location, control, params)
 	entered = entering
 
@@ -339,7 +339,7 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 	var/kind = INPUT_MOUSE_DOWN as text
 	var/atom/over
 
-/datum/input_event/click/client_mouse/New(mob/user, mouse_kind, atom/pointed, atom/dragged_over, location, control, params)
+/datum/input_event/click/client_mouse/New(mob/user, mouse_kind as text, atom/pointed, atom/dragged_over, location, control, params)
 	..(user, pointed, location, control, params)
 	kind = mouse_kind
 	if(kind == INPUT_MOUSE_DRAG)
@@ -449,7 +449,7 @@ CAPABILITIES(/datum/input_event/ui_act)
 	/// What the datum dispatch answered (TRUE when an op took the link), for the Topic() that submitted it.
 	var/answered
 
-/datum/input_event/topic/New(mob/user, datum/source, link, list/link_list, reached_datum = FALSE)
+/datum/input_event/topic/New(mob/user, datum/source, link, list/link_list, reached_datum = FALSE as num)
 	..(user)
 	at_datum = reached_datum
 	if(source)
@@ -528,7 +528,7 @@ CAPABILITIES(/datum/input_event/ui_act)
 	/// TRUE once the hook returned (an input that sleeps detaches in input_run(), so a hook that slept has not).
 	var/finished = FALSE as num
 
-/datum/input_event/reboot/New(mob/user, reboot_reason, reboot_fast_track)
+/datum/input_event/reboot/New(mob/user, reboot_reason as num, reboot_fast_track as num)
 	..(user)
 	reason = reboot_reason
 	fast_track = reboot_fast_track
@@ -1192,7 +1192,7 @@ CAPABILITIES(/datum/system/input)
 
 /// Resolves a click through the input inbox as origin `origin` would, and returns the op's /datum/op_result (null outcome
 /// while it waits), or null when nothing resolved (queued, dropped, or E2's resolver is not there yet).
-/proc/inbox_click(mob/actor, atom/target, atom/movable/held, gesture, origin)
+/proc/inbox_click(mob/actor, atom/target, atom/movable/held, gesture as text, origin)
 	RETURN_TYPE(/datum/op_result)
 	var/datum/input_event/click/E = new(actor, target, null, "mapwindow.map", input_params_for(gesture))
 	E.driven = TRUE
@@ -1211,7 +1211,7 @@ CAPABILITIES(/datum/system/input)
 	return E.result
 
 /// Presses a window button: the args cross the schema boundary, the op's ui_act() binding matches. Returns the op's /datum/op_result.
-/proc/inbox_ui(mob/actor, window, action, list/args)
+/proc/inbox_ui(mob/actor, datum/window, action, list/args)
 	RETURN_TYPE(/datum/op_result)
 	var/datum/input_event/ui_act/E = new(actor, null, action, args)
 	E.driven = TRUE

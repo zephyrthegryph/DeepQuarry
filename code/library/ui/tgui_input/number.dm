@@ -64,7 +64,7 @@
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 
-/datum/tgui_input_number/New(mob/user, message, title, default, max_value, min_value, timeout, round_value, ui_state)
+/datum/tgui_input_number/New(mob/user, message, title, default, max_value, min_value, timeout, round_value, datum/tgui_state/ui_state)
 	src.default = default
 	src.max_value = max_value
 	src.message = message

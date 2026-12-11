@@ -173,7 +173,7 @@ PROC_SUMMARY(/datum/system/proc/ready) // a lazy system initializes once, on fir
 
 /// Sets the interval of the system's work item for `handler` (a PROC_REF): a cadence read from config at boot. The item is
 /// due again one new interval after its last run.
-/datum/system/proc/set_work_interval(handler, interval)
+/datum/system/proc/set_work_interval(handler, interval as num)
 	var/datum/work_item/W = kernel().work_by_key["[type]:[handler]"]
 	if(!W || W.interval == interval)
 		return
@@ -197,7 +197,7 @@ PROC_SUMMARY(/datum/system/proc/ready) // a lazy system initializes once, on fir
 
 /// The kernel calls this after each memberless run of one of the system's work items: `ms` is its cost, `yielded` TRUE
 /// when it ran out of budget and will run again ahead of its interval (a yielded run is not a completed one).
-/datum/system/proc/note_run(ms, yielded)
+/datum/system/proc/note_run(ms as num, yielded)
 	run_ms = ms
 	if(yielded)
 		return

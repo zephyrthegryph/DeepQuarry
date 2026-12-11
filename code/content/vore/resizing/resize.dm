@@ -128,7 +128,7 @@
  * * aura_animation - Not documented yet. Default: TRUE
  * * allow_stripping - Not documented yet.  Default: FALSE
  */
-/mob/living/proc/resize(new_size, animate = TRUE, uncapped = FALSE, ignore_prefs = FALSE, aura_animation = FALSE, allow_stripping = FALSE) // Disable aura_animation. Too expensive for something you can't even see.
+/mob/living/proc/resize(new_size as num, animate = TRUE, uncapped = FALSE, ignore_prefs = FALSE, aura_animation = FALSE, allow_stripping = FALSE) // Disable aura_animation. Too expensive for something you can't even see.
 	if(!uncapped)
 		if(isStationLevel(read_once(z)) && CONFIG_GET(flag/pixel_size_limit))
 			var/size_diff = ((runechat_y_offset() / size_multiplier) * new_size) // This returns 32 multiplied with the new size

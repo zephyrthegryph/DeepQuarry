@@ -668,7 +668,7 @@ CAPABILITIES(/obj/item/stack/cable_coil)
 		put_cable(GetBelow(F), user, UP, 0)
 		to_chat(user, "You slide some cable downward.")
 
-/obj/item/stack/cable_coil/proc/put_cable(turf/simulated/F, mob/user, d1, d2)
+/obj/item/stack/cable_coil/proc/put_cable(turf/simulated/F, mob/user, d1 as num, d2 as num)
 	if(!istype(F))
 		return
 

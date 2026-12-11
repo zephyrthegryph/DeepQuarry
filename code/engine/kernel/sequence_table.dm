@@ -307,7 +307,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 		seq_collect(T, decls, declared, entry, kind, contributor, extra_slot)
 
 /// Adds a compiled copy of `D` to the table being built.
-/proc/seq_collect(datum/seq_table/T, list/decls, list/declared, datum/seq_step/D, kind, datum/contributor, extra_slot)
+/proc/seq_collect(datum/seq_table/T, list/decls, list/declared, datum/seq_step/D, kind as num, datum/contributor, extra_slot as num)
 	var/datum/seq_step/S = new
 	S.handler = D.handler
 	S.after = D.after

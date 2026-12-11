@@ -132,7 +132,7 @@
 	return native_write(src, NATIVE_DPVENTPUMP_PRESSURE_CHECKS, value)
 
 /// A step's result: the flow and the power it drew, billed.
-/obj/machinery/atmospherics/binary/dp_vent_pump/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/binary/dp_vent_pump/rust_device_stepped(moles, power_w as num, target_reached)
 	atmos_note_flow_rate(src, abs(moles))
 	set_last_power_draw(power_w)
 	if(power_w > 0)
@@ -147,7 +147,7 @@
 
 //Radio remote control
 
-/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_frequency(new_frequency)
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_frequency(new_frequency as num)
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)

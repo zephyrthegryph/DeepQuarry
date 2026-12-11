@@ -62,7 +62,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 /obj/machinery/atmospherics/pipe/hides_under_flooring()
 	return level != 2
 
-/obj/machinery/atmospherics/pipe/proc/set_leaking(new_leaking)
+/obj/machinery/atmospherics/pipe/proc/set_leaking(new_leaking as num)
 	new_leaking = !!new_leaking
 	if(leaking == new_leaking)
 		return

@@ -26,7 +26,7 @@
 	var/icon_edge = 'icons/turf/outdoors_edge.dmi'	//Allows for alternative edge icon files
 
 // This is not great.
-/turf/simulated/proc/wet_floor(wet_val = 1)
+/turf/simulated/proc/wet_floor(wet_val = 1 as num)
 	if(wet >= TURFSLIP_ICE)	//Can't mop up ice
 		return
 	set_wet(wet_val)

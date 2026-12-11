@@ -69,7 +69,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_contrib)
 	var/row_key as text|null
 
 /// Gives the entry its serial and the texts built from it.
-/datum/stat_contrib/proc/set_serial(number)
+/datum/stat_contrib/proc/set_serial(number as num)
 	serial = number
 	serial_text = "[number]"
 	row_key = "ct:[number]"

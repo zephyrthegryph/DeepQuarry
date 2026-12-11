@@ -278,7 +278,7 @@ CAPABILITIES(/datum/work_item/sequence)
  * by the end of this tick, catches up by at most KERNEL_SPREAD_CATCHUP shares a pass, and looks at a slot again when
  * its member left during its turn (a member that parks swap-removes itself).
  */
-/datum/work_item/sequence/sweep(datum/controller/kernel/K, datum/owner, limit_abs, now)
+/datum/work_item/sequence/sweep(datum/controller/kernel/K, datum/owner, limit_abs, now as num)
 	var/list/members_list = members_of(members)
 	var/count = length(members_list)
 	var/target
@@ -462,7 +462,7 @@ CAPABILITIES(/datum/work_item/sequence)
 			break
 
 /// One frame of `E`: every awake step of its table, in order, sharing `F`.
-/datum/sequence/proc/run_frame(datum/E, datum/seq_state/state, datum/seq_frame/F, dt)
+/datum/sequence/proc/run_frame(datum/E, datum/seq_state/state, datum/seq_frame/F, dt as num)
 	if(profile_stride && !(++profile_counter % profile_stride))
 		return run_frame_profiled(E, state, F, dt)
 	F.entity = E
@@ -503,7 +503,7 @@ CAPABILITIES(/datum/work_item/sequence)
 		state.idle_frames = 0
 
 /// run_frame() for a frame the profiler samples: each step is timed into its cost slot.
-/datum/sequence/proc/run_frame_profiled(datum/E, datum/seq_state/state, datum/seq_frame/F, dt)
+/datum/sequence/proc/run_frame_profiled(datum/E, datum/seq_state/state, datum/seq_frame/F, dt as num)
 	F.entity = E
 	F.state = state
 	F.dt = dt
@@ -543,7 +543,7 @@ CAPABILITIES(/datum/work_item/sequence)
 	step_calls[S.slot] += profile_stride
 
 /// The end of a frame: the sleep count, wakes that arrived during it, an abort's undo, and parking.
-/datum/sequence/proc/frame_end(datum/E, datum/seq_state/state, datum/seq_table/table, asleep, list/slept, stop)
+/datum/sequence/proc/frame_end(datum/E, datum/seq_state/state, datum/seq_table/table, asleep as num, list/slept, stop)
 	state.running = FALSE
 	if(state.table != table || QDELETED(E) || SEQ_STATE_OF(E, idx) != state)
 		// Replanned, stopped or deleted during the frame: the rest of it ran the old table; nothing is booked.

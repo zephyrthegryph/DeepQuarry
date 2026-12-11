@@ -185,7 +185,7 @@
 		src.loc.assume_air(breath) //by default, exhale
 
 /// Records whether the last breath carried a gas that acts on every breath (physiology breath_hazard).
-/mob/living/carbon/proc/set_breath_hazard(value)
+/mob/living/carbon/proc/set_breath_hazard(value as num)
 	var/datum/physiology/P = src.body?.physiology
 	if(P)
 		P.breath_hazard = value

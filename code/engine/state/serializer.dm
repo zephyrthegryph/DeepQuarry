@@ -114,7 +114,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	/// Materialize: list(target, blob) pairs whose vars are applied once the tree exists.
 	var/list/pending
 
-/datum/state_context/New(flags)
+/datum/state_context/New(flags as num)
 	..()
 	src.flags = flags
 

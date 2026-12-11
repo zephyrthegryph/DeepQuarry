@@ -346,7 +346,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	/// Rows visited, for the profile's own trace line.
 	var/visited = 0 as num
 
-/datum/km_attr/proc/walk_begin(top = 20)
+/datum/km_attr/proc/walk_begin(top = 20 as num)
 	var/datum/km_attr_walk/W = new
 	W.top = top
 	W.call_best = list()
@@ -438,7 +438,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	var/overflow_done = FALSE as num
 	var/visited = 0 as num
 
-/datum/km_attr/proc/sys_walk_begin(n, list/wanted)
+/datum/km_attr/proc/sys_walk_begin(n as num, list/wanted)
 	var/datum/km_attr_sys_walk/W = new
 	W.n = n
 	W.wanted = wanted

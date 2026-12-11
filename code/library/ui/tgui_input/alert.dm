@@ -60,7 +60,7 @@
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 
-/datum/tgui_alert/New(mob/user, message, title, list/buttons, timeout, autofocus, ui_state)
+/datum/tgui_alert/New(mob/user, message, title, list/buttons, timeout, autofocus, datum/tgui_state/ui_state)
 	src.autofocus = autofocus
 	src.buttons = buttons.Copy()
 	src.message = message

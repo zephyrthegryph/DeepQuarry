@@ -53,7 +53,7 @@
 	rust_set_budget_leg("in2", 2, 3, RUST_FLOW_MIX, 0, RUST_ROLE_OUTPUT, node2_concentration, set_flow_rate, available_power, efficiency)
 
 /// A step's result: the moles the group moved and the power it drew, billed.
-/obj/machinery/atmospherics/trinary/mixer/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/trinary/mixer/rust_device_stepped(moles as num, power_w as num, target_reached)
 	set_last_power_draw(power_w)
 	if(power_w > 0)
 		use_power(power_w)

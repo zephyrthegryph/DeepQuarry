@@ -28,7 +28,7 @@
 	return length(expansion_queue)
 
 /// Marks (or clears) the pending Rust pipe topology commit.
-/datum/system/air/proc/set_pipe_topology_dirty(dirty)
+/datum/system/air/proc/set_pipe_topology_dirty(dirty as num)
 	rust_pipe_topology_dirty = dirty
 
 /datum/system/air/proc/count_gas_event()

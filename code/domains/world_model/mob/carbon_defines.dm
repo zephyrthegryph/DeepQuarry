@@ -30,7 +30,7 @@
 /// The pulse level: the heartbeat step reads it.
 
 SETTER(/mob/living/carbon, life_tick)
-/mob/living/carbon/proc/set_life_tick(value)
+/mob/living/carbon/proc/set_life_tick(value as num)
 	life_tick = value
 	tracked_changed(src, "life_tick")
 

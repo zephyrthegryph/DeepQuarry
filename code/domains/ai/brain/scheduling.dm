@@ -180,7 +180,7 @@ GLOBAL_VAR_INIT(ai_navigation_revision, 1)
 	return null
 
 /// The slow work waits `wait` from now.
-/datum/ai_brain/proc/defer_strategic(wait)
+/datum/ai_brain/proc/defer_strategic(wait as num)
 	strategic_wait = wait
 	STAMP(src, strategic_set_at, CLOCK_WORLD)
 

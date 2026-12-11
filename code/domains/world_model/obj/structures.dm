@@ -75,7 +75,7 @@ CAPABILITIES(/obj/structure)
 	return istype(S) && can_visually_connect_to(S) && S.can_visually_connect()
 
 /// adjacency() changed: the neighbours around it changed; it redraws against them.
-/obj/structure/proc/smooth_changed(mask)
+/obj/structure/proc/smooth_changed(mask as num)
 	smooth_mask = mask
 	update_connections()
 

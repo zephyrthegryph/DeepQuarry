@@ -60,7 +60,7 @@ GLOBAL_LIST_INIT(gaslist_cache, init_gaslist_cache()) // ALLOW(cache): constant 
 	/// Rust-side mixture at New(). The live volume lives in the arena (return_volume()).
 	var/initial_volume = CELL_VOLUME as num
 
-/datum/gas_mixture/New(volume)
+/datum/gas_mixture/New(volume as num)
 	// Ensure auxmos knows the gas roster before ANY set_moles can run on this
 	// mixture. Turf air is parsed during mapload, before SSair.Initialize, so
 	// this (idempotent) call is what actually registers gases in practice.

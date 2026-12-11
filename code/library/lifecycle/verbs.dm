@@ -233,7 +233,7 @@
 	/// have already resolved slotted contents; this catches the rest.
 	var/drop_contents = FALSE as num
 
-/datum/destroy_effects_data/New(message, message_class, sound, sound_volume, debris_type, neighbor_type, neighbor_range, neighbor_reconnect, list/debris, drop_contents)
+/datum/destroy_effects_data/New(message, message_class as text, sound, sound_volume as num, debris_type, neighbor_type, neighbor_range as num, neighbor_reconnect as num, list/debris, drop_contents as num)
 	if(!isnull(message))
 		src.message = message
 	if(!isnull(message_class))

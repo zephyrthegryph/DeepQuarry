@@ -167,7 +167,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 	return activation_attach(holder, def, source, lasts, SCOPE_SOURCE, null, parent)
 
 /// The one attach path. `scope` and `scope_data` say what ends it besides revoke; `parent` is the owning activation.
-/proc/activation_attach(datum/holder, datum/capability/def, source, lasts, scope, scope_data, datum/activation/parent)
+/proc/activation_attach(datum/holder, datum/capability/def, source, lasts, scope as num, scope_data, datum/activation/parent)
 	OP_PURE_GUARD("[def?.key] was granted to [holder?.type]")
 	if(!isdatum(holder) || QDELETED(holder))
 		declare_report("grant([def?.key]): the holder is deleted or not a datum")
@@ -627,7 +627,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 			stack_text = "  stacks [stacks[1]]: [A.runs ? "winning" : "shadowed"]"
 	return "[activation_def_text(A.def)]  source [source_text]  scope [scope_text][stack_text][A.dead ? "  (dead)" : ""][cap && A.applied ? "  contributes [length(A.applied)]" : ""]"
 
-/datum/rx_state/proc/set_capability_generation(value)
+/datum/rx_state/proc/set_capability_generation(value as num)
 	if(TRACKED_UNCHANGED(capability_generation, value))
 		return FALSE
 	capability_generation = value

@@ -53,7 +53,7 @@
 ///   surface_conductance  W/K of contact with the floor solid it stands on; each wall solid beside it takes BODY_WALL_CONDUCTANCE_FRACTION
 ///                        of it (contact and radiation to the surface)
 ///   sky_area             m² radiating to the 2.7 K sky (in space or near vacuum), 0 for none
-/mob/living/proc/set_surroundings(air_conductance, surface_conductance, sky_area = 0)
+/mob/living/proc/set_surroundings(air_conductance as num, surface_conductance as num, sky_area = 0 as num)
 	air_conductance = max(0, air_conductance)
 	surface_conductance = max(0, surface_conductance)
 	sky_area = max(0, sky_area)
@@ -133,7 +133,7 @@
 	return ..()
 
 /// The body's own heat, W (metabolism, an overheating prosthetic): booked as metabolism by Rust.
-/mob/living/proc/set_metabolic_power(watts)
+/mob/living/proc/set_metabolic_power(watts as num)
 	if(!body || watts == body.metabolic_power)
 		return
 	body.metabolic_power = watts

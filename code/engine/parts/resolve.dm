@@ -522,7 +522,7 @@ GLOBAL_VAR_INIT(op_resolver_legacy, FALSE)
 	return seq
 
 /// The candidate record of (op, binding) on `holder`, brought by `granted_by` (null: the holder's own), before any gate has looked at it.
-/proc/op_cand_make(datum/op_plan/P, datum/entry/part/bind/B, datum/holder, side, datum/activation/granted_by, seq)
+/proc/op_cand_make(datum/op_plan/P, datum/entry/part/bind/B, datum/holder, side as num, datum/activation/granted_by, seq as num)
 	RETURN_TYPE(/datum/op_cand)
 	GLOB.op_count_cands++
 	var/datum/op_cand/C = new

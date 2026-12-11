@@ -300,7 +300,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 		R.fast_row_providers[slots[k]] = providers[k]
 
 /// The record of compiled survivor `k`: what op_begin(), the pass-2 tests and a decline chain read.
-/proc/op_fast_cand(datum/op_resolution/R, k)
+/proc/op_fast_cand(datum/op_resolution/R, k as num)
 	RETURN_TYPE(/datum/op_cand)
 	var/list/entry = R.fast_rows[k]
 	var/side = R.fast_row_sides[k]

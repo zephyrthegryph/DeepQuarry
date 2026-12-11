@@ -127,7 +127,7 @@
 	automatic_custom_emote(VISIBLE_MESSAGE,"phases in!")
 	after(src, 3 SECONDS, PROC_REF(demon_phased_in), with = list(original_canmove, TRUE)) //The duration of the TP animation
 
-/mob/living/simple_mob/vore/demon/proc/demon_phased_out(original_canmove)
+/mob/living/simple_mob/vore/demon/proc/demon_phased_out(original_canmove as num)
 	set_invisibility(INVISIBILITY_LEVEL_TWO)
 	see_invisible = INVISIBILITY_LEVEL_TWO
 	set_alpha(127)
@@ -140,7 +140,7 @@
 
 	after(src, 30 SECONDS, PROC_REF(phase_shift_wears_off))
 /// Phase-in animation done: maybe grab someone on arrival.
-/mob/living/simple_mob/vore/demon/proc/demon_phased_in(original_canmove, from_temporary)
+/mob/living/simple_mob/vore/demon/proc/demon_phased_in(original_canmove as num, from_temporary)
 	set_is_shifting(FALSE)
 	set_canmove(original_canmove)
 
@@ -287,7 +287,7 @@
 	after(src, 3 SECONDS, PROC_REF(phase_in_lands), with = list(original_canmove)) //The duration of the TP animation
 
 /// The end of the phase-in animation.
-/mob/living/simple_mob/vore/demon/proc/phase_in_lands(original_canmove)
+/mob/living/simple_mob/vore/demon/proc/phase_in_lands(original_canmove as num)
 	set_is_shifting(FALSE)
 	set_canmove(original_canmove)
 

@@ -112,7 +112,7 @@
 		rust_set_budget_leg("in_[P]", ports.Find(P), output_index, RUST_FLOW_MIX, 0, RUST_ROLE_OUTPUT, P.concentration, set_flow_rate, available_power, efficiency)
 
 /// A step's result: the moles the group moved and the power it drew, billed.
-/obj/machinery/atmospherics/omni/mixer/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/omni/mixer/rust_device_stepped(moles as num, power_w as num, target_reached)
 	set_last_power_draw(power_w)
 	if(power_w > 0)
 		use_power(power_w)
@@ -229,7 +229,7 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 	wake_for_state_change()
 	return OP_OK
 
-/obj/machinery/atmospherics/omni/mixer/proc/switch_mode(port = NORTH, mode = ATM_NONE)
+/obj/machinery/atmospherics/omni/mixer/proc/switch_mode(port = NORTH, mode = ATM_NONE as num)
 	wake_for_state_change()
 	if(mode != ATM_INPUT && mode != ATM_OUTPUT)
 		switch(mode)
@@ -270,7 +270,7 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 	update_ports()
 
 /// Sets the share of `port` (clamped to what the locked inputs leave) and spreads the rest over the unlocked inputs.
-/obj/machinery/atmospherics/omni/mixer/proc/set_share(port, new_con)
+/obj/machinery/atmospherics/omni/mixer/proc/set_share(port, new_con as num)
 	tag_north_con = null
 	tag_south_con = null
 	tag_east_con = null

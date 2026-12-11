@@ -11,7 +11,7 @@
 	var/extrarange = 0 as num
 	var/falloff = null
 
-/datum/sound_set/New(id, list/files, volume = 50, vary = FALSE, extrarange = 0, falloff = null)
+/datum/sound_set/New(id, list/files, volume = 50 as num, vary = FALSE as num, extrarange = 0 as num, falloff = null)
 	src.id = id
 	src.files = files
 	src.volume = volume

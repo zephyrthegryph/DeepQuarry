@@ -128,7 +128,7 @@ GLOBAL_LIST_EMPTY(hook_caps_interned)
 /// hook_capability_of() calls answered from the pool, and the ones that built a definition (the boot log prints both).
 GLOBAL_VAR_INIT(hook_caps_reused, 0)
 
-/proc/hook_capability_of(list/entries, on_listener)
+/proc/hook_capability_of(list/entries, on_listener as num)
 	RETURN_TYPE(/datum/capability/hook)
 	var/list/sigs = list()
 	for(var/datum/entry/E in entries)
@@ -340,7 +340,7 @@ GLOBAL_VAR_INIT(observe_shapes_reused, 0)
 		H.op_key = E.args["op"]
 		. += H
 
-/proc/hook_make(kind, target, datum/entry/entry, datum/entry/source_entry, datum/centry/C, datum/activation/A, serial)
+/proc/hook_make(kind, target, datum/entry/entry, datum/entry/source_entry, datum/centry/C, datum/activation/A, serial as num)
 	var/datum/hook/H = new
 	H.kind = kind
 	H.target = target
@@ -635,7 +635,7 @@ PROC_SUMMARY(/proc/hook_gate) // vars[] / call() dispatcher: the walk cannot ent
 	if(!length(holder.rx.hooks))
 		holder.rx.hooks = null
 
-/datum/rx_state/proc/set_hooks_generation(value)
+/datum/rx_state/proc/set_hooks_generation(value as num)
 	if(TRACKED_UNCHANGED(hooks_generation, value))
 		return FALSE
 	hooks_generation = value

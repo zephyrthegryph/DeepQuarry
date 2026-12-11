@@ -268,7 +268,7 @@ CAPABILITIES(/mob)
 
 // Tracked inputs of the Life presentation reactions (HUD, sight, canmove; living_systems.dm): their setters publish.
 /// A mob's stat: set_stat() is its setter (always use it, never write the var) and publishes the stat key on a real change.
-/mob/proc/set_stat(value)
+/mob/proc/set_stat(value as num)
 	if(TRACKED_UNCHANGED(stat, value))
 		return FALSE
 	stat = value

@@ -116,7 +116,7 @@
 
 /// Runs the capability's lifecycle hook for holder with a reused evaluation context (A.holder and A.cap set, A.mapload while the
 /// map loads).
-/datum/capability/proc/run_holder_hook(datum/holder, mapload, which)
+/datum/capability/proc/run_holder_hook(datum/holder, mapload as num, which)
 	var/datum/act/eval/A = take(/datum/act/eval)
 	A.holder = holder // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 	A.cap = src

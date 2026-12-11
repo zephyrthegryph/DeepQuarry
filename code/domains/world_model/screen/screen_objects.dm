@@ -212,7 +212,7 @@ CAPABILITIES(/atom/movable/screen/zone_sel)
 /atom/movable/screen/zone_sel/proc/get_zone_at(icon_x, icon_y)
 	return zone_sel_zone_at(icon_x, icon_y)
 
-/atom/movable/screen/zone_sel/proc/set_selected_zone(choice, mob/user)
+/atom/movable/screen/zone_sel/proc/set_selected_zone(choice as text, mob/user)
 	if(isobserver(user))
 		return
 	if(choice != selecting)

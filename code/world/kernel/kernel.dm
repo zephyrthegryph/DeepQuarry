@@ -134,7 +134,7 @@
 
 /// One kernel tick. `tick_limit` is the absolute tick usage the kernel's phases must stay under (K and U may pass
 /// it by their own rules); `init_stage` is the loop's init stage.
-/datum/controller/kernel/proc/tick(tick_limit, init_stage = INITSTAGE_MAX, light = FALSE)
+/datum/controller/kernel/proc/tick(tick_limit, init_stage = INITSTAGE_MAX as num, light = FALSE)
 	var/tick_start = TICK_USAGE
 	var/saved_limit = Kernel.current_ticklimit
 	// ALLOW(sys_world_time_write): the kernel clock: a per-tick timestamp of the scheduler itself, not a per-entity expiry

@@ -343,7 +343,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 		table_error(T, P.origin, declare_rule(rule), "op \"[P.key]\": [message]", hint)
 
 /// Compiles one op entry and everything addressed to it into a plan.
-/proc/op_plan_build(datum/type_table/T, datum/centry/C, datum/entry/E, list/extends, seq, report)
+/proc/op_plan_build(datum/type_table/T, datum/centry/C, datum/entry/E, list/extends, seq as num, report)
 	RETURN_TYPE(/datum/op_plan)
 	GLOB.op_plans_built++
 	var/datum/op_plan/P = new

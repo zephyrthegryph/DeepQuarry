@@ -121,7 +121,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 	return id
 
 /// Slot `id` names `D` from now on: D itself (its address instead, for a sentinel), its type, and D's own back-pointer.
-/proc/slot_bind(id, datum/D)
+/proc/slot_bind(id as num, datum/D)
 	if(istype(D, /datum/handle_sentinel))
 		var/ref_text = "\ref[D]"
 		var/n = length(ref_text)

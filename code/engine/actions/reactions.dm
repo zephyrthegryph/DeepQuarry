@@ -137,7 +137,7 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 /// costs one test. A var gate is also an implicit read: when it is published and holds (its rising edge), one delivery
 /// carrying the gate's key catches the reaction up on what it skipped; a PROC_REF gate must be covered by the reaction's
 /// reads (or generated ones). A static reaction only: observe() delivers every drain whatever its trigger says.
-/proc/reaction_on_change(list/reads, handler, at_most = 0, when = null)
+/proc/reaction_on_change(list/reads, handler, at_most = 0 as num, when = null)
 	var/datum/reaction/R = rx_make(RXN_CHANGE, null, rx_reads_of(reads), handler)
 	if(at_most > 0)
 		R.at_most = at_most
@@ -148,7 +148,7 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 	return R
 
 /// `read` moved to another band of `bands` (ascending thresholds): handler(band, previous_band).
-/proc/on_cross(read, list/bands, handler, urgent = FALSE)
+/proc/on_cross(read, list/bands, handler, urgent = FALSE as num)
 	var/list/reads = rx_reads_of(read)
 	var/datum/reaction/R = rx_make(RXN_CROSS, reads[1], reads, handler)
 	R.bands = bands

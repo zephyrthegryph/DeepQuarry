@@ -512,7 +512,7 @@ SETTER(/obj/machinery/embedded_controller/radio/airlock, secure)
 
 /// The airlock console's command (it holds this vent by relation): on with a direction and a bound, or off. An unpowered vent ignores it,
 /// as its radio did; the area's air alarms hear its new status.
-/obj/machinery/atmospherics/unary/vent_pump/proc/airlock_pump(power, direction, pressure)
+/obj/machinery/atmospherics/unary/vent_pump/proc/airlock_pump(power, direction as num, pressure)
 	if(!operable())
 		return
 	set_use_power(power)
@@ -524,7 +524,7 @@ SETTER(/obj/machinery/embedded_controller/radio/airlock, secure)
 
 /// The airlock console's command (it holds this vent by relation): on with a direction and a bound, or off. Direction 0 (siphon) and a
 /// bound of 0 (vacuum) are commands like any other: a depressurizing cycle needs both.
-/obj/machinery/atmospherics/binary/dp_vent_pump/proc/airlock_pump(power, direction, pressure)
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/airlock_pump(power, direction as num, pressure)
 	set_use_power(power)
 	if(!isnull(direction))
 		set_pump_direction(direction)

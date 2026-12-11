@@ -572,7 +572,7 @@ GLOBAL_ALIST_EMPTY(refresh_traced)
 /// Runs the outputs `D` has pending, now (its entry in a queue is consumed by the caller): the refresh queue's entries and the draw queue's. An entry whose
 /// atom has nothing pending any more (it was run since, by the other queue) is skipped. The first refresh of a fresh atom of a stamped type (look_stamp.dm)
 /// does nothing; the first one of a type nobody sampled records its verdict.
-/proc/refresh_run(datum/D, pass, datum/time_scheduler/sched, datum/km_attr/attr)
+/proc/refresh_run(datum/D, pass as num, datum/time_scheduler/sched, datum/km_attr/attr)
 	var/pending = D.refresh_queued
 	D.refresh_queued = 0
 	if(QDELETED(D))
