@@ -30,7 +30,7 @@ CAPABILITIES(/datum/action/verb_ability)
 	if(!target || !verb_to_call)
 		return FALSE
 	LAZYINITLIST(verb_arguments)
-	call(target, verb_to_call)(verb_arguments)
+	call_named(target, verb_to_call, verb_arguments)
 	return TRUE
 
 /// Gives `owner` the ability to call `verb_ref` on `object` under `ability_name`, shown with `icon_state` of the ability icons. One verb is one ability.

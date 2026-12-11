@@ -42,7 +42,7 @@
 	var/type = E.args["type"]
 	var/count = E.args["count"]
 	if(istext(count))
-		count = (count in holder.vars) ? holder.get_var_by_name(count) : call(holder, count)()
+		count = (count in holder.vars) ? holder.get_var_by_name(count) : call_named(holder, count)
 	if(!isnull(E.args["chance"]) && !roller_of(holder).chance(E.args["chance"]))
 		return null
 	if(ispath(type))
@@ -53,7 +53,7 @@
 	if(istext(type) && (type in holder.vars))
 		rolled = holder.get_var_by_name(type) // nameof(type_var): a var holding the type, so a mapper or a subtype can change it
 	else if(istext(type))
-		rolled = call(holder, type)(roller_of(holder))
+		rolled = call_named(holder, type, roller_of(holder))
 	else
 		var/datum/entry/spec = type
 		rolled = roller_of(holder).weighted(spec.args["weights"]) // a missing weight counts 1: a plain list is uniform

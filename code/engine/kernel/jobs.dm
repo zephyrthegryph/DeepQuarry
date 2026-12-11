@@ -56,7 +56,7 @@ CAPABILITIES(/datum/kernel_job)
 		return null
 	if(now || !Kernel?.processing)
 		while(!isnull(cursor) && !QDELETED(owner))
-			cursor = call(owner, slice)(cursor)
+			cursor = call_named(owner, slice, cursor)
 		if(!QDELETED(owner))
 			job_cursor_done(owner, on_done, done_with)
 		return null
@@ -73,7 +73,7 @@ CAPABILITIES(/datum/kernel_job)
 /// A cursor job's work is done: `on_done` is a proc on the owner, called with `done_with`.
 /proc/job_cursor_done(datum/owner, on_done, list/done_with = null)
 	if(on_done)
-		call(owner, on_done)(arglist(done_with || list()))
+		call_named_list(owner, on_done, done_with || list())
 
 SYSTEM_DEF(kernel_jobs)
 	name = "Jobs"
@@ -146,10 +146,10 @@ CAPABILITIES(/datum/system/kernel_jobs)
 		try
 			if(istype(J, /datum/kernel_job/cursor))
 				var/datum/kernel_job/cursor/C = J
-				C.cursor = call(owner, C.slice)(C.cursor)
+				C.cursor = call_named(owner, C.slice, C.cursor)
 				result = isnull(C.cursor) ? JOB_DONE : JOB_MORE
 			else if(istext(J.step))
-				result = call(owner, J.step)(A)
+				result = call_named(owner, J.step, A)
 			else
 				result = call(J.step)(owner, A)
 		catch(var/exception/e)
@@ -187,7 +187,7 @@ CAPABILITIES(/datum/system/kernel_jobs)
 			var/datum/act/timer/D = take(/datum/act/timer)
 			D.holder = owner // ALLOW(ownership): a transient reference: the job is dropped when its owner is deleted, and the act is pooled and reset on release
 			try
-				call(owner, then)(D)
+				call_named(owner, then, D)
 			catch(var/exception/e)
 				report_caught_exception(e, "job: then() [then] on [owner.type] threw; the job had finished")
 				faulted++

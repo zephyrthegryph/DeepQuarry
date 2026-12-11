@@ -832,3 +832,18 @@ copy, the reclaim walk over every place, the deleted-`src` check), which a nativ
 Full width, one machine shared with a game and other lanes' builds, the old build (step 1) and this one interleaved: interpreted
 init CPU 49.21 s old against 49.28 s new (medians of two), compiled 69.29 against 71.49 (the compiled pairs ran under heavy load,
 single boots 62.8-75.8 s, no conclusion either way). The proofs pass.
+
+**Where the 3-argument push and pop goes, and the first cuts (aot-10, step 2).** Parts from `aot::call_cost` (best of five rounds,
+lane profile, the machine 80 % busy with a game, so ±15 ns between runs): the push with 3 arguments is about 55 ns and the
+return (`end_frame`) about 30 ns. Of the push, the `Frame` struct written and dropped in place is 20-23 ns where the model's
+five-field frame is 11-12 ns (the 224 B: seven 24-byte values, `src`, `usr`, `.`, the Cache and key registers, the eval register and
+the return mode, each written on push and checked by the drop glue on pop); of the return, the release walk over every place
+(the slots, `src`, `usr`, `.` and the three registers) is 10-12 ns. Cuts: the arguments move from the value stack to the slots
+bitwise instead of through a `drain` (the three copies 33.5 → 7.5 ns), the returning frame is released and dropped where it is
+instead of being moved out of the frame stack (popping a frame by value cost 44-47 ns against 20-23 in place), and the call
+trace, census mark and profile count are one test on the common path with their work out of line. Push and pop with 3 arguments:
+120 → 83-100 ns; the native call end to end 140 → 113-118 ns (same loaded runs). The floor the readers impose: the backtrace
+needs `proc` and `pc`, the deleted-`src` stop needs `src`, `usr` is inherited by callees, and the reclaim scan, `refcount()` and the
+error dump read the slots, `src`, `usr` and `.`; the Cache, key and eval registers and the flag are the interpreter's own scratch,
+which a native frame never uses. Taking them out of the frame (a per-fiber register file only the interpreter loop touches)
+is what is left between this frame and the model's.

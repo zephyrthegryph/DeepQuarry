@@ -1,4 +1,4 @@
-#ifdef UNIT_TESTS
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 GLOBAL_VAR_INIT(interim_stamp_choice_allocations, 0)
 
 /obj/item/stamp/interim_choice_observer

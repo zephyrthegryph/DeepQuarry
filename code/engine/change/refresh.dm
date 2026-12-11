@@ -950,7 +950,7 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 	// A derive() value that no longer matches what its reads give.
 	var/datum/derived_table/T = derived_table_of(A)
 	for(var/datum/derived_var/V as anything in T?.derived_vars)
-		var/value = call_output(A, "derive", V.proc_name)
+		var/value = call_output(A, "derive", derived = V.name)
 		if(value != A.get_var_by_name(V.name))
 			drift += "derive([V.name])"
 	if(!length(drift))
@@ -1004,7 +1004,7 @@ GLOBAL_VAR_INIT(look_effects_ran, 0)
 			var/list/call_args = effect.Copy(2)
 			GLOB.look_effects_ran++
 			try
-				call(holder, effect[1])(arglist(call_args))
+				call_named_list(holder, effect[1], call_args)
 			catch(var/exception/e)
 				report_caught_exception(e, "look effect [effect[1]] of [holder.type]")
 

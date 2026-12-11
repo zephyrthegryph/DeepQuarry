@@ -47,18 +47,18 @@ cap_keys(CAP_STARTED_WORK, ACTIVE = MSG(started_work/stopped), WAITING_POWER = M
 /datum/capability/lib/started_work/on_holder_init(datum/act/eval/A)
 	var/wanted = starts
 	if(istext(wanted))
-		wanted = call(A.holder, wanted)(A)
+		wanted = call_named(A.holder, wanted, A)
 	if(wanted)
 		key_set(A.holder, STARTED_WORK_ACTIVE, TRUE)
 
 /// One step of the work: the machine's step; PROCESS_KILL ends the work.
 /datum/capability/lib/started_work/proc/run_step(datum/act/timer/A)
 	for(var/test in (islist(gate) ? gate : (gate ? list(gate) : null)))
-		if(!call(A.holder, test)()) // no arguments: a gate may be a proc with optional parameters of its own (operable())
+		if(!call_named(A.holder, test)) // no arguments: a gate may be a proc with optional parameters of its own (operable())
 			if(gate_waits && length(wakes_on))
 				key_set(A.holder, STARTED_WORK_ACTIVE, FALSE) // a change of what the gate reads (wakes_on) starts it again
 			return
-	if(call(A.holder, step)(A) == PROCESS_KILL)
+	if(call_named(A.holder, step, A) == PROCESS_KILL)
 		key_set(A.holder, STARTED_WORK_ACTIVE, FALSE)
 
 /// Power came back or the machine was mended: work that stopped for want of power starts again.

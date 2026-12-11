@@ -463,7 +463,7 @@ CAPABILITIES(/datum/prompt/number/eftpos_pin)
 /obj/item/eftpos/proc/eftpos_settings_resume(datum/tgui/ui, action, list/eftpos_answers, stage)
 	if(QDELETED(src) || !ui || ui.status != STATUS_INTERACTIVE)
 		return FALSE
-	var/replayed = call(src, stage)(ui.user, ui, eftpos_answers)
+	var/replayed = call_named(src, stage, ui.user, ui, eftpos_answers)
 	if(replayed)
 		SStgui.update_uis(src)
 	return replayed

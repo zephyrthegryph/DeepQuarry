@@ -4,9 +4,10 @@
 //!
 //! The census alone proves a store against the declarations it reads (a store `x = y` is proven when `y`'s declaration fits `x`'s), so one
 //! pass is only as sound as every declaration it trusts. The sidecar runs the census in a strict mode until nothing changes: every read
-//! trusts only the locations the previous pass proved (the first pass trusts every declaration), a parameter is never trusted (the open
-//! calls of runtime/docs/typed_contracts.md section 8 pass anything), and a typed list's elements are never trusted (nothing judges
-//! element stores). The fixed point is the greatest set of declarations whose stores all hold given each other.
+//! trusts only the locations the previous pass proved (the first pass trusts every declaration), a parameter only when every call the
+//! census sees gives it a proven value and no call can reach it unseen ([`ParamStatic`]: a proc taken as a value, one the host calls, an
+//! `arglist()` call), and a typed list's elements are never trusted (nothing judges element stores). The fixed point is the greatest set
+//! of declarations whose stores all hold given each other.
 //!
 //! Format (tab-separated, `#` lines are comments):
 //!
@@ -22,9 +23,10 @@
 //! `ordinal` is the definition's place among the type's definitions of that proc name (`/obj/item/attack()` defined twice: 0 and 1), in
 //! compile order; `/` is the owner of a global proc.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
+use dreammaker::ast::Term;
 use dreammaker::objtree::TypeRef;
 
 use super::{Census, Decl, InitKind, Scope, Shape, St, Verdict};
@@ -35,6 +37,10 @@ use crate::sem::Sem;
 pub(super) struct Strict {
     /// (declaring type, var).
     pub fields: BTreeSet<(String, String)>,
+    /// (proc name, parameter): a parameter some call or store of the previous pass gave a value it did not prove.
+    pub params: BTreeSet<(String, String)>,
+    /// Proc names whose parameters the previous pass saw a call it cannot bind (an `arglist()`, `..(args)`, a built name).
+    pub procs: BTreeSet<String>,
     /// (owner, proc, ordinal, local).
     pub locals: HashSet<(String, String, usize, String)>,
     /// Proc name -> the owners of its definitions whose declared return is not proven.
@@ -52,6 +58,126 @@ pub(super) struct ProcFacts {
     /// reads trust them, but the image stores every element into the variable before its `istype` test, so the variable's location
     /// holds other values and no sidecar row is written (the store check found 45 such locations).
     pub filtered: BTreeSet<String>,
+}
+
+/// What decides, before any pass, which parameters the strict census may ever trust (`Census::param_trusted`).
+///
+/// A parameter is keyed by its proc's name and its own name, across every definition of the name, because a call by name reaches
+/// whichever definition its receiver dispatches to and the census does not always know the receiver: every definition must declare the
+/// parameter alike (one declaration; a call by position needs the same place in every definition's list), its default must be null or a
+/// literal that fits, and each call's argument for it is judged against that one declaration. A name is never trusted when a call can
+/// reach it with arguments the census does not see: the program takes it as a value (`PROC_REF()`, a proc path, a literal `call()` /
+/// `hascall()` name, a `typesof()` branch: the guard of `call_named()` checks only object and list types, and an admin's call passes what
+/// it is given), the host calls it (a verb, a built-in proc or an override of one, an operator), or a definition sits in a file the census
+/// does not walk (the test tree without `--with-tests`: every name such a file calls).
+pub(super) struct ParamStatic {
+    pub never: HashSet<String>,
+    /// (proc name, parameter) -> the one declaration every definition gives it.
+    pub decl: HashMap<(String, String), Decl>,
+    /// Proc name -> its parameters in order (the longest list; every definition's list is a beginning of it).
+    pub order: HashMap<String, Vec<String>>,
+    /// Proc names whose definitions place their parameters differently: an argument by position is not bound (the name is distrusted).
+    pub unordered: HashSet<String>,
+    /// Every typed parameter of a walked definition, for the count.
+    pub typed: Vec<(String, String)>,
+}
+
+impl ParamStatic {
+    pub fn new(sem: &Sem, with_tests: bool) -> ParamStatic {
+        let mut never: HashSet<String> = HashSet::new();
+        let mut decl: HashMap<(String, String), Decl> = HashMap::new();
+        let mut mixed: HashSet<(String, String)> = HashSet::new();
+        let mut order: HashMap<String, Vec<String>> = HashMap::new();
+        let mut unordered: HashSet<String> = HashSet::new();
+        let mut typed = Vec::new();
+        let (names, paths) = crate::dm::value_procs::callable_names(sem);
+        never.extend(names.into_keys());
+        let mut branches: Vec<(String, String)> = Vec::new();
+        for (owner, kind, name) in paths.into_keys() {
+            if name.is_empty() {
+                branches.push((owner, kind));
+            } else {
+                never.insert(name);
+            }
+        }
+        let skip = |f: &str| f.is_empty() || (!with_tests && (f.starts_with("code/tests/") || f.starts_with("code/tests\\")));
+        for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+            let tp = super::type_path(t);
+            let in_branch = branches.iter().any(|(o, _)| tp == *o || (!t.is_root() && sem.is_subtype(&tp, o)));
+            for (pname, procs) in &t.get().procs {
+                if in_branch || pname.starts_with("operator") {
+                    never.insert(pname.clone());
+                }
+                if let Some(d) = t.get_proc_declaration(pname) {
+                    if d.location.is_builtins() || matches!(d.kind, dreammaker::ast::ProcDeclKind::Verb) {
+                        never.insert(pname.clone());
+                    }
+                }
+                for v in &procs.value {
+                    if v.location.is_builtins() {
+                        never.insert(pname.clone());
+                        continue;
+                    }
+                    let file = sem.file_of(v.location).unwrap_or("");
+                    if skip(file) {
+                        never.insert(pname.clone());
+                        if let Some(code) = v.code.as_ref() {
+                            crate::sem::ast::walk_block(code, &mut |e, _| {
+                                crate::sem::ast::calls_in(e, &mut |n, _| {
+                                    never.insert(n.to_string());
+                                });
+                            });
+                        }
+                        continue;
+                    }
+                    let list: Vec<String> = v.parameters.iter().map(|p| p.name.to_string()).collect();
+                    match order.get_mut(pname.as_str()) {
+                        None => {
+                            order.insert(pname.clone(), list);
+                        }
+                        Some(o) => {
+                            let n = o.len().min(list.len());
+                            if o[..n] != list[..n] {
+                                // Definitions that place their parameters differently (each request type's `request_set()`): a call by
+                                // position cannot be bound, a call by name still is.
+                                unordered.insert(pname.clone());
+                            } else if list.len() > o.len() {
+                                *o = list;
+                            }
+                        }
+                    }
+                    for p in v.parameters.iter() {
+                        let key = (pname.clone(), p.name.to_string());
+                        let d = super::decl_of_vartype(&p.var_type, p.input_type.unwrap_or_default());
+                        if !matches!(d, Decl::Untyped(_)) {
+                            typed.push(key.clone());
+                        }
+                        let default_fits = match p.default.as_ref() {
+                            None => true,
+                            Some(e) if super::is_null_expr(e) => true,
+                            Some(e) => matches!((&d, e.as_term()), (Decl::Num, Some(Term::Int(_) | Term::Float(_))) | (Decl::Text, Some(Term::String(_)))),
+                        };
+                        if !default_fits || matches!(d, Decl::Untyped(_)) {
+                            mixed.insert(key.clone());
+                        }
+                        match decl.get(&key) {
+                            Some(prev) if *prev != d => {
+                                mixed.insert(key);
+                            }
+                            Some(_) => {}
+                            None => {
+                                decl.insert(key, d);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for k in mixed {
+            decl.remove(&k);
+        }
+        ParamStatic { never, decl, order, unordered, typed }
+    }
 }
 
 /// Built-in vars the host keeps of their kind whatever code stores (it refuses another value).
@@ -120,6 +246,15 @@ fn distrust_of(c: &Census<'_>) -> Strict {
             st.fields.insert((f.owner.clone(), f.name.clone()));
         }
     }
+    st.params.extend(c.param_bad.iter().cloned());
+    st.procs.extend(c.procs_bad.iter().cloned());
+    if let Some(ps) = &c.param_static {
+        for (name, _) in ps.decl.keys() {
+            if c.prefix_bad.iter().any(|pre| name.starts_with(pre.as_str())) {
+                st.procs.insert(name.clone());
+            }
+        }
+    }
     for ((owner, pname, ord), facts) in &c.proc_facts {
         for (n, (_, ok)) in &facts.locals {
             if !ok {
@@ -161,10 +296,12 @@ pub struct Sidecar {
 pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
     let mut strict = Strict::default();
     let mut passes = 0;
+    let ps = std::rc::Rc::new(ParamStatic::new(sem, with_tests));
     let c = loop {
         passes += 1;
         let mut c = Census::new(sem, with_tests, false);
         c.strict = Some(strict.clone());
+        c.param_static = Some(ps.clone());
         c.run_passes();
         let next = distrust_of(&c);
         // Distrust only grows from pass to pass (a read that becomes unknown can only make a store unproven), so this ends.
@@ -212,15 +349,15 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
             }
         }
     }
-    let params: usize = c.params.iter().filter(|((_, k), _)| *k != "untyped").map(|(_, n)| *n).sum();
-    let counts = vec![("fields", f_ok, f_all), ("globals", g_ok, g_all), ("locals", l_ok, l_all), ("returns", r_ok, r_all), ("params", 0, params)];
+    let p_ok = ps.typed.iter().filter(|(n, p)| c.param_trusted(n, p)).count();
+    let counts = vec![("fields", f_ok, f_all), ("globals", g_ok, g_all), ("locals", l_ok, l_all), ("returns", r_ok, r_all), ("params", p_ok, ps.typed.len())];
     let mut text = String::new();
     let _ = writeln!(text, "#fluff-typed-locations 1");
     let _ = writeln!(text, "#source analyze sem typed-locations; tests {}; {passes} strict passes", if with_tests { "included" } else { "left out" });
     for (k, ok, all) in &counts {
         let _ = writeln!(text, "#proven {k} {ok} of {all}");
     }
-    let _ = writeln!(text, "#params none: a call by a name the program does not spell (Call Proc, SDQL, NTSL) passes any value");
+    let _ = writeln!(text, "#params counted, not written: a typed parameter is proven when every argument any call gives it is (ParamStatic)");
     for r in rows {
         let _ = writeln!(text, "{r}");
     }

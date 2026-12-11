@@ -193,6 +193,32 @@ fn main() {
             );
         }
     }
+    // The calls through the guard of a call named at run time (`guard`): how many were bounded without it.
+    let mut relies: Vec<(u32, u32)> = m.guarded_sites.iter().filter(|(_, b)| !**b).map(|(k, _)| *k).collect();
+    relies.sort_unstable();
+    eprintln!(
+        "type-infer: guarded calls: {} sites through the guard, {} bounded without it, {} rely on it",
+        m.guarded_sites.len(),
+        m.guarded_sites.len() - relies.len(),
+        relies.len()
+    );
+    // What an admin can pass arguments to (a proc the code takes as a value) against what runs only with none.
+    let (mut type_args, mut type_none, mut glob_args, mut glob_none) = (0usize, 0usize, 0usize, 0usize);
+    for (i, d) in image.procs.iter().enumerate() {
+        let is_type = m.procs.owner[i].is_some();
+        let by_name = is_type && d.name.is_some_and(|n| m.guard.names.contains_key(&rustydream_type_infer::hier::name_key(image.string(n))));
+        let callable = by_name || m.guard.paths.contains_key(&(i as u32));
+        match (is_type, callable) {
+            (true, true) => type_args += 1,
+            (true, false) => type_none += 1,
+            (false, true) => glob_args += 1,
+            (false, false) => glob_none += 1,
+        }
+    }
+    eprintln!("type-infer: admin calls: type procs {type_args} take arguments, {type_none} only none; global procs {glob_args} take arguments, {glob_none} only none");
+    for &(p, pc) in &relies {
+        eprintln!("type-infer: guarded call relies on the guard at {} pc {pc}", rustydream_type_infer::hier::proc_label(&image, rustydream_image::ProcId(p)));
+    }
     let mut un: Vec<_> = m.unhandled.iter().map(|(k, v)| (k.clone(), *v)).collect();
     un.sort_by(|a, b| b.1.cmp(&a.1));
     if !un.is_empty() {

@@ -52,6 +52,8 @@ impl Checker {
             Place::Local(p, i) => m.local_loc(p.0, i),
             Place::Arg(p, i) => m.arg_loc(p.0, i),
             Place::Dot(p) => Some(m.dot_loc(p.0)),
+            // A guarded dispatch proc's own return is not analysed: each call of it is modelled at its site (`Interp::guarded_call`).
+            Place::Ret(p) if m.guard.home.contains(&p.0) => None,
             Place::Ret(p) => Some(m.ret_loc(p.0)),
             Place::Global(i) => m.global_loc.get(i as usize).copied(),
             Place::Field(Some(t), name) => m.fields.resolve(&m.hier, t.0, name.0).map(|f| m.field_loc[f as usize]),

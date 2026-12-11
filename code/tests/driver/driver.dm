@@ -338,7 +338,7 @@ GLOBAL_VAR(test_prompts)
 
 /proc/test_handler_run(datum/act/op/A, datum/holder, proc_name, list/extra)
 	var/list/call_args = list(A) + extra // ALLOW(handlers): the list lives for this one call and the act is released right after it
-	. = call(holder, proc_name)(arglist(call_args))
+	. = call_named_list(holder, proc_name, call_args)
 	A.release()
 
 /// Calls a request handler directly (`as_op`: an op handler that reads A.answer and A.actor): x(datum/act/request/A) for a request that `answerer` answered with `value` (a prompt of `kind`, answered as given).
@@ -352,7 +352,7 @@ GLOBAL_VAR(test_prompts)
 		O.target = holder
 		O.actor = answerer
 		O.answer = R // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
-		. = call(holder, proc_name)(O)
+		. = call_named(holder, proc_name, O)
 		O.release()
 		qdel(R) // ALLOW(lifecycle): the throwaway request record of this test call was never owned by anything
 		return
@@ -360,6 +360,6 @@ GLOBAL_VAR(test_prompts)
 	A.holder = holder // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	A.request = R // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	A.answer = R // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
-	. = call(holder, proc_name)(A)
+	. = call_named(holder, proc_name, A)
 	A.release()
 	qdel(R) // ALLOW(lifecycle): the throwaway request record of this test call was never owned by anything

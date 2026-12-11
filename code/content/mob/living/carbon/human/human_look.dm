@@ -165,7 +165,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 /proc/build_human_look_icon(mob/living/carbon/human/H, builder, list/builder_args)
 	var/started = TICK_USAGE_REAL
 	var/ops_before = GLOB.human_look_icon_ops
-	. = call(H, builder)(arglist(builder_args))
+	. = call_named_list(H, builder, builder_args)
 	var/ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 	GLOB.human_look_builds++
 	GLOB.human_look_build_ms += ms
@@ -208,7 +208,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	var/list/key_result = body_icon_key(look)
 	var/icon_key = "[key_result[1]][husk ? 1 : 0][fat ? 1 : 0][hulk ? 1 : 0][skeleton ? 1 : 0]"
 	var/template = species.icon_template ? species.icon_template : 'icons/mob/human.dmi'
-	return human_look_icon("layered_body|[template]|[icon_key]|[body_dirs_bake_token(look, skeleton, key_result[2])]", "build_layered_body_look", template, hulk, skeleton, husk, key_result[2])
+	return human_look_icon("layered_body|[template]|[icon_key]|[body_dirs_bake_token(look, skeleton, key_result[2])]", PROC_REF(build_layered_body_look), template, hulk, skeleton, husk, key_result[2])
 
 /// The body icon cache key from the species, skin, eyes and every visible part, and whether every part is transparent: list(key, whole icon
 /// transparent).
@@ -295,7 +295,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 		return list()
 	var/skeleton = has_mutation(SKELETON)
 	var/list/key_result = body_icon_key(look)
-	return human_look_icon("body_glow|[key_result[1]]|[skeleton]|[looks.skin_glow]|[marking_key]", "build_body_glow_look", skeleton)
+	return human_look_icon("body_glow|[key_result[1]]|[skeleton]|[looks.skin_glow]|[marking_key]", PROC_REF(build_body_glow_look), skeleton)
 
 /// A cache builder (body_glow_look()): the glow overlays of every visible limb.
 /mob/living/carbon/human/proc/build_body_glow_look(skeleton)
@@ -369,7 +369,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 /mob/living/carbon/human/proc/mutations_look()
 	if(!has_mutation(LASER_EYES))
 		return null
-	return human_look_icon("laser_eyes", "build_laser_eyes_look")
+	return human_look_icon("laser_eyes", PROC_REF(build_laser_eyes_look))
 
 /mob/living/carbon/human/proc/build_laser_eyes_look()
 	return look_composed_image(image(icon = 'icons/effects/genetics.dmi', layer = BODY_LAYER + MUTATIONS_LAYER), list("lasereyes_s"))
@@ -408,7 +408,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	var/list/shown = list()
 	var/list/states = list()
 	for(var/part in parts)
-		var/got = human_baked(look, "[base]|[part]", "damage_sprite", list(overlay_file, mask_file, blood_colour, part))
+		var/got = human_baked(look, "[base]|[part]", PROC_REF(damage_sprite), list(overlay_file, mask_file, blood_colour, part))
 		if(got == HUMAN_BAKE_FAILED)
 			shown += part
 			states += "f"
@@ -417,7 +417,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 			states += "r"
 	if(!length(shown))
 		return null
-	return human_look_icon("[base]|[jointext(shown, ";")]|[jointext(states, "")]", "build_damage_look", shown, states, base, blood_colour)
+	return human_look_icon("[base]|[jointext(shown, ";")]|[jointext(states, "")]", PROC_REF(build_damage_look), shown, states, base, blood_colour)
 
 /// The wound layer of `shown` limbs (`states`: r baked, f built here): the species' damage sheet with a picture over it per limb. A cache builder (damage_look()).
 /mob/living/carbon/human/proc/build_damage_look(list/shown, list/states, base, blood_colour)
@@ -487,10 +487,10 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 		if(hair_style && (bodytype in hair_style.species_allowed))
 			hair_key = "[hair_name]|[looks.hair_color]|[looks.grad_style]|[looks.grad_color]"
 	var/ears_key = ears_look_key(block_head_hair)
-	.[1] = human_look_icon("hair|[facial_key]|[hair_key]|[ears_key]|[head_organ.transparent]|[head_organ.head_offset]", "build_hair_look", facial_key, hair_key, block_head_hair, head_organ.transparent, head_organ.head_offset)
+	.[1] = human_look_icon("hair|[facial_key]|[hair_key]|[ears_key]|[head_organ.transparent]|[head_organ.head_offset]", PROC_REF(build_hair_look), facial_key, hair_key, block_head_hair, head_organ.transparent, head_organ.head_offset)
 	var/glow_key = "[looks.hair_glow]|[looks.facial_glow]|[looks.ears_glow]|[looks.ears_glow2]|[looks.ears_glow3]|[looks.ears2_glow]|[looks.ears2_glow2]|[looks.ears2_glow3]"
 	if(glow_key != "0|0|0|0|0|0|0|0")
-		.[3] = human_look_icon("hair_glow|[facial_key]|[hair_key]|[ears_key]|[head_organ.transparent]|[head_organ.head_offset]|[glow_key]", "build_hair_glow_look", facial_key, hair_key, block_head_hair, head_organ.transparent, head_organ.head_offset)
+		.[3] = human_look_icon("hair_glow|[facial_key]|[hair_key]|[ears_key]|[head_organ.transparent]|[head_organ.head_offset]|[glow_key]", PROC_REF(build_hair_glow_look), facial_key, hair_key, block_head_hair, head_organ.transparent, head_organ.head_offset)
 
 /// The hair, facial hair and ears as one group of tinted layers (the client draws them over each other), or null when there is none. A cache builder (hair_look()).
 /mob/living/carbon/human/proc/build_hair_look(facial_key, hair_key, block_head_hair, transparent, head_offset)
@@ -617,7 +617,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	var/tint = eyes_tint(head_organ)
 	if(!tint)
 		return null
-	return human_look_icon("eyes|[head_organ.eye_icon_location]|[head_organ.eye_icon]|[tint]|[head_organ.transparent]|[overlay_flags()]", "build_eyes_look", head_organ.eye_icon_location, head_organ.eye_icon, tint, head_organ.transparent, overlay_flags())
+	return human_look_icon("eyes|[head_organ.eye_icon_location]|[head_organ.eye_icon]|[tint]|[head_organ.transparent]|[overlay_flags()]", PROC_REF(build_eyes_look), head_organ.eye_icon_location, head_organ.eye_icon, tint, head_organ.transparent, overlay_flags())
 
 /// The glow of the eyes: the head's eye sprite again on the emissive plane at the eye colour's level (looks.eyes_glow), so the eyes show in the dark. A list of the
 /// mob's own overlays, kept apart from its picture like the other glows (the blockers list of look_layers()).
@@ -625,7 +625,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	var/obj/item/organ/external/head/head_organ = glowing_eyes_head()
 	if(!head_organ)
 		return null
-	return human_look_icon("eyes_glow|[head_organ.eye_icon_location]|[head_organ.eye_icon]|[head_organ.transparent]|[looks.eyes_glow]", "build_eyes_glow_look", head_organ.eye_icon_location, head_organ.eye_icon, head_organ.transparent, looks.eyes_glow)
+	return human_look_icon("eyes_glow|[head_organ.eye_icon_location]|[head_organ.eye_icon]|[head_organ.transparent]|[looks.eyes_glow]", PROC_REF(build_eyes_glow_look), head_organ.eye_icon_location, head_organ.eye_icon, head_organ.transparent, looks.eyes_glow)
 
 /// The eyes in `tint` on the body, for a body that draws none. A cache builder (eyes_look()).
 /mob/living/carbon/human/proc/build_eyes_look(location, state, tint, transparent, flags)
@@ -704,7 +704,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 		if(!length(dirs))
 			continue
 		var/baked = tail_bake_token(dirs, species_tail_specs(state, hair_state), look)
-		. += list(list(tail_layer, human_look_icon("tail_species|[species.get_race_key(src)]|[state]|[hair_state]|[species_tail]|[looks.skin_color]|[looks.hair_color]|[mode]|[alpha]|[tail_layer]|[jointext(dirs, ",")]|[baked]", "build_species_tail_image", state, hair_state, mode, alpha, tail_layer, dirs)))
+		. += list(list(tail_layer, human_look_icon("tail_species|[species.get_race_key(src)]|[state]|[hair_state]|[species_tail]|[looks.skin_color]|[looks.hair_color]|[mode]|[alpha]|[tail_layer]|[jointext(dirs, ",")]|[baked]", PROC_REF(build_species_tail_image), state, hair_state, mode, alpha, tail_layer, dirs)))
 
 /// The sheet the species' own tail is drawn from.
 /mob/living/carbon/human/proc/species_tail_file()
@@ -733,7 +733,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	if(length(dirs) && length(dirs) < length(GLOB.cardinal))
 		var/got = human_bake_get("tail_dirs|[file]|[state]|[jointext(dirs, ",")]") // asked for by the tail's cache key (tail_bake_token())
 		if(got == HUMAN_BAKE_FAILED)
-			return human_part(human_look_icon("tail_dirs|[file]|[state]|[jointext(dirs, ",")]", "build_tail_dirs", file, state, dirs), "", colour, mode)
+			return human_part(human_look_icon("tail_dirs|[file]|[state]|[jointext(dirs, ",")]", PROC_REF(build_tail_dirs), file, state, dirs), "", colour, mode)
 		if(!got)
 			return null // still baking: the tail is drawn again when it lands
 		return human_part(got, HUMAN_BAKE_STATE, colour, mode)
@@ -746,7 +746,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	if(!length(dirs) || length(dirs) >= length(GLOB.cardinal))
 		return
 	for(var/list/spec as anything in specs)
-		var/got = human_baked(look, "tail_dirs|[spec[1]]|[spec[2]]|[jointext(dirs, ",")]", "tail_dirs_sprite", list(spec[1], spec[2], dirs))
+		var/got = human_baked(look, "tail_dirs|[spec[1]]|[spec[2]]|[jointext(dirs, ",")]", PROC_REF(tail_dirs_sprite), list(spec[1], spec[2], dirs))
 		. += got == HUMAN_BAKE_FAILED ? "f" : (got ? "r" : "p")
 
 /// The synchronous build of a tail part's facings, for a bake that failed.
@@ -775,7 +775,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 		return null
 	var/loaf = tail_style.can_loaf && resting
 	var/wag = wagging && tail_style.ani_state
-	return human_look_icon("tail|[tail_style.type]|[loaf]|[wag]|[looks.tail_color]|[looks.tail_color2]|[looks.tail_color3]|[looks.tail_alpha]|[layer]|[dirs ? jointext(dirs, ",") : "all"]|[tail_bake_token(dirs, tail_style_specs(loaf, wag), look)]", "build_tail_image", loaf, wag, layer, dirs)
+	return human_look_icon("tail|[tail_style.type]|[loaf]|[wag]|[looks.tail_color]|[looks.tail_color2]|[looks.tail_color3]|[looks.tail_alpha]|[layer]|[dirs ? jointext(dirs, ",") : "all"]|[tail_bake_token(dirs, tail_style_specs(loaf, wag), look)]", PROC_REF(build_tail_image), loaf, wag, layer, dirs)
 
 /// The sheet and states a custom tail is drawn from: list(list(file, state)), the tail and its extra overlays.
 /mob/living/carbon/human/proc/tail_style_specs(loaf, wag)
@@ -809,7 +809,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 		return list()
 	var/loaf = tail_style.can_loaf && resting
 	var/wag = wagging && tail_style.ani_state
-	return human_look_icon("tail_em|[tail_style.type]|[loaf]|[wag]|[dirs ? jointext(dirs, ",") : "all"]|[tail_bake_token(dirs, tail_style_specs(loaf, wag), look)]", "build_tail_blockers", loaf, wag, dirs)
+	return human_look_icon("tail_em|[tail_style.type]|[loaf]|[wag]|[dirs ? jointext(dirs, ",") : "all"]|[tail_bake_token(dirs, tail_style_specs(loaf, wag), look)]", PROC_REF(build_tail_blockers), loaf, wag, dirs)
 
 /// A cache builder (get_tail_blockers()): the shape of each part of the tail, where the tail is.
 /mob/living/carbon/human/proc/build_tail_blockers(loaf, wag, list/dirs)
@@ -825,7 +825,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 		return list()
 	var/loaf = tail_style.can_loaf && resting
 	var/wag = wagging && tail_style.ani_state
-	return human_look_icon("tail_glow|[tail_style.type]|[loaf]|[wag]|[looks.tail_glow]|[looks.tail_glow2]|[looks.tail_glow3]|[looks.tail_alpha]|[dirs ? jointext(dirs, ",") : "all"]|[tail_bake_token(dirs, tail_style_specs(loaf, wag), look)]", "build_tail_glow", loaf, wag, dirs)
+	return human_look_icon("tail_glow|[tail_style.type]|[loaf]|[wag]|[looks.tail_glow]|[looks.tail_glow2]|[looks.tail_glow3]|[looks.tail_alpha]|[dirs ? jointext(dirs, ",") : "all"]|[tail_bake_token(dirs, tail_style_specs(loaf, wag), look)]", PROC_REF(build_tail_glow), loaf, wag, dirs)
 
 /// A cache builder (get_tail_glow()): the sprite of the tail and of its two extra overlays at each colour channel's level, faded as the tail is.
 /mob/living/carbon/human/proc/build_tail_glow(loaf, wag, list/dirs)
@@ -853,7 +853,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	if(!wing_style || (suit && (worn_of(suit).hides & HIDETAIL)) || wings_hidden)
 		return null
 	var/flap = flapping && wing_style.ani_state
-	return human_look_icon("wing|[wing_style.type]|[under_layer]|[flap]|[looks.wing_color]|[looks.wing_color2]|[looks.wing_color3]|[looks.wing_alpha]|[layer]", "build_wing_image", under_layer, flap, layer)
+	return human_look_icon("wing|[wing_style.type]|[under_layer]|[flap]|[looks.wing_color]|[looks.wing_color2]|[looks.wing_color3]|[looks.wing_alpha]|[layer]", PROC_REF(build_wing_image), under_layer, flap, layer)
 
 /// The wings as tinted parts. A cache builder (wing_look()).
 /mob/living/carbon/human/proc/build_wing_image(under_layer, flap, layer)
@@ -878,7 +878,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	if(!wing_style?.em_block || (suit && (worn_of(suit).hides & HIDETAIL)) || wings_hidden)
 		return list()
 	var/flap = flapping && wing_style.ani_state
-	return human_look_icon("wing_em|[wing_style.type]|[under_layer]|[flap]|[looks.wing_alpha]", "build_wing_blockers", under_layer, flap)
+	return human_look_icon("wing_em|[wing_style.type]|[under_layer]|[flap]|[looks.wing_alpha]", PROC_REF(build_wing_blockers), under_layer, flap)
 
 /// A cache builder (wing_blockers()): the shape of each part of the wings.
 /mob/living/carbon/human/proc/build_wing_blockers(under_layer, flap)
@@ -892,7 +892,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	if(!wing_style || (suit && (worn_of(suit).hides & HIDETAIL)) || wings_hidden)
 		return list()
 	var/flap = flapping && wing_style.ani_state
-	return human_look_icon("wing_glow|[wing_style.type]|[under_layer]|[flap]|[looks.wing_glow]|[looks.wing_glow2]|[looks.wing_glow3]|[looks.wing_alpha]", "build_wing_glow", under_layer, flap)
+	return human_look_icon("wing_glow|[wing_style.type]|[under_layer]|[flap]|[looks.wing_glow]|[looks.wing_glow2]|[looks.wing_glow3]|[looks.wing_alpha]", PROC_REF(build_wing_glow), under_layer, flap)
 
 /// A cache builder (wing_glow_look()): the wings' sprite and its two extra overlays at each colour channel's level, faded as the wings are.
 /mob/living/carbon/human/proc/build_wing_glow(under_layer, flap)
@@ -960,7 +960,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	var/state = "[species.vore_belly_default_variant]Belly[vore_fullness_ex["stomach"]][struggle_anim_stomach ? "" : " idle"]"
 	var/colour = vore_prefs.vore_sprite_color["stomach"]
 	var/multiply = vore_prefs.vore_sprite_multiply["stomach"]
-	return human_look_icon("vore_belly|[state]|[colour]|[multiply]|[overlay_flags()]", "build_vore_belly", 'icons/mob/vore/Bellies.dmi', state, colour, multiply, 0, TRUE, BODY_LAYER + VORE_BELLY_LAYER, overlay_flags())
+	return human_look_icon("vore_belly|[state]|[colour]|[multiply]|[overlay_flags()]", PROC_REF(build_vore_belly), 'icons/mob/vore/Bellies.dmi', state, colour, multiply, 0, TRUE, BODY_LAYER + VORE_BELLY_LAYER, overlay_flags())
 
 /mob/living/carbon/human/proc/vore_tail_look()
 	if(!tail_style || !istaurtail(tail_style) || !tail_style.vore_tail_sprite_variant)
@@ -971,7 +971,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	var/state = "Taur[tail_style.vore_tail_sprite_variant]-Belly-[fullness_icons][loaf_alt ? " loaf" : (struggle_anim_taur ? "" : " idle")]"
 	var/colour = vore_prefs.vore_sprite_color["taur belly"]
 	var/multiply = vore_prefs.vore_sprite_multiply["taur belly"]
-	return human_look_icon("vore_tail|[tail_style.bellies_icon_path]|[state]|[colour]|[multiply]|[tail_style.em_block]|[overlay_flags()]", "build_vore_belly", tail_style.bellies_icon_path, state, colour, multiply, -16, tail_style.em_block, BODY_LAYER + VORE_TAIL_LAYER, overlay_flags())
+	return human_look_icon("vore_tail|[tail_style.bellies_icon_path]|[state]|[colour]|[multiply]|[tail_style.em_block]|[overlay_flags()]", PROC_REF(build_vore_belly), tail_style.bellies_icon_path, state, colour, multiply, -16, tail_style.em_block, BODY_LAYER + VORE_TAIL_LAYER, overlay_flags())
 
 /mob/living/carbon/human/proc/build_vore_belly(file, state, colour, multiply, offset_x, em_block, layer, flags)
 	var/image/belly = human_part(file, state, colour, multiply ? ICON_MULTIPLY : ICON_ADD)
@@ -984,7 +984,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	if(suit && (worn_of(suit).hides & HIDETAIL))
 		return list()
 	var/state = "[species.vore_belly_default_variant]Belly[vore_fullness_ex["stomach"]][struggle_anim_stomach ? "" : " idle"]"
-	return human_look_icon("vore_belly_em|[state]", "build_vore_blockers", 'icons/mob/vore/Bellies.dmi', state, 0)
+	return human_look_icon("vore_belly_em|[state]", PROC_REF(build_vore_blockers), 'icons/mob/vore/Bellies.dmi', state, 0)
 
 /// The emissive blockers of a taur's belly: a list of the mob's own overlays.
 /mob/living/carbon/human/proc/vore_tail_blockers()
@@ -994,7 +994,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	var/loaf_alt = lying && tail_style.belly_variant_when_loaf
 	var/fullness_icons = min(tail_style.fullness_icons, vs_fullness)
 	var/state = "Taur[tail_style.vore_tail_sprite_variant]-Belly-[fullness_icons][loaf_alt ? " loaf" : (struggle_anim_taur ? "" : " idle")]"
-	return human_look_icon("vore_tail_em|[tail_style.bellies_icon_path]|[state]", "build_vore_blockers", tail_style.bellies_icon_path, state, -16)
+	return human_look_icon("vore_tail_em|[tail_style.bellies_icon_path]|[state]", PROC_REF(build_vore_blockers), tail_style.bellies_icon_path, state, -16)
 
 /// A cache builder (vore_belly_blockers(), vore_tail_blockers()): the shape of the belly sprite `state`.
 /mob/living/carbon/human/proc/build_vore_blockers(file, state, offset_x)

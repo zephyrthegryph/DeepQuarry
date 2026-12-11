@@ -1348,7 +1348,7 @@ pub fn generate(images: &[Arc<ProgramImage>], procs: &Procs, out: &Path, receive
         let _ = writeln!(f, "pub fn push<H: AotHost>(v: &mut Vec<Entry<H>>) {{");
         for (shape, (label, _, _, program, fields)) in shard.iter() {
             let fl = fields.iter().map(|(c, n, s, w)| format!("({c:?}, {n:?}, {s}, {w})")).collect::<Vec<_>>().join(", ");
-            let _ = writeln!(f, "    v.push(Entry {{ label: {label:?}, shape: {shape:#x}, program: {program:#x}, fields: &[{fl}], body: b_{shape:016x}::<H> }});");
+            let _ = writeln!(f, "    v.push(Entry {{ label: {label:?}, shape: {shape:#x}, program: {program:#x}, fields: &[{fl}], body: b_{shape:016x}::<H>, native: None, spawns: &[] }});");
         }
         let _ = writeln!(f, "}}\n");
         for (shape, (_, text, paths, _, _)) in shard.iter() {

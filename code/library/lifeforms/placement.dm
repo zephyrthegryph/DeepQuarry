@@ -32,7 +32,7 @@ CAPABILITY_TYPE(spawns_many, CAP_SPAWNS_MANY, /datum/capability/lib/spawns_many,
 	var/turf/origin = get_turf(holder)
 	if(!origin)
 		return
-	var/list/offsets = istext(at) ? call(holder, at)() : at // a PROC_REF answering the layout (a TYPE_TABLE), or the list itself
+	var/list/offsets = istext(at) ? call_named(holder, at) : at // a PROC_REF answering the layout (a TYPE_TABLE), or the list itself
 	for(var/list/offset as anything in offsets)
 		var/turf/place = locate(origin.x + offset[1], origin.y + offset[2], origin.z)
 		if(!place)
@@ -41,7 +41,7 @@ CAPABILITY_TYPE(spawns_many, CAP_SPAWNS_MANY, /datum/capability/lib/spawns_many,
 		if(back)
 			rel_set(child, back, holder)
 		if(each)
-			call(holder, each)(child, offset)
+			call_named(holder, each, child, offset)
 		rel_add(holder, var_name, child)
 
 CAPABILITY_TYPE(finds, CAP_FINDS, /datum/capability/lib/finds, key = NONE, var_name = null, kind = null, near = NEAR_CARDINAL, back = null)

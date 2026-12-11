@@ -6,6 +6,14 @@
 	##X = ##InitValue;\
 	gvars_datum_init_order += #X;\
 }
+/// One global's initializer as the generated init_all_globals() (code/engine/_generated/callable_procs.dm) runs it: a direct call,
+/// warned when it sleeps, and (bench builds) noted with its time and memory. Uses that proc's locals.
+#if defined(BENCHMARK) || defined(SPACEMAN_DMM)
+#define GLOBAL_INIT_STEP(X) start_tick = world.time; started = REALTIMEOFDAY; mb_before = benchmark_early_private_mb(); InitGlobal##X(); benchmark_early_note("global " + #X, REALTIMEOFDAY - started, mb_before); if(world.time - start_tick) { WARNING("Global " + #X + " slept during initialization!") }
+#else
+#define GLOBAL_INIT_STEP(X) start_tick = world.time; InitGlobal##X(); if(world.time - start_tick) { WARNING("Global " + #X + " slept during initialization!") }
+#endif
+
 /// Creates an empty global initializer, do not use
 #define GLOBAL_UNMANAGED(X) /datum/controller/global_vars/proc/InitGlobal##X() { return; }
 

@@ -322,7 +322,7 @@ PROC_SUMMARY(/proc/schema_check) // vars[] / call() dispatcher: the walk cannot 
 		if(SCHEMA_ENUM)
 			var/list/choices = S.choices
 			if(istext(choices) && holder)
-				choices = call(holder, choices)()
+				choices = call_named(holder, choices)
 			if(islist(choices) && !(value in choices))
 				return list(SCHEMA_REJECT, "[value] is not one of the choices")
 			return list(value, null)
@@ -453,7 +453,7 @@ GLOBAL_VAR(schema_log_capture)
 		return value
 	var/datum/act/eval/A = take(/datum/act/eval)
 	A.holder = holder // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
-	. = call(holder, S.normalize)(A, value)
+	. = call_named(holder, S.normalize, A, value)
 	A.release()
 
 /// Writes one line about a clamp or a refusal: the first for a (type, var) in full, then one summary per SCHEMA_LOG_INTERVAL with a count.

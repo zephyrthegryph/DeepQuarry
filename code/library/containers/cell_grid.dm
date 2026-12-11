@@ -84,11 +84,11 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 	return isnum(value) ? value : fallback
 
 /datum/capability/lib/cell_grid/proc/width(atom/holder)
-	var/list/sized = size ? call(holder, size)() : null
+	var/list/sized = size ? call_named(holder, size) : null
 	return clamp(sized ? sized[1] : setting(holder, w, 1), 1, CELL_GRID_MAX_W)
 
 /datum/capability/lib/cell_grid/proc/height(atom/holder)
-	var/list/sized = size ? call(holder, size)() : null
+	var/list/sized = size ? call_named(holder, size) : null
 	return clamp(sized ? sized[2] : setting(holder, h, 1), 1, CELL_GRID_MAX_H)
 
 /// The op "take_out" (its `access` passed): the thing named comes out to the actor's hands, the holder's own way.

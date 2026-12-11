@@ -136,7 +136,7 @@ CAPABILITIES(/datum/alarm_handler)
 
 /datum/alarm_handler/proc/notify_listeners(alarm, was_raised)
 	for(var/listener in listeners)
-		call(listener, LAZYACCESS(listeners, listener))(src, alarm, was_raised)
+		call_named(listener, LAZYACCESS(listeners, listener), src, alarm, was_raised)
 
 /datum/alarm_handler/proc/visible_alarms(z)
 	if(!LAZYLEN(alarms))

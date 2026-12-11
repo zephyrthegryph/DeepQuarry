@@ -346,7 +346,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 // ---- presentation ----
 
 /// The fill gauge layer: "fill0".."fill4", null while there is no holder or nothing in it.
-/datum/capability/lib/reagent_container/proc/fill_layer(datum/act/eval/A)
+/datum/capability/lib/reagent_container/proc/fill_layer(datum/act/op/A)
 	var/atom/holder = A.holder
 	var/datum/reagents/R = holder.reagents
 	if(!R || !R.maximum_volume || !R.total_volume)

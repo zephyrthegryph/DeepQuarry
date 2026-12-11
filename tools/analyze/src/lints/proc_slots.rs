@@ -1,0 +1,231 @@
+//! `proc_slots`: a proc-ref slot holds only procs the code names (runtime/docs/typed_contracts.md section 9, change 9).
+//!
+//! `PROC_SLOT(param)` (code/defines/engine/planned_calls.dm) opens a proc's body and declares its parameter `param` a proc-ref slot:
+//! setup()'s `handler`, per_type()'s `build`, safe_call()'s `proc_ref`, a flow's `run_step(step)`. Every call of the proc must pass for it a
+//! `PROC_REF()` / `TYPE_PROC_REF()` / `GLOBAL_PROC_REF()` literal (or a `?:` of them), null, or a proc-ref slot of the calling proc itself
+//! (a proc that forwards its own slot); a call by `arglist()` passes it unseen and is refused too, as is a slot proc that writes its own
+//! slot or is taken as a value (it could then be called unseen). That is the whole proof: the names the slot procs hand on are procs the
+//! code takes as values, so the dispatchers' `PLANNED_CALL()` (rule `planned` of `open_call`) needs no guard and no lookup, and
+//! runtime/crates/type-infer bounds it by the callable names. No ALLOW, no run-time check.
+//!
+//! A global slot proc is matched by its calls (`setup(...)`, `global.setup(...)`); a type's slot proc (`/datum/x/proc/run_step()`) by the
+//! calls that resolve to it from its type and subtypes, and by every `obj.run_step(...)` call of that name (the receiver is not resolved,
+//! so every such call is judged). The calls are read from the semantic model, generated files included: a `CAPABILITIES` block's entries
+//! are calls in the generated `declared_block_*()` procs. A type's own proc of a global slot proc's name (`/datum/event/setup()`) is not it.
+
+use std::collections::{BTreeMap, HashSet};
+
+use dreammaker::ast::{AssignOp, Expression, Follow, Term};
+
+use crate::lint::{Cx, Lint, Meta, Policy, Registry, RuleMeta, ScanKind, Sink};
+use crate::tree::CODE_DM;
+
+static META: Meta = Meta {
+    name: "proc_slots",
+    group: "",
+    label: "proc_slots",
+    legacy: "",
+    select: CODE_DM,
+    scan: ScanKind::Tree,
+    policy: Policy::Hard,
+    rules: &[
+        RuleMeta { name: "unproven", hint: "a proc-ref slot takes PROC_REF(x) / TYPE_PROC_REF(T, x) / GLOBAL_PROC_REF(x), null, or the calling proc's own proc-ref slot (PROC_SLOT()); name the proc where it is written, or call a name computed at run time through the guard (call_named())" },
+        RuleMeta { name: "semantic_model", hint: "repair the parsed environment; proc-ref slots cannot be judged without the semantic model" },
+    ],
+    allow: &[],
+    lists: &[],
+};
+
+/// The slot procs of one name: their slots (parameter index, name) and the types that declare them ("" for a global proc).
+#[derive(Default, Clone)]
+pub struct SlotProc {
+    pub slots: Vec<(usize, String)>,
+    pub owners: Vec<String>,
+}
+
+/// Every proc's proc-ref slots, by proc name, from the `PROC_SLOT(x)` lines that open its body.
+pub fn declared_slots(cx: &Cx, sem: &crate::sem::Sem) -> BTreeMap<String, SlotProc> {
+    let mut out: BTreeMap<String, SlotProc> = BTreeMap::new();
+    for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+        let path = t.get().path.clone();
+        for (pname, tp) in &t.get().procs {
+            for v in tp.value.iter().filter(|v| !v.location.is_builtins()) {
+                let Some(file) = sem.file_of(v.location) else { continue };
+                let Some(f) = cx.tree.get(file) else { continue };
+                let text = f.text();
+                if !text.contains("PROC_SLOT(") {
+                    continue;
+                }
+                let lines: Vec<&str> = text.lines().collect();
+                let mut i = v.location.line as usize; // the line after the definition (1-based line -> 0-based next)
+                let mut found: Vec<(usize, String)> = Vec::new();
+                while i < lines.len() && (lines[i].starts_with('\t') || lines[i].trim().is_empty()) {
+                    let l = lines[i].trim();
+                    if let Some(rest) = l.strip_prefix("PROC_SLOT(") {
+                        let param = rest.trim_end_matches(')').trim();
+                        if let Some(idx) = v.parameters.iter().position(|p| p.name.as_str() == param) {
+                            found.push((idx, param.to_string()));
+                        }
+                    }
+                    i += 1;
+                }
+                if found.is_empty() {
+                    continue;
+                }
+                let e = out.entry(pname.to_string()).or_default();
+                for s in found {
+                    if !e.slots.contains(&s) {
+                        e.slots.push(s);
+                    }
+                }
+                if !e.owners.contains(&path) {
+                    e.owners.push(path.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Whether a value is a proc reference literal: `PROC_REF(x)` / `TYPE_PROC_REF(T, x)` (`nameof(.proc/x)`), `GLOBAL_PROC_REF(x)` /
+/// `VERB_REF(x)` (a proc or verb path), or a `?:` whose two values are.
+fn proc_ref(e: &Expression) -> bool {
+    let e = crate::sem::ast::strip_parens(e);
+    if let Expression::TernaryOp { if_, else_, .. } = e {
+        return (proc_ref(if_) || is_null(if_)) && (proc_ref(else_) || is_null(else_));
+    }
+    if let Some(Term::Prefab(p)) = e.as_term() {
+        return p.path.iter().any(|(_, n)| n == "proc" || n == "verb");
+    }
+    let Some(("nameof", args)) = crate::sem::ast::as_call(e) else { return false };
+    let [a] = args else { return false };
+    let Some(Term::Prefab(p)) = crate::sem::ast::strip_parens(a).as_term() else { return false };
+    p.path.iter().any(|(_, n)| n == "proc" || n == "verb")
+}
+
+fn is_null(e: &Expression) -> bool {
+    matches!(crate::sem::ast::strip_parens(e).as_term(), Some(Term::Null))
+}
+
+/// Each call of a slot proc that gives a slot a value no slot proves, each slot proc that writes its slot or is taken as a value:
+/// (file, line, what), and the number of calls judged.
+pub fn unproven(cx: &Cx, sem: &crate::sem::Sem) -> (Vec<(String, u32, String)>, usize) {
+    let slots = declared_slots(cx, sem);
+    let mut out = Vec::new();
+    let mut seen = 0usize;
+    if slots.is_empty() {
+        return (out, seen);
+    }
+    let typed_names: HashSet<&str> = slots.iter().filter(|(_, s)| s.owners.iter().any(|o| !o.is_empty())).map(|(n, _)| n.as_str()).collect();
+    for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+        let path = t.get().path.clone();
+        for (pname, tp) in t.get().procs.iter() {
+            for v in &tp.value {
+                let Some(code) = v.code.as_ref() else { continue };
+                let Some(file) = sem.file_of(v.location) else { continue };
+                // The calling proc's own slots (a slot proc forwarding its slot parameter).
+                let own: Vec<&str> = slots
+                    .get(pname.as_str())
+                    .filter(|s| s.owners.contains(&path))
+                    .map(|s| s.slots.iter().map(|(_, n)| n.as_str()).collect())
+                    .unwrap_or_default();
+                let mut judge = |name: &str, args: &[Expression], line: u32, out: &mut Vec<(String, u32, String)>| {
+                    let Some(want) = slots.get(name) else { return };
+                    seen += 1;
+                    for (pos, a) in args.iter().enumerate() {
+                        if crate::sem::ast::as_call(crate::sem::ast::strip_parens(a)).is_some_and(|(n, _)| n == "arglist") {
+                            out.push((file.to_string(), line, format!("{name}(arglist(...)) passes its proc-ref slot unseen")));
+                            continue;
+                        }
+                        let (param, value): (Option<&str>, &Expression) = match a {
+                            Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } => (crate::sem::ast::as_ident(lhs), &**rhs),
+                            _ => (want.slots.iter().find(|(i, _)| *i == pos).map(|(_, n)| n.as_str()), a),
+                        };
+                        let Some(param) = param else { continue };
+                        if !want.slots.iter().any(|(_, n)| n == param) {
+                            continue;
+                        }
+                        let forwarded = crate::sem::ast::as_ident(crate::sem::ast::strip_parens(value)).is_some_and(|id| own.contains(&id));
+                        if !(proc_ref(value) || is_null(value) || forwarded) {
+                            out.push((file.to_string(), line, format!("{name}({param} = ...) is given a value that is not PROC_REF(), null or a proc-ref slot of {pname}()")));
+                        }
+                    }
+                };
+                crate::sem::ast::walk_block(code, &mut |e, line| {
+                    // A slot proc's own body never writes its slot: the value its callers gave is the one it calls.
+                    if let Expression::AssignOp { lhs, .. } = e {
+                        if let Some(id) = crate::sem::ast::as_ident(lhs) {
+                            if own.contains(&id) {
+                                out.push((file.to_string(), line, format!("{pname}() writes its proc-ref slot {id}")));
+                            }
+                        }
+                    }
+                    let Expression::Base { term, follow } = e else { return };
+                    // A slot proc taken as a value (`GLOBAL_PROC_REF(setup)`, `PROC_REF(run_step)`) could be called unseen. The
+                    // generated dispatcher lists (`planned_dispatchers()`, read only by type-infer) name them without calling them.
+                    if let (Term::Prefab(pf), false) = (&term.elem, file == crate::gens::callable_procs::GENERATED_FILE) {
+                        let n = pf.path.len();
+                        if n >= 2 && pf.path[n - 2].1 == "proc" && slots.contains_key(pf.path[n - 1].1.as_str()) {
+                            out.push((file.to_string(), line, format!("proc {} is taken as a value: a proc-ref slot proc is called only directly", pf.path[n - 1].1)));
+                        }
+                    }
+                    // `obj.run_step(...)`: a type's slot proc called on another object (the receiver is not resolved: every call judged).
+                    for f in follow.iter() {
+                        if let Follow::Call(_, n, a) = &f.elem {
+                            if typed_names.contains(n.as_str()) {
+                                judge(n.as_str(), a, line, &mut out);
+                            }
+                        }
+                    }
+                    let (name, args, global) = match &term.elem {
+                        Term::Call(n, a) => (n.as_str(), a, false),
+                        Term::GlobalCall(n, a) => (n.as_str(), a, true),
+                        _ => return,
+                    };
+                    let Some(want) = slots.get(name) else { return };
+                    // The proc the call resolves to: a global call, or the nearest definition from the calling type.
+                    let target = if global || path.is_empty() { String::new() } else { t.get_proc(name).map(|p| if p.ty().is_root() { String::new() } else { p.ty().get().path.clone() }).unwrap_or_default() };
+                    let declared = want.owners.iter().any(|o| *o == target || (!o.is_empty() && !target.is_empty() && sem.is_subtype(&target, o)));
+                    if !declared {
+                        return;
+                    }
+                    judge(name, args, line, &mut out);
+                });
+            }
+        }
+    }
+    (out, seen)
+}
+
+struct ProcSlots;
+
+impl Lint for ProcSlots {
+    fn meta(&self) -> &Meta {
+        &META
+    }
+
+    fn scan_tree(&self, cx: &Cx, out: &mut Sink) {
+        let files = cx.files();
+        if files.is_empty() {
+            return;
+        }
+        let Some(sem) = cx.sem() else {
+            out.site_in_msg("semantic_model", &files[0].rel, 1, "no semantic model: proc-ref slots not judged");
+            return;
+        };
+        let slots = declared_slots(cx, &sem);
+        let (found, seen) = unproven(cx, &sem);
+        for (file, line, what) in found {
+            out.site_in_msg("unproven", &file, line as usize, what);
+        }
+        out.note(format!(
+            "proc_slots: {seen} calls of {} slot proc(s): {}",
+            slots.len(),
+            slots.iter().map(|(p, s)| format!("{p}({})", s.slots.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join(", ")
+        ));
+    }
+}
+
+pub fn register(reg: &mut Registry) {
+    reg.add(ProcSlots);
+}

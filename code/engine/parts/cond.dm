@@ -161,11 +161,11 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 		if(!def)
 			stack_trace("op handler [handler] names a capability proc, but the entry belongs to no capability")
 			return null
-		return call(def, copytext(handler, 5))(arglist(call_args))
+		return call_named_list(def, copytext(handler, 5), call_args)
 	var/datum/holder = A.holder
 	if(!holder || QDELETED(holder))
 		return null
-	return call(holder, handler)(arglist(call_args))
+	return call_named_list(holder, handler, call_args)
 
 // ---- requirements ----
 

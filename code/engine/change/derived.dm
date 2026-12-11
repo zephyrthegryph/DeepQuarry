@@ -284,7 +284,6 @@ GLOBAL_VAR_INIT(derived_write_expected, FALSE)
 			continue
 		var/datum/derived_var/V = new
 		V.name = E.name
-		V.proc_name = "derive_[E.name]"
 		V.bit = 1 << (DEP_VALUE_SHIFT + length(dvars))
 		V.local_reads = list()
 		dvars[E.name] = V
@@ -589,7 +588,7 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 		DERIVED_EVAL_BEGIN
 		var/value
 		try
-			value = call(D, V.proc_name)()
+			value = call(D, "derive_[V.name]")()
 		catch(var/exception/fault_derive)
 			output_failed(D, "derive", fault_derive, eval_depth_derive)
 			throw fault_derive
@@ -633,16 +632,24 @@ GLOBAL_VAR_INIT(draw_key_names_built, FALSE)
 	GLOB.derived_evaluating = depth
 	log_world("OUTPUT RUNTIME: [D?.type].[output_name]: [fault] ([fault.file]:[fault.line])")
 
-/// Runs the output `proc_name` of D (with `arg` when given) inside an evaluation context: a tracked write while it runs is reported, and a runtime in it
+/// The var's `derive_<var>()` of D, called by that literal-led name (call_output()'s derived output; kept out of it, which calls only its
+/// proc-ref slot: runtime/crates/type-infer models a plan dispatcher's by-name calls as the slot's).
+/proc/output_derive(datum/D, derived)
+	return call(D, "derive_[derived]")()
+
+/// Runs the output `proc_name` of D (with `arg` when given; with `derived`, the var's `derive_<var>()`, called by that literal-led name) inside an evaluation context: a tracked write while it runs is reported, and a runtime in it
 /// puts the context back (output_failed()) and goes on to whoever catches it. The one place an output is called, so none of them is missing the guard.
-/proc/call_output(datum/D, output_name, proc_name, arg = null)
+/proc/call_output(datum/D, output_name, proc_name, arg = null, derived = null)
+	PROC_SLOT(proc_name)
 	var/eval_depth = GLOB.derived_evaluating
 	DERIVED_EVAL_BEGIN
 	try
-		if(isnull(arg))
-			. = call(D, proc_name)()
+		if(derived)
+			. = output_derive(D, derived)
+		else if(isnull(arg)) // proc_name is a proc-ref slot: a TYPE_PROC_REF() at every call (the proc_slots lint), so no guard
+			. = PLANNED_CALL(D, proc_name)()
 		else
-			. = call(D, proc_name)(arg)
+			. = PLANNED_CALL(D, proc_name)(arg)
 	catch(var/exception/fault)
 		output_failed(D, output_name, fault, eval_depth)
 		throw fault

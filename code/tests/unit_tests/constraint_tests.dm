@@ -112,7 +112,7 @@
 			var/expected = parity_hex_bit(hex, i)
 			if(parity_intended_refusal(holder_name, I.type))
 				expected = 0
-			var/actual = call(src, check)(holder, I) ? 1 : 0
+			var/actual = call_named(src, check, holder, I) ? 1 : 0
 			if(actual != expected)
 				mismatch("[holder_name] [expected ? "took" : "refused"] [I.type] before, now [actual ? "takes" : "refuses"] it")
 		qdel(holder)

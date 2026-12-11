@@ -41,7 +41,7 @@
 /datum/unit_test/gameplay/breathing/proc/within(mob/living/carbon/human/H, check, limit = GAMEPLAY_BREATH_LIMIT)
 	for(var/second in 1 to limit)
 		pass_time(1, gas = TRUE)
-		if(call(src, check)(H))
+		if(call_named(src, check, H))
 			return second
 	return 0
 

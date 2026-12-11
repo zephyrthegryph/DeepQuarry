@@ -157,7 +157,7 @@ CAPABILITIES(/datum/portrait_translation)
 		if(P.b64)
 			var/datum/asker = handle_get(waiter[1])
 			if(asker && !QDELETED(asker))
-				call(asker, waiter[2])(P)
+				call_named(asker, waiter[2], P)
 		else
 			P.add_waiter_entry(waiter)
 	own_remove(cache, nameof(/datum/portrait_cache::translations), src)
@@ -294,7 +294,7 @@ CAPABILITIES(/datum/portrait_translation)
 	for(var/list/waiter as anything in called)
 		var/datum/asker = handle_get(waiter[1])
 		if(asker && !QDELETED(asker))
-			call(asker, waiter[2])(src)
+			call_named(asker, waiter[2], src)
 
 /// The frame delays of the animated picture `tree` (a flattener translation): null when nothing in it animates, the delays when every
 /// animated state in it has the same ones. Two states with different frames (which getFlatIcon blends frame by frame its own way) set the

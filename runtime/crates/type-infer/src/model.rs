@@ -199,6 +199,11 @@ pub struct Model<'a> {
     pub literal_names: std::collections::HashSet<u32>,
     /// Every literal text of the program.
     pub literal_texts: std::collections::HashSet<Vec<u8>>,
+    /// The guard of a call named at run time (`guard`): its dispatch procs and the tables it reads.
+    pub guard: crate::guard::Guard,
+    /// Each guarded call site (proc, pc): whether its proc value was bounded without the guard (a proc reference, one name, a literal
+    /// or a built name), or relies on it.
+    pub guarded_sites: HashMap<(u32, u32), bool>,
     pub groups: Vec<WideGroup>,
     /// When each location last grew (`clock` ticks on every growth): a proc that read a location which grew during its own
     /// analysis (before it was registered as a reader) is analysed again.
@@ -351,6 +356,8 @@ impl<'a> Model<'a> {
             literal_fields_cache: Default::default(),
             literal_names: Default::default(),
             literal_texts: Default::default(),
+            guard: crate::guard::Guard::new(image),
+            guarded_sites: HashMap::new(),
             groups: Vec::new(),
             grew_at: Vec::new(),
             clock: 0,

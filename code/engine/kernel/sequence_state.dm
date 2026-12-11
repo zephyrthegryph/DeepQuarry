@@ -91,7 +91,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_state)
 	var/bit = 1 << (i - 1)
 	if(!(known & bit))
 		known |= bit
-		if(call(src, seq.cond_procs[i])())
+		if(call_named(src, seq.cond_procs[i]))
 			values |= bit
 		else
 			values &= ~bit
@@ -112,7 +112,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_state)
 			var/bit = 1 << (i - 1)
 			if(!(need & bit))
 				continue
-			if(call(src, procs[i])())
+			if(call_named(src, procs[i]))
 				values |= bit
 			else
 				values &= ~bit

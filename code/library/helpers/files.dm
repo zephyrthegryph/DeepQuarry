@@ -80,7 +80,7 @@
 	if( !fexists(path) || !(valid_ext.Find(path)) )
 		to_chat(src, span_red("Error: browse_files(): File not found/Invalid file([path])."))
 		return
-	call(src, state["on_chosen"])(path)
+	call_named(src, state["on_chosen"], path)
 
 /client/proc/browse_files_folder_confirmed(datum/act/request/A)
 	if(!A.answer)

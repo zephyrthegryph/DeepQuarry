@@ -337,6 +337,15 @@ struct Census<'s> {
     blind_store_names: HashSet<String>,
     /// Fields read from a savefile (`F["x"] >> field`): the host writes them, so no store is judged.
     blind_fields: HashSet<usize>,
+    /// The strict pass's parameter trust (`typed_locations::ParamStatic`), and what this pass found against it: a (proc name, parameter)
+    /// given a value it did not prove, a proc name called in a way no argument can be bound (`arglist()`, `..(args)`), a built name's
+    /// literal beginning (`call(x, "set_[v]")`).
+    param_static: Option<std::rc::Rc<typed_locations::ParamStatic>>,
+    /// The capabilities' callback fields and the procs they name (`sem::cap_callbacks`).
+    callbacks: std::rc::Rc<super::cap_callbacks::CallbackFields>,
+    param_bad: HashSet<(String, String)>,
+    procs_bad: HashSet<String>,
+    prefix_bad: Vec<String>,
 }
 
 fn path_of(tp: &[String]) -> String {
@@ -890,6 +899,9 @@ impl<'a, 's> ProcCx<'a, 's> {
             if let Some(st) = &self.c.strict {
                 // Parameters take what any caller passes, the open calls included (typed_fields.md section 7b): never trusted. A local is
                 // trusted when the last pass proved every store into it.
+                if l.param && self.c.param_trusted(&self.proc_name, name) {
+                    return typed_locations::without_elements(sts_of_decl(d, Reason::Other));
+                }
                 if l.param || st.locals.contains(&(self.owner_path(), self.proc_name.clone(), self.ordinal, name.to_string())) {
                     return vec![St::Unk(if l.param { Reason::UntypedParam } else { Reason::Other })];
                 }
@@ -1006,6 +1018,11 @@ impl<'a, 's> ProcCx<'a, 's> {
     }
 
     fn call(&self, scope: Option<TypeRef<'s>>, name: &str, args: &[Expression]) -> Vec<St> {
+        if name == "call_named" || name == "call_named_list" {
+            if let Some(v) = self.callback_return(args) {
+                return v;
+            }
+        }
         if let Some(t) = scope {
             if !t.is_root() && t.get_proc(name).is_some() {
                 return self.resolved_call(t, name, args);
@@ -1023,6 +1040,36 @@ impl<'a, 's> ProcCx<'a, 's> {
             Some(_) => self.resolved_call(root, name, args),
             None => vec![St::Unk(Reason::UnresolvedName)],
         }
+    }
+
+    /// A guarded call whose name is a callback field of the capability running it (`call_named(M, build_time, D)`): the field holds only
+    /// the names its constructor calls give it (the by-name boundary refuses any other: `sem::cap_callbacks`), and the guard runs the proc of
+    /// that name the receiver has (none: refused, no value). So the call returns what the definitions of those names declare, whatever the
+    /// receiver is: every definition in the program is a bound, the receiver's own among them.
+    fn callback_return(&self, args: &[Expression]) -> Option<Vec<St>> {
+        let f = super::ast::as_ident(args.get(1)?)?;
+        if self.locals.contains_key(f) || self.owner.is_root() {
+            return None;
+        }
+        let owner = self.c.sem.var_owner(&self.owner_path(), f)?;
+        let names = self.c.callbacks.get(&(owner, f.to_string()))?;
+        let mut out = vec![St::Null];
+        for n in names {
+            for t in self.c.sem.objtree.iter_types().filter(|t| t.get().procs.contains_key(n.as_str())) {
+                let st = match t.get_proc_declaration(n).and_then(|d| return_st(&d.return_type)) {
+                    Some(_) if self.c.strict.as_ref().is_some_and(|st| st.return_distrusted(self.c, t, n)) => St::Unk(Reason::UntypedProcReturn),
+                    Some(s) => s,
+                    None => St::Unk(Reason::UntypedProcReturn),
+                };
+                if let St::Unk(_) = st {
+                    return Some(vec![st]);
+                }
+                if !out.contains(&st) {
+                    out.push(st);
+                }
+            }
+        }
+        Some(out)
     }
 
     fn resolved_call(&self, t: TypeRef<'s>, name: &str, _args: &[Expression]) -> Vec<St> {
@@ -1258,6 +1305,52 @@ impl<'s> Census<'s> {
             proc_facts: HashMap::new(),
             blind_store_names: HashSet::new(),
             blind_fields: HashSet::new(),
+            param_static: None,
+            callbacks: std::rc::Rc::new(super::cap_callbacks::callback_fields(sem)),
+            param_bad: HashSet::new(),
+            procs_bad: HashSet::new(),
+            prefix_bad: Vec::new(),
+        }
+    }
+
+    /// Whether the strict pass reads parameter `param` of the procs named `proc_name` as its declaration: no definition's caller, store
+    /// or default gave it a value the last pass did not prove (`typed_locations::ParamStatic`).
+    fn param_trusted(&self, proc_name: &str, param: &str) -> bool {
+        let (Some(st), Some(ps)) = (&self.strict, &self.param_static) else { return false };
+        let key = (proc_name.to_string(), param.to_string());
+        !ps.never.contains(proc_name) && ps.decl.contains_key(&key) && !st.procs.contains(proc_name) && !st.params.contains(&key)
+    }
+
+    /// The strict pass's judgement of a call by `name` (a proc, a method, a global proc): each argument against the one declaration of the
+    /// parameter it lands in (`ParamStatic::decl`), by name or by its place in the name's parameter list.
+    fn param_votes(&self, cx: &ProcCx<'_, 's>, name: &str, args: &[Expression], bad: &mut Vec<(String, String)>, procs: &mut Vec<String>) {
+        let Some(ps) = &self.param_static else { return };
+        if ps.never.contains(name) || !ps.order.contains_key(name) {
+            return;
+        }
+        if args.iter().any(|a| matches!(a.as_term(), Some(Term::Call(n, _)) if n.as_str() == "arglist")) {
+            procs.push(name.to_string());
+            return;
+        }
+        for (i, a) in args.iter().enumerate() {
+            let (param, value) = match a {
+                Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } => match lhs.as_term() {
+                    Some(Term::Ident(n)) => (Some(n.to_string()), &**rhs),
+                    Some(Term::String(n)) => (Some(n.to_string()), &**rhs),
+                    _ => (None, a),
+                },
+                _ if ps.unordered.contains(name) => {
+                    procs.push(name.to_string());
+                    return;
+                }
+                _ => (ps.order[name].get(i).cloned(), a),
+            };
+            let Some(param) = param else { continue };
+            let key = (name.to_string(), param);
+            let Some(d) = ps.decl.get(&key) else { continue };
+            if self.judge(d, &cx.eval(value)) != Verdict::Proven {
+                bad.push(key);
+            }
         }
     }
 
@@ -1634,6 +1727,11 @@ impl<'s> Census<'s> {
         let in_block = pname == "__capabilities" || pname.starts_with("__capabilities_part_");
         let mut rets: Vec<(Vec<St>, u32)> = Vec::new();
         let mut setter_stores: Vec<(usize, Vec<St>, u32)> = Vec::new();
+        // The strict pass's parameter trust: (proc name, parameter) given an unproven value, names called unbindably, built-name beginnings.
+        let mut p_bad: Vec<(String, String)> = Vec::new();
+        let mut p_procs: Vec<String> = Vec::new();
+        let mut p_prefix: Vec<String> = Vec::new();
+        let votes = self.param_static.is_some();
         {
             let cx = ProcCx { c: self, owner: t, proc_name: pname.to_string(), ordinal, locals, memo: Default::default(), busy: Default::default(), narrow: Default::default() };
             let mut local_judged: Vec<(Verdict, u32, String)> = Vec::new();
@@ -1668,6 +1766,28 @@ impl<'s> Census<'s> {
                 }
                 for top in stmt_all_exprs(st) {
                     walk_stores(top, &mut |e| {
+                if votes {
+                    if let Expression::Base { term, follow } = e {
+                        match &term.elem {
+                            Term::Call(n, args) | Term::GlobalCall(n, args) => cx.c.param_votes(&cx, n.as_str(), args, &mut p_bad, &mut p_procs),
+                            Term::SelfCall(args) | Term::ParentCall(args) if !args.is_empty() => p_procs.push(pname.to_string()),
+                            Term::DynamicCall(a, _) => {
+                                if let Some(Expression::Base { term: nt, .. }) = a.last() {
+                                    if let Term::InterpString(lead, _) = &nt.elem {
+                                        let pre = lead.rsplit('/').next().unwrap_or("");
+                                        p_prefix.push(pre.to_string());
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                        for f in follow.iter() {
+                            if let Follow::Call(_, n, args) = &f.elem {
+                                cx.c.param_votes(&cx, n.as_str(), args, &mut p_bad, &mut p_procs);
+                            }
+                        }
+                    }
+                }
                 if let Expression::Base { term, .. } = e {
                     match &term.elem {
                         // call(object, P): P must be a proc name (text); a proc path runs its definition with any object as src.
@@ -1782,6 +1902,17 @@ impl<'s> Census<'s> {
                     });
                 }
             });
+            // A parameter the body stores into, loops over or the host writes holds more than its callers' arguments.
+            if votes {
+                for (n, l) in cx.locals.iter().filter(|(_, l)| l.param) {
+                    let key = (pname.to_string(), n.clone());
+                    let Some(d) = cx.c.param_static.as_ref().and_then(|ps| ps.decl.get(&key)) else { continue };
+                    let stored_ok = l.assigns.iter().all(|e| cx.c.judge(d, &cx.eval(e)) == Verdict::Proven);
+                    if !stored_ok || l.loop_elem.is_some() || l.redeclared || host_locals.contains(n) {
+                        p_bad.push(key);
+                    }
+                }
+            }
             let mut local_ok: HashMap<String, bool> = declared_locals.iter().map(|(n, _)| (n.clone(), true)).collect();
             for (v, _, name) in &local_judged {
                 let n = name.strip_prefix("local ").unwrap_or(name).split(' ').next().unwrap_or("");
@@ -1803,6 +1934,9 @@ impl<'s> Census<'s> {
         }
         self.blind_store_names.extend(blind_names);
         self.blind_fields.extend(host_fields);
+        self.param_bad.extend(p_bad);
+        self.procs_bad.extend(p_procs);
+        self.prefix_bad.extend(p_prefix);
         for (target, alts, op, line, keyed) in stores {
             match target {
                 StoreTarget::Field(fi) => {

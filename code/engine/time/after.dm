@@ -106,7 +106,7 @@ GLOBAL_VAR_INIT(rx_timer_seq, 0)
 	if(deferred_proc_is_global(handler))
 		call(handler)(arglist(handler_args || list()))
 	else
-		call(holder, handler)(arglist(handler_args || list()))
+		call_named_list(holder, handler, handler_args || list())
 	if(!isnull(census_start))
 		census_timer_note(holder, handler, TICK_DELTA_TO_MS(TICK_USAGE_REAL - census_start))
 

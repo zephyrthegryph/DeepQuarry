@@ -119,6 +119,8 @@ pub struct Interp {
     operators: HashMap<u32, std::rc::Rc<[u32]>>,
     /// Targets of `call()` by proc value, path or name, by (opcode, called value, receiver): (targets, dynamic, host).
     dyn_targets: HashMap<(u32, AVal, AVal), (std::rc::Rc<[u32]>, bool, bool)>,
+    /// Set while `slot_site_call` calls the slot dispatcher itself (for its return), so that call is not modelled at its site again.
+    in_slot_site: bool,
     /// The named-argument package the last instruction built, (proc, pc, entries): the arglist call that follows binds each entry
     /// to its own parameter (`f(a, b = x)`: `a` to the first, `x` to `b`) instead of every entry to every parameter.
     last_pack: Option<(u32, usize, Vec<(PackKey, SV)>)>,
@@ -208,7 +210,7 @@ impl Interp {
                 *slot = result_bits(r.name);
             }
         }
-        Interp { result_kind, events: Vec::new(), recording: false, reads: Vec::new(), own_grew: false, stat_blocks: 0, stat_targets: 0, optime: std::env::var("TYPE_INFER_OPTIME").ok().map(|s| (s, HashMap::new())), timed: false, at: (0, 0), dyn_targets: HashMap::new(), last_pack: None, operators: HashMap::new(), vars_chain: false }
+        Interp { result_kind, events: Vec::new(), recording: false, reads: Vec::new(), own_grew: false, stat_blocks: 0, stat_targets: 0, optime: std::env::var("TYPE_INFER_OPTIME").ok().map(|s| (s, HashMap::new())), timed: false, at: (0, 0), dyn_targets: HashMap::new(), last_pack: None, operators: HashMap::new(), vars_chain: false, in_slot_site: false }
     }
 
     /// Analyse proc `p` to its own fixpoint; with `record`, then run every reachable block once more recording events.
@@ -1055,7 +1057,178 @@ impl Interp {
 
     /// Enter each target with `src` and the arguments; the joined return values.
     #[allow(clippy::too_many_arguments)]
+    /// A call of one of the guard's dispatch procs (`guard`), modelled at its site: the procs the guard admits for the site's receiver
+    /// and proc value (a name in `callable_procs()`, a path in `callable_paths()`), grouped by their parameters' checks and called with the
+    /// site's arguments narrowed to them (null always fits). An admin's call also reaches any proc of the receiver (any global proc) with
+    /// no arguments. Records whether the site's proc value was bounded without the guard (`Model::guarded_sites`).
+    fn guarded_call(&mut self, m: &mut Model, p: u32, pc: usize, g: u32, args: &[SV], queue: &mut VecDeque<u32>) -> SV {
+        let global_admin = Some(g) == m.guard.global_admin;
+        let global = global_admin || Some(g) == m.guard.global_named;
+        let admin = global_admin || Some(g) == m.guard.admin;
+        let listed = Some(g) != m.guard.named;
+        let at = |i: usize| args.get(i).map(|a| a.v).unwrap_or(AVal::BOT);
+        let (recv, name, first) = if global { (AVal::NULLV, at(0), 1) } else { (at(0), at(1), 2) };
+        let rest: Vec<SV> = args.iter().skip(first).copied().collect();
+        // The list form's elements (the guard refuses a named entry, so only positions).
+        let elems = if listed { rest.first().map(|a| self.arglist_value(m, p, pc, a.v)) } else { None };
+        let class = (recv.has(OBJ) && recv.obj != ANY).then_some(recv.obj);
+        let related = |m: &Model, q: u32| -> bool {
+            match (class, m.procs.owner[q as usize]) {
+                (_, None) => global,
+                (_, Some(_)) if global => false,
+                (Some(c), Some(o)) => m.hier.is_sub(o, c) || m.hier.is_sub(c, o),
+                (None, Some(_)) => true,
+            }
+        };
+        let mut bounded = true;
+        // (target, its parameters' checks)
+        let mut found: Vec<(u32, crate::guard::Sig)> = Vec::new();
+        if name.has(PROC) || name.bits & OPAQUE == OPAQUE {
+            let qs: Vec<u32> = match name.p {
+                ANY | ANY_TAKEN => {
+                    bounded &= name.p != ANY && name.bits & OPAQUE != OPAQUE;
+                    m.guard.paths.keys().copied().collect()
+                }
+                q => m.hier.psets.borrow().members(q),
+            };
+            for q in qs {
+                if let Some(sig) = m.guard.paths.get(&q) {
+                    if related(m, q) {
+                        found.push((q, sig.clone()));
+                    }
+                }
+            }
+        }
+        if !global && (name.has(STR) || name.bits & OPAQUE == OPAQUE) {
+            let one = name.one_text().map(|t| m.image.string(rustydream_image::StrId(t)).to_vec());
+            let pre = if one.is_none() && name.has(STR) { m.prefix_of(name.s).map(|b| b.to_vec()) } else { None };
+            bounded &= one.is_some() || pre.is_some() || (name.s == LIT && name.bits & OPAQUE != OPAQUE);
+            let keys: Vec<Vec<u8>> = match &one {
+                Some(t) => vec![crate::hier::name_key(t)],
+                None => m.guard.names.keys().filter(|k| pre.as_ref().is_none_or(|pr| k.starts_with(pr))).cloned().collect(),
+            };
+            for k in keys {
+                let Some(rows) = m.guard.names.get(&k) else { continue };
+                let qs: Vec<u32> = m.procs.by_key.get(&k).cloned().unwrap_or_default();
+                for q in qs {
+                    let Some(o) = m.procs.owner[q as usize] else { continue };
+                    if !related(m, q) {
+                        continue;
+                    }
+                    // The row the guard picks for a receiver running `q`: the most derived row type `q`'s owner is under.
+                    if let Some((_, sig)) = rows.iter().find(|(t, _)| m.hier.is_sub(o, *t)) {
+                        found.push((q, sig.clone()));
+                    }
+                }
+            }
+        }
+        m.guarded_sites.entry((p, pc as u32)).and_modify(|b| *b &= bounded).or_insert(bounded);
+        let fit = |m: &Model, v: AVal, want: Option<u32>| -> AVal {
+            match want {
+                None => v,
+                Some(t) => {
+                    let n = Self::narrow(m, v, Narrow::Type(t), true);
+                    if v.has(NULL) {
+                        m.hier.join(n, AVal::NULLV)
+                    } else {
+                        n
+                    }
+                }
+            }
+        };
+        let mut by_sig: HashMap<crate::guard::Sig, Vec<u32>> = HashMap::new();
+        for (q, sig) in found {
+            by_sig.entry(sig).or_default().push(q);
+        }
+        let mut groups: Vec<(crate::guard::Sig, Vec<u32>)> = by_sig.into_iter().collect();
+        groups.sort();
+        let src = if global { None } else { Some(recv) };
+        let mut r = AVal::BOT;
+        let mut prov = NOPROV;
+        for (sig, mut ts) in groups {
+            ts.sort_unstable();
+            ts.dedup();
+            let cargs: Vec<SV> = match &elems {
+                Some(e) => {
+                    let ev = m.hier.join(e.v, AVal::NULLV);
+                    let mut v: Vec<SV> = sig.iter().map(|w| SV::of(fit(m, ev, *w), e.prov)).collect();
+                    // Positions beyond the parameters: the target's `args`.
+                    v.push(SV::of(ev, e.prov));
+                    v
+                }
+                None => rest.iter().enumerate().map(|(i, a)| SV::of(fit(m, a.v, sig.get(i).copied().flatten()), a.prov)).collect(),
+            };
+            let x = self.call(m, p, pc, &ts, src, &cargs, false, false, false, queue);
+            r = m.hier.join(r, x.v);
+            prov = x.prov;
+        }
+        if admin {
+            // Any proc of the receiver (any global proc), with no arguments: its parameters keep their defaults.
+            let all: Vec<u32> = m.all_procs.iter().copied().filter(|&q| related(m, q) && !m.guard.home.contains(&q)).collect();
+            let x = self.call(m, p, pc, &all, src, &[], false, false, false, queue);
+            r = m.hier.join(r, x.v);
+            prov = x.prov;
+        }
+        SV::of(r, prov)
+    }
+
+    /// A call of a slot dispatcher (`safe_call(PROC_REF(x), ...)`): the proc its slot names, called here with the arguments after the
+    /// slot (a `PROC_REF()` on the caller's own type, or a `GLOBAL_PROC_REF()`: the `proc_slots` lint proves the slot holds one), then the
+    /// dispatcher itself for its own return. A slot the site cannot name (a forwarded slot) reaches the callable procs, still bounded.
+    fn slot_site_call(&mut self, m: &mut Model, p: u32, pc: usize, d: u32, i: usize, src: Option<AVal>, args: &[SV], queue: &mut VecDeque<u32>) -> SV {
+        let slot = args.get(i).map(|a| a.v).unwrap_or(AVal::BOT);
+        let rest: Vec<SV> = args.iter().skip(i + 1).copied().collect();
+        let class = m.procs.owner[p as usize];
+        let related = |m: &Model, q: u32| match (class, m.procs.owner[q as usize]) {
+            (Some(c), Some(o)) => m.hier.is_sub(o, c) || m.hier.is_sub(c, o),
+            (None, Some(_)) => true,
+            (_, None) => false,
+        };
+        let mut globals: Vec<u32> = Vec::new();
+        let mut members: Vec<u32> = Vec::new();
+        if slot.has(PROC) || slot.bits & OPAQUE == OPAQUE {
+            match slot.p {
+                ANY | ANY_TAKEN => globals.extend(m.guard.paths.keys().copied().filter(|&q| m.procs.owner[q as usize].is_none())),
+                q => globals.extend(m.hier.psets.borrow().members(q).into_iter().filter(|&q| m.procs.owner[q as usize].is_none())),
+            }
+        }
+        if slot.has(STR) || slot.bits & OPAQUE == OPAQUE {
+            let keys: Vec<Vec<u8>> = match slot.one_text() {
+                Some(t) => vec![crate::hier::name_key(m.image.string(rustydream_image::StrId(t)))],
+                None => m.guard.names.keys().cloned().collect(),
+            };
+            for k in keys {
+                members.extend(m.procs.by_key.get(&k).cloned().unwrap_or_default().into_iter().filter(|&q| related(m, q)));
+            }
+        }
+        globals.sort_unstable();
+        globals.dedup();
+        members.sort_unstable();
+        members.dedup();
+        if !globals.is_empty() {
+            self.call(m, p, pc, &globals, None, &rest, false, false, false, queue);
+        }
+        if !members.is_empty() {
+            let recv = class.map(AVal::obj);
+            self.call(m, p, pc, &members, recv, &rest, false, false, false, queue);
+        }
+        self.in_slot_site = true;
+        let r = self.call(m, p, pc, &[d], src, args, false, false, false, queue);
+        self.in_slot_site = false;
+        r
+    }
+
     fn call(&mut self, m: &mut Model, p: u32, pc: usize, targets: &[u32], src: Option<AVal>, args: &[SV], arglist: bool, host: bool, dynamic: bool, queue: &mut VecDeque<u32>) -> SV {
+        if !arglist && targets.len() == 1 && m.guard.home.contains(&targets[0]) {
+            return self.guarded_call(m, p, pc, targets[0], args, queue);
+        }
+        if !arglist && targets.len() == 1 {
+            if let Some(&i) = m.guard.slot_sites.get(&targets[0]) {
+                if !self.in_slot_site {
+                    return self.slot_site_call(m, p, pc, targets[0], i, src, args, queue);
+                }
+            }
+        }
         let mut r = AVal::BOT;
         let mut prov = NOPROV;
         let skip = false;
@@ -1914,6 +2087,12 @@ impl Interp {
                 if path.v.bits & OPAQUE == OPAQUE {
                     dynamic = true;
                 }
+                if m.guard.home.contains(&p) || m.guard.slot_sites.contains_key(&p) {
+                    // The guard's dispatch proc, or a slot dispatcher: each call of it is modelled at its site (`guarded_call`,
+                    // `slot_site_call`).
+                    t.clear();
+                    dynamic = false;
+                }
                 t.sort_unstable();
                 t.dedup();
                 let t: std::rc::Rc<[u32]> = t.into();
@@ -1970,7 +2149,17 @@ impl Interp {
                         }
                     }
                 }
-                if name.v.has(STR) {
+                if m.guard.planned.contains(&p) && (name.v.has(STR) || name.v.bits & OPAQUE == OPAQUE) {
+                    // A plan dispatcher's `PLANNED_CALL(x, name)`: the name a proc-ref slot proved a `PROC_REF()` literal (`guard::Guard::planned`),
+                    // so one of the procs of a callable name the object's class can run; bounded, its arguments as given.
+                    let callable = |q: u32| m.image.procs[q as usize].name.is_some_and(|n| m.guard.names.contains_key(&crate::hier::name_key(m.image.string(n))));
+                    if obj.v.has(OBJ) && obj.v.obj != ANY {
+                        let c = obj.v.obj;
+                        t.extend((0..m.image.procs.len() as u32).filter(|&q| callable(q) && m.procs.owner[q as usize].is_some_and(|o| m.hier.is_sub(o, c) || m.hier.is_sub(c, o))));
+                    } else {
+                        t.extend(m.all_procs.iter().copied().filter(|&q| callable(q) && m.procs.owner[q as usize].is_some()));
+                    }
+                } else if name.v.has(STR) {
                     if name.v.one_text().is_some() {
                         let s = m.image.string(rustydream_image::StrId(name.v.s)).to_vec();
                         let mut short: &[u8] = &s;
@@ -2008,8 +2197,15 @@ impl Interp {
                         host |= !literal;
                     }
                 }
-                if name.v.bits & OPAQUE == OPAQUE {
+                if name.v.bits & OPAQUE == OPAQUE && !m.guard.planned.contains(&p) {
                     dynamic = true;
+                }
+                if m.guard.home.contains(&p) || m.guard.slot_sites.contains_key(&p) {
+                    // The guard's dispatch proc, or a slot dispatcher: each call of it is modelled at its site (`guarded_call`,
+                    // `slot_site_call`).
+                    t.clear();
+                    dynamic = false;
+                    host = false;
                 }
                 t.sort_unstable();
                 t.dedup();

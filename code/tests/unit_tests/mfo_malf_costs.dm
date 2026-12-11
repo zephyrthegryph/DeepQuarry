@@ -25,9 +25,9 @@
 /datum/unit_test/mfo_malf/proc/use(verb_path, target)
 	usr = ai
 	if(target)
-		call(ai, verb_path)(target)
+		call_named(ai, verb_path, target)
 	else
-		call(ai, verb_path)()
+		call_named(ai, verb_path)
 	test_time(1)
 
 /datum/unit_test/mfo_malf/proc/answer(value)

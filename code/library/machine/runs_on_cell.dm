@@ -49,7 +49,7 @@ CAPABILITY_TYPE(runs_on_cell, CAP_RUNS_ON_CELL, /datum/capability/lib/runs_on_ce
 	if(!initial)
 		log_world("RUNS_ON_CELL: [holder.type] [powered ? "has" : "lost"] cell power")
 	if(!powered && on_lost)
-		call(holder, on_lost)()
+		call_named(holder, on_lost)
 
 /// The cell was put in or taken out: the state follows it.
 /datum/capability/lib/runs_on_cell/proc/cell_changed(datum/act/A)
@@ -68,7 +68,7 @@ CAPABILITY_TYPE(runs_on_cell, CAP_RUNS_ON_CELL, /datum/capability/lib/runs_on_ce
 	C.use(step_amount(holder))
 	settle(holder, TRUE)
 	if(after_draw)
-		call(holder, after_draw)(C)
+		call_named(holder, after_draw, C)
 
 /// TRUE when `holder`'s cell can feed one step of its runs_on_cell() draw (read from the cell; no cell, or a short one, is FALSE).
 /proc/cell_can_feed(datum/holder)

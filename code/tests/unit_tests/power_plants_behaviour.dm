@@ -10,7 +10,7 @@
 
 /// One step of a plant's periodic work: its every() step proc named `step`.
 /proc/pp_step(datum/D, step)
-	return call(D, step)(null)
+	return call_named(D, step, null)
 
 /// Locks or unlocks the actual emitter controls through its lock() capability's key.
 /proc/pp_set_lock(obj/machinery/power/emitter/M, value)

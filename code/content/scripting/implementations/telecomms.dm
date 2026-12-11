@@ -112,7 +112,7 @@ CAPABILITIES(/datum/TCS_Compiler)
 				@param source:		The name of the source you wish to imitate. Must be stored in stored_names list.
 				@param job:			The name of the job.
 	*/
-	interpreter.SetProc("broadcast", "tcombroadcast", signal, list("message", "freq", "source", "job"))
+	interpreter.SetProc("broadcast", TYPE_PROC_REF(/datum/signal, tcombroadcast), signal, list("message", "freq", "source", "job"))
 
 	/*
 		-> Store a value permanently to the server machine (not the actual game hosting machine, the ingame machine)
@@ -121,7 +121,7 @@ CAPABILITIES(/datum/TCS_Compiler)
 				@param address:		The memory address (string index) to store a value to
 				@param value:		The value to store to the memory address
 	*/
-	interpreter.SetProc("mem", "mem", signal, list("address", "value"))
+	interpreter.SetProc("mem", TYPE_PROC_REF(/datum/signal, mem), signal, list("address", "value"))
 
 	/*
 		-> Delay code for a given amount of deciseconds
@@ -129,7 +129,7 @@ CAPABILITIES(/datum/TCS_Compiler)
 
 				@param time: 		time to sleep in deciseconds (1/10th second)
 	*/
-	interpreter.SetProc("sleep", "script_sleep", interpreter, list("time"))
+	interpreter.SetProc("sleep", TYPE_PROC_REF(/datum/n_Interpreter, script_sleep), interpreter, list("time"))
 
 	/*
 		-> Replaces a string with another string
@@ -209,8 +209,8 @@ CAPABILITIES(/datum/TCS_Compiler)
 		held.data -= "original" // the original ends with its delivery
 		signal_keep(src, nameof(sleeping_signals), held)
 		interpreter.SetVar("$sign", held)
-		interpreter.SetProc("broadcast", "tcombroadcast", held, list("message", "freq", "source", "job"))
-		interpreter.SetProc("mem", "mem", held, list("address", "value"))
+		interpreter.SetProc("broadcast", TYPE_PROC_REF(/datum/signal, tcombroadcast), held, list("message", "freq", "source", "job"))
+		interpreter.SetProc("mem", TYPE_PROC_REF(/datum/signal, mem), held, list("address", "value"))
 		after(src, interpreter.yield_for, PROC_REF(script_step), key = "script", with = list(held, relay), keeps_dead = TRUE)
 		return FALSE
 	interpreter.SetVar("$sign", null)

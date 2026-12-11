@@ -69,7 +69,7 @@
 	if (thingtocall == GLOBAL_PROC)
 		call(proctocall)(arglist(calling_arguments))
 	else
-		call(thingtocall, proctocall)(arglist(calling_arguments))
+		call_named_list(thingtocall, proctocall, calling_arguments)
 
 /datum/callback/proc/Invoke(...)
 	if(!input_actor())
@@ -89,7 +89,7 @@
 			calling_arguments = args
 	if (object == GLOBAL_PROC)
 		return call(delegate)(arglist(calling_arguments))
-	return call(object, delegate)(arglist(calling_arguments))
+	return call_named_list(object, delegate, calling_arguments)
 
 //copy and pasted because fuck proc overhead
 /datum/callback/proc/InvokeAsync(...)
@@ -112,7 +112,7 @@
 			calling_arguments = args
 	if (object == GLOBAL_PROC)
 		return call(delegate)(arglist(calling_arguments))
-	return call(object, delegate)(arglist(calling_arguments))
+	return call_named_list(object, delegate, calling_arguments)
 
 // Makes a call in the context of a different usr
 // Use sparingly

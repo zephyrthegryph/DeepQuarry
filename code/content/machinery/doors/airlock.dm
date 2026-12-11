@@ -161,7 +161,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	on_wire(WIRE_SAFETY, pulse = PROC_REF(safety_wire_pulsed)) // and an open door shuts
 	on_wire(WIRE_SPEED, cut = PROC_REF(speed_wire_cut), pulse = PROC_REF(speed_wire_pulsed))
 	on_wire(WIRE_BOLT_LIGHT, cut = PROC_REF(bolt_light_wire_cut), pulse = PROC_REF(bolt_light_wire_pulsed))
-	bolts(drop = "drop_bolts", raise = "raise_bolts", starts = nameof(bolted_at_start), wire = WIRE_DOOR_BOLTS)
+	bolts(drop = PROC_REF(drop_bolts), raise = PROC_REF(raise_bolts), starts = nameof(bolted_at_start), wire = WIRE_DOOR_BOLTS)
 	weld_shut(offered = PROC_REF(weld_offered), starts = nameof(welded_at_start))
 	door_emergency()
 	owns_one(nameof(electronics), /obj/item/airlock_electronics)

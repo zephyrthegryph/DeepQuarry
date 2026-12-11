@@ -41,7 +41,7 @@
 		var/key = holder.get_var_by_name(E.args["var"])
 		if(isnull(key))
 			continue
-		var/list/table = call(holder, E.args["table"])()
+		var/list/table = call_named(holder, E.args["table"])
 		var/list/row = islist(table) ? table[key] : null
 		if(!islist(row))
 			continue
