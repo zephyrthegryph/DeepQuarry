@@ -553,7 +553,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 	adopt_internals() // the default parts are the machine's from the start, so loose_contents() never counts them as things put in
 	RefreshParts()
 
-/obj/machinery/proc/default_use_hicell()
+/obj/machinery/proc/default_use_hicell() as /obj/item/cell
 	adopt_parts()
 	var/obj/item/cell/C = locate_in_list(component_parts, /obj/item/cell)
 	if(C)

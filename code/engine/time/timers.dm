@@ -631,7 +631,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 
 
 /// The timer owner is extensible so downstream compatibility-owned relations survive.
-/datum/time_scheduler/proc/make_timer_owner()
+/datum/time_scheduler/proc/make_timer_owner() as /datum/timer_owner
 	return new /datum/timer_owner
 
 /// Set by an every() fire that ran none of its holder's work (its gate skipped the run, or it only queued it): the timer that fired it does not

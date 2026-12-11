@@ -120,7 +120,7 @@
 		"verified_item_count" = verified_item_count,
 	)
 
-/datum/system/supply/proc/create_service_invoice(datum/money_account/customer, datum/money_account/provider, terminal_id, list/items, list/prices, list/result, staff_account_number, staff_name, customer_name_override, payment_method = "ID account", list/verified_sale_items)
+/datum/system/supply/proc/create_service_invoice(datum/money_account/customer, datum/money_account/provider, terminal_id, list/items, list/prices, list/result, staff_account_number, staff_name, customer_name_override, payment_method = "ID account", list/verified_sale_items) as /datum/service_invoice
 	if(!provider || !result || (!customer && !customer_name_override))
 		return
 	var/canonical_total = service_ticket_total(items, prices)

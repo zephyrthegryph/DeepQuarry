@@ -92,7 +92,7 @@ GLOBAL_VAR_INIT(ai_trace_all, FALSE)
 
 /// Starts the op `key` and returns its /datum/op_result: a null outcome means the op still waits (its later steps run on timers), and
 /// the same record is filled in when it ends. The tactic resumes on that outcome.
-/datum/ai_brain/proc/act_waiting(key, atom/target, obj/item/held = null)
+/datum/ai_brain/proc/act_waiting(key, atom/target, obj/item/held = null) as /datum/op_result
 	if(!holder)
 		return null
 	var/datum/op_result/result = perform_op(holder, target, key, held, ORIGIN_AI, AUTH_AI)

@@ -20,7 +20,7 @@
 		update_screentip()
 
 /// The hovered atom if it is still valid and on the mob's z-level, else null.
-/client/proc/hovered_atom()
+/client/proc/hovered_atom() as /atom
 	if(!mob)
 		return null
 	var/atom/hovered = mob.hovered_atom_view

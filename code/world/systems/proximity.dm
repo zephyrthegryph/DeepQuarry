@@ -80,7 +80,7 @@ CAPABILITIES(/datum/system/proximity)
 		eye_place(R, get_turf(C.eye))
 
 /// The cell for `id`, made on demand.
-/datum/system/proximity/proc/cell_of(id, z, cx, cy)
+/datum/system/proximity/proc/cell_of(id, z, cx, cy) as /datum/proximity_cell
 	var/datum/proximity_cell/P = cells["[id]"]
 	if(!P)
 		P = new

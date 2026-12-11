@@ -84,7 +84,7 @@ CAPABILITIES(/datum/flow_field)
 	return dist
 
 /// The turf `B` should step onto next on the way to `goal`, read from the shared field; null when the field does not cover B or has no better turf.
-/datum/ai_pack/proc/flow_step(datum/ai_brain/B, turf/goal)
+/datum/ai_pack/proc/flow_step(datum/ai_brain/B, turf/goal) as /turf
 	var/turf/here = get_turf(B.get_owner())
 	if(!here || !goal || here.z != goal.z)
 		return null

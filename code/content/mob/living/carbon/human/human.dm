@@ -1525,7 +1525,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	var/direction
 
 /// The tile `direction` of us to write on, or null (with a message) if we can't.
-/mob/living/carbon/human/proc/bloody_doodle_turf(direction)
+/mob/living/carbon/human/proc/bloody_doodle_turf(direction) as /turf/simulated
 	var/turf/simulated/T = loc
 	if (!istype(T) || get_equipped_item(SLOT_ID_GLOVES) || !STATE_GET(src, mob_misc, bloody_hands))
 		to_chat(src, span_warning("You cannot reach the floor."))

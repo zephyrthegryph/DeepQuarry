@@ -70,7 +70,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 // Make a copy of this strand.
 // USE THIS WHEN COPYING STUFF OR YOU'LL GET CORRUPTION!
 // Can you imagine, this used to be done manually, var by var?
-/datum/dna/proc/Clone()
+/datum/dna/proc/Clone() as /datum/dna
 	var/datum/dna/new_dna = new()
 	for(var/A in vars)
 		switch(A)

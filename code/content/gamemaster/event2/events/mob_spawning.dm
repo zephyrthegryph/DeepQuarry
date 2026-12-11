@@ -81,7 +81,7 @@ CAPABILITIES(/datum/event2/event/mob_spawning)
 					M.ai_brain?.give_destination(edge_of_station) // Ask simple_mobs to fly towards the edge of the station.
 		i++
 
-/datum/event2/event/mob_spawning/proc/spawn_one_mob(new_loc, mob_type)
+/datum/event2/event/mob_spawning/proc/spawn_one_mob(new_loc, mob_type) as /mob/living/simple_mob
 	var/mob/living/simple_mob/M = new mob_type(new_loc)
 	observe(M, /datum/notice/qdeleting, src, then(PROC_REF(on_mob_destruction)))
 	rel_add(src, nameof(spawned_mobs), M)

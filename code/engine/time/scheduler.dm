@@ -301,7 +301,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 				.++
 	. += length(pending_adds)
 
-/datum/time_scheduler/proc/ring_for(datum/scheduled_behaviour/B, interval)
+/datum/time_scheduler/proc/ring_for(datum/scheduled_behaviour/B, interval) as /datum/cadence_ring
 	if(length(rings) < B.id)
 		rings.len = B.id
 	var/list/mine = rings[B.id]

@@ -19,7 +19,7 @@ SYSTEM_DEF(chat)
 /// The one point every chat message to a client goes through (to_chat, to_chat_immediate and message_admins all end in queue()/send_immediate()):
 /// the HREF_TOKEN_PLACEHOLDER of its links becomes this client's own admin token, or nothing for a player (href_deliver()). The message list is
 /// shared by every target of one call, so a copy is made only when the placeholder is present.
-/datum/system/chat/proc/generate_payload(client/target, list/message_data)
+/datum/system/chat/proc/generate_payload(client/target, list/message_data) as /datum/chat_payload
 	for(var/field in list("html", "text"))
 		var/original = message_data[field]
 		if(!istext(original) || !findtext(original, HREF_TOKEN_PLACEHOLDER))

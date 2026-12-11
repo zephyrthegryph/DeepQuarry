@@ -317,7 +317,7 @@ CAPABILITIES(/obj/machinery/blackbox_recorder)
 		BR.messages_admin = messages_admin
 	return ..()
 
-/obj/machinery/blackbox_recorder/proc/find_feedback_datum(variable)
+/obj/machinery/blackbox_recorder/proc/find_feedback_datum(variable) as /datum/feedback_variable
 	for(var/datum/feedback_variable/FV in feedback)
 		if(FV.get_variable() == variable)
 			return FV

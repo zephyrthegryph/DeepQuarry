@@ -397,7 +397,7 @@ CAPABILITIES(/datum/system/expedition)
 
 /// The rest of a generation once the station stands (or every attempt failed): the emergency
 /// annex if needed, the site, its runtime, landing zone and mission. Returns the site.
-/datum/system/expedition/proc/publish_generated_site(datum/expedition_mission/mission, difficulty, datum/shuttle/autodock/overmap/assigned_shuttle, obj/machinery/computer/shuttle_control/explore/origin_console, datum/flight_plan/flight_plan, z, gen_started, t_zalloc, generation_seed, datum/generated_station_spec/station_spec, datum/generated_station_materialization/station_materialization, materialization_yields, materialization_elapsed)
+/datum/system/expedition/proc/publish_generated_site(datum/expedition_mission/mission, difficulty, datum/shuttle/autodock/overmap/assigned_shuttle, obj/machinery/computer/shuttle_control/explore/origin_console, datum/flight_plan/flight_plan, z, gen_started, t_zalloc, generation_seed, datum/generated_station_spec/station_spec, datum/generated_station_materialization/station_materialization, materialization_yields, materialization_elapsed) as /datum/expedition_site
 	if(!station_materialization)
 		wipe_z(z)
 		generation_seed = max(1, generation_seed % 16000000)

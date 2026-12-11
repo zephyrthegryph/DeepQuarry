@@ -612,7 +612,7 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 	return allowed(user) || emag_emagged(src) || !scan_id
 
 /// The product list entry the window key names, or null for a key that is not a listed product.
-/obj/machinery/vending/proc/vend_record_of(key)
+/obj/machinery/vending/proc/vend_record_of(key) as /datum/stored_item/vending_product
 	var/number = ui_number(key, round_to = 1)
 	if(isnull(number) || number < 1 || number > length(product_records))
 		return null

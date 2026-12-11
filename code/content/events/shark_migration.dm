@@ -71,7 +71,7 @@ CAPABILITIES(/datum/event/shark_migration)
 		i++
 
 // Spawn a single shark at given location.
-/datum/event/shark_migration/proc/spawn_one_shark(loc)
+/datum/event/shark_migration/proc/spawn_one_shark(loc) as /mob/living/simple_mob/animal
 	var/mob/living/simple_mob/animal/M = new /mob/living/simple_mob/animal/space/shark/event(loc)
 	observe(M, /datum/notice/qdeleting, src, then(PROC_REF(on_shark_destruction)))
 	rel_add(src, nameof(spawned_shark), M)

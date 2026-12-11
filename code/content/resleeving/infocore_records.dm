@@ -234,7 +234,7 @@ CAPABILITIES(/datum/transhuman/body_record)
  */
 
 /// The core of resleeving, creates a mob based on the current record
-/datum/transhuman/body_record/proc/produce_human_mob(location, is_synthfab, force_unlock, backup_name)
+/datum/transhuman/body_record/proc/produce_human_mob(location, is_synthfab, force_unlock, backup_name) as /mob/living/carbon/human
 	// These are broken up into steps, otherwise the proc gets massive and hard to read.
 	var/mob/living/carbon/human/H = internal_producebody(location,backup_name)
 	internal_producebody_handlesleevelock(H,force_unlock)
@@ -244,7 +244,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 	return H
 
 /// Creates a human mob with the correct species, name, and a stable state.
-/datum/transhuman/body_record/proc/internal_producebody(location,backup_name)
+/datum/transhuman/body_record/proc/internal_producebody(location,backup_name) as /mob/living/carbon/human
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 

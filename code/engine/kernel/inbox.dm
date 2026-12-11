@@ -756,7 +756,7 @@ CAPABILITIES(/datum/system/input)
 	return TRUE
 
 /// The click held for the double click `D` (on its target, its DblClick arrived), taken out of the inbox; null when there is none.
-/datum/system/input/proc/take_click_held_for(datum/input_event/click/double/D)
+/datum/system/input/proc/take_click_held_for(datum/input_event/click/double/D) as /datum/input_event/click
 	var/source = D.lane_key()
 	var/list/queue = inboxes[source]
 	var/datum/input_event/click/head = held_head(queue)

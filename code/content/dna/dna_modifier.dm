@@ -760,7 +760,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
  * * buffer_id - The ID of the buffer
  * * copy_buffer - Whether the injector should copy the buffer contents
  */
-/obj/machinery/computer/scan_consolenew/proc/create_injector(buffer_id, copy_buffer = FALSE)
+/obj/machinery/computer/scan_consolenew/proc/create_injector(buffer_id, copy_buffer = FALSE) as /obj/item/dnainjector
 	if(buffer_id < 1 || buffer_id > length(buffers))
 		return
 

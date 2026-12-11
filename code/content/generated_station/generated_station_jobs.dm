@@ -129,7 +129,7 @@ CAPABILITIES(/datum/generated_station_materialization_job)
 	phase_index++
 	return phase_index <= length(phases) ? phase_index : null
 
-/datum/generated_station_materialization_job/proc/end_run()
+/datum/generated_station_materialization_job/proc/end_run() as /datum/generated_station_materialization
 	finished_at = REALTIMEOFDAY
 	if(failed || !materializer().result)
 		failed = TRUE

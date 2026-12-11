@@ -86,7 +86,7 @@ CAPABILITIES(/datum/n_Interpreter)
 	e.stack.Push(curFunction())
 	src.HandleError(e)
 
-/datum/n_Interpreter/proc/CreateScope(datum/node/BlockDefinition/B)
+/datum/n_Interpreter/proc/CreateScope(datum/node/BlockDefinition/B) as /datum/scope
 	var/datum/scope/S = new(B, curScope())
 	scopes.Push(curScope())
 	rel_set(src, nameof(curScope_ref), S)

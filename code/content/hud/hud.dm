@@ -36,7 +36,7 @@ CAPABILITIES(/datum/global_hud)
 	owns_one(nameof(thermal), /atom/movable/screen)
 	owns_one(nameof(whitense), /atom/movable/screen)
 
-/datum/global_hud/proc/setup_overlay(icon_state)
+/datum/global_hud/proc/setup_overlay(icon_state) as /atom/movable/screen
 	var/atom/movable/screen/screen = new /atom/movable/screen()
 	screen.set_alpha(30) // Adjut this if you want goggle overlays to be thinner or thicker. //
 	screen.screen_loc = "SOUTHWEST to NORTHEAST" // Will tile up to the whole screen, scaling beyond 15x15 if needed.

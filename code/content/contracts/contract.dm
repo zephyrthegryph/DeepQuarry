@@ -139,7 +139,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 /datum/contract_definition/proc/amend_impossible_contract(datum/contract/contract, reason)
 	return FALSE
 
-/datum/contract_definition/proc/create_contract(list/context)
+/datum/contract_definition/proc/create_contract(list/context) as /datum/contract
 	if(!is_available(context))
 		return null
 	var/datum/contract/contract = new contract_type

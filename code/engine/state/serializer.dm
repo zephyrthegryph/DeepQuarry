@@ -360,7 +360,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	return !errors
 
 /// Creates the object for `blob` and, recursively, its contents. Vars are applied later.
-/datum/state_context/proc/create_tree(list/blob, loc, id)
+/datum/state_context/proc/create_tree(list/blob, loc, id) as /datum
 	var/path = migrate_blob(blob)
 	if(!path)
 		return null
@@ -552,7 +552,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	D.state_post_apply(blob, NONE)
 
 /// A datum from a nested blob (the owned codec): new, then its vars.
-/datum/state_context/proc/materialize_datum(list/blob)
+/datum/state_context/proc/materialize_datum(list/blob) as /datum
 	var/path = migrate_blob(blob)
 	if(!path)
 		return null

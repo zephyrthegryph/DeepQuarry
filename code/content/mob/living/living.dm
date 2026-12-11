@@ -613,7 +613,7 @@
 
 	return TRUE
 
-/mob/living/proc/check_vomit_goal()
+/mob/living/proc/check_vomit_goal() as /obj
 	PRIVATE_PROC(TRUE)
 	var/obj_list = list(/obj/machinery/disposal,/obj/structure/toilet,/obj/structure/sink,/obj/structure/urinal)
 	for(var/type in obj_list)

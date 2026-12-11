@@ -1186,7 +1186,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	new_hat.forceMove(src)
 
 /// Take the hat off, dropping it at `drop_loc`. Returns the hat.
-/mob/living/silicon/robot/proc/remove_hat(atom/drop_loc)
+/mob/living/silicon/robot/proc/remove_hat(atom/drop_loc) as /obj/item
 	var/obj/item/old_hat = hat
 	if(!old_hat)
 		return null
@@ -1611,7 +1611,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 		set_emag_items(TRUE)
 
 // Module items found by type: used by upgrade detection (is_installed()).
-/mob/living/silicon/robot/proc/has_upgrade_module(given_type)
+/mob/living/silicon/robot/proc/has_upgrade_module(given_type) as /obj
 	if(!module) //If we don't have a module, don't even bother.
 		return null
 	var/obj/T = locate_in_list(module, given_type)

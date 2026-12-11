@@ -172,7 +172,7 @@ GLOBAL_VAR_INIT(air_turfs_registered_alone, 0)
 	return build_gas_mixture()
 
 /// A fresh mixture from the turf's gas string and temperature.
-/turf/proc/build_gas_mixture()
+/turf/proc/build_gas_mixture() as /datum/gas_mixture
 	PRIVATE_PROC(TRUE)
 	var/datum/gas_mixture/mix = SSair.parse_gas_string(initial_gas_mix, /datum/gas_mixture/turf)
 

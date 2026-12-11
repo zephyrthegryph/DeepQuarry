@@ -132,7 +132,7 @@ SYSTEM_DEF(lighting)
 
 //Wrapper for the list, because these type of lists are just awful to work with
 //Also takes care of initialization order issues
-/datum/system/lighting/proc/get_pshandler_z(z)
+/datum/system/lighting/proc/get_pshandler_z(z) as /datum/planet_sunlight_handler
 	if(z > length(z_to_pshandler))
 		z_to_pshandler.len = z
 	var/datum/planet_sunlight_handler/pshandler = z_to_pshandler[z]

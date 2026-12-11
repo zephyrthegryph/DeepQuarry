@@ -26,7 +26,7 @@ CAPABILITIES(/datum/remote_view)
  * * viewer_managed: coordinator, viewer_list
  * Returns the new view, or null if it could not start.
  */
-/mob/proc/begin_remote_view(view_type = /datum/remote_view, atom/focused_on, viewsize, vconfig_path, extra1, extra2, extra3)
+/mob/proc/begin_remote_view(view_type = /datum/remote_view, atom/focused_on, viewsize, vconfig_path, extra1, extra2, extra3) as /datum/remote_view
 	if(QDELETED(src))
 		return null
 	var/datum/remote_view/old_view = remote_view
@@ -511,7 +511,7 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 		return
 
 /// Get our topmost atom state, if it's a mob or a turf
-/datum/remote_view/mob_holding_item/proc/find_topmost_atom()
+/datum/remote_view/mob_holding_item/proc/find_topmost_atom() as /atom
 	var/atom/cur_parent = remote_view_target?.loc // first loc could be null
 	var/recursion = 0 // safety check - max iterations
 	while(!isnull(cur_parent) && (recursion < MAX_RECURSIVE))

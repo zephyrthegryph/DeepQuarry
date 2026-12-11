@@ -858,7 +858,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 		STATE_SET(src, living_misc, composition_reagent_quantity, size_reagent)
 
 //This function creates a food item which represents a dead mob
-/obj/machinery/appliance/proc/create_mob_food(obj/item/holder/H, datum/cooking_item/CI)
+/obj/machinery/appliance/proc/create_mob_food(obj/item/holder/H, datum/cooking_item/CI) as /obj/item/reagent_containers/food/snacks/variable/mob
 	if (!istype(H) || !H.held_mob)
 		spent(H)
 		return null

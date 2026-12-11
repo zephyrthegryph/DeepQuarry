@@ -280,7 +280,7 @@ CAPABILITIES(/datum/system/tgui)
  * required user mob
  * return datum/tgui
  */
-/datum/system/tgui/proc/request_pooled_window(mob/user)
+/datum/system/tgui/proc/request_pooled_window(mob/user) as /datum/tgui_window
 	if(!user.client)
 		return null
 	var/alist/windows = user.client.session?.tgui_windows || alist()

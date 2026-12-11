@@ -129,7 +129,7 @@ CAPABILITIES(/datum/generated_station_director)
 	dirty_departments.Cut()
 	strategic_dirty = FALSE
 
-/datum/generated_station_director/proc/submit_report(source_department_id, subject_id, category, details, confidence = 50, lifetime = 5 MINUTES)
+/datum/generated_station_director/proc/submit_report(source_department_id, subject_id, category, details, confidence = 50, lifetime = 5 MINUTES) as /datum/generated_station_knowledge_report
 	if(!(source_department_id in local_knowledge) || !subject_id || !category)
 		return null
 	var/list/source_knowledge = local_knowledge[source_department_id]
@@ -203,7 +203,7 @@ CAPABILITIES(/datum/generated_station_director)
 		return TRUE
 	return FALSE
 
-/datum/generated_station_director/proc/create_squad(department_id)
+/datum/generated_station_director/proc/create_squad(department_id) as /datum/generated_station_squad
 	if(!(department_id in local_knowledge) || length(squads) >= GENERATED_STATION_MAX_SQUADS)
 		return null
 	var/datum/generated_station_squad/squad = new
@@ -212,7 +212,7 @@ CAPABILITIES(/datum/generated_station_director)
 	rel_add(src, nameof(squads), squad, squad.id)
 	return squad
 
-/datum/generated_station_director/proc/issue_order(squad_id, report_id, kind, global_coordination = FALSE)
+/datum/generated_station_director/proc/issue_order(squad_id, report_id, kind, global_coordination = FALSE) as /datum/generated_station_order
 	var/datum/generated_station_squad/squad = squads?[squad_id]
 	if(!squad || !kind || squad.active_order_id || length(orders) >= GENERATED_STATION_MAX_ORDERS)
 		return null

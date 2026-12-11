@@ -54,7 +54,7 @@
 		return 0
 	return prob(chance_table[idx])
 
-/obj/item/reagent_containers/food/drinks/bottle/proc/smash(newloc, atom/against = null)
+/obj/item/reagent_containers/food/drinks/bottle/proc/smash(newloc, atom/against = null) as /obj/item/broken_bottle
 	if(ismob(loc))
 		var/mob/M = loc
 		M.drop_from_inventory(src)

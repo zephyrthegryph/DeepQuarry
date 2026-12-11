@@ -159,7 +159,7 @@ MSG_BALLOON(tourniquet/limb_taken, "that limb already has a tourniquet!")
 
 /// Loosen this limb's tourniquet, restoring flow. Returns the tourniquet
 /// (dropped at the patient's feet) or null if there was none.
-/obj/item/organ/external/proc/remove_tourniquet(mob/user)
+/obj/item/organ/external/proc/remove_tourniquet(mob/user) as /obj/item/tourniquet
 	if(!tourniquet)
 		return null
 	var/obj/item/tourniquet/T = tourniquet

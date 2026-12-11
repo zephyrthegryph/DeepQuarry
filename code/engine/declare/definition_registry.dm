@@ -88,7 +88,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 
 // ---------------------------------------------------------------- bundles
 
-/datum/definition_registry/proc/bundle_instance(path)
+/datum/definition_registry/proc/bundle_instance(path) as /datum/definition_bundle
 	var/datum/definition_bundle/B = bundle_by_type[path]
 	if(B)
 		return B
@@ -803,7 +803,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 	if(D.type != /datum/derived_definition)
 		derived_by_name[D.type] = D
 
-/datum/definition_registry/proc/parse_derived_row(row, datum/definition_bundle/B)
+/datum/definition_registry/proc/parse_derived_row(row, datum/definition_bundle/B) as /datum/derived_definition
 	if(!islist(row))
 		error("[B.type] derived: row must be a DERIVE*() list")
 		return null
@@ -969,7 +969,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 	return path
 
 /// A synthesized callback carrier, overridable by compatibility presentation/profiling.
-/datum/definition_registry/proc/make_inline_behaviour()
+/datum/definition_registry/proc/make_inline_behaviour() as /datum/scheduled_behaviour/inline
 	return new /datum/scheduled_behaviour/inline
 
 

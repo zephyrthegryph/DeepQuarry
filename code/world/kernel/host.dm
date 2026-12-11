@@ -508,7 +508,7 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 	var/real_last
 
 /// The walk of the last `seconds` of samples (or the last `count` samples), or null when there are none.
-/datum/controller/kernel/proc/performance_walk_begin(seconds, count)
+/datum/controller/kernel/proc/performance_walk_begin(seconds, count) as /datum/perf_window_walk
 	var/sample_count = count || min(perf_tick_usage.len, max(round(world.fps * seconds), 1))
 	sample_count = min(sample_count, perf_tick_usage.len)
 	if(!sample_count)

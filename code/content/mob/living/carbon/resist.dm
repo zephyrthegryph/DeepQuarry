@@ -13,7 +13,7 @@
 	return TRUE
 
 /// The restraint the resisting job works on: the handcuffs, else the legcuffs.
-/mob/living/carbon/proc/resist_cuffs()
+/mob/living/carbon/proc/resist_cuffs() as /obj/item
 	var/obj/item/I = get_equipped_item(SLOT_ID_HANDCUFFED)
 	if(!I)
 		I = get_equipped_item(SLOT_ID_LEGCUFFED)

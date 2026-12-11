@@ -92,7 +92,7 @@ READS_AS(/mob/living/proc/item_is_in_hands, OP_KEEP_HAND)
 	for(var/obj/item/I as anything in get_all_held_items())
 		I.update_held_icon()
 
-/mob/living/proc/get_type_in_hands(T)
+/mob/living/proc/get_type_in_hands(T) as /obj/item
 	var/obj/item/I = get_left_hand()
 	if(istype(I, T))
 		return I

@@ -74,7 +74,7 @@
 	adjust_position()
 
 //Used by throw code to hand over the mob, instead of throwing the grab. The grab is then deleted by the throw code.
-/obj/item/grab/proc/throw_held()
+/obj/item/grab/proc/throw_held() as /mob/living
 	var/mob/living/affecting = src?.grab_target()
 	if(affecting)
 		if(affecting?.buckled_to())

@@ -196,7 +196,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 	return null
 
 /// Composes, orders and compiles E's table.
-/datum/sequence/proc/build_table(datum/E, list/extras, key)
+/datum/sequence/proc/build_table(datum/E, list/extras, key) as /datum/seq_table
 	var/datum/seq_table/T = new
 	T.key = key
 	T.seq = src
