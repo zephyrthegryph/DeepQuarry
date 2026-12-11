@@ -188,7 +188,9 @@ impl Generator for VarSetters {
                     // object of its type, never the type path (a path and the object it makes are two fields: decision 3 of typed_fields.md).
                     if let Some(elem) = c.strip_prefix(LIST_OF) {
                         out.line(format!("			if(islist(value) && list_elements_are(value, {elem}))"));
-                        out.line(format!("				src.{} = value.Copy()", name));
+                        // `value` is untyped (the caller's anything): a typed local of the branch takes the copy.
+                        out.line(format!("				var/list/given_{} = value", name));
+                        out.line(format!("				src.{} = given_{}.Copy()", name, name));
                         out.line("				return TRUE");
                         out.line("			if(isnull(value))");
                         out.line(format!("				src.{} = null", name));
