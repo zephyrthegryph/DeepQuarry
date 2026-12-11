@@ -158,12 +158,12 @@ MSG_DEF_SELF(storage/too_big_to_climb, "You don't fit in there.")
 
 /// The data of this holder's storage activation when it has any (a read never makes it: it may run inside a condition).
 /datum/capability/lib/storage/proc/narrowed(atom/holder)
-	var/datum/activation/act_state = cap_activation(holder, CAP_STORAGE, null, FALSE)
+	var/datum/activation/act_state = cap_activation(holder, CAP_STORAGE, null)
 	return act_state?.data
 
 /// Narrows one storage to `types` (null keeps what its type accepts) and `max_size` (null keeps its type's).
 /proc/storage_restrict(atom/holder, list/types, max_size)
-	var/datum/activation/act_state = cap_activation(holder, CAP_STORAGE, null, TRUE)
+	var/datum/activation/act_state = cap_activation_make(holder, CAP_STORAGE, null)
 	var/datum/cap_data/storage/D = activation_data(act_state)
 	if(!D)
 		return

@@ -522,20 +522,24 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 /proc/cap_key_get_in(datum/activation/A, key_id)
 	return !!(A.state & (1 << (CAPKEY_BIT(key_id) - 1)))
 
-/// The type-level (or only) activation of `cap_id` on holder, created lazily: the one whose state the accessors read and write.
-/proc/cap_activation(datum/holder, cap_id, selector, create = FALSE as num)
+/// The type-level (or only) activation of `cap_id` on holder, or null while it has not been made: the one whose state the accessors read and
+/// write. A read: it never attaches, so a draw or condition that reads through it does not take in what an attach touches (the slot
+/// scopes, the container's ledger). cap_activation_make() is the writer's form.
+/proc/cap_activation(datum/holder, cap_id, selector)
 	READS_FROM(holder)
+	var/datum/capability/def = cap_of(holder, cap_id, selector)
+	return def ? activation_find(holder, def.key, holder) : null
+
+/// cap_activation(), the activation attached now when holder has none yet. For a writer, never inside a read.
+/proc/cap_activation_make(datum/holder, cap_id, selector)
 	var/datum/capability/def = cap_of(holder, cap_id, selector)
 	if(!def)
 		return null
-	var/datum/activation/A = activation_find(holder, def.key, holder)
-	if(A || !create)
-		return A
-	return activation_attach(holder, def, holder, null, SCOPE_TYPE, null, null)
+	return activation_find(holder, def.key, holder) || activation_attach(holder, def, holder, null, SCOPE_TYPE, null, null)
 
 /// TRUE when state key `key_id` (CAPKEY_ID) of the type-level activation is set.
 /proc/cap_key_get(datum/holder, key_id, selector)
-	var/datum/activation/A = cap_activation(holder, CAPKEY_CAP(key_id), selector, FALSE)
+	var/datum/activation/A = cap_activation(holder, CAPKEY_CAP(key_id), selector)
 	if(!A)
 		return FALSE
 	return !!(A.state & (1 << (CAPKEY_BIT(key_id) - 1)))
@@ -548,7 +552,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 /// Sets state key `key_id` of the holder's type-level activation (the activation is made now if it did not exist). Publishes the
 /// key on the holder when it changed. TRUE when it changed.
 /proc/cap_key_set(datum/holder, key_id, value, selector)
-	var/datum/activation/A = cap_activation(holder, CAPKEY_CAP(key_id), selector, TRUE)
+	var/datum/activation/A = cap_activation_make(holder, CAPKEY_CAP(key_id), selector)
 	if(!A)
 		declare_report("cap_key_set on [holder.type]: it has no capability [CAPKEY_CAP(key_id)]")
 		return FALSE
