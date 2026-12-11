@@ -63,7 +63,13 @@ PROC_SUMMARY(/proc/stat_value) // vars[] / call() dispatcher: the walk cannot en
 	GLOB.stat_value_reads++
 #if defined(UNIT_TESTS)
 	if(GLOB.stat_value_trace)
-		GLOB.stat_value_trace["[stat_id] on [E?.type]"]++
+		// With the reader's frames (the step-cost test asks who reads a composed stat on a step).
+		var/readers = ""
+		var/n = 0
+		for(var/callee/frame = caller; frame && n < 4; frame = frame.caller)
+			readers += " <- [frame.proc]"
+			n++
+		GLOB.stat_value_trace["[stat_id] on [E?.type][readers]"]++
 #endif
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	if(!def)
