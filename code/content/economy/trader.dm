@@ -138,9 +138,10 @@ CAPABILITIES(/datum/trader_review)
 	if(why_not())
 		retire()
 		return
-	run_step(PROC_REF(start_step))
+	run_review_step(PROC_REF(start_step))
 
-/datum/trader_review/proc/run_step(step, datum/act/request/A)
+/datum/trader_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	var/datum/result/result = safe_call(step, A)
 	if(!result.ok)
 		stack_trace("trader trade step [step]: [result.error]")
@@ -167,7 +168,7 @@ CAPABILITIES(/datum/trader_review)
 	open_request(src, /datum/prompt/choice/trader_review, PROC_REF(asked), answerer = actor, buttons = TRUE, title = "[trader]", question = "[trader.welcome_msg][trader.welcome_accepts_name][trader.welcome_msg_finish]", choices = list("Yes","No","Return banked funds"), timeout = 10 SECONDS)
 
 /datum/trader_review/proc/asked(datum/act/request/A)
-	run_step(PROC_REF(asked_step), A)
+	run_review_step(PROC_REF(asked_step), A)
 
 /datum/trader_review/proc/asked_step(datum/act/request/A)
 	if(!A.answer)
@@ -189,7 +190,7 @@ CAPABILITIES(/datum/trader_review)
 	open_request(src, /datum/prompt/choice/trader_review, PROC_REF(product_picked), answerer = actor, title = "Trader", question = "What would you like? You have [trader.get_value(trader.accepts)] banked with this trader.", choices = trader.products, timeout = 30 SECONDS)
 
 /datum/trader_review/proc/product_picked(datum/act/request/A)
-	run_step(PROC_REF(product_picked_step), A)
+	run_review_step(PROC_REF(product_picked_step), A)
 
 /datum/trader_review/proc/product_picked_step(datum/act/request/A)
 	if(!A.answer)
@@ -213,7 +214,7 @@ CAPABILITIES(/datum/trader_review)
 	open_request(src, /datum/prompt/yes_no/trader_review, PROC_REF(trade), answerer = actor, title = "Confirm", question = "Are you sure? This costs [p].")
 
 /datum/trader_review/proc/trade(datum/act/request/A)
-	run_step(PROC_REF(trade_answered_step), A)
+	run_review_step(PROC_REF(trade_answered_step), A)
 
 /datum/trader_review/proc/trade_answered_step(datum/act/request/A)
 	if(A.answer && A.request.value == FALSE)
@@ -257,7 +258,7 @@ CAPABILITIES(/datum/trader_review)
 	open_request(src, /datum/prompt/choice/trader_review, PROC_REF(change_answered), answerer = user, buttons = TRUE, title = "[trader]", question = "Would you like your change back, or would you like it to remain banked for later use? (Anyone can use banked funds)", choices = list("Keep it banked","I want my change"), timeout = 10 SECONDS)
 
 /datum/trader_review/proc/change_answered(datum/act/request/A)
-	run_step(PROC_REF(change_answered_step), A)
+	run_review_step(PROC_REF(change_answered_step), A)
 
 /datum/trader_review/proc/change_answered_step(datum/act/request/A)
 	if(!A.answer)

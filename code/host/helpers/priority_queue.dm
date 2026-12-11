@@ -7,13 +7,14 @@
  * The "front" of the queue is popped first; check comparators.dm for what this means.
  */
 /datum/priority_queue
-	/// comparaison function
+	/// comparison function: a proc-ref slot field, set only from New()'s slot (the proc_slots lint), so no guard
 	var/comparison
 	/// internal array
 	var/list/array
 
 /datum/priority_queue/New(cmp)
-	src.comparison = cmp
+	PROC_SLOT(cmp)
+	comparison = cmp
 	array = list()
 
 /datum/priority_queue/proc/is_empty()
@@ -39,7 +40,7 @@
 
 // todo: define this
 /datum/priority_queue/proc/bubble_up(index)
-	while(index >= 2 && call(comparison)(LAZYACCESS(array, index), LAZYACCESS(array, index / 2)) < 0)
+	while(index >= 2 && PLANNED_CALL_GLOBAL(comparison)(LAZYACCESS(array, index), LAZYACCESS(array, index / 2)) < 0)
 		LAZYINITLIST(array); array.Swap(index, index / 2)
 		index /= 2
 
@@ -49,14 +50,14 @@
 	var/next = index * 2
 	while(next <= length)
 		// left always exists, right doesn't necessarily exist
-		if(call(comparison)(LAZYACCESS(array, next), LAZYACCESS(array, index)) < 0)
-			if(next < length && call(comparison)(LAZYACCESS(array, next), LAZYACCESS(array, next + 1)) > 0)
+		if(PLANNED_CALL_GLOBAL(comparison)(LAZYACCESS(array, next), LAZYACCESS(array, index)) < 0)
+			if(next < length && PLANNED_CALL_GLOBAL(comparison)(LAZYACCESS(array, next), LAZYACCESS(array, next + 1)) > 0)
 				LAZYINITLIST(array); array.Swap(index, next + 1)
 				index = next + 1
 			else
 				LAZYINITLIST(array); array.Swap(index, next)
 				index = next
-		else if(next < length && call(comparison)(LAZYACCESS(array, next + 1), LAZYACCESS(array, index)) < 0)
+		else if(next < length && PLANNED_CALL_GLOBAL(comparison)(LAZYACCESS(array, next + 1), LAZYACCESS(array, index)) < 0)
 			LAZYINITLIST(array); array.Swap(index, next + 1)
 			index = next + 1
 		else

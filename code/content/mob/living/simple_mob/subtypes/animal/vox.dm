@@ -112,7 +112,8 @@ CAPABILITIES(/datum/armalis_commune_review)
 /datum/armalis_commune_review/proc/start_step()
 	open_request(src, /datum/prompt/choice/armalis_commune_target, PROC_REF(recipient_entered), answerer = actor, asker = actor)
 
-/datum/armalis_commune_review/proc/run_step(step, datum/act/request/A)
+/datum/armalis_commune_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	if(!A.answer || QDELETED(actor))
 		retire()
 		return
@@ -122,14 +123,14 @@ CAPABILITIES(/datum/armalis_commune_review)
 		retire()
 
 /datum/armalis_commune_review/proc/recipient_entered(datum/act/request/A)
-	run_step(PROC_REF(recipient_step), A)
+	run_review_step(PROC_REF(recipient_step), A)
 
 /datum/armalis_commune_review/proc/recipient_step(datum/act/request/A)
 	recipient = A.answer.value
 	open_request(src, /datum/prompt/text/armalis_commune_text, PROC_REF(text_entered), answerer = actor, asker = actor)
 
 /datum/armalis_commune_review/proc/text_entered(datum/act/request/A)
-	run_step(PROC_REF(text_step), A)
+	run_review_step(PROC_REF(text_step), A)
 
 /datum/armalis_commune_review/proc/text_step(datum/act/request/A)
 	actor.message_mob_answered(recipient, A.answer.value)
