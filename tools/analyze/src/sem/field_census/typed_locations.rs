@@ -22,6 +22,7 @@
 //! E F <declaring type> <var> <element type>       the elements of a proven list field (`var/list/T`): each a T or null
 //! E G <name> <element type>
 //! E L <owner type> <proc> <ordinal> <local> <element type>
+//! E A <owner type> <proc> <ordinal> <parameter> <element type>   a proven parameter's list
 //! ```
 //!
 //! `kind` is `num`, `text`, `path`, a type path (`/obj/item`, `/list`, `/alist`), or several joined by `|`; every row also allows null.
@@ -564,6 +565,11 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
                     let d = super::decl_of_vartype(&p.var_type, p.input_type.unwrap_or_default());
                     if let Some(k) = kind_of(&d, false) {
                         rows.push(format!("A\t{owner}\t{pname}\t{ord}\t{}\t{k}", p.name));
+                    }
+                    if let Decl::List(Some(e)) = &d {
+                        if !c.elem_bad.contains(&ElemLoc::Param(pname.clone(), p.name.to_string())) {
+                            rows.push(format!("E\tA\t{owner}\t{pname}\t{ord}\t{}\t{e}", p.name));
+                        }
                     }
                 }
             }
