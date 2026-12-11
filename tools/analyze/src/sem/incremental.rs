@@ -41,6 +41,9 @@ pub struct FileFacts {
     pub fkey: Hash,
     pub shape: Hash,
     pub writes: Vec<String>,
+    /// Digest of what the file's procs do with name values and their own parameters (`field_census::by_name::ProcSummary`): the typed
+    /// lists reached by name follow from these alone, so the by-name generators never footprint the bodies.
+    pub names: Hash,
     pub directive: bool,
     /// Digest of the comment-stripped, blank-line-free text: equal means the parse is unchanged but for line numbers.
     pub tokens: Hash,
@@ -230,6 +233,8 @@ pub(crate) fn environment(tree: &Tree) -> Option<(Hash, BTreeMap<String, Hash>)>
 pub(crate) struct Collected {
     pub(crate) shape: HashMap<String, Vec<String>>,
     pub(crate) writes: HashMap<String, BTreeSet<String>>,
+    /// File -> its procs' by-name summaries, one line each, sorted.
+    pub(crate) names: HashMap<String, Vec<String>>,
     pub(crate) types: HashMap<String, BTreeSet<String>>,
 }
 
@@ -251,7 +256,7 @@ pub(crate) fn collect_with(sem: &Sem, with_writes: bool) -> Collected {
 fn collect_in(sem: &Sem, with_writes: bool, only: Option<&HashSet<String>>) -> Collected {
     // `file_of`, restricted to `only` when given: what lies outside is not collected.
     let file_of = |loc: dreammaker::Location| -> Option<&str> { sem.file_of(loc).filter(|f| only.is_none_or(|o| o.contains(*f))) };
-    let mut c = Collected { shape: HashMap::new(), writes: HashMap::new(), types: HashMap::new() };
+    let mut c = Collected { shape: HashMap::new(), writes: HashMap::new(), names: HashMap::new(), types: HashMap::new() };
     let mut procs: Vec<(dreammaker::objtree::ProcRef, &str)> = Vec::new();
     for ty in sem.objtree.iter_types() {
         let t = ty.get();
@@ -305,6 +310,20 @@ fn collect_in(sem: &Sem, with_writes: bool, only: Option<&HashSet<String>>) -> C
         if !w.is_empty() {
             c.writes.entry(f.to_string()).or_default().extend(w);
         }
+    }
+    let root = sem.objtree.root();
+    let builtin = |n: &str| root.get_proc(n).is_some_and(|p| p.is_builtin());
+    let summaries: Vec<Option<String>> = super::par_map(&procs, |(p, f)| {
+        (!super::field_census::by_name::boundary_file(f))
+            .then(|| format!("{}|{:?}", p.ty().get().path, super::field_census::by_name::summarize(p.name(), p.get(), &builtin)))
+    });
+    for ((_, f), line) in procs.iter().zip(summaries) {
+        if let Some(line) = line {
+            c.names.entry(f.to_string()).or_default().push(line);
+        }
+    }
+    for v in c.names.values_mut() {
+        v.sort();
     }
     for v in c.shape.values_mut() {
         v.sort();
@@ -380,6 +399,9 @@ fn validate(tree: &Tree) -> Option<Record> {
         let w: Vec<String> = got.writes.get(rel).map(|s| s.iter().cloned().collect()).unwrap_or_default();
         if w != old.writes {
             return miss(6);
+        }
+        if shape_hash(got.names.get(rel)) != old.names {
+            return miss(11);
         }
         let made = got.types.get(rel).cloned().unwrap_or_default();
         if hostio::var("ANALYZE_TRACE").is_ok() {
@@ -488,6 +510,7 @@ fn capture_unlocked(tree: &Tree, sem: &Sem, footprint: Vec<String>) {
                 fkey,
                 shape: shape_hash(col.shape.get(&rel)),
                 writes: col.writes.get(&rel).map(|s| { let mut v: Vec<String> = s.iter().cloned().collect(); v.sort(); v }).unwrap_or_default(),
+                names: shape_hash(col.names.get(&rel)),
                 directive: has_directive(&text_of(tree, &rel)),
                 bare: bare_hash(tree, &rel),
                 tokens: token_hash(tree, &rel),
@@ -499,7 +522,7 @@ fn capture_unlocked(tree: &Tree, sem: &Sem, footprint: Vec<String>) {
         let full = collect(sem);
         let bad: Vec<&String> = files
             .iter()
-            .filter(|(rel, f)| f.shape != shape_hash(full.shape.get(*rel)) || { let mut a = f.writes.clone(); a.sort(); let mut b: Vec<String> = full.writes.get(*rel).map(|s| s.iter().cloned().collect()).unwrap_or_default(); b.sort(); a != b })
+            .filter(|(rel, f)| f.shape != shape_hash(full.shape.get(*rel)) || f.names != shape_hash(full.names.get(*rel)) || { let mut a = f.writes.clone(); a.sort(); let mut b: Vec<String> = full.writes.get(*rel).map(|s| s.iter().cloned().collect()).unwrap_or_default(); b.sort(); a != b })
             .map(|(rel, _)| rel)
             .collect();
         eprintln!("analyze: sem record verify: {} file(s) differ{}", bad.len(), bad.first().map(|r| format!(" (first {r})")).unwrap_or_default());

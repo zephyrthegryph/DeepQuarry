@@ -28,8 +28,8 @@ enum Use {
     Arg(String, Pos),
 }
 
-#[derive(Clone)]
-enum Pos {
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+pub enum Pos {
     At(usize),
     Named(String),
 }
@@ -39,7 +39,6 @@ const KEEPING_METHODS: &[&str] = &["Add", "Insert", "Splice"];
 const READING_METHODS: &[&str] = &["Find", "Remove", "RemoveAll", "Cut", "Copy", "Swap", "Join"];
 
 struct Walk<'a> {
-    names: &'a HashSet<String>,
     /// The parameters of the proc being walked.
     params: HashSet<String>,
     proc_name: String,
@@ -65,7 +64,7 @@ impl Walk<'_> {
     }
 
     fn note_name(&mut self, n: &str, u: &Use) {
-        if !self.names.contains(n) {
+        if !name_like(n) {
             return;
         }
         match u {
@@ -197,11 +196,11 @@ impl Walk<'_> {
                             Term::Ident(n) if self.params.contains(n.as_str()) => {
                                 self.kept_params.insert((self.proc_name.clone(), n.to_string()));
                             }
-                            Term::String(s) if self.names.contains(s.as_str()) => {
+                            Term::String(s) if name_like(s) => {
                                 self.kept_names.insert(s.to_string());
                             }
                             Term::Call(n, a) if n.as_str() == "nameof" && a.len() == 1 => {
-                                if let Some(name) = last_name(&a[0]).filter(|n| self.names.contains(n)) {
+                                if let Some(name) = last_name(&a[0]).filter(|n| name_like(n)) {
                                     self.kept_names.insert(name);
                                 }
                             }
@@ -277,6 +276,59 @@ fn last_name(e: &Expression) -> Option<String> {
     }
 }
 
+/// A text that could be a var name: only these are name values (a message or a key with a space never names a var).
+fn name_like(s: &str) -> bool {
+    let mut c = s.chars();
+    c.next().is_some_and(|f| f.is_ascii_alphabetic() || f == '_') && c.all(|x| x.is_ascii_alphanumeric() || x == '_')
+}
+
+/// What one proc definition does with name values and with its own parameters: a function of its body and parameters only, so the
+/// semantic record keeps one digest of them per file (`sem::incremental`, `names`) and an edit that changes none leaves the reached set
+/// (and the by-name generators reading it) as stored.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct ProcSummary {
+    pub proc_name: String,
+    pub params: Vec<String>,
+    /// Its parameters used where they may reach a var.
+    pub kept_params: BTreeSet<String>,
+    /// (its parameter, callee, position) for each parameter passed on.
+    pub param_edges: BTreeSet<(String, String, Pos)>,
+    /// Name values kept.
+    pub kept_names: BTreeSet<String>,
+    /// (name, callee, position) for each name value passed as an argument.
+    pub name_edges: BTreeSet<(String, String, Pos)>,
+}
+
+/// The summary of one definition. `builtin`: whether a global proc name is a built-in.
+pub fn summarize(proc_name: &str, v: &dreammaker::objtree::ProcValue, builtin: &dyn Fn(&str) -> bool) -> ProcSummary {
+    let params: Vec<String> = v.parameters.iter().map(|p| p.name.to_string()).collect();
+    let mut w = Walk {
+        params: params.iter().cloned().collect(),
+        proc_name: proc_name.to_string(),
+        builtin,
+        kept_params: HashSet::new(),
+        param_edges: Vec::new(),
+        kept_names: BTreeSet::new(),
+        name_edges: Vec::new(),
+    };
+    if let Some(code) = v.code.as_ref() {
+        w.block(code);
+    }
+    ProcSummary {
+        proc_name: proc_name.to_string(),
+        params,
+        kept_params: w.kept_params.into_iter().map(|(_, p)| p).collect(),
+        param_edges: w.param_edges.into_iter().map(|((_, p), c, pos)| (p, c, pos)).collect(),
+        kept_names: w.kept_names,
+        name_edges: w.name_edges.into_iter().collect(),
+    }
+}
+
+/// The by-name writer and readers themselves are the boundary: their branches name every var (`gens::var_setters`, `gens::var_getters`).
+pub fn boundary_file(f: &str) -> bool {
+    f == super::BYNAME_SETTERS || f == crate::gens::var_getters::OUTPUT_REL
+}
+
 /// The `var/list/T` var names the program reaches by name (see the module doc). `with_tests`: the test code counts too.
 pub fn reached_list_names(sem: &Sem, with_tests: bool) -> BTreeSet<String> {
     // Every name a `var/list/T` declares.
@@ -292,48 +344,40 @@ pub fn reached_list_names(sem: &Sem, with_tests: bool) -> BTreeSet<String> {
     }
     let root = sem.objtree.root();
     let builtin = |n: &str| root.get_proc(n).is_some_and(|p| p.is_builtin());
-    // Proc name -> the parameter names of each of its definitions.
-    let mut params_of: HashMap<String, Vec<Vec<String>>> = HashMap::new();
-    let mut w = Walk {
-        names: &names,
-        params: HashSet::new(),
-        proc_name: String::new(),
-        builtin: &builtin,
-        kept_params: HashSet::new(),
-        param_edges: Vec::new(),
-        kept_names: BTreeSet::new(),
-        name_edges: Vec::new(),
-    };
-    // The by-name writer and readers themselves are the boundary: their branches name every var (`gens::var_setters`, `gens::var_getters`).
-    let skip = |f: &str| {
-        f.is_empty() || f == super::BYNAME_SETTERS || f == crate::gens::var_getters::OUTPUT_REL || (!with_tests && f.starts_with("code/tests/"))
-    };
+    // `file_of`, not `rel`: the record keeps each file's summaries' digest (`sem::incremental`), so the footprint need not hold them.
+    let skip = |f: &str| f.is_empty() || boundary_file(f) || (!with_tests && f.starts_with("code/tests/"));
+    let mut defs: Vec<(&str, &dreammaker::objtree::ProcValue, bool)> = Vec::new();
     for t in std::iter::once(root).chain(sem.objtree.iter_types()) {
         for (pname, procs) in &t.get().procs {
             for v in &procs.value {
-                if v.location.is_builtins() {
-                    continue;
+                if !v.location.is_builtins() {
+                    defs.push((pname.as_str(), v, skip(sem.file_of(v.location).unwrap_or(""))));
                 }
-                params_of.entry(pname.clone()).or_default().push(v.parameters.iter().map(|p| p.name.to_string()).collect());
-                // `rel()` puts every walked file in the footprint: any body may name a list, so an edit anywhere re-runs the generators
-                // that read this (`sem::incremental`), never a stale hit.
-                if skip(sem.rel(v.location)) {
-                    continue;
-                }
-                let Some(code) = v.code.as_ref() else { continue };
-                w.proc_name = pname.clone();
-                w.params = v.parameters.iter().map(|p| p.name.to_string()).collect();
-                w.block(code);
             }
         }
     }
-    // The by-name writer's name is the one sink no read shows (it switches on the name and stores the branch's var).
-    for (pname, defs) in &params_of {
-        if pname == "set_var_by_name" || pname.starts_with("set_var_by_name_part") {
-            for d in defs {
-                if let Some(first) = d.first() {
-                    w.kept_params.insert((pname.clone(), first.clone()));
-                }
+    let summaries: Vec<ProcSummary> = crate::sem::par_map(&defs, |(n, v, skipped)| {
+        if *skipped {
+            ProcSummary { proc_name: n.to_string(), params: v.parameters.iter().map(|p| p.name.to_string()).collect(), ..Default::default() }
+        } else {
+            summarize(n, v, &builtin)
+        }
+    });
+    reached_from(&summaries, &names)
+}
+
+/// The fixed point over the summaries, kept to the names in `names`.
+pub fn reached_from(summaries: &[ProcSummary], names: &HashSet<String>) -> BTreeSet<String> {
+    // Proc name -> the parameter names of each of its definitions.
+    let mut params_of: HashMap<&str, Vec<&[String]>> = HashMap::new();
+    let mut kept: HashSet<(String, String)> = HashSet::new();
+    for s in summaries {
+        params_of.entry(s.proc_name.as_str()).or_default().push(&s.params);
+        kept.extend(s.kept_params.iter().map(|p| (s.proc_name.clone(), p.clone())));
+        // The by-name writer's name is the one sink no read shows (it switches on the name and stores the branch's var).
+        if s.proc_name == "set_var_by_name" || s.proc_name.starts_with("set_var_by_name_part") {
+            if let Some(first) = s.params.first() {
+                kept.insert((s.proc_name.clone(), first.clone()));
             }
         }
     }
@@ -354,22 +398,27 @@ pub fn reached_list_names(sem: &Sem, with_tests: bool) -> BTreeSet<String> {
         Some(ts) => ts.iter().any(|t| kept.contains(t)),
         None => true,
     };
-    let mut kept = w.kept_params;
     loop {
         let before = kept.len();
-        for (from, callee, pos) in &w.param_edges {
-            if !kept.contains(from) && reaches(&kept, callee, pos) {
-                kept.insert(from.clone());
+        for s in summaries {
+            for (p, callee, pos) in &s.param_edges {
+                let from = (s.proc_name.clone(), p.clone());
+                if !kept.contains(&from) && reaches(&kept, callee, pos) {
+                    kept.insert(from);
+                }
             }
         }
         if kept.len() == before {
             break;
         }
     }
-    let mut out = w.kept_names;
-    for (n, callee, pos) in &w.name_edges {
-        if reaches(&kept, callee, pos) {
-            out.insert(n.clone());
+    let mut out = BTreeSet::new();
+    for s in summaries {
+        out.extend(s.kept_names.iter().filter(|n| names.contains(*n)).cloned());
+        for (n, callee, pos) in &s.name_edges {
+            if names.contains(n) && reaches(&kept, callee, pos) {
+                out.insert(n.clone());
+            }
         }
     }
     out
