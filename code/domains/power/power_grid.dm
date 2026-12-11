@@ -281,7 +281,7 @@ PROC_SUMMARY(/proc/vg_power_region_read)
 	grid.set_brownout(!!value)
 
 /// Puts `M` on detached grid `id` without a Rust node.
-/proc/power_test_join(id, obj/machinery/power/M)
+/proc/power_test_join(id as num, obj/machinery/power/M)
 	var/old = M.power_region
 	M.set_power_region(id)
 	power_grid_move_node(M, old, id)

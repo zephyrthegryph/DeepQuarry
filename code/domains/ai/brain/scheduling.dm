@@ -106,7 +106,7 @@ CAPABILITY_TYPE(ai_tactical, CAP_AI_TACTICAL, /datum/capability/ai_loop/tactical
 		return /datum/capability/ai_loop/tactical
 
 /// Sets a loop bit: AI_PROCESSING says the brain is awake (the action loop runs while it is), AI_FASTPROCESSING is the loop itself. Idempotent.
-/datum/ai_brain/proc/start_loop(flag)
+/datum/ai_brain/proc/start_loop(flag as num)
 	if(process_flags & flag)
 		return
 	process_flags |= flag

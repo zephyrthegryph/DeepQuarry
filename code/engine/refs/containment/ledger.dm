@@ -620,7 +620,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 /// propagate() bubbling aggregate changes, but for hookedness, which isn't
 /// part of the property snapshot. O(1): a counter and a bit test, no scan,
 /// no P1 query.
-/datum/ledger/proc/adjust_hooked(delta)
+/datum/ledger/proc/adjust_hooked(delta as num)
 	var/had = hooked_count > 0
 	hooked_count += delta
 	var/have = hooked_count > 0

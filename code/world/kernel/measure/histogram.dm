@@ -128,7 +128,7 @@ CAPABILITIES(/datum/system_stats)
 	rel_set(src, nameof(hist), new /datum/km_hist)
 
 /// Folds one tick's charge in.
-/datum/system_stats/proc/record(ms, overrun, late as num)
+/datum/system_stats/proc/record(ms as num, overrun, late as num)
 	hist.add(ms)
 	ticks++
 	ms_lo += ms

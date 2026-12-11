@@ -340,7 +340,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 
 // Helper for APCs; will generally be called every tick.
 // Use this for a one-time power draw from the area, typically for non-machines.
-/area/proc/use_power_oneoff(amount, chan)
+/area/proc/use_power_oneoff(amount as num, chan)
 	switch(chan)
 		if(EQUIP)
 			oneoff_equip += amount
