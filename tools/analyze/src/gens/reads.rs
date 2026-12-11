@@ -455,6 +455,44 @@ fn emit_lookup_methods(out: &mut GenOut, rows: &BTreeMap<String, Vec<Row>>, test
         }
         if test_only { out.line("#endif"); }
     }
+    emit_chain_calls(out, rows, test_types);
+}
+
+/// `lookup_chain_call(D, name)`: the getter a call link of a global chain read names (`GLOB.news_network.wanted_issue()`), called directly on
+/// the receiver's declared type, so binding a chain (code/engine/change/lookup_reads.dm `rebind_global()`) names no proc at run time.
+fn emit_chain_calls(out: &mut GenOut, rows: &BTreeMap<String, Vec<Row>>, test_types: &BTreeSet<String>) {
+    let mut calls: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for reads in rows.values() {
+        for r in reads {
+            if let ReadKind::Global(read) = &r.1 {
+                for st in read.chain.steps.iter().filter(|st| st.call && st.on.len() > 1 && st.on.starts_with('/') && !st.on.starts_with("/list")) {
+                    calls.entry(st.name.clone()).or_default().insert(st.on.clone());
+                }
+            }
+        }
+    }
+    let test_type = |t: &str| test_types.iter().any(|x| t == x || (t.starts_with(x.as_str()) && t.as_bytes().get(x.len()) == Some(&b'/')));
+    out.blank();
+    out.doc("The getter a call link of a global chain read names, called on the receiver's declared type (lookup_reads.dm rebind_global()).");
+    out.line("/proc/lookup_chain_call(datum/D, name)");
+    if !calls.is_empty() {
+        out.line("\tswitch(name)");
+    }
+    for (name, types) in &calls {
+        let all_test = types.iter().all(|t| test_type(t));
+        if all_test { out.line(crate::sem::gen::TEST_GUARD); }
+        out.line(format!("\t\tif({})", dm_text(name)));
+        for t in types {
+            let guard = !all_test && test_type(t);
+            if guard { out.line(crate::sem::gen::TEST_GUARD); }
+            out.line(format!("\t\t\tif(istype(D, {t}))"));
+            out.line(format!("\t\t\t\tvar{t}/R = D"));
+            out.line(format!("\t\t\t\treturn R.{name}()"));
+            if guard { out.line("#endif"); }
+        }
+        if all_test { out.line("#endif"); }
+    }
+    out.line("\tCRASH(\"lookup_chain_call(): no global chain read calls [name]() on [D?.type]\")");
 }
 
 
@@ -651,6 +689,7 @@ TRACKED(/datum/invalid_output, grid_id)
         assert!(out.text().contains("/datum/standalone/generated_lookup_output_reads()"));
         assert!(out.text().contains(". += drawn_from(\"lookup_read_"));
         assert!(out.text().contains(". += ui_from(\"lookup_read_"));
+        assert!(out.text().contains("/proc/lookup_chain_call(datum/D, name)"));
         std::fs::remove_dir_all(root).unwrap();
     }
 

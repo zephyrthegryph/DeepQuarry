@@ -221,7 +221,7 @@ CAPABILITIES(/datum/lookup_read_scope)
 					add_read(D, watched)
 				if(!hascall(D, name))
 					CRASH("global read [spec["key"]]: [D.type] has no proc [name]()")
-				value = call_named(D, name)
+				value = lookup_chain_call(D, name) // the generated direct call (reads.dm)
 			else
 				if(!(name in D.vars))
 					CRASH("global read [spec["key"]]: [D.type] has no var [name]")
