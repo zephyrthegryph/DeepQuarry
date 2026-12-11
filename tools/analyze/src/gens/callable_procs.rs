@@ -312,9 +312,9 @@ impl Generator for CallableProcs {
         out.line("/proc/planned_dispatchers()");
         out.line(format!("	return list({})", planned.join(", ")));
         out.blank();
-        out.doc("The slot dispatchers, each with its proc-ref slot's position (tools/analyze/src/gens/callable_procs.rs): their call is modelled at each call site. Read only by runtime/crates/type-infer.");
+        out.doc("The slot dispatchers, each with `<its proc-ref slot's position>:<its receiver's position, 0 for the calling proc's src>:<the positions of the arguments it passes, * for all after the slot>` (tools/analyze/src/gens/callable_procs.rs): their call is modelled at each call site. Read only by runtime/crates/type-infer.");
         out.line("/proc/slot_dispatchers()");
-        out.line(format!("	return list({})", slot_sites.iter().map(|(p, i)| format!("{p}, \"{i}\"")).collect::<Vec<_>>().join(", ")));
+        out.line(format!("	return list({})", slot_sites.iter().map(|(p, i, r, a)| format!("{p}, \"{i}:{r}:{}\"", a.as_ref().map_or("*".to_string(), |v| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")))).collect::<Vec<_>>().join(", ")));
         out.blank();
     }
 }
@@ -329,10 +329,16 @@ pub(crate) fn guard_check(sem: &crate::sem::Sem, p: &dreammaker::ast::Parameter)
 
 /// The plan dispatchers: each proc of a `PLANNED_HOMES` file whose `PLANNED_CALL()` calls by a name a plan row read from a proc-ref slot,
 /// as its DM proc constant, and the slot dispatchers among them (a `PLANNED_CALL()` of the proc's own proc-ref slot) with that slot's
-/// 1-based position. A proc that also calls with a raw `call()` is no dispatcher. `text_of` gives a home file's text.
-pub(crate) fn plan_dispatchers(text_of: &dyn Fn(&str) -> Option<String>) -> (Vec<String>, Vec<(String, usize)>) {
+/// 1-based position, its receiver's position (0 for the calling proc's src) and the positions of the arguments it passes (None for
+/// `arglist()` of everything after the slot). A proc that also calls with a raw `call()` is no dispatcher. `text_of` gives a home file's text.
+pub(crate) fn plan_dispatchers(text_of: &dyn Fn(&str) -> Option<String>) -> (Vec<String>, Vec<(String, usize, usize, Option<Vec<usize>>)>) {
     let mut planned: Vec<String> = Vec::new();
-    let mut slot_sites: Vec<(String, usize)> = Vec::new();
+    // A slot dispatcher: a planned dispatcher whose `PLANNED_CALL()` calls its own proc-ref slot (`safe_call()`), with that slot's
+    // 1-based position. Its call is modelled at each call site, where the slot holds a `PROC_REF()` literal (the `proc_slots` lint).
+    // (dispatcher, its slot's position, its receiver's position: 0 when the receiver is the calling proc's src, as safe_call()'s is)
+    // and the arguments it passes: positions of its own parameters, or None for `arglist()` of everything after the slot
+    let mut slot_sites: Vec<(String, usize, usize, Option<Vec<usize>>)> = Vec::new();
+    // A proc that also calls with a raw `call()` is no plan dispatcher: the analysis could not tell that call from its planned ones.
     let mut mixed: Vec<String> = Vec::new();
     for home in PLANNED_HOMES {
         let Some(text) = text_of(home) else { continue };
@@ -356,16 +362,37 @@ pub(crate) fn plan_dispatchers(text_of: &dyn Fn(&str) -> Option<String>) -> (Vec
                     mixed.push(d.clone());
                 }
             }
-            if line.contains("PLANNED_CALL(") && !t.starts_with("//") {
+            if (line.contains("PLANNED_CALL(") || line.contains("PLANNED_CALL_GLOBAL(")) && !t.starts_with("//") {
                 if let Some(d) = &def {
                     if !planned.contains(d) {
                         planned.push(d.clone());
                     }
                     if let Some(s) = &slot {
-                        let own = line.split("PLANNED_CALL(").nth(1).is_some_and(|a| a.split(')').next().is_some_and(|a| a.split(',').map(str::trim).any(|x| x == s)));
-                        if own && !slot_sites.iter().any(|(p, _)| p == d) {
+                        let margs: Vec<&str> = line.split("PLANNED_CALL(").nth(1).and_then(|a| a.split(')').next()).map(|a| a.split(',').map(str::trim).collect()).unwrap_or_default();
+                        let own = margs.iter().any(|x| x == s);
+                        if own {
                             if let Some(i) = params.iter().position(|p| p == s) {
-                                slot_sites.push((d.clone(), i + 1));
+                                let recv = margs.first().and_then(|r| params.iter().position(|p| p == r)).map_or(0, |r| r + 1);
+                                // The call's own arguments: `PLANNED_CALL(x, s)(a, b)`.
+                                let passed = line.split("PLANNED_CALL(").nth(1).and_then(|a| a.split_once(")(")).map(|(_, rest)| rest.split(')').next().unwrap_or("").to_string()).unwrap_or_default();
+                                let pos: Option<Vec<usize>> = if passed.contains("arglist(") {
+                                    None
+                                } else {
+                                    Some(passed.split(',').map(str::trim).filter(|x| !x.is_empty()).filter_map(|x| params.iter().position(|p| p == x).map(|j| j + 1)).collect())
+                                };
+                                match slot_sites.iter_mut().find(|(p, _, _, _)| p == d) {
+                                    None => slot_sites.push((d.clone(), i + 1, recv, pos)),
+                                    Some(e) => match (&mut e.3, pos) {
+                                        (Some(a), Some(b)) => {
+                                            for x in b {
+                                                if !a.contains(&x) {
+                                                    a.push(x);
+                                                }
+                                            }
+                                        }
+                                        (a, _) => *a = None,
+                                    },
+                                }
                             }
                         }
                     }
@@ -374,7 +401,7 @@ pub(crate) fn plan_dispatchers(text_of: &dyn Fn(&str) -> Option<String>) -> (Vec
         }
     }
     planned.retain(|d| !mixed.contains(d));
-    slot_sites.retain(|(d, _)| planned.contains(d));
+    slot_sites.retain(|(d, _, _, _)| !mixed.contains(d));
     (planned, slot_sites)
 }
 
@@ -413,7 +440,7 @@ fn top_level_params(rest: &str) -> Vec<String> {
 pub const GENERATED_FILE: &str = "code/engine/_generated/callable_procs.dm";
 
 /// The files whose procs may write `PLANNED_CALL()`: the plan dispatchers (the `open_call` lint's rule `planned`).
-pub const PLANNED_HOMES: &[&str] = &["code/engine/lifeforms/setup.dm", "code/engine/lifeforms/per_type.dm", "code/world/systems/atoms_init.dm", "code/engine/kernel/safe.dm", "code/engine/change/derived.dm", "code/engine/lifeforms/adjacency.dm"];
+pub const PLANNED_HOMES: &[&str] = &["code/engine/lifeforms/setup.dm", "code/engine/lifeforms/per_type.dm", "code/world/systems/atoms_init.dm", "code/engine/kernel/safe.dm", "code/engine/change/derived.dm", "code/engine/lifeforms/adjacency.dm", "code/library/datum/callback.dm", "code/host/helpers/sorts/__main.dm", "code/host/helpers/priority_queue.dm", "code/content/maps/map_resolvers.dm", "code/content/loot/loot.dm", "code/engine/state/shared_cache.dm", "code/defines/procs/astar.dm", "code/library/helpers/graphs/astar.dm"];
 
 /// The DM constant of a proc defined by `def` (a definition line up to its `(`): `/T/x` is `/T/proc/x`.
 fn proc_literal(def: &str) -> String {

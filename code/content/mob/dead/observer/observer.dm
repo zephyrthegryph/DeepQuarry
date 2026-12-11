@@ -748,9 +748,10 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	if(why_not())
 		retire()
 		return
-	run_step(PROC_REF(start_step))
+	run_review_step(PROC_REF(start_step))
 
-/datum/ghost_doodle_review/proc/run_step(step, datum/act/request/A)
+/datum/ghost_doodle_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	var/datum/result/result = safe_call(step, A)
 	if(!result.ok)
 		stack_trace("bloody doodle step [step]: [result.error]")
@@ -760,7 +761,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	open_request(src, /datum/prompt/choice/ghost_doodle, PROC_REF(blood_picked), answerer = ghost, title = "Blood Choice", question = "What blood would you like to use?", choices = choices)
 
 /datum/ghost_doodle_review/proc/blood_picked(datum/act/request/A)
-	run_step(PROC_REF(blood_picked_step), A)
+	run_review_step(PROC_REF(blood_picked_step), A)
 
 /datum/ghost_doodle_review/proc/blood_picked_step(datum/act/request/A)
 	if(!A.answer)
@@ -774,7 +775,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	open_request(src, /datum/prompt/choice/ghost_doodle, PROC_REF(direction_picked), answerer = ghost, title = "Tile selection", question = "Which way?", choices = list("Here","North","South","East","West"))
 
 /datum/ghost_doodle_review/proc/direction_picked(datum/act/request/A)
-	run_step(PROC_REF(direction_picked_step), A)
+	run_review_step(PROC_REF(direction_picked_step), A)
 
 /datum/ghost_doodle_review/proc/direction_picked_step(datum/act/request/A)
 	if(!A.answer)
@@ -784,7 +785,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	open_request(src, /datum/prompt/text/ghost_doodle, PROC_REF(message_written), answerer = ghost, question = "Write a message. It cannot be longer than 50 characters.")
 
 /datum/ghost_doodle_review/proc/message_written(datum/act/request/A)
-	run_step(PROC_REF(message_written_step), A)
+	run_review_step(PROC_REF(message_written_step), A)
 
 /datum/ghost_doodle_review/proc/message_written_step(datum/act/request/A)
 	if(A.answer && !why_not())

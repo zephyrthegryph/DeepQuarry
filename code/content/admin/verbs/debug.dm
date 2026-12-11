@@ -262,6 +262,7 @@ ADMIN_VERB(cmd_display_overlay_log, R_DEBUG, "Display overlay Log", "Display SSo
 
 // Render stats list for round-end statistics.
 /proc/render_stats(list/stats, user, sort = /proc/cmp_generic_stat_item_time)
+	PROC_SLOT(sort)
 	sortTim(stats, sort, TRUE)
 
 	var/list/lines = list()

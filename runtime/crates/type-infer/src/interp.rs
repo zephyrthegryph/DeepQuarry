@@ -1175,10 +1175,18 @@ impl Interp {
     /// A call of a slot dispatcher (`safe_call(PROC_REF(x), ...)`): the proc its slot names, called here with the arguments after the
     /// slot (a `PROC_REF()` on the caller's own type, or a `GLOBAL_PROC_REF()`: the `proc_slots` lint proves the slot holds one), then the
     /// dispatcher itself for its own return. A slot the site cannot name (a forwarded slot) reaches the callable procs, still bounded.
-    fn slot_site_call(&mut self, m: &mut Model, p: u32, pc: usize, d: u32, i: usize, src: Option<AVal>, args: &[SV], queue: &mut VecDeque<u32>) -> SV {
+    fn slot_site_call(&mut self, m: &mut Model, p: u32, pc: usize, d: u32, i: usize, recv: Option<usize>, passed: Option<&[usize]>, src: Option<AVal>, args: &[SV], queue: &mut VecDeque<u32>) -> SV {
         let slot = args.get(i).map(|a| a.v).unwrap_or(AVal::BOT);
-        let rest: Vec<SV> = args.iter().skip(i + 1).copied().collect();
-        let class = m.procs.owner[p as usize];
+        // The arguments the dispatcher passes on: everything after the slot, or the listed parameters (null when the site gave none).
+        let rest: Vec<SV> = match passed {
+            None => args.iter().skip(i + 1).copied().collect(),
+            Some(ps) => ps.iter().map(|&j| args.get(j).copied().unwrap_or(SV::of(AVal::NULLV, NOPROV))).collect(),
+        };
+        // The receiver: an argument (`call_output(D, ...)`, `INVOKE_ASYNC(obj, ...)`), or the calling proc's src (`safe_call()`).
+        let class = match recv {
+            Some(r) => args.get(r).map(|a| a.v).filter(|v| v.has(OBJ) && v.obj != ANY).map(|v| v.obj),
+            None => m.procs.owner[p as usize],
+        };
         let related = |m: &Model, q: u32| match (class, m.procs.owner[q as usize]) {
             (Some(c), Some(o)) => m.hier.is_sub(o, c) || m.hier.is_sub(c, o),
             (None, Some(_)) => true,
@@ -1209,8 +1217,11 @@ impl Interp {
             self.call(m, p, pc, &globals, None, &rest, false, false, false, queue);
         }
         if !members.is_empty() {
-            let recv = class.map(AVal::obj);
-            self.call(m, p, pc, &members, recv, &rest, false, false, false, queue);
+            let on = match recv {
+                Some(r) => args.get(r).map(|a| a.v),
+                None => class.map(AVal::obj),
+            };
+            self.call(m, p, pc, &members, on, &rest, false, false, false, queue);
         }
         self.in_slot_site = true;
         let r = self.call(m, p, pc, &[d], src, args, false, false, false, queue);
@@ -1223,9 +1234,9 @@ impl Interp {
             return self.guarded_call(m, p, pc, targets[0], args, queue);
         }
         if !arglist && targets.len() == 1 {
-            if let Some(&i) = m.guard.slot_sites.get(&targets[0]) {
+            if let Some((i, recv, passed)) = m.guard.slot_sites.get(&targets[0]).cloned() {
                 if !self.in_slot_site {
-                    return self.slot_site_call(m, p, pc, targets[0], i, src, args, queue);
+                    return self.slot_site_call(m, p, pc, targets[0], i, recv, passed.as_deref(), src, args, queue);
                 }
             }
         }
@@ -2036,7 +2047,9 @@ impl Interp {
             0x2b | 0xcb => {
                 let (args, arglist) = if op == 0x2b { (self.popn(st, m, word(insn, 0) as usize), false) } else { (vec![self.pop(st, m)], true) };
                 let path = self.pop(st, m);
-                let key = (0x2b, path.v, AVal::BOT);
+                // A plan, home or slot dispatcher resolves its calls by its own rules (below), so its key names it; any other proc shares.
+                let own = m.guard.planned.contains(&p) || m.guard.home.contains(&p) || m.guard.slot_sites.contains_key(&p);
+                let key = (if own { (p << 8) | 0x2b } else { 0x2b }, path.v, AVal::BOT);
                 let (t, dynamic) = if let Some((t, d, _)) = self.dyn_targets.get(&key) {
                     (t.clone(), *d)
                 } else {
@@ -2044,6 +2057,11 @@ impl Interp {
                 let mut dynamic = false;
                 if path.v.has(PROC) {
                     match path.v.p {
+                        ANY if m.guard.planned.contains(&p) => {
+                            // A plan dispatcher's slot or slot field (`PLANNED_CALL()`): the proc_slots lint proves it holds a proc the
+                            // program names, so it is one of those, whatever the analysis lost on the way.
+                            t.extend(m.taken_procs.iter().copied());
+                        }
                         ANY => {
                             // A proc value the analysis lost (`text2path()`, an unknown field): any proc.
                             t.extend(m.all_procs.iter().copied());
@@ -2084,7 +2102,12 @@ impl Interp {
                         dynamic |= !literal;
                     }
                 }
-                if path.v.bits & OPAQUE == OPAQUE {
+                if m.guard.planned.contains(&p) && (path.v.bits & OPAQUE == OPAQUE || path.v.has(STR) || (path.v.has(PROC) && matches!(path.v.p, ANY | ANY_TAKEN))) {
+                    // A plan dispatcher's `PLANNED_CALL_GLOBAL(slot)`: a global proc the code takes as a value (`guard::Guard::planned`);
+                    // bounded, so not dynamic even when the value arrived as text the analysis could not read.
+                    t.extend(m.guard.paths.keys().copied().filter(|&q| m.procs.owner[q as usize].is_none()));
+                    dynamic = false;
+                } else if path.v.bits & OPAQUE == OPAQUE {
                     dynamic = true;
                 }
                 if m.guard.home.contains(&p) || m.guard.slot_sites.contains_key(&p) {
@@ -2113,7 +2136,8 @@ impl Interp {
                 let (args, arglist) = if op == 0xb5 { (self.popn(st, m, word(insn, 0) as usize), false) } else { (vec![self.pop(st, m)], true) };
                 let name = self.pop(st, m);
                 let obj = self.pop(st, m);
-                let key = (0xb5, name.v, obj.v);
+                let own = m.guard.planned.contains(&p) || m.guard.home.contains(&p) || m.guard.slot_sites.contains_key(&p);
+                let key = (if own { (p << 8) | 0xb5 } else { 0xb5 }, name.v, obj.v);
                 let (t, dynamic, host) = if let Some((t, d, h)) = self.dyn_targets.get(&key) {
                     (t.clone(), *d, *h)
                 } else {
@@ -2122,6 +2146,11 @@ impl Interp {
                 let mut host = false;
                 if name.v.has(PROC) {
                     match name.v.p {
+                        ANY if m.guard.planned.contains(&p) => {
+                            // A plan dispatcher's slot or slot field (`PLANNED_CALL()`): the proc_slots lint proves it holds a proc the
+                            // program names, so it is one of those, whatever the analysis lost on the way.
+                            t.extend(m.taken_procs.iter().copied());
+                        }
                         ANY => {
                             // A proc value the analysis lost (`text2path()`, an unknown field): any proc.
                             t.extend(m.all_procs.iter().copied());
