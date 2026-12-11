@@ -72,7 +72,10 @@ pub fn declared_slots(tree: &Tree, sem: &crate::sem::Sem) -> BTreeMap<String, Sl
                 if found.is_empty() {
                     continue;
                 }
-                let e = out.entry(pname.to_string()).or_default();
+                // Constructors differ per type (`/datum/callback/New(thingtocall, proctocall)`, `/datum/priority_queue/New(cmp)`): each type's
+                // is its own entry, `New@<type>`, found from a `new` expression's type (`new_slots()`).
+                let key = if pname == "New" && !path.is_empty() { format!("New@{path}") } else { pname.to_string() };
+                let e = out.entry(key).or_default();
                 for s in found {
                     if !e.slots.contains(&s) {
                         e.slots.push(s);
@@ -125,8 +128,9 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                 let Some(code) = v.code.as_ref() else { continue };
                 let Some(file) = sem.file_of(v.location) else { continue };
                 // The calling proc's own slots (a slot proc forwarding its slot parameter).
+                let own_key = if pname == "New" && !path.is_empty() { format!("New@{path}") } else { pname.to_string() };
                 let own: Vec<&str> = slots
-                    .get(pname.as_str())
+                    .get(own_key.as_str())
                     .filter(|s| s.owners.contains(&path))
                     .map(|s| s.slots.iter().map(|(_, n)| n.as_str()).collect())
                     .unwrap_or_default();
@@ -157,8 +161,8 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                     let mut implicit: Vec<(String, &[Expression], u32)> = Vec::new();
                     implicit_news(code, &mut implicit);
                     for (ty, args, line) in implicit {
-                        if new_slots(&slots, sem, &ty) {
-                            judge("New", args, line, &mut out);
+                        if let Some(k) = new_slots(&slots, sem, &ty) {
+                            judge(&k, args, line, &mut out);
                         }
                     }
                 }
@@ -208,8 +212,8 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                     // `new /datum/callback(...)`: the type's `New()` slot proc.
                     if let Term::NewPrefab { prefab, args: Some(a), .. } = &term.elem {
                         let ty = format!("/{}", prefab.path.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>().join("/"));
-                        if new_slots(&slots, sem, &ty) {
-                            judge("New", a, line, &mut out);
+                        if let Some(k) = new_slots(&slots, sem, &ty) {
+                            judge(&k, a, line, &mut out);
                         }
                         return;
                     }
@@ -233,9 +237,15 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
     (out, seen)
 }
 
-/// Whether `new ty(...)` runs a `New()` that declares proc-ref slots (`ty` is that type or a subtype of it).
-fn new_slots(slots: &BTreeMap<String, SlotProc>, sem: &crate::sem::Sem, ty: &str) -> bool {
-    slots.get("New").is_some_and(|s| s.owners.iter().any(|o| !o.is_empty() && (ty == o || sem.is_subtype(ty, o))))
+/// The slot entry (`New@<type>`) of the `New()` that `new ty(...)` runs, when it declares proc-ref slots: `ty`'s own, else its nearest
+/// ancestor's.
+fn new_slots(slots: &BTreeMap<String, SlotProc>, sem: &crate::sem::Sem, ty: &str) -> Option<String> {
+    slots
+        .keys()
+        .filter_map(|k| k.strip_prefix("New@"))
+        .filter(|o| ty == *o || sem.is_subtype(ty, o))
+        .max_by_key(|o| o.len())
+        .map(|o| format!("New@{o}"))
 }
 
 /// Each `var/T/x = new(...)` in a block, nested blocks included: (T, the arguments, the line).
@@ -271,7 +281,8 @@ fn implicit_news<'a>(b: &'a Block, out: &mut Vec<(String, &'a [Expression], u32)
 pub fn slot_fields(tree: &Tree, sem: &crate::sem::Sem) -> Vec<(String, String, String)> {
     let slots = declared_slots(tree, sem);
     let mut out: Vec<(String, String, String)> = Vec::new();
-    for (pname, sp) in &slots {
+    for (key, sp) in &slots {
+        let pname = key.split('@').next().unwrap_or(key).to_string();
         for owner in &sp.owners {
             let t = if owner.is_empty() { Some(sem.objtree.root()) } else { sem.ty(owner) };
             let Some(t) = t else { continue };
