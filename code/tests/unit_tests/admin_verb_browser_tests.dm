@@ -79,7 +79,7 @@ ADMIN_VERB(avb_test_verb, R_SERVER, "FluffStation Browser Test Verb", "Unit test
 	resolved.__avd_do_verb(null)
 	TEST_ASSERT_EQUAL(test_verb.calls, 1, "the resolved verb's body should be the one that runs")
 	// The command is the one the verb panel sends: the verb's name with dashes.
-	TEST_ASSERT_EQUAL(test_verb.command(), "Browser-Test-Verb", "the command is the verb name with dashes, as the verb panel sends it")
+	TEST_ASSERT_EQUAL(test_verb.command(), "FluffStation-Browser-Test-Verb", "the command is the verb name with dashes, as the verb panel sends it")
 
 /// The default pins are real verbs, few enough for a small panel, and the pin helpers behave.
 /datum/unit_test/admin_verb_browser_pins
