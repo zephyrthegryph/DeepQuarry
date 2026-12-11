@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "A single click on a carried storage no longer opens it (a right click does): the item's own declared click wins over the click-on-own-item alt action."
+  - bugfix: "The bootleg NIF no longer comes with the stock NIF software."
+  - bugfix: "The storage grid's close button closes the storage again (lids and boxes shut)."
