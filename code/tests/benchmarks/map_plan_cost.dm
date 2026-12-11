@@ -46,7 +46,9 @@
 	for(var/list/row in plan)
 		var/turf/at = locate(row[2] + 2, row[3] + 2, target_z)
 		var/turf_started = TICK_USAGE_REAL
-		at = new row[1](at)
+		// A local, not new with an indexed type: the analyzer's parser does not take that form.
+		var/turf_type = row[1]
+		at = new turf_type(at)
 		turf_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - turf_started)
 		for(var/i in 4 to length(row))
 			var/type = row[i]
