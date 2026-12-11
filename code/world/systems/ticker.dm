@@ -471,7 +471,7 @@ SYSTEM_DEF(ticker)
 	if(!delay_end)
 		to_chat(world, span_boldannounce("Rebooting World."))
 
-/datum/system/ticker/proc/reboot_callback(reason, end_string)
+/datum/system/ticker/proc/reboot_callback(reason, end_string as text)
 	if(end_string)
 		end_state = end_string
 

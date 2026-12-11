@@ -101,7 +101,7 @@ GLOBAL_LIST_EMPTY(life_z_presence)
 		rel_remove(P, nameof(P.members), src)
 		release(src, STAT_RELEVANCE, P)
 
-/mob/proc/set_low_priority(value)
+/mob/proc/set_low_priority(value as num)
 	low_priority = value
 	tracked_changed(src, nameof(low_priority))
 SETTER(/mob, low_priority)

@@ -425,7 +425,7 @@ CAPABILITIES(/datum/tick_meter)
 
 /// An overrun tick: builds the record of what caused it (allocating is fine here, it is the exception) and, when
 /// enabled and not flooding, writes the admin-log line.
-/datum/tick_meter/proc/attribute_overrun(usage, maptick, top1, ms1, top2, ms2, top3, ms3, attr_text)
+/datum/tick_meter/proc/attribute_overrun(usage as num, maptick, top1, ms1, top2, ms2, top3, ms3, attr_text)
 	var/datum/km_systems/registry = km_systems()
 	var/list/top = list()
 	var/list/parts = list()

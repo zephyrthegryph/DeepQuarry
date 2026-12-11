@@ -65,7 +65,7 @@ CAPABILITIES(/datum/system/chem_vapour)
 
 /// Adds `amount` units of reagent `id` at `kelvin` to the tile. Returns the units taken (less than asked when the tile is full, none when the layer is at its
 /// cap and no adjacent tile holds vapour to merge into).
-/datum/system/chem_vapour/proc/add_vapour(turf/T, id, amount, kelvin as num)
+/datum/system/chem_vapour/proc/add_vapour(turf/T, id, amount as num, kelvin as num)
 	if(!T || amount <= 0)
 		return 0
 	var/datum/vapour_cell/cell = cell_at(T)

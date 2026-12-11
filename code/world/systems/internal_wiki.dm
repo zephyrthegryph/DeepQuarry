@@ -82,7 +82,7 @@ SYSTEM_DEF(internal_wiki)
 	donation_add(paying_amount)
 	return TRUE
 
-/datum/system/internal_wiki/proc/donation_add(paying_amount)
+/datum/system/internal_wiki/proc/donation_add(paying_amount as num)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	var/old_dono = cur_donation
