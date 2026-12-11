@@ -272,7 +272,8 @@ fn emit(cx: &GenCx, out: &mut GenOut, list: &[&Action], all: &BTreeMap<String, A
         let params: Vec<String> = std::iter::once("datum/holder".to_string()).chain(a.fields.iter().map(|(t, n)| param(t, n))).collect();
         if !a.fixed && !is_op {
             out.blank();
-            out.line(format!("{}/make_notice() as {}", path_of(&a.name), a.notice));
+            out.line(format!("{}/make_notice()", path_of(&a.name)));
+            out.line(format!("	RETURN_TYPE({})", a.notice));
             out.line(format!("	var/{}/N = notice_take({})", a.notice.trim_start_matches('/'), a.notice));
             for (ty, nm) in &a.fields {
                 out.line(format!("	N.{} = {}{}", nm, nm, owned(ty)));
