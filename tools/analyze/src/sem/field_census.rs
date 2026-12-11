@@ -457,7 +457,14 @@ fn builtin_result(name: &str, args: &[St]) -> Vec<St> {
         "rgb", "addtext", "winget", "splicetext", "splicetext_char", "trimtext", "spantext", "nonspantext", "spantext_char", "nonspantext_char", "gradient", "ftime",
         "load_ext", "generate_uuid",
     ];
-    const LIST: &[&str] = &["typesof", "splittext", "splittext_char", "view", "oview", "range", "orange", "viewers", "oviewers", "hearers", "ohearers", "flist", "icon_states", "bounds", "obounds", "block", "alist", "list", "rgb2num", "get_steps_to"];
+    const LIST: &[&str] = &["typesof", "splittext", "splittext_char", "flist", "icon_states", "alist", "list", "rgb2num", "get_steps_to"];
+    // Fresh lists the host fills with objects of one class.
+    match name {
+        "view" | "oview" | "range" | "orange" | "hearers" | "ohearers" | "bounds" | "obounds" => return vec![St::List(Some("/atom".into()))],
+        "viewers" | "oviewers" => return vec![St::List(Some("/mob".into()))],
+        "block" => return vec![St::List(Some("/turf".into()))],
+        _ => {}
+    }
     if NUM.contains(&name) {
         return vec![St::Num];
     }
@@ -1217,7 +1224,8 @@ fn host_kind(owner: &str, name: &str) -> Option<St> {
         ("/world", "time" | "timeofday" | "realtime" | "tick_usage" | "cpu" | "map_cpu" | "tick_lag" | "fps" | "maxx" | "maxy" | "maxz") => Some(St::Num),
         ("/atom", "x" | "y" | "z") => Some(St::Num),
         ("/atom", "loc") => Some(St::Obj("/atom".into())),
-        ("/atom", "contents") => Some(St::List(None)),
+        // The host refuses a non-atom element (an area's contents hold turfs too).
+        ("/atom", "contents") => Some(St::List(Some("/atom".into()))),
         ("/mob", "client") => Some(St::Obj("/client".into())),
         ("/datum", "type" | "parent_type") => Some(St::Path),
         ("/datum", "vars") => Some(St::List(None)),
