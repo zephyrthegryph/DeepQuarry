@@ -804,7 +804,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
  * localhost clients may submit them, and every window is limited to one accepted
  * topic per TGUI_PERF_LOG_COOLDOWN regardless of build.
  */
-/datum/tgui_window/proc/accept_perf_telemetry()
+/datum/tgui_window/proc/accept_perf_telemetry() as num
 	#ifndef TGUI_DEV_DIAGNOSTICS
 	if(client()?.address != "127.0.0.1" && client()?.address != "::1")
 		return FALSE
@@ -824,7 +824,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 /// Per-window and per-client, per-second budget for payloadChunk topics (which bypass the
 /// client Topic rate limiter). The client's budget is shared by all its windows, so opening
 /// several windows does not multiply what it may send.
-/datum/tgui_window/proc/accept_payload_chunk()
+/datum/tgui_window/proc/accept_payload_chunk() as num
 	var/client/player = client()
 	if(player)
 		if(!COOLDOWN_TIMELEFT(player, payload_chunk_cooldown))

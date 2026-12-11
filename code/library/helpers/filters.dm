@@ -357,7 +357,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
 		return filters[filter_data.Find(name)]
 
 /// Removes the passed filter, or multiple filters, if supplied with a list.
-/atom/proc/remove_filter(name_or_names)
+/atom/proc/remove_filter(name_or_names) as num
 	if(!filter_data)
 		return
 

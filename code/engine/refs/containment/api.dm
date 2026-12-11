@@ -311,7 +311,7 @@ GLOBAL_DATUM_INIT(authority_forced, /datum/authority_grant, skip_authority(SKIP_
 
 /// Remove everything in `slot_id` (null: every slot) to `destination`.
 /// Returns how many things left.
-/atom/proc/slot_empty(slot_id, atom/destination, mob/actor)
+/atom/proc/slot_empty(slot_id, atom/destination, mob/actor) as num
 	. = 0
 	for(var/atom/movable/thing as anything in slot_contents(slot_id))
 		if(slot_remove(thing, destination, actor))

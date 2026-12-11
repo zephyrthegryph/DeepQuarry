@@ -194,7 +194,7 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 /// Passes each thing in this holder's slots its share of `packet`, per the
 /// path rules. Each share is a packet of its own, delivered through the
 /// child's receive_damage(), so nested holders pass it on in turn.
-/atom/proc/propagate_damage(datum/damage_packet/packet)
+/atom/proc/propagate_damage(datum/damage_packet/packet) as num
 	if(!length(contents) || !slot_defs_for(src))
 		return 0
 	var/datum/ledger/L = ledger_probe(src)
@@ -240,7 +240,7 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 /// Exposes each thing in this holder's slots to its share of a fire of
 /// `exposed_temperature`: what crosses the path raises it above the interior's
 /// ambient temperature. Returns how many things were exposed.
-/atom/proc/propagate_fire(exposed_temperature, exposed_volume)
+/atom/proc/propagate_fire(exposed_temperature, exposed_volume) as num
 	if(!length(contents) || !slot_defs_for(src))
 		return 0
 	var/datum/ledger/L = ledger_probe(src)

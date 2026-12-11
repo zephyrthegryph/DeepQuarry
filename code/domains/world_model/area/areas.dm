@@ -593,7 +593,7 @@ SETTER(/area, flags)
 	set_always_unpowered(FALSE)
 	update_areasize()
 
-/area/proc/update_areasize()
+/area/proc/update_areasize() as num
 	if(outdoors)
 		return FALSE
 	areasize = 0
@@ -637,7 +637,7 @@ CAPABILITIES(/area)
 /area/proc/demand_changed(datum/act/A)
 	power_loads_changed()
 
-/hook/startup/proc/setupTeleportLocs()
+/hook/startup/proc/setupTeleportLocs() as num
 	for(var/area/AR in world)
 		if(istype(AR, /area/shuttle) || istype(AR, /area/syndicate_station) || istype(AR, /area/wizard_station)) continue
 		if(GLOB.teleportlocs.Find(AR.name)) continue
@@ -650,7 +650,7 @@ CAPABILITIES(/area)
 
 	return 1
 
-/hook/startup/proc/setupGhostTeleportLocs()
+/hook/startup/proc/setupGhostTeleportLocs() as num
 	for(var/area/AR in world)
 		if(GLOB.ghostteleportlocs.Find(AR.name)) continue
 		if(istype(AR, /area/aisat) || istype(AR, /area/derelict) || istype(AR, /area/tdome) || istype(AR, /area/shuttle/specops/centcom))

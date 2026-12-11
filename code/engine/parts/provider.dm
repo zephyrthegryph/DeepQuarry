@@ -249,7 +249,7 @@
 	return entry.args["authority"] || AUTH_PHYSICAL
 
 /// Does the provider accept `thing` (a hold filter: provides(accepts = list(types)))? No filter: anything.
-/datum/prov/proc/accepts(thing)
+/datum/prov/proc/accepts(thing) as num
 	var/list/filter = entry.args["accepts"]
 	if(!length(filter))
 		return TRUE
@@ -513,7 +513,7 @@
 			return ORIGIN_CLICK
 	return ORIGIN_NONE
 
-/datum/entry/part/bind/proc/reach_policy()
+/datum/entry/part/bind/proc/reach_policy() as num
 	switch(bind_kind)
 		if(BIND_INSIDE)
 			return REACH_INSIDE
@@ -524,7 +524,7 @@
 	return REACH_ADJACENT
 
 /// The affordance bits the provider has to give (0: none needed).
-/datum/entry/part/bind/proc/affordance()
+/datum/entry/part/bind/proc/affordance() as num
 	switch(bind_kind)
 		if(BIND_HAND, BIND_ITEM, BIND_STACK, BIND_INSIDE)
 			return AFF_MANIPULATE

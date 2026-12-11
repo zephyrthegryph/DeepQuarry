@@ -71,7 +71,7 @@
 	full_wipe()
 	Load(world.params[OVERRIDE_CONFIG_DIRECTORY_PARAMETER])
 
-/datum/controller/configuration/proc/PreConfigReload(mob/user)
+/datum/controller/configuration/proc/PreConfigReload(mob/user) as num
 	if(reload_in_progress)
 		to_chat(user, span_warning("Another user is already reloading the config!"))
 		return FALSE

@@ -77,7 +77,7 @@
 		return MSG(op/topic_gate)
 	return (CanUseTopic(user, topic_state()) == STATUS_INTERACTIVE) ? null : MSG(op/topic_gate)
 
-/obj/proc/topic_touched(datum/act/op/A)
+/obj/proc/topic_touched(datum/act/op/A) as num
 	CouldUseTopic(A.actor)
 	return OP_OK
 
@@ -213,7 +213,7 @@
 	VV_DROPDOWN_OPTION(VV_HK_FAKE_CONVO, "Add Fake Prop Conversation")
 
 
-/obj/item/pda/proc/vv_topic_fake_convo(datum/act/op/A)
+/obj/item/pda/proc/vv_topic_fake_convo(datum/act/op/A) as num
 	var/mob/user = A.actor
 	createPropFakeConversation_admin(user)
 	return TRUE

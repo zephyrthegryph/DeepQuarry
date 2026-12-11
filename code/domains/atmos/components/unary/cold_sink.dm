@@ -157,7 +157,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 	reconsider()
 
 /// How much better than stock its parts make the pump (1: stock).
-/obj/machinery/atmospherics/unary/freezer/proc/get_part_bonus()
+/obj/machinery/atmospherics/unary/freezer/proc/get_part_bonus() as num
 	return max(1, (get_part_rating(/obj/item/stock_parts/manipulator) + get_part_rating(/obj/item/stock_parts/matter_bin)) / 2)
 
 /obj/machinery/atmospherics/unary/freezer/power_change()

@@ -219,7 +219,7 @@ CAPABILITIES(/datum/system/chem_vapour)
 			received.stepped = TRUE
 
 /// Flammable vapour in the cell burns: its fuel is used up, its heat goes into the tile's air and a flash fire starts. Needs oxygen. Returns TRUE when it burned.
-/datum/system/chem_vapour/proc/ignite_cell(datum/vapour_cell/cell, turf/T)
+/datum/system/chem_vapour/proc/ignite_cell(datum/vapour_cell/cell, turf/T) as num
 	var/datum/gas_mixture/air = T.return_air()
 	if(!air || air.get_moles(/datum/gas/oxygen) < 0.5)
 		return FALSE

@@ -157,7 +157,7 @@
 
 /// Initializes the next atoms of an atom_init_job (every remaining chunk with `sync`), then suspends the
 /// frame (JOB_MORE) or closes it (JOB_DONE).
-/datum/system/atoms/proc/initialize_atoms_chunk(datum/atom_init_job/I, sync)
+/datum/system/atoms/proc/initialize_atoms_chunk(datum/atom_init_job/I, sync) as num
 	var/datum/materialize_batch/batch = I.run[ATOM_RUN_BATCH]
 	var/list/atoms = I.atoms
 	var/total = length(atoms)

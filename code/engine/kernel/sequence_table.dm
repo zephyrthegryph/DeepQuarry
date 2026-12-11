@@ -90,7 +90,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 	return S
 
 /// The should_run of a once step: it has work only when a read woke it, which the wake itself says.
-/datum/proc/seq_never()
+/datum/proc/seq_never() as num
 	return FALSE
 
 /// A named no-op step that orders others (a band: `after = LIFE_BODY`). A barrier: passed only when no step is ready.

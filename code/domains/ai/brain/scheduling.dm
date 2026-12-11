@@ -145,7 +145,7 @@ GLOBAL_VAR_INIT(ai_navigation_revision, 1)
 // --- Calm-brain parking ----------------------------------------------------------------------
 
 /// A calm brain with nothing to do leaves the loop until something wakes it (wake_loops()). FALSE if it has a threat, a behavior or a player.
-/datum/ai_brain/proc/park_calm()
+/datum/ai_brain/proc/park_calm() as num
 	if(!holder || primary_threat || active_behavior_type || holder.client)
 		return FALSE
 	parked = TRUE

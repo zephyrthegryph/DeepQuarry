@@ -72,7 +72,7 @@ SYSTEM_DEF(robot_sprites)
 
 	return
 
-/datum/system/robot_sprites/proc/get_module_sprites_len(module, mob/living/silicon/robot/wlcheck)
+/datum/system/robot_sprites/proc/get_module_sprites_len(module, mob/living/silicon/robot/wlcheck) as num
 	if(!module || (!(module in cyborg_sprites_by_module) && !(module in whitelisted_sprites_by_module)))
 		return 0
 

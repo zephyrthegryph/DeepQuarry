@@ -137,7 +137,7 @@ CAPABILITIES(/datum/power_grid_registry)
 /datum/power_grid/proc/apply_native_sample(list/info)
 	return state_batch(src, PROC_REF(write_native_sample), list(info))
 
-/datum/power_grid/proc/write_native_sample(list/info)
+/datum/power_grid/proc/write_native_sample(list/info) as num
 	set_avail(info[1])
 	set_load(info[2])
 	set_brownout(!!info[3])

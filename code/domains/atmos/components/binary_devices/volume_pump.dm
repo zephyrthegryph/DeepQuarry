@@ -245,7 +245,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/volume_pump)
 	return OP_OK
 
 /// The multitool lifts the pump's pressure limiter, or puts it back.
-/obj/machinery/atmospherics/binary/volume_pump/proc/overclock_toggled(datum/act/op/A)
+/obj/machinery/atmospherics/binary/volume_pump/proc/overclock_toggled(datum/act/op/A) as num
 	set_overclocked(!overclocked)
 	return OP_OK
 

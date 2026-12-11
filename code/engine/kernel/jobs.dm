@@ -106,7 +106,7 @@ CAPABILITIES(/datum/system/kernel_jobs)
 	started++
 
 /// One kernel pass: every job runs steps inside its own budget, until the pass's limit is reached.
-/datum/system/kernel_jobs/proc/run_jobs(dt)
+/datum/system/kernel_jobs/proc/run_jobs(dt) as num
 	var/pass_limit = Kernel.current_ticklimit
 	var/list/running = jobs.Copy()
 	var/at = next_job ? running.Find(next_job) : 1

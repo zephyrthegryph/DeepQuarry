@@ -595,7 +595,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 	return timer_schedule(arglist(list(E, delay, proc_ref) + call_args))
 
 /// Cancels every pending timer on E that calls `proc_ref`, whatever its arguments.
-/datum/time_scheduler/proc/cancel_calls(datum/E, proc_ref)
+/datum/time_scheduler/proc/cancel_calls(datum/E, proc_ref) as num
 	var/datum/scheduler_record/rec = E?.sched_rec
 	var/list/T = rec?.timers
 	. = 0

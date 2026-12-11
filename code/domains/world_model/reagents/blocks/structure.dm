@@ -232,7 +232,7 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	return text
 
 /// "NaOH", "H2SO4", "Ca(OH)2": each ion as many times as the other's valence asks.
-/datum/chem_structure/proc/ionic_formula()
+/datum/chem_structure/proc/ionic_formula() as text
 	var/list/cation_row = GLOB.chem_ion_symbols[cation]
 	var/list/anion_row = GLOB.chem_ion_symbols[anion]
 	if(!cation_row || !anion_row)

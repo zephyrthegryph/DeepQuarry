@@ -331,7 +331,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 		return null
 	return path
 
-/datum/state_context/proc/materialize_root(list/blob, loc)
+/datum/state_context/proc/materialize_root(list/blob, loc) as /datum
 	by_id = list()
 	pending = list()
 	var/datum/D = create_tree(blob, loc, "")

@@ -290,7 +290,7 @@
 
 /// Logs the closed deferral streaks as one NATIVE_DELIVERY_DEFERRED line, at most once per NATIVE_DELIVERY_SUMMARY_INTERVAL (`force`: now).
 /// Called after the frame's time is taken, so the log write is never counted in, or stalls, the delivery it describes.
-/datum/system/native/proc/flush_deferral_summary(force = FALSE as num)
+/datum/system/native/proc/flush_deferral_summary(force = FALSE as num) as num
 	if(!summary_streaks)
 		return FALSE
 	if(!force && summary_logged_at && abs(REALTIMEOFDAY - summary_logged_at) < NATIVE_DELIVERY_SUMMARY_INTERVAL)

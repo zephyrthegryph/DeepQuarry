@@ -169,7 +169,7 @@ CAPABILITIES(/datum/work_item)
 		member_quarantine = null
 
 /// TRUE while `member` sits out a quarantine at `now`. A member whose rest is over is let back in (logged).
-/datum/work_item/proc/member_held(datum/member, now)
+/datum/work_item/proc/member_held(datum/member, now) as num
 	var/handle = handle_of(member)
 	var/until = ALAZYACCESS(member_quarantine, handle)
 	if(isnull(until))

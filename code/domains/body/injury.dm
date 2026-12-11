@@ -124,7 +124,7 @@
 
 /// Apply several kinds at once: alist(INJURY_BLUNT = 10, INJURY_BURN = 5).
 /// (alist, because DM forbids numeric keys in a plain list literal.)
-/mob/living/proc/injure_many(alist/amounts, zone = null, atom/source = null, armor_pen = 0 as num, flags = NONE as num)
+/mob/living/proc/injure_many(alist/amounts, zone = null, atom/source = null, armor_pen = 0 as num, flags = NONE as num) as num
 	. = 0
 	for(var/kind in amounts)
 		. += injure(kind, amounts[kind], zone, source, armor_pen, null, flags)

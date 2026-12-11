@@ -135,7 +135,7 @@ SYSTEM_DEF(contracts)
 	var/mob/living/carbon/human/subject = A.target
 	refresh_physical_custody(subject)
 
-/datum/system/contracts/proc/is_physically_custodied(mob/living/carbon/human/subject)
+/datum/system/contracts/proc/is_physically_custodied(mob/living/carbon/human/subject) as num
 	if(!subject?.mind || subject.stat == DEAD)
 		return FALSE
 	var/turf/location = get_turf(subject)
@@ -147,7 +147,7 @@ SYSTEM_DEF(contracts)
 		return FALSE
 	return TRUE
 
-/datum/system/contracts/proc/refresh_physical_custody(mob/living/carbon/human/subject)
+/datum/system/contracts/proc/refresh_physical_custody(mob/living/carbon/human/subject) as num
 	if(QDELETED(subject))
 		return FALSE
 	// Asked on every step of every human: when the subject is not in custody now and nobody's custody is running, there is nothing to start
@@ -406,7 +406,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 		if(istype(trial) && trial.conditional_offer)
 			reconcile_medical_trial_offers()
 
-/datum/system/contracts/proc/register_contract(datum/contract/contract)
+/datum/system/contracts/proc/register_contract(datum/contract/contract) as num
 	if(!contract || contract.id)
 		return FALSE
 	contract.id = "FS-[next_serial(contract)]"

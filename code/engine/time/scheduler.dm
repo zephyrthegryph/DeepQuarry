@@ -293,7 +293,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 		pending_adds = null
 	tombstones = FALSE
 
-/datum/cadence_ring/proc/population()
+/datum/cadence_ring/proc/population() as num
 	. = 0
 	for(var/list/L as anything in slots)
 		for(var/E in L)
@@ -439,7 +439,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 		report_caught(e, "lane [lane] aborted: [e] ([e.file]:[e.line])")
 		return FALSE
 
-/datum/time_scheduler/proc/run_lane(lane, t)
+/datum/time_scheduler/proc/run_lane(lane, t) as num
 	. = TRUE
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 	if(harness_lane_fault && harness_lane_fault[lane])
@@ -498,7 +498,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 
 /// Processes every due slot of `R` in order. Never skips a slot: a slot not
 /// reached this run is processed next run with its real elapsed dt.
-/datum/time_scheduler/proc/run_ring(datum/cadence_ring/R, t)
+/datum/time_scheduler/proc/run_ring(datum/cadence_ring/R, t) as num
 	var/now_abs = round(t / R.slot_ds)
 	var/datum/scheduled_behaviour/B = R.behaviour()
 	if(B.runlevels)
@@ -766,7 +766,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 /// later in the same entity's run order, which see them this run.
 /// The queue is double-buffered: the drained list is emptied and becomes the
 /// spare, so a pass allocates nothing.
-/datum/time_scheduler/proc/run_wakes(lane)
+/datum/time_scheduler/proc/run_wakes(lane) as num
 	var/list/Q = wake_q[lane]
 	if(!length(Q))
 		return TRUE
@@ -840,7 +840,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	Q.Cut()
 	return TRUE
 
-/datum/time_scheduler/proc/run_services()
+/datum/time_scheduler/proc/run_services() as num
 	if(!length(service_queue))
 		return TRUE
 	// Double-buffered: services queued while this pass runs go to the spare list.
@@ -892,7 +892,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	var/list/L = buckets[(ds % SCHED_DEADLINE_BUCKETS) + 1]
 	L.Add(handle_of(rec), bid, gen, due)
 
-/datum/time_scheduler/proc/run_deadlines(t)
+/datum/time_scheduler/proc/run_deadlines(t) as num
 	var/now_ds = round(t)
 	if(dl_cursor > now_ds)
 		return TRUE

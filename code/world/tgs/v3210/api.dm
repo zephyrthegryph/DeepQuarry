@@ -94,7 +94,7 @@
 /datum/tgs_api/v3210/InstanceName()
 	return world.params[SERVICE_INSTANCE_PARAM]
 
-/datum/tgs_api/v3210/proc/ExportService(command, skip_compat_check = FALSE as num)
+/datum/tgs_api/v3210/proc/ExportService(command, skip_compat_check = FALSE as num) as num
 	. = FALSE
 	if(skip_compat_check && !fexists(SERVICE_INTERFACE_DLL))
 		TGS_ERROR_LOG("Service parameter present but no interface DLL detected. This is symptomatic of running a service less than version 3.1! Please upgrade.")

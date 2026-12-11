@@ -180,7 +180,7 @@ CAPABILITIES(/datum/universal_icon)
 	var/list/input = input_in.Copy() // copy, since icon_transformer_from_list will mutate the list.
 	return uni_icon(input["icon_file"], input["icon_state"], input["dir"], input["frame"], icon_transformer_from_list(input["transform"]))
 
-/datum/universal_icon/proc/to_json()
+/datum/universal_icon/proc/to_json() as text
 	return json_encode(to_list())
 
 /datum/universal_icon/proc/to_icon() as /icon

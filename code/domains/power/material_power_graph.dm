@@ -253,7 +253,7 @@
 
 /// The bounded f64 solve runs in Rust. DM retains the physical topology,
 /// constitutive inputs and conserved energy ledger, with no duplicate solver.
-/datum/material_power_graph/proc/solve(list/injections)
+/datum/material_power_graph/proc/solve(list/injections) as num
 	var/started = REALTIMEOFDAY
 	var/count = length(vertices)
 	if(count < 2)
@@ -294,7 +294,7 @@
 
 /// Submit a station-scale solve to Rust. Topology is transferred only for the
 /// first request on this graph; subsequent requests carry just the load vector.
-/datum/material_power_graph/proc/submit_async_solve(list/injections, list/sources, list/consumers, total_source as num)
+/datum/material_power_graph/proc/submit_async_solve(list/injections, list/sources, list/consumers, total_source as num) as num
 	prepare_solver()
 	var/list/reduced = injections.Copy()
 	for(var/list/step as anything in leaf_order)

@@ -136,7 +136,7 @@
 	var/list/active = body_effects()
 	return active[path] || 0
 
-/mob/living/proc/has_body_effect(path)
+/mob/living/proc/has_body_effect(path) as num
 	for(var/key in body_effects())
 		if(ispath(key, path))
 			return TRUE
@@ -367,7 +367,7 @@
 	end_body_effect(path, FALSE, TRUE)
 
 /// Ends every stack of `path` (and of its subtypes).
-/mob/living/proc/remove_body_effect(path, silent = FALSE as num)
+/mob/living/proc/remove_body_effect(path, silent = FALSE as num) as num
 	. = FALSE
 	for(var/key in body_effects().Copy())
 		if(ispath(key, path))
@@ -375,7 +375,7 @@
 			. = TRUE
 
 /// Ends one stack of `path` (or of the first subtype found); the effect ends with its last stack.
-/mob/living/proc/remove_body_effect_stack(path, silent = FALSE as num)
+/mob/living/proc/remove_body_effect_stack(path, silent = FALSE as num) as num
 	var/key = body_effect_of_type(path)
 	if(!key)
 		return FALSE

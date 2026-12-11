@@ -74,7 +74,7 @@
 /// The contents phase's check that it did its job: TRUE when something still sits in a
 /// slot whose policy the transaction must carry out. SLOT_DROP_HOLDER slots (a mob's worn and
 /// held items) and mind slots keep their contents on purpose: the base Destroy() deletes them.
-/atom/movable/proc/holds_unreleased()
+/atom/movable/proc/holds_unreleased() as num
 	if(!length(contents))
 		return FALSE
 	var/datum/ledger/L = containment_ledger()
@@ -93,7 +93,7 @@
 
 /// What holds_unreleased() objected to, for Destroy()'s stack trace: each offending slot with
 /// its things, plus contents no slot accounts for.
-/atom/movable/proc/unreleased_report()
+/atom/movable/proc/unreleased_report() as text
 	var/list/parts = list()
 	var/datum/ledger/L = containment_ledger()
 	if(!L)

@@ -62,7 +62,7 @@ CAPABILITIES(/obj/item/organ/internal/brain)
 	defib_decaying = !preserved && (!owner || owner.is_dead())
 
 /// Deciseconds of biological time left before this brain decays past revival.
-/obj/item/organ/internal/brain/proc/defib_window_left()
+/obj/item/organ/internal/brain/proc/defib_window_left() as num
 	sync_defib_window()
 	return max(0, defib_window_length() - defib_elapsed)
 
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/item/organ/internal/brain)
 
 /// Neural injury a revival now should leave (CPR and defib share it): none while more than the
 /// brain-damage stretch of the window is left, rising linearly to max_damage as it closes.
-/obj/item/organ/internal/brain/proc/revival_brain_damage(current_neural)
+/obj/item/organ/internal/brain/proc/revival_brain_damage(current_neural) as num
 	var/stretch = defib_braindamage_length()
 	var/left = defib_window_left()
 	if(stretch <= 0 || left >= stretch)
@@ -239,7 +239,7 @@ CAPABILITIES(/obj/item/organ/internal/brain/slime)
 		var/list/skin = hex2rgb(H.looks.skin_color)
 		set_color(rgb(min(skin[1] + 40, 255), min(skin[2] + 40, 255), min(skin[3] + 40, 255)))
 
-/obj/item/organ/internal/brain/slime/proc/reviveBody()
+/obj/item/organ/internal/brain/slime/proc/reviveBody() as num
 	// The core hosts the promethean's mind; the new body is grown from the
 	// character's identity (its DNA reference, persistent traits, languages
 	// and flavour follow the mind when it moves in).

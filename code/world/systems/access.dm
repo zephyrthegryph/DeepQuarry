@@ -85,7 +85,7 @@ GLOBAL_LIST_INIT(centcom_job_access, list(
 
 	return priv_region_access["[code]"]
 
-/datum/system/access/proc/get_region_accesses_name(code)
+/datum/system/access/proc/get_region_accesses_name(code) as text
 	switch(code)
 		if(ACCESS_REGION_ALL)
 			return "All"

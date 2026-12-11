@@ -204,7 +204,7 @@ CAPABILITIES(/turf)
 	return turf_item(A.actor, A.held) ? OP_OK : OP_DECLINE
 
 /// Old attack_hand: toggle a door on the tile, or pull what you're pulling onto it. FALSE when neither. (Also called by name by what touches a tile for another.)
-/turf/proc/turf_hand(mob/user, obj/item/held)
+/turf/proc/turf_hand(mob/user, obj/item/held) as num
 	//QOL feature, clicking on turf can toggle doors, unless pulling something
 	if(!user?.pulling_target())
 		var/obj/machinery/door/airlock/AL = locate_on(src, /obj/machinery/door/airlock)
@@ -234,7 +234,7 @@ CAPABILITIES(/turf)
 	return 1
 
 /// Old attackby: dig the tile with a shovel; a pickup-mode bag collects the tile. Otherwise falls through.
-/turf/proc/turf_item(mob/user, obj/item/W)
+/turf/proc/turf_item(mob/user, obj/item/W) as num
 	// Check if this turf can be dug up, check initial because we remove the flag when we've exhausted all loot, but still want to keep dig functionality
 	if((flags & TURF_CAN_DIG_SHOVEL) && !density && istype(W, /obj/item/shovel))
 		handle_turf_dig(user, W)
@@ -277,7 +277,7 @@ CAPABILITIES(/turf)
 	return success
 
 /// Old MouseDrop_T: a lying mob crawls, dragging something along onto the tile.
-/turf/proc/turf_drag(datum/act/op/A)
+/turf/proc/turf_drag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/O = A.dragged
 	var/turf/T = get_turf(user)
@@ -300,7 +300,7 @@ CAPABILITIES(/turf)
 /turf/proc/crawl_drag_time(datum/act/op/A)
 	return 25 + (5 * A.actor.status_units(STAT_WEAKENED))
 
-/turf/proc/crawl_drag_done(datum/act/op/A)
+/turf/proc/crawl_drag_done(datum/act/op/A) as num
 	var/atom/movable/O = A.arg("thing")
 	var/mob/user = A.actor
 	// the dragged thing must still be where it was picked up
@@ -413,7 +413,7 @@ CAPABILITIES(/turf)
 				L.Add(t)
 	return L
 
-/turf/proc/contains_dense_objects()
+/turf/proc/contains_dense_objects() as num
 	if(density)
 		return 1
 	for(var/atom/A in turf_contents_of_type(src, /atom))
@@ -494,10 +494,10 @@ CAPABILITIES(/turf)
 	perform_op(vandal, src, "graffiti", ask.subject, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("message" = message, "click_parameters" = ask.click_parameters))
 	return TRUE
 
-/turf/proc/graffiti_time(datum/act/op/A)
+/turf/proc/graffiti_time(datum/act/op/A) as num
 	return max(2 SECONDS, length(A.arg("message")))
 
-/turf/proc/graffiti_done(datum/act/op/A)
+/turf/proc/graffiti_done(datum/act/op/A) as num
 	var/mob/vandal = A.actor
 	var/message = A.arg("message")
 	var/click_parameters = A.arg("click_parameters")

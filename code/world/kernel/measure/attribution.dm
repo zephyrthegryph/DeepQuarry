@@ -450,7 +450,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	return W
 
 /// Walks rows for `budget_ms`, checked every KA_WALK_CHECK_ROWS rows. TRUE when the table has been walked to its end.
-/datum/km_attr/proc/sys_walk_step(datum/km_attr_sys_walk/W, budget_ms)
+/datum/km_attr/proc/sys_walk_step(datum/km_attr_sys_walk/W, budget_ms) as num
 	var/started = TICK_USAGE_REAL
 	var/list/wanted = W.wanted
 	var/since_check = 0

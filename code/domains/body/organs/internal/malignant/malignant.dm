@@ -66,7 +66,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 		paths -= /obj/item/organ/internal/malignant/engineered/chemorgan // Don't use this one
 	return malignant_organ_spawn(pick(paths)) // place in body
 
-/mob/living/carbon/human/proc/malignant_organ_spawn(type_path)
+/mob/living/carbon/human/proc/malignant_organ_spawn(type_path) as num
 	if(!type_path)
 		return FALSE
 	if(is_dead())
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 	surgeryAllowedSites = list(BP_GROIN, BP_TORSO) // Lets keep these a little more restricted, due to size and complexity
 	supply_conversion_value = 100
 
-/obj/item/organ/internal/malignant/engineered/proc/update_degeneration(degradechance, intensity)
+/obj/item/organ/internal/malignant/engineered/proc/update_degeneration(degradechance, intensity) as num
 	if(degradechance == 0)
 		return FALSE
 	if(prob(degradechance))
@@ -267,7 +267,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/potato)
 	to_chat(A.actor, span_notice("You cut the mimetic potato."))
 	consume(src, A.actor)
 
-/obj/item/organ/internal/malignant/tumor/potato/proc/potato_wired(datum/act/op/A)
+/obj/item/organ/internal/malignant/tumor/potato/proc/potato_wired(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/stack/cable_coil/C = A.held
 	if(!C.use(5))

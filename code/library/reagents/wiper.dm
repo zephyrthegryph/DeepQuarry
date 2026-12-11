@@ -63,7 +63,7 @@ MSG_DEF(wiper/wiped, "You finish wiping %T%!", "%U% finishes wiping %T%!")
 	return wipe_time
 
 /// It takes what it can hold from the tank or bucket.
-/datum/capability/lib/wiper/proc/soaked(datum/act/op/A)
+/datum/capability/lib/wiper/proc/soaked(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	var/atom/source = A.target
 	if(!source.reagents?.trans_to_obj(holder, holder.reagents.maximum_volume))
@@ -71,7 +71,7 @@ MSG_DEF(wiper/wiped, "You finish wiping %T%!", "%U% finishes wiping %T%!")
 	return OP_OK
 
 /// Wrung out into the container.
-/datum/capability/lib/wiper/proc/wrung(datum/act/op/A)
+/datum/capability/lib/wiper/proc/wrung(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	if(!holder.reagents.total_volume)
 		return OP_REFUSED
@@ -79,7 +79,7 @@ MSG_DEF(wiper/wiped, "You finish wiping %T%!", "%U% finishes wiping %T%!")
 	return OP_OK
 
 /// What it wiped is told so.
-/datum/capability/lib/wiper/proc/wiped(datum/act/op/A)
+/datum/capability/lib/wiper/proc/wiped(datum/act/op/A) as num
 	var/atom/target = A.target
 	target.on_rag_wipe(A.holder)
 	return OP_OK

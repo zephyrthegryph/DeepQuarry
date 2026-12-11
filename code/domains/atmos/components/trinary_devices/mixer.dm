@@ -97,7 +97,7 @@ CAPABILITIES(/obj/machinery/atmospherics/trinary/mixer)
 	toggle_power()
 	return OP_OK
 
-/obj/machinery/atmospherics/trinary/mixer/proc/ui_flow_rate_set(datum/act/op/A, pressure)
+/obj/machinery/atmospherics/trinary/mixer/proc/ui_flow_rate_set(datum/act/op/A, pressure) as num
 	var/most = min(air1.return_volume(), air2.return_volume())
 	if(pressure == "max")
 		pressure = most
@@ -105,12 +105,12 @@ CAPABILITIES(/obj/machinery/atmospherics/trinary/mixer)
 		set_set_flow_rate(clamp(pressure, 0, most))
 	return OP_OK
 
-/obj/machinery/atmospherics/trinary/mixer/proc/ui_node1(datum/act/op/A, concentration)
+/obj/machinery/atmospherics/trinary/mixer/proc/ui_node1(datum/act/op/A, concentration) as num
 	set_node1_concentration(max(0, min(1, concentration / 100)))
 	set_node2_concentration(1.0 - node1_concentration)
 	return OP_OK
 
-/obj/machinery/atmospherics/trinary/mixer/proc/ui_node2(datum/act/op/A, concentration)
+/obj/machinery/atmospherics/trinary/mixer/proc/ui_node2(datum/act/op/A, concentration) as num
 	set_node2_concentration(max(0, min(1, concentration / 100)))
 	set_node1_concentration(1.0 - node2_concentration)
 	return OP_OK

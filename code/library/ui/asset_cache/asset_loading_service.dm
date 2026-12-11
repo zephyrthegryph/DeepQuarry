@@ -33,7 +33,7 @@ SYSTEM_DEF(asset_loading)
 		drain_max_ms = 0
 		drain_steps = 0
 
-/datum/system/asset_loading/proc/generate_queue_step()
+/datum/system/asset_loading/proc/generate_queue_step() as num
 	PRIVATE_PROC(TRUE)
 	while(length(generate_queue))
 		var/datum/asset/to_load = generate_queue[length(generate_queue)]

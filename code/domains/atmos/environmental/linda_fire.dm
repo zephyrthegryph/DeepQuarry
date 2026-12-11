@@ -181,7 +181,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
  * Also heats the tile's contents through their heat nodes (heat_tile()).
  * Returns TRUE if exposed successfully, and FALSE if the hotspot should delete itself
  */
-/obj/effect/hotspot/proc/perform_exposure()
+/obj/effect/hotspot/proc/perform_exposure() as num
 	var/turf/open/location = loc
 	var/datum/gas_mixture/reference
 	var/datum/gas_mixture/affected // the sample taken in active mode

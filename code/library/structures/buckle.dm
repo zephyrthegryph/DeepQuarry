@@ -142,7 +142,7 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 // ---- buckle ----
 
 /// Buckles the victim: the world action first (a hook may veto it), then the relation, then the notice. A victim not on the structure's tile is put there.
-/datum/capability/lib/buckle/proc/buckle_victim(datum/act/op/A)
+/datum/capability/lib/buckle/proc/buckle_victim(datum/act/op/A) as num
 	var/atom/movable/holder = A.holder
 	var/mob/living/victim = victim_of(A)
 	if(!istype(victim) || QDELETED(holder))

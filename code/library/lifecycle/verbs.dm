@@ -132,7 +132,7 @@
 /// Deletes everything currently in `slot_id` (null: every slot), right now.
 /// Replaces a `for(var/x in slot_contents(id)) qdel(x)` loop. Returns how
 /// many were deleted.
-/atom/proc/slot_clear(slot_id)
+/atom/proc/slot_clear(slot_id) as num
 	. = 0
 	// A holder without declared slots owns its plain contents: slot_clear()
 	// with no slot named deletes those, the loop this verb replaces.
@@ -149,7 +149,7 @@
 /// slots, then `qdel(the body)` -- the disposition is a one-off choice made
 /// at the point of gibbing, not a change to what the slot normally does.
 /// Returns how many things were affected.
-/atom/proc/ledger_empty(policy, slot_id)
+/atom/proc/ledger_empty(policy, slot_id) as num
 	var/datum/ledger/L = ledger_probe(src)
 	if(!L)
 		return 0

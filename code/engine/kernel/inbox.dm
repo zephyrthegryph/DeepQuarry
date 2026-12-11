@@ -743,7 +743,7 @@ CAPABILITIES(/datum/system/input)
 /// Is `E` the Click a real client sends when the second press of a double click on the same target is let go (submit_double())? It is dropped, and
 /// logged; TRUE when it was. Only the first Click on that target within INPUT_DOUBLE_CLICK_WINDOW of the DblClick is taken, so a click after it
 /// is a click again.
-/datum/system/input/proc/take_double_tail(datum/input_event/click/E)
+/datum/system/input/proc/take_double_tail(datum/input_event/click/E) as num
 	var/source = E.lane_key()
 	var/list/tail = LAZYACCESS(double_tails, source)
 	if(!tail)
@@ -950,7 +950,7 @@ CAPABILITIES(/datum/system/input)
 	usr = temp
 
 /// Phase K: serves the queues round-robin, each client's oldest first, under the input budget (one event at least).
-/datum/system/input/proc/drain_step(dt, unlimited = FALSE as num)
+/datum/system/input/proc/drain_step(dt, unlimited = FALSE as num) as num
 	if(op_now() >= next_lane_prune)
 		next_lane_prune = op_now() + 1 MINUTES
 		prune_lanes()
@@ -1029,7 +1029,7 @@ CAPABILITIES(/datum/system/input)
 		L[INPUT_LANE_NEAR_SINCE] = null
 
 /// Phase K, after the drain: every client's held keys (the movement loop SSinput ran).
-/datum/system/input/proc/key_step(dt)
+/datum/system/input/proc/key_step(dt) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	var/list/clients = GLOB.clients
 	if(!length(clients))
@@ -1045,7 +1045,7 @@ CAPABILITIES(/datum/system/input)
 	return inboxes[source] || list()
 
 /// Total events queued across every inbox.
-/datum/system/input/proc/queued_total()
+/datum/system/input/proc/queued_total() as num
 	. = 0
 	for(var/source in inboxes)
 		. += length(inboxes[source])

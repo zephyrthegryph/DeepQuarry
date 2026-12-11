@@ -729,7 +729,7 @@ CAPABILITIES(/obj/item/organ)
 
 #undef ROBOBODY_WASTE_HEAT_PER_PART
 
-/obj/item/organ/proc/check_verb_compatability()		// Used for determining if an organ should give or remove its verbs. I.E., FBP part in a human, no verbs. If true, keep or add.
+/obj/item/organ/proc/check_verb_compatability() as num		// Used for determining if an organ should give or remove its verbs. I.E., FBP part in a human, no verbs. If true, keep or add.
 	if(owner)
 		if(ishuman(owner))
 			var/mob/living/carbon/human/H = owner

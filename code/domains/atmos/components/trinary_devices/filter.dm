@@ -150,7 +150,7 @@ CAPABILITIES(/obj/machinery/atmospherics/trinary/atmos_filter)
 	toggle_power()
 	return OP_OK
 
-/obj/machinery/atmospherics/trinary/atmos_filter/proc/ui_act_rate(datum/act/op/A, rate)
+/obj/machinery/atmospherics/trinary/atmos_filter/proc/ui_act_rate(datum/act/op/A, rate) as num
 	if(rate == "max")
 		rate = air1.return_volume()
 		. = TRUE
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/machinery/atmospherics/trinary/atmos_filter)
 	if(.)
 		set_set_flow_rate(clamp(rate, 0, air1.return_volume()))
 
-/obj/machinery/atmospherics/trinary/atmos_filter/proc/ui_act_filter(datum/act/op/A, filterset as num)
+/obj/machinery/atmospherics/trinary/atmos_filter/proc/ui_act_filter(datum/act/op/A, filterset as num) as num
 	. = TRUE
 	set_filter_type(filterset)
 

@@ -144,7 +144,7 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 	return A.dragged == A.actor ? /datum/msg/occupant_pod/climbs_in : /datum/msg/occupant_pod/puts_in
 
 /// Puts the op's mob in. The requirements were asked again when the wait ended, so it goes in.
-/datum/capability/lib/occupant_pod/proc/put_victim_in(datum/act/op/A)
+/datum/capability/lib/occupant_pod/proc/put_victim_in(datum/act/op/A) as num
 	if(!enter(A.holder, victim_of(A), A.actor))
 		return OP_FAILED
 	return OP_OK

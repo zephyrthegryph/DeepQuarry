@@ -46,7 +46,7 @@
 			. += O
 
 /// The limb this part hangs from, read from the ledger, or null.
-/obj/item/organ/proc/parent_part()
+/obj/item/organ/proc/parent_part() as /obj/item/organ/external
 	var/obj/item/organ/external/E = loc
 	if(!istype(E))
 		return null

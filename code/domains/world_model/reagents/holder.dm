@@ -267,7 +267,7 @@ CAPABILITIES(/datum/reagents)
 	if(my_atom)
 		my_atom.on_reagent_change()
 
-/datum/reagents/proc/remove_reagent(id, amount, safety = 0 as num)
+/datum/reagents/proc/remove_reagent(id, amount, safety = 0 as num) as num
 	if(!isnum(amount))
 		return 0
 	var/datum/reagent/current = reagent_by_id[id]
@@ -284,7 +284,7 @@ CAPABILITIES(/datum/reagents)
 		return 1
 	return 0
 
-/datum/reagents/proc/del_reagent(id)
+/datum/reagents/proc/del_reagent(id) as num
 	var/datum/reagent/current = reagent_by_id[id]
 	if(current)
 		rel_take(src, nameof(reagent_list), member = current) // qdel'd below, after the index is fixed up

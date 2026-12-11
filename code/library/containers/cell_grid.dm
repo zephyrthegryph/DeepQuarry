@@ -92,7 +92,7 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 	return clamp(sized ? sized[2] : setting(holder, h, 1), 1, CELL_GRID_MAX_H)
 
 /// The op "take_out" (its `access` passed): the thing named comes out to the actor's hands, the holder's own way.
-/datum/capability/lib/cell_grid/proc/grid_take_op(datum/act/op/A)
+/datum/capability/lib/cell_grid/proc/grid_take_op(datum/act/op/A) as num
 	var/obj/holder = A.holder
 	var/atom/movable/thing = handle_get(A.arg("thing"))
 	if(!istype(thing) || !(thing in things_in(holder)))
@@ -258,7 +258,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	return occ
 
 /// Whether a fw x fh rectangle at column x, row y lies on the grid and on free cells only.
-/datum/capability/lib/cell_grid/proc/cells_free(list/occ, gw, gh, x, y, fw, fh)
+/datum/capability/lib/cell_grid/proc/cells_free(list/occ, gw, gh, x, y, fw, fh) as num
 	if(x < 1 || y < 1 || x + fw - 1 > gw || y + fh - 1 > gh)
 		return FALSE
 	for(var/row in y to y + fh - 1)
@@ -796,7 +796,7 @@ CAPABILITIES(/datum/cell_grid_view)
 
 /// Turns the thing the viewer holds before it is put down (a right click on a cell, or R, while the mouse is over this window): the preview shows the
 /// turned footprint and a click puts it down that way. TRUE when there was a thing to turn.
-/datum/cell_grid_view/proc/turn_held()
+/datum/cell_grid_view/proc/turn_held() as num
 	var/atom/movable/held = viewer?.grid_held_thing()
 	if(!held || held == holder)
 		return FALSE

@@ -120,7 +120,7 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 
 /// Delivers the crossing pending on `member`: handler(band, previous_band). A crossing that returned to where it
 /// started (its band equals the previous one) delivers nothing.
-/datum/work_item/reaction/proc/perform_cross(datum/member)
+/datum/work_item/reaction/proc/perform_cross(datum/member) as num
 	var/datum/rx_state/S = member?.rx
 	var/list/pending = S?.cross_pending?[reaction.sig]
 	if(!pending)

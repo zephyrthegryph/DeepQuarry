@@ -76,7 +76,7 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 // ---- the holder side ----
 
 /// Units of contaminant reagents in the holder.
-/datum/reagents/proc/contaminant_volume()
+/datum/reagents/proc/contaminant_volume() as num
 	. = 0
 	for(var/datum/reagent/R as anything in reagent_list)
 		if(istype(R, /datum/reagent/contaminant))
@@ -93,7 +93,7 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 	return grade_of_purity(purity())
 
 /// "Standard 74%", or null when the holder carries no contaminant: what a readout says about the mixture.
-/datum/reagents/proc/purity_summary()
+/datum/reagents/proc/purity_summary() as text
 	if(contaminant_volume() <= 0)
 		return null
 	var/current_purity = purity()

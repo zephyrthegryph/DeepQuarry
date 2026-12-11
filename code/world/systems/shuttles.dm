@@ -194,7 +194,7 @@ SYSTEM_DEF(shuttles)
 /// A shuttle was created and registered with the shuttles system.
 ACTION(observer_shuttle_added, datum/shuttle/shuttle, FIXED, notice = /datum/notice/observer_shuttle_added)
 
-/datum/system/shuttles/proc/initialize_shuttle(shuttle_type)
+/datum/system/shuttles/proc/initialize_shuttle(shuttle_type) as /datum/shuttle
 	var/datum/shuttle/shuttle = shuttle_type
 	if(initial(shuttle.category) != shuttle_type) // Skip if its an "abstract class" datum
 		var/start_tag = shuttle_start_tag(shuttle_type)

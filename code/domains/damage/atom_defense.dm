@@ -96,7 +96,7 @@
 READS_AS(/atom/proc/get_integrity, ATOM_INTEGRITY_KEY)
 
 /// How much integrity the atom is missing (0 when intact). A condition may read it: it stands for ATOM_INTEGRITY_KEY.
-/atom/proc/get_integrity_damage()
+/atom/proc/get_integrity_damage() as num
 	return max(0, max_integrity - get_integrity())
 READS_AS(/atom/proc/get_integrity_damage, ATOM_INTEGRITY_KEY)
 

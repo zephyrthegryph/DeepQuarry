@@ -31,7 +31,7 @@ MSG_DEF(natural_weapon/attack, "You attack %T%!", "%U% attacks %T%!")
 	return (!isnull(A.target) && A.target != A.actor) ? null : MSG(natural_weapon/self)
 
 /// The strike: the target takes a generic attack at the weapon's damage.
-/datum/capability/lib/natural_weapon/proc/strike(datum/act/op/A)
+/datum/capability/lib/natural_weapon/proc/strike(datum/act/op/A) as num
 	var/atom/victim = A.target
 	if(!istype(victim) || QDELETED(victim))
 		return OP_FAILED

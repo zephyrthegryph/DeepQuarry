@@ -92,7 +92,7 @@ CAPABILITIES(/transformation/kitchen)
 			highest_count = count
 			. = rule
 
-/datum/xform/proc/cooking_check_reagents(datum/reagents/avail_reagents, exact = FALSE as num)
+/datum/xform/proc/cooking_check_reagents(datum/reagents/avail_reagents, exact = FALSE as num) as num
 	if(!reagent_takes || !reagent_takes.len)
 		return TRUE
 
@@ -111,7 +111,7 @@ CAPABILITIES(/transformation/kitchen)
 		return FALSE
 	return TRUE
 
-/datum/xform/proc/cooking_check_fruit(obj/container, exact = FALSE as num)
+/datum/xform/proc/cooking_check_fruit(obj/container, exact = FALSE as num) as num
 	if (!fruit_takes || !fruit_takes.len)
 		return TRUE
 
@@ -134,7 +134,7 @@ CAPABILITIES(/transformation/kitchen)
 					break
 	return .
 
-/datum/xform/proc/cooking_check_items(obj/container as obj, exact = FALSE as num)
+/datum/xform/proc/cooking_check_items(obj/container as obj, exact = FALSE as num) as num
 	if(!cook_items || !cook_items.len)
 		return TRUE
 
@@ -175,7 +175,7 @@ CAPABILITIES(/transformation/kitchen)
 	return .
 
 //This is called on individual items within the container.
-/datum/xform/proc/cooking_check_coating(obj/O, exact = FALSE as num)
+/datum/xform/proc/cooking_check_coating(obj/O, exact = FALSE as num) as num
 	if(!istype(O,/obj/item/reagent_containers/food/snacks))
 		return TRUE //Only snacks can be battered
 

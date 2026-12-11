@@ -22,7 +22,7 @@
 			LAZYINITLIST(opportunity_rules_by_event[signal.event_type])
 			opportunity_rules_by_event[signal.event_type] |= rule
 
-/datum/system/contracts/proc/observe_opportunity_event(datum/contract_event/event)
+/datum/system/contracts/proc/observe_opportunity_event(datum/contract_event/event) as num
 	// Machinery initialization and pregame setup can legitimately publish
 	// transient state. They are useful to active contracts in tests, but must
 	// never manufacture live-round opportunities.

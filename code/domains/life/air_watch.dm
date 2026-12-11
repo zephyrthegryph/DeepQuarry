@@ -346,7 +346,7 @@
 	air_watch_add(., CH_GAS_PRESSURE, list(S.hazard_low_pressure, S.warning_low_pressure, S.warning_high_pressure, S.hazard_high_pressure))
 
 /// The body temperature the environment levels are relative to, rounded to a kelvin (a change of it re-arms the watch).
-/mob/living/carbon/human/proc/air_watch_body_reference()
+/mob/living/carbon/human/proc/air_watch_body_reference() as num
 	return round(src.body_temperature(), 1)
 
 /// The atmos-adjacent turfs' air the plume temperature averages (life_environment_plume_temperature()).

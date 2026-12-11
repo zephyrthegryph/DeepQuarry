@@ -173,7 +173,7 @@ PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the w
 #endif
 
 /// Rough bytes: 24 per entry plus the contents of up to 64 sampled values, scaled.
-/datum/shared_cache/proc/approx_bytes()
+/datum/shared_cache/proc/approx_bytes() as num
 	if(!store)
 		resolve_store()
 	var/n = entry_count()
