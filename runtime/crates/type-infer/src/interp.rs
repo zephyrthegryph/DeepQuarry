@@ -2047,7 +2047,9 @@ impl Interp {
             0x2b | 0xcb => {
                 let (args, arglist) = if op == 0x2b { (self.popn(st, m, word(insn, 0) as usize), false) } else { (vec![self.pop(st, m)], true) };
                 let path = self.pop(st, m);
-                let key = (0x2b, path.v, AVal::BOT);
+                // A plan, home or slot dispatcher resolves its calls by its own rules (below), so its key names it; any other proc shares.
+                let own = m.guard.planned.contains(&p) || m.guard.home.contains(&p) || m.guard.slot_sites.contains_key(&p);
+                let key = (if own { (p << 8) | 0x2b } else { 0x2b }, path.v, AVal::BOT);
                 let (t, dynamic) = if let Some((t, d, _)) = self.dyn_targets.get(&key) {
                     (t.clone(), *d)
                 } else {
@@ -2055,6 +2057,11 @@ impl Interp {
                 let mut dynamic = false;
                 if path.v.has(PROC) {
                     match path.v.p {
+                        ANY if m.guard.planned.contains(&p) => {
+                            // A plan dispatcher's slot or slot field (`PLANNED_CALL()`): the proc_slots lint proves it holds a proc the
+                            // program names, so it is one of those, whatever the analysis lost on the way.
+                            t.extend(m.taken_procs.iter().copied());
+                        }
                         ANY => {
                             // A proc value the analysis lost (`text2path()`, an unknown field): any proc.
                             t.extend(m.all_procs.iter().copied());
@@ -2127,7 +2134,8 @@ impl Interp {
                 let (args, arglist) = if op == 0xb5 { (self.popn(st, m, word(insn, 0) as usize), false) } else { (vec![self.pop(st, m)], true) };
                 let name = self.pop(st, m);
                 let obj = self.pop(st, m);
-                let key = (0xb5, name.v, obj.v);
+                let own = m.guard.planned.contains(&p) || m.guard.home.contains(&p) || m.guard.slot_sites.contains_key(&p);
+                let key = (if own { (p << 8) | 0xb5 } else { 0xb5 }, name.v, obj.v);
                 let (t, dynamic, host) = if let Some((t, d, h)) = self.dyn_targets.get(&key) {
                     (t.clone(), *d, *h)
                 } else {
@@ -2136,6 +2144,11 @@ impl Interp {
                 let mut host = false;
                 if name.v.has(PROC) {
                     match name.v.p {
+                        ANY if m.guard.planned.contains(&p) => {
+                            // A plan dispatcher's slot or slot field (`PLANNED_CALL()`): the proc_slots lint proves it holds a proc the
+                            // program names, so it is one of those, whatever the analysis lost on the way.
+                            t.extend(m.taken_procs.iter().copied());
+                        }
                         ANY => {
                             // A proc value the analysis lost (`text2path()`, an unknown field): any proc.
                             t.extend(m.all_procs.iter().copied());
