@@ -18,9 +18,9 @@
 	var/obj/machinery/chem_hot_plate/plate = allocate(/obj/machinery/chem_hot_plate, get_step(T, EAST))
 	var/released = SSinput.held_total
 
-	with_actor(user, plate, TYPE_PROC_REF(/atom, Click), list(plate.loc, "mapwindow.map", "right=1"))
+	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(plate, plate.loc, "mapwindow.map", "right=1"))
 	TEST_ASSERT_NOTNULL(cell_grid_view_of(plate, user), "a right click opens the plate's grid at once")
-	with_actor(user, plate, TYPE_PROC_REF(/atom, Click), list(plate.loc, "mapwindow.map", "right=1"))
+	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(plate, plate.loc, "mapwindow.map", "right=1"))
 	TEST_ASSERT_NULL(cell_grid_view_of(plate, user), "a second right click closes it")
 	TEST_ASSERT(user.s_active != plate, "and the viewer is no longer looking into it")
 	var/menus = 0
@@ -30,9 +30,9 @@
 	TEST_ASSERT_EQUAL(menus, 0, "the right click was the plate's own: the click router never saw it")
 
 	// A double click and an alt-click open nothing.
-	with_actor(user, plate, TYPE_PROC_REF(/atom, DblClick), list(plate.loc, "mapwindow.map", "left=1"))
+	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_DblClick), list(plate, plate.loc, "mapwindow.map", "left=1"))
 	TEST_ASSERT_NULL(cell_grid_view_of(plate, user), "a double click does not open the plate's grid")
-	with_actor(user, plate, TYPE_PROC_REF(/atom, Click), list(plate.loc, "mapwindow.map", "left=1;alt=1"))
+	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(plate, plate.loc, "mapwindow.map", "left=1;alt=1"))
 	TEST_ASSERT_NULL(cell_grid_view_of(plate, user), "nor does an alt-click")
 	TEST_ASSERT(!input_click_waits_for_double(plate, "left=1"), "a plain click on the plate is not held for a double click")
 	TEST_ASSERT_EQUAL(SSinput.held_total, released, "no click was held")
@@ -40,16 +40,16 @@
 	// A carried storage toggles the same way.
 	var/obj/item/storage/box/B = cell_box(T, 2, 2)
 	user.put_in_active_hand(B)
-	with_actor(user, B, TYPE_PROC_REF(/atom, Click), list(null, "mapwindow.map", "right=1"))
+	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(B, null, "mapwindow.map", "right=1"))
 	TEST_ASSERT_NOTNULL(cell_grid_view_of(B, user), "a right click opens a carried box")
-	with_actor(user, B, TYPE_PROC_REF(/atom, Click), list(null, "mapwindow.map", "right=1"))
+	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(B, null, "mapwindow.map", "right=1"))
 	TEST_ASSERT_NULL(cell_grid_view_of(B, user), "and a second one closes it")
 	TEST_ASSERT_EQUAL(B.loc, user, "the box stays in the hand")
-	with_actor(user, B, TYPE_PROC_REF(/atom, Click), list(null, "mapwindow.map", "left=1"))
-	with_actor(user, B, TYPE_PROC_REF(/atom, DblClick), list(null, "mapwindow.map", "left=1"))
+	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(B, null, "mapwindow.map", "left=1"))
+	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_DblClick), list(B, null, "mapwindow.map", "left=1"))
 	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
 	TEST_ASSERT_NULL(cell_grid_view_of(B, user), "a double click does not open a box")
-	with_actor(user, B, TYPE_PROC_REF(/atom, Click), list(null, "mapwindow.map", "left=1;alt=1"))
+	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(B, null, "mapwindow.map", "left=1;alt=1"))
 	TEST_ASSERT_NULL(cell_grid_view_of(B, user), "nor does an alt-click")
 	TEST_ASSERT_EQUAL(SSinput.held_total, released, "and nothing was held")
 	input_force_room(null)
@@ -296,7 +296,7 @@
 	TEST_ASSERT_NOTNULL(V, "the box's grid is open")
 	var/atom/movable/screen/grid_cell/cell = grid_cell_at(V, 1, 1)
 	var/rot_before = V.held_rotation()
-	with_actor(H, cell, TYPE_PROC_REF(/atom, Click), list(null, "mapwindow.map", "right=1;icon-x=16;icon-y=16"))
+	with_actor(H, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(cell, null, "mapwindow.map", "right=1;icon-x=16;icon-y=16"))
 	TEST_ASSERT_NOTNULL(cell_grid_view_of(open_box, H), "a right click over a cell with a thing in hand leaves the grid open")
 	TEST_ASSERT(V.held_rotation() != rot_before, "and turns the thing")
 	TEST_ASSERT_EQUAL(turnable.loc, H, "without putting it in")
@@ -304,7 +304,7 @@
 
 	// A single click on a bag with a thing in hand puts it in at once.
 	var/obj/item/storage/box/put_box = cell_box(get_step(T, NORTH), 3, 3)
-	with_actor(H, put_box, TYPE_PROC_REF(/atom, Click), list(put_box.loc, "mapwindow.map", "left=1"))
+	with_actor(H, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(put_box, put_box.loc, "mapwindow.map", "left=1"))
 	TEST_ASSERT_EQUAL(turnable.loc, put_box, "a single click puts the held thing in with no time passing")
 	TEST_ASSERT_EQUAL(SSinput.held_total, held_before, "and was not held")
 	qdel(slot)
@@ -313,5 +313,5 @@
 
 /// One right click as a client sends it (the click itself; nothing follows it).
 /datum/unit_test/proc/right_click(mob/user, atom/target, location)
-	with_actor(user, target, TYPE_PROC_REF(/atom, Click), list(location, "mapwindow.map", "right=1"))
+	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(target, location, "mapwindow.map", "right=1"))
 	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)

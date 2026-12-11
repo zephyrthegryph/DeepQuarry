@@ -18,7 +18,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/km_synthetic)
 
 /// `user` clicks `target` as if a client had: /atom/Click under its own usr. The user is restored after.
 /proc/km_synthetic_click(mob/user, atom/target)
-	with_actor(user, target, TYPE_PROC_REF(/atom, Click), list(get_turf(target), "mapwindow.map", ""))
+	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(target, get_turf(target), "mapwindow.map", ""))
 
 /// A no-op input in the synthetic lane.
 /datum/input_event/synthetic
@@ -37,3 +37,27 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/km_synthetic)
 	input_force_room(FALSE)
 	input_submit(new /datum/input_event/synthetic)
 	input_force_room(null)
+
+// BYOND's own input procs of an atom, as global procs a test runs under with_actor(): a builtin /atom proc is not a proc reference the
+// native compiler captures (TYPE_PROC_REF(/atom, Click)), a global proc is.
+/proc/test_input_Click(atom/A, location, control, params)
+	return A.Click(location, control, params)
+
+/proc/test_input_DblClick(atom/A, location, control, params)
+	return A.DblClick(location, control, params)
+
+/proc/test_input_MouseEntered(atom/A, location, control, params)
+	return A.MouseEntered(location, control, params)
+
+/proc/test_input_MouseExited(atom/A, location, control, params)
+	return A.MouseExited(location, control, params)
+
+/proc/test_input_MouseDown(atom/A, location, control, params)
+	return A.MouseDown(location, control, params)
+
+/proc/test_input_MouseDrop(atom/A, over, src_location, over_location, src_control, over_control, params)
+	return A.MouseDrop(over, src_location, over_location, src_control, over_control, params)
+
+/proc/test_input_MouseWheel(atom/A, delta_x, delta_y, location, control, params)
+	return A.MouseWheel(delta_x, delta_y, location, control, params)
+
