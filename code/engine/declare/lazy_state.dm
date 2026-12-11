@@ -242,7 +242,7 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 /proc/lazy_field_read(datum/D, list/row, field)
 	var/datum/S = lazy_row_peek(D, row)
 	if(S && hascall(S, field))
-		return call_named(S, field) // a weak reference field: the datum it names
+		return weak_get(S.get_var_by_name(field)) // a weak reference field holds a handle: the datum it names (its accessor reads the same)
 	return S ? S.get_var_by_name(field) : lazy_state_defaults(row[3])[field]
 
 /// Writes field `field` of the state `row` names on `D` (null is the default), through the feature's write proc: no state is made for a default value.
