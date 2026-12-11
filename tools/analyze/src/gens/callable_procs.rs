@@ -384,7 +384,7 @@ impl Generator for CallableProcs {
         out.line("/proc/planned_dispatchers()");
         out.line(format!("	return list({})", planned.join(", ")));
         out.blank();
-        out.doc("The slot dispatchers, each with "<its proc-ref slot's position>:<its receiver's position, 0 for the calling proc's src>:<the positions of the arguments it passes, * for all after the slot>" (tools/analyze/src/gens/callable_procs.rs): their call is modelled at each call site. Read only by runtime/crates/type-infer.");
+        out.doc("The slot dispatchers, each with `<its proc-ref slot's position>:<its receiver's position, 0 for the calling proc's src>:<the positions of the arguments it passes, * for all after the slot>` (tools/analyze/src/gens/callable_procs.rs): their call is modelled at each call site. Read only by runtime/crates/type-infer.");
         out.line("/proc/slot_dispatchers()");
         out.line(format!("	return list({})", slot_sites.iter().map(|(p, i, r, a)| format!("{p}, \"{i}:{r}:{}\"", a.as_ref().map_or("*".to_string(), |v| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")))).collect::<Vec<_>>().join(", ")));
         out.blank();
