@@ -164,8 +164,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 		stack_trace("sequence [name]: [msg]")
 
 /// The shared definition of sequence type `path` (built on first use; safe before the globals exist).
-/proc/sequence_def(path)
-	RETURN_TYPE(/datum/sequence)
+/proc/sequence_def(path) as /datum/sequence
 	// A memoized per-type table built once on first call
 	var/static/list/defs = list()
 	var/datum/sequence/S = defs[path]
@@ -181,8 +180,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 	return S
 
 /// Every sequence built so far, by idx.
-/proc/sequence_all()
-	RETURN_TYPE(/list)
+/proc/sequence_all() as /list
 	// ALLOW(sys_static_getter): a memoized per-type table built once on first call
 	var/static/list/all = list()
 	return all
@@ -606,8 +604,7 @@ CAPABILITIES(/datum/work_item/sequence)
 
 /// Starts `E` on sequence `path`: its table is composed, every step is awake, and it joins the sweep (when relevant).
 /// Returns its state. Idempotent.
-/proc/seq_start(datum/E, path)
-	RETURN_TYPE(/datum/seq_state)
+/proc/seq_start(datum/E, path) as /datum/seq_state
 	if(!E || QDELETED(E))
 		return null
 	var/datum/sequence/seq = sequence_def(path)

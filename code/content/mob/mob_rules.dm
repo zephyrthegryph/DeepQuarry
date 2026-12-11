@@ -8,8 +8,7 @@
 
 STATIC_ENTRY(mob_rules)
 
-/proc/mob_rules(universal_understand = null, forced_psay = null, vent_crawl_time = null, faction = null)
-	RETURN_TYPE(/datum/entry)
+/proc/mob_rules(universal_understand = null, forced_psay = null, vent_crawl_time = null, faction = null) as /datum/entry
 	return entry_make(ENTRY_MOB_RULES, null, list("universal_understand" = universal_understand, "forced_psay" = forced_psay, "vent_crawl_time" = vent_crawl_time, "faction" = faction))
 
 /datum/type_trait/mob_rules

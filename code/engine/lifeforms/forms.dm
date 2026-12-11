@@ -77,8 +77,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_plan)
 	var/destroy = FALSE as num
 
 /// The lifeform plan of D's type (built on first use).
-/proc/lifeform_plan_of(datum/D)
-	RETURN_TYPE(/datum/lifeform_plan)
+/proc/lifeform_plan_of(datum/D) as /datum/lifeform_plan
 	if(!lifeform_plans)
 		lifeform_plans = list()
 	var/datum/lifeform_plan/P = lifeform_plans[D.type]

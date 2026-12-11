@@ -50,8 +50,7 @@ CAPABILITY_DEF(glass_purification, CAP_GLASS_PURIFICATION, key = NONE)
 	return funnel ? null : /datum/msg/req_failed
 
 /// The filter in the funnel on the mouth, or null: what everything poured in passes through.
-/obj/item/reagent_containers/glass/proc/funnel_filter()
-	RETURN_TYPE(/obj/item/chem_filter)
+/obj/item/reagent_containers/glass/proc/funnel_filter() as /obj/item/chem_filter
 	return funnel?.filter
 
 /obj/item/reagent_containers/glass/proc/funnel_attached(datum/act/op/A)

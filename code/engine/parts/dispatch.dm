@@ -67,8 +67,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 
 /// The compiled resolution of a gestured input, or null when the compiled path does not take it (the caller resolves it with op_resolve()). Its
 /// survivors are made as op_resolution_winner() and op_resolution_next() walk it.
-/proc/op_click_resolution(mob/actor, atom/target, obj/held, origin, authority, gesture)
-	RETURN_TYPE(/datum/op_resolution)
+/proc/op_click_resolution(mob/actor, atom/target, obj/held, origin, authority, gesture) as /datum/op_resolution
 	if(isnull(gesture) || origin == ORIGIN_SYSTEM || origin == ORIGIN_MENU || GLOB.op_resolver_legacy)
 		return null
 	if(actor_gate_reason(actor, origin, authority))
@@ -80,8 +79,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 	return R
 
 /// The compiled resolution itself. `whole`: every survivor made a record in R.ordered at once (the parity check's copy).
-/proc/op_click_build(mob/actor, atom/target, obj/held, origin, authority, gesture, whole = FALSE)
-	RETURN_TYPE(/datum/op_resolution)
+/proc/op_click_build(mob/actor, atom/target, obj/held, origin, authority, gesture, whole = FALSE) as /datum/op_resolution
 	var/datum/op_resolution/R = op_resolution_new(actor, target, held, origin, authority, gesture)
 	R.fast = TRUE
 	R.fast_rows = list()
@@ -300,8 +298,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 		R.fast_row_providers[slots[k]] = providers[k]
 
 /// The record of compiled survivor `k`: what op_begin(), the pass-2 tests and a decline chain read.
-/proc/op_fast_cand(datum/op_resolution/R, k as num)
-	RETURN_TYPE(/datum/op_cand)
+/proc/op_fast_cand(datum/op_resolution/R, k as num) as /datum/op_cand
 	var/list/entry = R.fast_rows[k]
 	var/side = R.fast_row_sides[k]
 	var/datum/op_cand/C = op_cand_make(entry[FAST_PLAN], entry[FAST_BINDING], op_fast_holder(R, side), side, entry[FAST_ACTIVATION], entry[FAST_SEQ])
@@ -394,12 +391,10 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 
 /// The winner among R's compiled survivors (op_resolution_winner() over the flat rows, made as it goes): a record of the one that wins. The same
 /// rule: the first whose when() holds and whose path is open, a blocked one set aside for a later one that answers the same input.
-/proc/op_fast_winner(datum/op_resolution/R)
-	RETURN_TYPE(/datum/op_cand)
+/proc/op_fast_winner(datum/op_resolution/R) as /datum/op_cand
 	return op_fast_walk(R, GLOBAL_PROC_REF(op_fast_winner_walk))
 
-/proc/op_fast_winner_walk(datum/op_resolution/R, datum/op_cand/unused)
-	RETURN_TYPE(/datum/op_cand)
+/proc/op_fast_winner_walk(datum/op_resolution/R, datum/op_cand/unused) as /datum/op_cand
 	var/set_aside = 0
 	var/k = 0
 	while(TRUE)
@@ -421,12 +416,10 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 	return set_aside ? op_fast_cand(R, set_aside) : null
 
 /// The compiled survivor after `after` whose when() conditions hold, as a record, or null.
-/proc/op_fast_next(datum/op_resolution/R, datum/op_cand/after)
-	RETURN_TYPE(/datum/op_cand)
+/proc/op_fast_next(datum/op_resolution/R, datum/op_cand/after) as /datum/op_cand
 	return op_fast_walk(R, GLOBAL_PROC_REF(op_fast_next_walk), after)
 
-/proc/op_fast_next_walk(datum/op_resolution/R, datum/op_cand/after)
-	RETURN_TYPE(/datum/op_cand)
+/proc/op_fast_next_walk(datum/op_resolution/R, datum/op_cand/after) as /datum/op_cand
 	var/k = after.fast_index
 	while(TRUE)
 		k++
@@ -436,8 +429,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 			return op_fast_cand(R, k)
 
 /// The candidate after `after` in R's order whose when() conditions hold, or null; a compiled resolution makes more of its order as it goes.
-/proc/op_resolution_next(datum/op_resolution/R, datum/op_cand/after)
-	RETURN_TYPE(/datum/op_cand)
+/proc/op_resolution_next(datum/op_resolution/R, datum/op_cand/after) as /datum/op_cand
 	if(R.fast_rows && after.fast_index)
 		return op_fast_next(R, after)
 	var/seen = FALSE

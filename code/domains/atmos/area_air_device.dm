@@ -62,8 +62,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	area_air_leave(A.holder)
 
 /// The device record of `holder`, or null.
-/proc/area_air_data(datum/holder, create = TRUE)
-	RETURN_TYPE(/datum/cap_data/area_air_device)
+/proc/area_air_data(datum/holder, create = TRUE) as /datum/cap_data/area_air_device
 	var/datum/activation/act = cap_activation(holder, CAP_AREA_AIR_DEVICE, null, create)
 	return act ? activation_data(act) : null
 

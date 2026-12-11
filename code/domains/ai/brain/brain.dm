@@ -136,8 +136,7 @@ CAPABILITIES(/datum/ai_brain)
 	manage_processing(0)
 	return ..()
 
-/datum/ai_brain/proc/get_owner()
-	RETURN_TYPE(/mob/living)
+/datum/ai_brain/proc/get_owner() as /mob/living
 	return holder
 
 /datum/ai_brain/proc/get_leader()

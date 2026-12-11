@@ -34,8 +34,7 @@
 
 /// The entry engine of a declaration kind (owns_one, ref_many, ...), or null. A static, not a GLOB list: a global datum made while the
 /// globals are still being built (the underwear catalog's rel_add()) compiles its table through here, before a GLOB list is made.
-/proc/entry_engine_for(kind)
-	RETURN_TYPE(/datum/entry_engine)
+/proc/entry_engine_for(kind) as /datum/entry_engine
 	var/static/list/engines
 	if(!engines)
 		engines = list()
@@ -156,8 +155,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
  * grants() effect running under an activation passes it): the child ends with its parent, however the parent ends.
  * A `what` that is not an engine capability (a verb path, a bit) is the legacy grant of code/engine/change/state.dm.
  */
-/proc/grant(datum/holder, what, source, lasts, bound = FALSE, datum/activation/parent = null)
-	RETURN_TYPE(/datum/activation)
+/proc/grant(datum/holder, what, source, lasts, bound = FALSE, datum/activation/parent = null) as /datum/activation
 	// A client is not a datum: its grants (verbs, admin verbs) live on its /datum/client_verbs holder.
 	if(istype(holder, /client))
 		holder = verb_grant_target(holder)
@@ -414,8 +412,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 			. += A
 
 /// The winning activation of a BEST or UNIQUE capability (the first running one), or null.
-/proc/winning_activation(datum/holder, cap_id, selector)
-	RETURN_TYPE(/datum/activation)
+/proc/winning_activation(datum/holder, cap_id, selector) as /datum/activation
 	var/list/running = running_activations(holder, cap_id, selector)
 	return length(running) ? running[1] : null
 
@@ -488,15 +485,13 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 
 /// The typed per-activation data of A, made on first use (the capability's data type, section 11). The legacy form
 /// cap_data(holder, capability) of the datum capabilities keeps working: a first argument that is no activation is that call.
-/proc/cap_data(datum/A, datum/capability/C)
-	RETURN_TYPE(/datum)
+/proc/cap_data(datum/A, datum/capability/C) as /datum
 	if(!istype(A, /datum/activation))
 		return capability_instance_data(A, C)
 	var/datum/activation/act = A
 	return activation_data(act)
 
-/proc/activation_data(datum/activation/A)
-	RETURN_TYPE(/datum/cap_data)
+/proc/activation_data(datum/activation/A) as /datum/cap_data
 	if(!A.data)
 		var/data_type = A.def.cap_data_type()
 		if(data_type)

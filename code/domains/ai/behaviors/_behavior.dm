@@ -30,8 +30,7 @@
 
 GLOBAL_LIST_EMPTY(behaviors)
 
-/proc/get_behavior(type)
-	RETURN_TYPE(/datum/ai_behavior)
+/proc/get_behavior(type) as /datum/ai_behavior
 	. = GLOB.behaviors[type]
 	if(!.)
 		. = new type()

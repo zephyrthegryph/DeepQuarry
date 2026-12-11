@@ -34,8 +34,7 @@ STATIC_ENTRY(loot_search)
 /loot
 	abstract_type = /loot
 
-/proc/loot(table = null, count = null, chance = null, all = null, hook = null, per_round = null, unlucky = null, uncommon = null, rare = null, gamma_chance = null, depletion = null, repeat_search = null)
-	RETURN_TYPE(/datum/entry)
+/proc/loot(table = null, count = null, chance = null, all = null, hook = null, per_round = null, unlucky = null, uncommon = null, rare = null, gamma_chance = null, depletion = null, repeat_search = null) as /datum/entry
 	return entry_make(ENTRY_LOOT, null, list("table" = table, "count" = count, "chance" = chance, "all" = all, "hook" = hook, "per_round" = per_round, \
 		"unlucky" = unlucky, "uncommon" = uncommon, "rare" = rare, "gamma_chance" = gamma_chance, "depletion" = depletion, "repeat_search" = repeat_search))
 
@@ -65,8 +64,7 @@ STATIC_ENTRY(loot_search)
 
 /// loot_search(table = /loot/x, wake_chance = 0): the pile type searches `table` (a pure table or a spawner with a loot entry); `wake_chance` percent of the
 /// time a raccoon jumps out when it yields something.
-/proc/loot_search(table = null, wake_chance = null)
-	RETURN_TYPE(/datum/entry)
+/proc/loot_search(table = null, wake_chance = null) as /datum/entry
 	return entry_make(ENTRY_LOOT_SEARCH, null, list("table" = table, "wake_chance" = wake_chance))
 
 /// What a configure(kind(...)) leaves: the inherited arguments, with the ones `changes` names (non-null) replaced. `groups` are the argument names that

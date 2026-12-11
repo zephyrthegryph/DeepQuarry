@@ -90,8 +90,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/property_environment)
 /datum/property_environment/proc/validate_rules()
 	return null
 
-/proc/property_environment()
-	RETURN_TYPE(/datum/property_environment)
+/proc/property_environment() as /datum/property_environment
 	if(!GLOB.property_environment)
 		GLOB.property_environment = new /datum/property_environment
 	return GLOB.property_environment

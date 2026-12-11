@@ -634,8 +634,7 @@ CAPABILITIES(/datum/system/input)
 /// The input event being resolved right now: the player's click, drag, menu pick, window action, ... whose handling is running in this
 /// call stack, or null (a timer, a Life step, an AI, server code). Code that must act on "what the player just did" later (replay it after
 /// an answer, code/content/vore/prefs/pref_ask.dm) reads it here. Reads only.
-/proc/input_resolving()
-	RETURN_TYPE(/datum/input_event)
+/proc/input_resolving() as /datum/input_event
 	return SSinput?.resolving
 
 /// BYOND's Click (code/engine/kernel/entry.dm): a plain click on an atom that tells a double click apart is held for INPUT_DOUBLE_CLICK_WINDOW
@@ -1192,8 +1191,7 @@ CAPABILITIES(/datum/system/input)
 
 /// Resolves a click through the input inbox as origin `origin` would, and returns the op's /datum/op_result (null outcome
 /// while it waits), or null when nothing resolved (queued, dropped, or E2's resolver is not there yet).
-/proc/inbox_click(mob/actor, atom/target, atom/movable/held, gesture as text, origin)
-	RETURN_TYPE(/datum/op_result)
+/proc/inbox_click(mob/actor, atom/target, atom/movable/held, gesture as text, origin) as /datum/op_result
 	var/datum/input_event/click/E = new(actor, target, null, "mapwindow.map", input_params_for(gesture))
 	E.driven = TRUE
 	E.origin = origin || ORIGIN_CLICK
@@ -1203,16 +1201,14 @@ CAPABILITIES(/datum/system/input)
 	return E.result
 
 /// Drags `dragged` onto `over` through the input inbox as a player's drag would: the target's ops see it as the held atom. Returns the op's /datum/op_result.
-/proc/inbox_drag(mob/actor, atom/dragged, atom/over)
-	RETURN_TYPE(/datum/op_result)
+/proc/inbox_drag(mob/actor, atom/dragged, atom/over) as /datum/op_result
 	var/datum/input_event/drag/E = new(actor, dragged, over)
 	E.driven = TRUE
 	input_submit(E)
 	return E.result
 
 /// Presses a window button: the args cross the schema boundary, the op's ui_act() binding matches. Returns the op's /datum/op_result.
-/proc/inbox_ui(mob/actor, datum/window, action, list/args)
-	RETURN_TYPE(/datum/op_result)
+/proc/inbox_ui(mob/actor, datum/window, action, list/args) as /datum/op_result
 	var/datum/input_event/ui_act/E = new(actor, null, action, args)
 	E.driven = TRUE
 	E.window = window // ALLOW(ownership): a transient input record: the inbox drops it once resolved, and a relation would allocate an scheduler record per input
@@ -1221,16 +1217,14 @@ CAPABILITIES(/datum/system/input)
 
 /// Follows a topic link through the input inbox as a player's href would: the op of `holder` that names the href runs, origin ORIGIN_UI. Returns its
 /// /datum/op_result, or null when no op names it.
-/proc/inbox_topic(mob/actor, datum/holder, list/href_list)
-	RETURN_TYPE(/datum/op_result)
+/proc/inbox_topic(mob/actor, datum/holder, list/href_list) as /datum/op_result
 	var/datum/input_event/topic/E = new(actor, holder, list2params(href_list), href_list)
 	E.driven = TRUE
 	input_submit(E)
 	return E.result
 
 /// Picks an op by key from a target's menu (origin ORIGIN_MENU), with `held` as the held item. Returns the op's /datum/op_result.
-/proc/inbox_menu(mob/actor, atom/target, op_key, atom/movable/held)
-	RETURN_TYPE(/datum/op_result)
+/proc/inbox_menu(mob/actor, atom/target, op_key, atom/movable/held) as /datum/op_result
 	var/datum/input_event/menu/E = new(actor, target, op_key, held)
 	E.driven = TRUE
 	input_submit(E)

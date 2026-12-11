@@ -78,14 +78,12 @@ CAPABILITIES(/datum/scheduler_record)
 
 /// The entity this record belongs to, or null once its teardown ended. Resolved while the entity is being deleted too (handle_get() reads such a datum as
 /// null): the destroy transaction's hooks, on_stop() and the timers' clearing still need the owner they are tearing down.
-/datum/scheduler_record/proc/owner()
-	RETURN_TYPE(/datum)
+/datum/scheduler_record/proc/owner() as /datum
 	return sched_resolve(owner_h)
 
 /// The datum slot-and-generation handle `h` names, also while it is being deleted (handle_get() reads such a datum as null, but the engine's own
 /// lists must reach a dying entity to clear what names it), or null once its slot is released. Not for anything outside the engine's teardown paths.
-/proc/sched_resolve(h)
-	RETURN_TYPE(/datum)
+/proc/sched_resolve(h) as /datum
 	READS_FROM() // identity bookkeeping, not reactive state
 	if(!isnum(h) || !h)
 		return null

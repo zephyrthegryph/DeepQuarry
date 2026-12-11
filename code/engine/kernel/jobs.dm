@@ -29,8 +29,7 @@ CAPABILITIES(/datum/kernel_job)
 	ref_one(nameof(owner)) // a deleted owner clears it, and the job is dropped at its next run
 
 /// Starts a chunked job. Returns the job, or null when the owner is already gone. The first step runs on the next kernel pass.
-/proc/job(datum/owner, step, budget = 10, then = null)
-	RETURN_TYPE(/datum/kernel_job)
+/proc/job(datum/owner, step, budget = 10, then = null) as /datum/kernel_job
 	if(!owner || QDELETED(owner))
 		return null
 	var/datum/kernel_job/J = new

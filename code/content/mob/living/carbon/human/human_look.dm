@@ -46,8 +46,7 @@
 
 /// The human's layers as a list of TOTAL_LAYERS entries (an image, a list of images, or null), indexed by the *_LAYER defines. `look`
 /// is the draw's builder (null for a reader outside a draw): the items read are watched through it.
-/mob/living/carbon/human/proc/look_layers(datum/look/look, list/body_image)
-	RETURN_TYPE(/list)
+/mob/living/carbon/human/proc/look_layers(datum/look/look, list/body_image) as /list
 	. = new /list(TOTAL_LAYERS)
 	var/datum/look/drawing = look // null for a reader outside a draw: a bake it needs is then asked for at once
 	if(!look)
@@ -100,8 +99,7 @@
 
 
 /// The human's layers as one flat list of images (look_layers()), less the layer indices in `discarded`.
-/mob/living/carbon/human/proc/look_layer_images(list/discarded)
-	RETURN_TYPE(/list)
+/mob/living/carbon/human/proc/look_layer_images(list/discarded) as /list
 	. = list()
 	var/list/layers = look_layers()
 	for(var/index in 1 to TOTAL_LAYERS)
@@ -194,8 +192,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 
 /// The eyes organ in whichever attached limb holds it (the head, for nearly every body), or null. Each limb's organ slot is read through the
 /// draw, so an eye taken out or put in redraws the human, and the eyes found are watched.
-/mob/living/carbon/human/proc/eyes_organ(datum/look/look)
-	RETURN_TYPE(/obj/item/organ/internal/eyes)
+/mob/living/carbon/human/proc/eyes_organ(datum/look/look) as /obj/item/organ/internal/eyes
 	for(var/obj/item/organ/external/E as anything in organs)
 		for(var/obj/item/organ/internal/eyes/eyes in look.things_in(E, SLOT_ID_PART_ORGANS, /obj/item/organ/internal/eyes))
 			if(eyes.organ_tag == O_EYES)
@@ -768,7 +765,8 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 /// Which of the ten idle loops (`<tail>_idle0` to `<tail>_idle9`, same frames at shifted delays) this human's animated species tail
 /// plays until an emote picks another: fixed per mob, so a crowd does not wag in step, and the same on every redraw.
 /mob/living/carbon/human/proc/tail_idle_variant()
-	return hex2num(copytext(md5("ef[src]"), 1, 3)) % 10
+	return hex2num(copytext(md5("
+ef[src]"), 1, 3)) % 10
 
 /// A custom or prosthetic tail's image at `layer`, or null.
 /// `dirs`: only those facings are drawn (tail_part()); null draws every facing.

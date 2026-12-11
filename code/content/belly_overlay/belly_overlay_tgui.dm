@@ -190,8 +190,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 	return window
 
 /// The mob's belly overlay window (LK_BELLY_OVERLAY, gone with the mob), or null.
-/mob/proc/belly_overlay_window()
-	RETURN_TYPE(/datum/belly_overlay_tgui)
+/mob/proc/belly_overlay_window() as /datum/belly_overlay_tgui
 	return link_get(src, LK_BELLY_OVERLAY)
 
 

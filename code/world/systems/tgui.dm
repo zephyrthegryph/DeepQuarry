@@ -499,8 +499,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return datum/tgui The found UI.
  */
-/datum/system/tgui/proc/get_open_ui(mob/user, datum/src_object)
-	RETURN_TYPE(/datum/tgui)
+/datum/system/tgui/proc/get_open_ui(mob/user, datum/src_object) as /datum/tgui
 	// No UIs opened for this src_object
 	if(!LAZYLEN(src_object?.open_tguis))
 		return null
@@ -714,8 +713,7 @@ CAPABILITIES(/datum/system/tgui)
 // ---- Modals of host datums (code/modules/tgui/modal.dm): the one place that touches `modals` ----
 
 /// The modal `host` shows now, or null.
-/proc/tgui_modal_current(datum/host)
-	RETURN_TYPE(/datum/tgui_modal)
+/proc/tgui_modal_current(datum/host) as /datum/tgui_modal
 	return ALAZYACCESS(SStgui.modals, entity_handle_of(host))
 
 /// Takes `host`'s modal out of SStgui without disposing of it.

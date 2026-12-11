@@ -109,9 +109,8 @@
 	return factors && (!isnull(factors[STAT_SCALE_MULT_X]) || !isnull(factors[STAT_SCALE_MULT_Y]))
 
 /// The shared definition for `path`.
-/proc/body_effect_def(path)
+/proc/body_effect_def(path) as /datum/body_effect
 	READS_FROM()
-	RETURN_TYPE(/datum/body_effect)
 	var/static/list/defs = list()
 	var/datum/body_effect/def = defs[path]
 	if(!def)
@@ -129,8 +128,7 @@
 // Body effect type -> per-application state (anything the definition keeps): lazy state field body_effect_data (a list).
 
 /// type -> stacks for every body effect on the mob (read only; empty list when none).
-/mob/living/proc/body_effects()
-	RETURN_TYPE(/list)
+/mob/living/proc/body_effects() as /list
 	var/static/list/none = list()
 	return stat_value(src, STAT_BODY_EFFECT_COUNTS) || none
 

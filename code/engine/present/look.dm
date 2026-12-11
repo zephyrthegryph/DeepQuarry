@@ -34,8 +34,7 @@
 	return T.look_layers_known
 
 /// The names of the layers that are part of `holder`'s look now, in order, each once.
-/proc/look_layers_of(datum/holder)
-	RETURN_TYPE(/list)
+/proc/look_layers_of(datum/holder) as /list
 	if(!holder || QDELETED(holder))
 		return list()
 	return look_layer_rows_read(holder)[1]
@@ -43,8 +42,7 @@
 /// One walk of the holder's look_layer() rows (its table's, then each running granted definition's): list(layer names in order, each once; the glow
 /// of the last look_glow() row that holds, or null). A draw reads both from one walk, with no row record made per entry; each row is evaluated in a
 /// context of its own, as look_layers_of() and look_glow_of() do.
-/proc/look_layer_rows_read(datum/holder)
-	RETURN_TYPE(/list)
+/proc/look_layer_rows_read(datum/holder) as /list
 	var/list/names = list()
 	var/list/glow = null
 	var/datum/type_table/T = table_of(holder)

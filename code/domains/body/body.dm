@@ -219,8 +219,7 @@
 
 /// Find-or-create: the canonical way code gives a body an affliction.
 /// Idempotent per (type, location). Returns the affliction.
-/datum/body/proc/afflict(affliction_type, location = null, severity = 0)
-	RETURN_TYPE(/datum/affliction)
+/datum/body/proc/afflict(affliction_type, location = null, severity = 0) as /datum/affliction
 	if(!ispath(affliction_type, /datum/affliction))
 		return null
 	var/datum/affliction/proto = proto_of(affliction_type)

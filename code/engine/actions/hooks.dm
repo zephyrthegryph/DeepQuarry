@@ -128,8 +128,7 @@ GLOBAL_LIST_EMPTY(hook_caps_interned)
 /// hook_capability_of() calls answered from the pool, and the ones that built a definition (the boot log prints both).
 GLOBAL_VAR_INIT(hook_caps_reused, 0)
 
-/proc/hook_capability_of(list/entries, on_listener as num)
-	RETURN_TYPE(/datum/capability/hook)
+/proc/hook_capability_of(list/entries, on_listener as num) as /datum/capability/hook
 	var/list/sigs = list()
 	for(var/datum/entry/E in entries)
 		sigs += E.sig
@@ -437,8 +436,7 @@ GLOBAL_VAR_INIT(observe_shapes_reused, 0)
 
 /// The hooks that apply to `act_type` on holder now: the static plan's and the live activations', each list in order. A hook of a shadowed or
 /// dead activation is left out; a static hook of a capability that has activations on the holder is represented by them.
-/proc/act_plan_for(datum/holder, act_type)
-	RETURN_TYPE(/datum/act_plan)
+/proc/act_plan_for(datum/holder, act_type) as /datum/act_plan
 	var/datum/act_plan/P = new
 	var/datum/type_table/T = table_of(holder)
 	var/static_plan = act_plan_static(T, act_type)

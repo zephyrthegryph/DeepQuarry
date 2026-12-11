@@ -103,8 +103,7 @@ GLOBAL_VAR(part_reparenting) //: any
 
 /// The mob whose body this part is in: the human it serves (owner), or, for a body that serves none (a larva, a butchery animal; see
 /// part_owner()), the mob whose slot it sits in. Null for a part in no body.
-/obj/item/organ/proc/body_mob()
-	RETURN_TYPE(/mob/living)
+/obj/item/organ/proc/body_mob() as /mob/living
 	return owner || resolve_owner()
 
 /// The mob a part put in `slot_id` on `holder` would belong to, or null.
@@ -234,8 +233,7 @@ SETTER(/obj/item/organ, organ_tag)
 		log_runtime("PARTS: [key_name(owner)] adopted [root] ([root.type]) with [length(tree) - 1] part(s) below it")
 
 /// The human this body's parts serve (organ.owner): none for a body that is not a human's. /datum/body/humanoid answers its human.
-/datum/body/proc/part_owner()
-	RETURN_TYPE(/mob/living/carbon/human)
+/datum/body/proc/part_owner() as /mob/living/carbon/human
 	return null
 
 /// One part joins: owner, caches, afflictions it carried, its own reaction.

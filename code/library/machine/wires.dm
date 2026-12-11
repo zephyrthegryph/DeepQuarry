@@ -79,8 +79,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 	var/wire
 	var/kind as text|null
 
-/proc/wire_def_make(wire, wire_name, cut = null, pulse = null, mend = null)
-	RETURN_TYPE(/datum/wire_def)
+/proc/wire_def_make(wire, wire_name, cut = null, pulse = null, mend = null) as /datum/wire_def
 	var/datum/wire_def/D = new
 	D.id = wire
 	D.name = wire_name
@@ -101,8 +100,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 	return islist(effects) ? effects : list(effects)
 
 /// The definition of `wire`, or null for a wire no library capability defines (a type's own on_wire() wire).
-/proc/wire_def(wire)
-	RETURN_TYPE(/datum/wire_def)
+/proc/wire_def(wire) as /datum/wire_def
 	READS_FROM()
 	var/static/list/defs
 	if(!defs)
@@ -376,16 +374,14 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 
 /// The holder's wire record, made now if it has none yet (the first cut, pulse, window or layout read), or null when it has no wires capability or is
 /// being deleted. A pure read of the wire state is wiring_peek(): a record that was never made is every wire whole.
-/proc/wiring_of(datum/holder)
-	RETURN_TYPE(/datum/cap_data/wires)
+/proc/wiring_of(datum/holder) as /datum/cap_data/wires
 	var/datum/cap_data/wires/W = wiring_peek(holder)
 	if(W || !holder || QDELETED(holder))
 		return W
 	return wiring_make(holder)
 
 /// The holder's wire record if it was made, else null (no wires capability, or nobody has worked or read its layout yet: every wire is whole).
-/proc/wiring_peek(datum/holder)
-	RETURN_TYPE(/datum/cap_data/wires)
+/proc/wiring_peek(datum/holder) as /datum/cap_data/wires
 	READS_FROM(holder)
 	if(!holder)
 		return null
@@ -395,8 +391,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 
 /// Makes the holder's wire record: the wires its capabilities bring, the duds up to the count, the colour layout (the round's for the wiring's
 /// name, or its own when it randomizes), the wires it starts with cut. Once, on first use (or when a holder with starts_cut initializes).
-/proc/wiring_make(datum/holder)
-	RETURN_TYPE(/datum/cap_data/wires)
+/proc/wiring_make(datum/holder) as /datum/cap_data/wires
 	var/datum/cap_data/wires/W = wiring_peek(holder)
 	if(W)
 		return W
@@ -751,8 +746,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	notice_publish(holder, P, ACT_COMMITTED)
 
 /// The last mob that worked a wire of `holder` (cut, mended or pulsed it), or null when it is gone.
-/proc/wires_last_user(datum/holder)
-	RETURN_TYPE(/mob)
+/proc/wires_last_user(datum/holder) as /mob
 	var/datum/cap_data/wires/W = wiring_peek(holder)
 	var/mob/user = W?.last_user()
 	return istype(user) && !QDELETED(user) ? user : null

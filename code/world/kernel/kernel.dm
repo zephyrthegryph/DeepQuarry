@@ -117,8 +117,7 @@
 /// The kernel (the `Kernel` global; world/Genesis makes it). Its periodic cadences' sweep items (datums/om/periodic.dm) and the
 /// sequences' sweep items (kernel/sequence.dm) register on the first call after world/New opened registration. A kernel a test
 /// makes with `new` starts empty.
-/proc/kernel()
-	RETURN_TYPE(/datum/controller/kernel)
+/proc/kernel() as /datum/controller/kernel
 	if(!Kernel)
 		Kernel = new /datum/controller/kernel
 	if(Kernel.registration_open && !Kernel.live_registered)

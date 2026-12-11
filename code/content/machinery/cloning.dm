@@ -99,8 +99,7 @@
 		return
 	rel_set(src, nameof(occupant_mob), L)
 
-/obj/machinery/clonepod/proc/get_occupant()
-	RETURN_TYPE(/mob/living)
+/obj/machinery/clonepod/proc/get_occupant() as /mob/living
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return occupant_mob
 

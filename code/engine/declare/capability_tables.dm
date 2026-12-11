@@ -18,8 +18,7 @@ GLOBAL_LIST(capability_runtime_records)
 		LAZYSET(GLOB.capability_runtime_records, key, runtime)
 	return runtime
 
-/proc/capability_runtime_peek(atom/holder)
-	RETURN_TYPE(/datum/capability_runtime)
+/proc/capability_runtime_peek(atom/holder) as /datum/capability_runtime
 	return holder?.shared_cache_uid ? GLOB.capability_runtime_records?[holder.shared_cache_uid] : null
 
 READS_AS(/proc/capability_bits, OP_KEY_CAP_STATE)
@@ -29,16 +28,14 @@ READS_AS(/proc/capability_bits, OP_KEY_CAP_STATE)
 	return runtime ? runtime.bits : 0
 
 READS_AS(/proc/capability_data, OP_KEY_CAP_DATA)
-/proc/capability_data(atom/holder)
+/proc/capability_data(atom/holder) as /list
 	READS_FROM() // preserve the original holder field dependency through the UID store
-	RETURN_TYPE(/list)
 	var/datum/capability_runtime/runtime = capability_runtime_peek(holder)
 	return runtime?.data
 
 READS_AS(/proc/capability_extras, OP_KEY_CAP_EXTRAS)
-/proc/capability_extras(atom/holder)
+/proc/capability_extras(atom/holder) as /list
 	READS_FROM() // preserve the original holder field dependency through the UID store
-	RETURN_TYPE(/list)
 	var/datum/capability_runtime/runtime = capability_runtime_peek(holder)
 	return runtime?.extras
 
@@ -65,16 +62,14 @@ READS_AS(/proc/capability_extras, OP_KEY_CAP_EXTRAS)
 			report_caught_exception(data_error, "ending capability data of [holder.type]")
 	ended_with(runtime, holder)
 
-/atom/proc/capability_declarations()
-	RETURN_TYPE(/list)
+/atom/proc/capability_declarations() as /list
 	return list()
 
 /proc/caps_build(atom/A)
 	return A.capability_declarations()
 
 /// The cached capability list of A's type. Shared: never write into it.
-/proc/caps_of(atom/A)
-	RETURN_TYPE(/list)
+/proc/caps_of(atom/A) as /list
 	return type_list(A, GLOBAL_PROC_REF(caps_build), GLOBAL_PROC_REF(caps_intern_list))
 
 /// Interns every capability of a freshly built list: identical constructor calls anywhere in the tree
@@ -104,7 +99,6 @@ READS_AS(/proc/capability_extras, OP_KEY_CAP_EXTRAS)
 	return null
 
 /// The type's capabilities plus this instance's extras. Shared when there are no extras.
-/proc/caps_all(atom/A)
-	RETURN_TYPE(/list)
+/proc/caps_all(atom/A) as /list
 	var/list/type_caps = caps_of(A)
 	return capability_extras(A) ? type_caps + capability_extras(A) : type_caps

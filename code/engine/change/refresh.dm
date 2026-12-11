@@ -507,8 +507,7 @@ GLOBAL_ALIST_EMPTY(refresh_traced)
  *		if(dexterous_trait)
  *			. += /mob/living/proc/toggle_pass_table
  */
-/atom/proc/granted_verbs()
-	RETURN_TYPE(/list)
+/atom/proc/granted_verbs() as /list
 	SHOULD_CALL_PARENT(TRUE)
 	SHOULD_NOT_SLEEP(TRUE)
 	. = list()

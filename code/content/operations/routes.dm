@@ -34,8 +34,7 @@
 	return 1
 
 /// A's compartment for `bay`, or null when it declares none.
-/proc/compartment_of(atom/A, bay)
-	RETURN_TYPE(/datum/capability/compartment)
+/proc/compartment_of(atom/A, bay) as /datum/capability/compartment
 	for(var/datum/capability/compartment/C as anything in caps_all(A))
 		if(istype(C) && C.bay == bay)
 			return C

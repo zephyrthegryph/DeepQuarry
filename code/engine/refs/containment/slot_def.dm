@@ -129,8 +129,7 @@
 	return null
 
 /// The singleton for a slot decl type: the registry's relation instance.
-/proc/slot_def(path)
-	RETURN_TYPE(/datum/relation_definition/slot)
+/proc/slot_def(path) as /datum/relation_definition/slot
 	var/datum/relation_definition/R = definition_registry().relation(path)
 	if(!istype(R, /datum/relation_definition/slot))
 		CRASH("[path] is not a /datum/relation_definition/slot")
@@ -185,8 +184,7 @@ DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEV
 /// `unit` (a SLOT_CAPACITY_* model, default COUNT; `quantity` lets a thing go in by units), in space `at`, of type `accepts`. An
 /// `exposure` of SLOT_EXPOSURE_SEALED makes it a sealed slot (an occupant pod's): what is inside lives in the holder's shell. An `on_destroy` of
 /// ON_DESTROY_DELETE deletes the contents with the holder; otherwise they spill.
-/proc/declared_slot_def(holder_type, id, capacity, at, accepts, is_default as num, exposure = null, on_destroy = null, unit = null, quantity = FALSE, fits = null, replace = null as num, replace_by = null)
-	RETURN_TYPE(/datum/relation_definition/slot)
+/proc/declared_slot_def(holder_type, id, capacity, at, accepts, is_default as num, exposure = null, on_destroy = null, unit = null, quantity = FALSE, fits = null, replace = null as num, replace_by = null) as /datum/relation_definition/slot
 	var/static/list/made = list()
 	var/cache_key = "[holder_type]|[id]"
 	var/datum/relation_definition/slot/S = made[cache_key]
@@ -395,12 +393,10 @@ GLOBAL_DATUM(containment_slot_factory, /datum/containment_slot_factory)
 
 /datum/containment_slot_factory
 
-/datum/containment_slot_factory/proc/create(exposure)
-	RETURN_TYPE(/datum/relation_definition/slot)
+/datum/containment_slot_factory/proc/create(exposure) as /datum/relation_definition/slot
 	return canonical_create(exposure)
 
-/datum/containment_slot_factory/proc/canonical_create(exposure)
-	RETURN_TYPE(/datum/relation_definition/slot/declared)
+/datum/containment_slot_factory/proc/canonical_create(exposure) as /datum/relation_definition/slot/declared
 	return exposure == SLOT_EXPOSURE_SEALED ? new /datum/relation_definition/slot/declared/sealed : new /datum/relation_definition/slot/declared
 
 /datum/relation_definition/slot/proc/set_declared_accepts(accepts)
@@ -465,8 +461,7 @@ GLOBAL_DATUM(containment_slot_factory, /datum/containment_slot_factory)
 		return "\The [thing] doesn't go there."
 	return null
 
-/proc/containment_slot_factory()
-	RETURN_TYPE(/datum/containment_slot_factory)
+/proc/containment_slot_factory() as /datum/containment_slot_factory
 	if(!GLOB.containment_slot_factory)
 		GLOB.containment_slot_factory = new /datum/containment_slot_factory
 	return GLOB.containment_slot_factory

@@ -171,8 +171,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 	seq?.error("[key]: [msg]")
 
 /// E's table: built on first use per key. `extras` are E's own contributors, sorted by type (seq_state.extras).
-/datum/sequence/proc/table_for(datum/E, list/extras)
-	RETURN_TYPE(/datum/seq_table)
+/datum/sequence/proc/table_for(datum/E, list/extras) as /datum/seq_table
 	var/key = table_key(E, extras)
 	var/datum/seq_table/T = tables[key]
 	if(!T)

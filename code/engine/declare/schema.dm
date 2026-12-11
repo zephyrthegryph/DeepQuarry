@@ -250,8 +250,7 @@ GLOBAL_VAR_INIT(schemas_built, FALSE)
 			declare_report("[type].[var_name]: the annotation's default [S.default] does not satisfy the schema ([problem[2] || "rejected"])")
 
 /// The schema of `type`'s var (the nearest ancestor that declares it), or null.
-/proc/schema_of(type, var_name)
-	RETURN_TYPE(/datum/schema)
+/proc/schema_of(type, var_name) as /datum/schema
 	if(!islist(GLOB?.schemas))
 		return null
 	if(!GLOB.schemas_built)

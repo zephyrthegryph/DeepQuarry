@@ -15,8 +15,7 @@
 
 STATIC_ENTRY(obj_rules)
 
-/proc/obj_rules(tk_reach = null, redgate_allowed = null, micro_target = null, surgery_cleanliness = null, show_messages = null, sellable_type = null, broken_icon = null, show_examine = null, explosion_resistance = null, debris_entry = null, can_speak = null, insulation = null)
-	RETURN_TYPE(/datum/entry)
+/proc/obj_rules(tk_reach = null, redgate_allowed = null, micro_target = null, surgery_cleanliness = null, show_messages = null, sellable_type = null, broken_icon = null, show_examine = null, explosion_resistance = null, debris_entry = null, can_speak = null, insulation = null) as /datum/entry
 	return entry_make(ENTRY_OBJ_RULES, null, list("tk_reach" = tk_reach, "redgate_allowed" = redgate_allowed, "micro_target" = micro_target, "surgery_cleanliness" = surgery_cleanliness, "show_messages" = show_messages, "sellable_type" = sellable_type, "broken_icon" = broken_icon, "show_examine" = show_examine, "explosion_resistance" = explosion_resistance, "debris_entry" = debris_entry, "can_speak" = can_speak, "insulation" = insulation))
 
 /datum/type_trait/obj_rules

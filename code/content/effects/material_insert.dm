@@ -4,8 +4,7 @@
  *
  * * material - the material used to generate the overlay
  */
-/proc/material_insertion_animation(datum/material/material)
-	RETURN_TYPE(/mutable_appearance)
+/proc/material_insertion_animation(datum/material/material) as /mutable_appearance
 
 	var/static/list/mutable_appearance/apps = list()
 

@@ -37,8 +37,7 @@ MSG_DEF(stackable/split, "You split %I% into two stacks.", "%U% splits a stack."
 	return isnum(limit) ? limit : null
 
 /// Splits `n` units off `I` into a new item (the original keeps the rest). null when `I` has fewer than n units; `I` itself when n is all of them.
-/proc/stack_split(obj/item/I, n)
-	RETURN_TYPE(/obj/item)
+/proc/stack_split(obj/item/I, n) as /obj/item
 	return op_split_units(I, n)
 
 /// Adds `n` units to a stack item.

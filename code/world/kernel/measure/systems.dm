@@ -37,24 +37,21 @@ CAPABILITIES(/datum/km_holder)
 	ref_one(nameof(systems))
 	ref_one(nameof(meter))
 
-/proc/km_holder()
-	RETURN_TYPE(/datum/km_holder)
+/proc/km_holder() as /datum/km_holder
 	var/static/datum/km_holder/holder
 	if(!holder)
 		holder = new
 	return holder
 
 /// The systems table.
-/proc/km_systems()
-	RETURN_TYPE(/datum/km_systems)
+/proc/km_systems() as /datum/km_systems
 	var/datum/km_holder/holder = km_holder()
 	if(!holder.systems)
 		rel_set(holder, nameof(holder.systems), new /datum/km_systems)
 	return holder.systems
 
 /// The live tick meter.
-/proc/km_meter()
-	RETURN_TYPE(/datum/tick_meter)
+/proc/km_meter() as /datum/tick_meter
 	var/datum/km_holder/holder = km_holder()
 	if(!holder.meter)
 		rel_set(holder, nameof(holder.meter), new /datum/tick_meter)

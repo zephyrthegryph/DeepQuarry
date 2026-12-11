@@ -172,8 +172,7 @@ CAPABILITIES(/obj/item/paicard)
 	var/obj/item/paicard/card = owner
 	return card.pai ? "already inhabited" : null
 
-/obj/item/paicard/proc/ghost_inhabit(mob/user)
-	RETURN_TYPE(/mob/living/silicon/pai)
+/obj/item/paicard/proc/ghost_inhabit(mob/user) as /mob/living/silicon/pai
 	var/pai_name = user.client?.prefs.read_preference(/datum/preference/text/pai_name)
 	if(!pai_name || pai_name == PAI_UNSET) // Lets avoid "None Set" pais joining
 		to_chat(user, span_danger("You have no pai name set."), type = MESSAGE_TYPE_WARNING)

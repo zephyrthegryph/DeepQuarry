@@ -81,8 +81,7 @@
 	own_take_member(src, nameof(destinations), id)
 	spent(destination)
 
-/datum/system/flight/proc/destination_for_target(atom/target)
-	RETURN_TYPE(/datum/flight_destination)
+/datum/system/flight/proc/destination_for_target(atom/target) as /datum/flight_destination
 	if(!target)
 		return null
 	var/id = destination_by_target[handle_of(target)]
@@ -126,8 +125,7 @@
 		ship.flight_vessel_id = null
 		spent(vessel)
 
-/datum/system/flight/proc/destination_by_id(id)
-	RETURN_TYPE(/datum/flight_destination)
+/datum/system/flight/proc/destination_by_id(id) as /datum/flight_destination
 	return destinations?[id]
 
 /// Makes a destination the one found for its overmap target.

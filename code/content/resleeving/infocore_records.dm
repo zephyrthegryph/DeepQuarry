@@ -62,8 +62,7 @@
 /// The character this record restores: name, flavour text, languages, OOC
 /// notes and persistent traits all come from the mind's identity (by
 /// reference), never from a body record.
-/datum/transhuman/mind_record/proc/get_identity()
-	RETURN_TYPE(/datum/character_identity)
+/datum/transhuman/mind_record/proc/get_identity() as /datum/character_identity
 	return mind_ref?.get_identity()
 
 /////// Body Record ///////

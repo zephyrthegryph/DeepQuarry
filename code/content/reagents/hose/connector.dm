@@ -24,8 +24,7 @@ CAPABILITIES(/datum/hose_connector)
 /atom/movable/var/list/hose_connectors
 
 /// Adds a hose connector of `connector_type` to src. Returns it, or null when src can't carry that type.
-/atom/movable/proc/add_hose_connector(connector_type, set_unique_name = null)
-	RETURN_TYPE(/datum/hose_connector)
+/atom/movable/proc/add_hose_connector(connector_type, set_unique_name = null) as /datum/hose_connector
 	var/datum/hose_connector/HC = new connector_type()
 	if(!HC.attach(src, set_unique_name))
 		log_world("hose_connector: [connector_type] refused carrier [src] ([type])")
@@ -71,12 +70,10 @@ CAPABILITIES(/datum/hose_connector)
 		spent(my_hose)
 	// carrier.hose_connectors owns us: a dying connector leaves it in phase 2.
 
-/datum/hose_connector/proc/get_carrier()
-	RETURN_TYPE(/atom)
+/datum/hose_connector/proc/get_carrier() as /atom
 	return carrier
 
-/datum/hose_connector/proc/get_hose()
-	RETURN_TYPE(/datum/hose)
+/datum/hose_connector/proc/get_hose() as /datum/hose
 	return my_hose
 
 /datum/hose_connector/proc/get_flow_direction()
@@ -177,12 +174,10 @@ CAPABILITIES(/datum/hose_connector)
 	return TRUE
 
 /// The hose on this connector, if one is attached: a look that draws it watches it.
-/datum/hose_connector/proc/hose()
-	RETURN_TYPE(/datum/hose)
+/datum/hose_connector/proc/hose() as /datum/hose
 	return my_hose
 
-/datum/hose_connector/proc/get_pairing()
-	RETURN_TYPE(/datum/hose_connector)
+/datum/hose_connector/proc/get_pairing() as /datum/hose_connector
 	if(my_hose)
 		return my_hose.get_pairing(src)
 	return null

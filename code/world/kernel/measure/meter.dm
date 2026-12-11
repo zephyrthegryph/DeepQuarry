@@ -70,8 +70,7 @@ CAPABILITIES(/datum/km_stats_set)
 	input.reset()
 	rollup_base = null
 
-/datum/km_stats_set/proc/stats_for(idx)
-	RETURN_TYPE(/datum/system_stats)
+/datum/km_stats_set/proc/stats_for(idx) as /datum/system_stats
 	var/datum/system_stats/S = systems[idx]
 	if(!S)
 		var/datum/km_systems/registry = km_systems()

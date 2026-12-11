@@ -22,8 +22,7 @@
 STATIC_ENTRY(uses_power)
 
 /// A machine's draw: the channel it draws on (EQUIP, LIGHT, ENVIRON), its idle draw and its active draw, in watts. Null inherits.
-/proc/uses_power(channel = null, idle = null, active = null)
-	RETURN_TYPE(/datum/entry)
+/proc/uses_power(channel = null, idle = null, active = null) as /datum/entry
 	return entry_make(ENTRY_USES_POWER, null, list("channel" = channel, "idle" = idle, "active" = active))
 
 /datum/type_trait/power

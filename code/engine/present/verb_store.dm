@@ -36,8 +36,7 @@
 	return "[verb_path]\n[replacetext("[name]", "\n", " ")]\n[replacetext("[desc]", "\n", " ")]"
 
 /// The shared source datum named `id` (VERB_SOURCE_*), for grants nothing else owns.
-/proc/verb_source(id)
-	RETURN_TYPE(/datum/verb_source)
+/proc/verb_source(id) as /datum/verb_source
 	var/static/list/sources = list()
 	var/datum/verb_source/S = sources[id]
 	if(!S)

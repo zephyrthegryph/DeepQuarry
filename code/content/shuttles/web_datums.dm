@@ -220,8 +220,7 @@ CAPABILITIES(/datum/shuttle_web_master)
 	if(current_destination())
 		return LAZYCOPY(current_destination().routes)
 
-/datum/shuttle_web_master/proc/get_current_destination()
-	RETURN_TYPE(/datum/shuttle_destination)
+/datum/shuttle_web_master/proc/get_current_destination() as /datum/shuttle_destination
 	return current_destination()
 
 /datum/shuttle_web_master/proc/get_destination_by_type(type_to_get)

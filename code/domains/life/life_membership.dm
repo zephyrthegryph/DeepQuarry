@@ -41,8 +41,7 @@ GLOBAL_LIST_EMPTY(life_z_presence)
 	var/occupied = FALSE as num
 	var/list/members
 
-/proc/life_z_presence(z)
-	RETURN_TYPE(/datum/life_z_presence)
+/proc/life_z_presence(z) as /datum/life_z_presence
 	var/list/all = GLOB.life_z_presence
 	if(length(all) < z)
 		all.len = z

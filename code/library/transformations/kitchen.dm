@@ -18,8 +18,7 @@
 GLOBAL_ALIST_EMPTY(cooking_by_appliance)
 
 /// The kitchen rules of one appliance type. The list is shared: read it, never write it.
-/proc/cooking_rules_for(appliancetype)
-	RETURN_TYPE(/list)
+/proc/cooking_rules_for(appliancetype) as /list
 	if(!length(GLOB.cooking_by_appliance))
 		for(var/datum/xform/rule as anything in xform_rules_in(MEDIUM_CONTENTS, REGIME_COOKING))
 			LAZYADD(GLOB.cooking_by_appliance[rule.cooks_in], rule)
@@ -38,8 +37,7 @@ GLOBAL_LIST(acceptable_items)
 /// The reagents some recipe lists. Built on first use.
 GLOBAL_LIST(acceptable_reagents)
 
-/proc/kitchen_acceptable_items()
-	RETURN_TYPE(/list)
+/proc/kitchen_acceptable_items() as /list
 	if(!GLOB.acceptable_items)
 		var/list/acceptable = list()
 		for(var/datum/xform/rule as anything in xform_rules_in(MEDIUM_CONTENTS, REGIME_COOKING))
@@ -52,8 +50,7 @@ GLOBAL_LIST(acceptable_reagents)
 		GLOB.acceptable_items = acceptable
 	return GLOB.acceptable_items
 
-/proc/kitchen_acceptable_reagents()
-	RETURN_TYPE(/list)
+/proc/kitchen_acceptable_reagents() as /list
 	if(!GLOB.acceptable_reagents)
 		var/list/acceptable = list()
 		for(var/datum/xform/rule as anything in xform_rules_in(MEDIUM_CONTENTS, REGIME_COOKING))
@@ -83,8 +80,7 @@ CAPABILITIES(/transformation/kitchen)
 
 /// The recipe that fits `container` best among those of `appliancetype`, or null. With `exact`, extraneous ingredients fail a recipe; without, they are ignored.
 /// In both cases the full set of required ingredients is still needed.
-/proc/cooking_select(appliancetype, obj/container, exact)
-	RETURN_TYPE(/datum/xform)
+/proc/cooking_select(appliancetype, obj/container, exact) as /datum/xform
 	var/highest_count = 0
 	var/count = 0
 	for(var/datum/xform/rule as anything in cooking_rules_for(appliancetype))

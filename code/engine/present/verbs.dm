@@ -52,8 +52,7 @@
 GLOBAL_LIST_EMPTY(verb_entry_sets) // type -> /datum/verb_entry_set, or FALSE for a type with none
 
 /// The verb entries of `holder`'s type (a type-level capability's included), or null when it declares none.
-/proc/verb_entries_of(atom/holder)
-	RETURN_TYPE(/datum/verb_entry_set)
+/proc/verb_entries_of(atom/holder) as /datum/verb_entry_set
 	if(!GLOB.verb_entry_sets)
 		return null // the globals are still being built
 	var/known = GLOB.verb_entry_sets[holder.type]

@@ -48,8 +48,7 @@ GLOBAL_LIST_EMPTY(notice_late_queue)
 GLOBAL_VAR_INIT(notice_draining_late, FALSE)
 
 /// A pooled notice of `type`. Give it to notice_publish(), which releases it once delivered.
-/proc/notice_take(type)
-	RETURN_TYPE(/datum/notice)
+/proc/notice_take(type) as /datum/notice
 	var/datum/notice/N = take(type)
 	GLOB.notice_taken++
 	return N

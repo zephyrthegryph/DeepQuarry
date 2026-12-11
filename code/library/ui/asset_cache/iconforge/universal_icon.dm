@@ -28,8 +28,7 @@ CAPABILITIES(/datum/universal_icon)
 	else // null = empty list
 		rel_take(src, nameof(transform))
 
-/datum/universal_icon/proc/copy()
-	RETURN_TYPE(/datum/universal_icon)
+/datum/universal_icon/proc/copy() as /datum/universal_icon
 	var/datum/universal_icon/new_icon = new(icon_file, icon_state, dir, frame)
 	if(!isnull(src.transform))
 		rel_set(new_icon, nameof(new_icon.transform), src.transform.copy())
@@ -171,23 +170,20 @@ CAPABILITIES(/datum/universal_icon)
 	transform.map_colors(rr, rg, rb, ra, gr, gg, gb, ga, br, bg, bb, ba, ar, ag, ab, aa, r0, b0, g0, a0)
 	return src
 
-/datum/universal_icon/proc/to_list()
-	RETURN_TYPE(/list)
+/datum/universal_icon/proc/to_list() as /list
 	// resolve_icon_dmi_path() handles the FluffStation Architecture-A case: repacked DMIs live
 	// in icons/gen/ and are NOT at their source path on disk. iconforge reads the real
 	// filesystem rather than the .rsc, so we must give it the resolved gen path.
 	return list("icon_file" = resolve_icon_dmi_path("[icon_file]"), "icon_state" = icon_state, "dir" = dir, "frame" = frame, "transform" = !isnull(transform) ? transform.to_list() : list())
 
-/proc/universal_icon_from_list(list/input_in)
-	RETURN_TYPE(/datum/universal_icon)
+/proc/universal_icon_from_list(list/input_in) as /datum/universal_icon
 	var/list/input = input_in.Copy() // copy, since icon_transformer_from_list will mutate the list.
 	return uni_icon(input["icon_file"], input["icon_state"], input["dir"], input["frame"], icon_transformer_from_list(input["transform"]))
 
 /datum/universal_icon/proc/to_json()
 	return json_encode(to_list())
 
-/datum/universal_icon/proc/to_icon()
-	RETURN_TYPE(/icon)
+/datum/universal_icon/proc/to_icon() as /icon
 	var/icon/self = icon(src.icon_file, src.icon_state, dir=src.dir, frame=src.frame)
 	if(istype(src.transform))
 		src.transform.apply(self)
@@ -200,8 +196,7 @@ CAPABILITIES(/datum/universal_icon)
 	transforms = list()
 
 /// Applies the contained set of transforms to an icon
-/datum/icon_transformer/proc/apply(icon/target)
-	RETURN_TYPE(/icon)
+/datum/icon_transformer/proc/apply(icon/target) as /icon
 	for(var/transform in src.transforms)
 		switch(transform["type"])
 			if(RUSTG_ICONFORGE_BLEND_COLOR)
@@ -236,8 +231,7 @@ CAPABILITIES(/datum/universal_icon)
 				target.DrawBox(transform["color"], transform["x1"], transform["y1"], transform["x2"], transform["y2"])
 	return target
 
-/datum/icon_transformer/proc/copy()
-	RETURN_TYPE(/datum/icon_transformer)
+/datum/icon_transformer/proc/copy() as /datum/icon_transformer
 	var/datum/icon_transformer/new_transformer = new()
 	new_transformer.transforms = list()
 	for(var/transform in src.transforms)
@@ -284,8 +278,7 @@ CAPABILITIES(/datum/universal_icon)
 	))
 
 /// Recursively converts all contained [/datum/universal_icon]s and their associated [/datum/icon_transformer]s into list form so the transforms can be JSON encoded.
-/datum/icon_transformer/proc/to_list()
-	RETURN_TYPE(/list)
+/datum/icon_transformer/proc/to_list() as /list
 	var/list/transforms_out = list()
 	var/list/transforms_original = src.transforms.Copy()
 	for(var/list/transform as anything in transforms_original)
@@ -301,8 +294,7 @@ CAPABILITIES(/datum/universal_icon)
 	return transforms_out
 
 /// Reverse operation of /datum/icon_transformer/to_list()
-/proc/icon_transformer_from_list(list/input)
-	RETURN_TYPE(/datum/icon_transformer)
+/proc/icon_transformer_from_list(list/input) as /datum/icon_transformer
 	var/list/transforms = list()
 	for(var/list/transform as anything in input)
 		// don't mutate the input :(
@@ -315,8 +307,7 @@ CAPABILITIES(/datum/universal_icon)
 	return transformer
 
 /// Constructs a transformer, with optional color multiply pre-added.
-/proc/color_transform(color=null)
-	RETURN_TYPE(/datum/icon_transformer)
+/proc/color_transform(color=null) as /datum/icon_transformer
 	var/datum/icon_transformer/transform = new()
 	if(color)
 		transform.blend_color(color, ICON_MULTIPLY)

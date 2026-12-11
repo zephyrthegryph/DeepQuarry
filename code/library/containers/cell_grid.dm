@@ -74,8 +74,7 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 // ---- the grid ----
 
 /// The holder's cell grid capability, or null.
-/proc/cell_grid_of(atom/holder)
-	RETURN_TYPE(/datum/capability/lib/cell_grid)
+/proc/cell_grid_of(atom/holder) as /datum/capability/lib/cell_grid
 	return holder ? cap_of(holder, CAP_CELL_GRID) : null
 
 /// A size: the number written in the declaration, or what the holder's var of that name says now.
@@ -505,8 +504,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 // ---- the window ----
 
 /// The window `user` has open on `holder`, or null.
-/proc/cell_grid_view_of(atom/holder, mob/user)
-	RETURN_TYPE(/datum/cell_grid_view)
+/proc/cell_grid_view_of(atom/holder, mob/user) as /datum/cell_grid_view
 	var/datum/activation/act_state = cap_activation(holder, CAP_CELL_GRID, null)
 	var/datum/cap_data/cell_grid/D = act_state?.data
 	for(var/datum/cell_grid_view/V as anything in D?.views)

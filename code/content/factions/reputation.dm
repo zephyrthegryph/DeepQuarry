@@ -502,8 +502,7 @@ CAPABILITIES(/datum/faction_agent_record)
 	return rows
 
 /// The mob's faction ledger (LK_FACTION_LEDGER), or null before ensure_faction_reputation().
-/mob/living/proc/faction_reputation()
-	RETURN_TYPE(/datum/faction_reputation_ledger)
+/mob/living/proc/faction_reputation() as /datum/faction_reputation_ledger
 	return link_get(src, LK_FACTION_LEDGER)
 
 

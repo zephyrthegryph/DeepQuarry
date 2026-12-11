@@ -689,10 +689,9 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 			set_working(FALSE)
 			return
 
-/obj/item/dogborg/sleeper/proc/get_experiment_handler()
+/obj/item/dogborg/sleeper/proc/get_experiment_handler() as /datum/experiment_handler
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
-	RETURN_TYPE(/datum/experiment_handler)
 	if(!analyzer)
 		return null
 	return experiment_handler

@@ -26,8 +26,7 @@
 	var/list/field_defs
 
 /// Declared fields of `path` (and its ancestors): field name -> channel.
-/datum/definition_registry/proc/fields_of(path)
-	RETURN_TYPE(/list)
+/datum/definition_registry/proc/fields_of(path) as /list
 	var/list/F = fields_by_type[path]
 	if(F)
 		return F
@@ -100,8 +99,7 @@
 /// Declared fields of `path` (and its ancestors), field name -> channel, with derived fields
 /// resolved to the union of their inputs' channels. Usable before the registry exists (the
 /// declared-periodic service build reads it); the registry caches it per type in fields_of().
-/proc/scheduler_field_field_table(path)
-	RETURN_TYPE(/list)
+/proc/scheduler_field_field_table(path) as /list
 	var/static/list/plain_defs
 	var/static/list/derived_defs
 	if(!plain_defs)
@@ -197,8 +195,7 @@
 /// is an ownership accessor or a framework auto-clear, and each raises the field's channel (the
 /// type's relay_mask), so entity_dispatch_change() calls scheduler_field_derived_relink() again whenever what this
 /// returns changes, including when a related entity is destroyed.
-/proc/scheduler_field_relay_targets(datum/E, var_name)
-	RETURN_TYPE(/list)
+/proc/scheduler_field_relay_targets(datum/E, var_name) as /list
 	var/list/entry = own_entry(E, var_name)
 	if(entry)
 		switch(entry[OWNE_KIND])

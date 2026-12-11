@@ -45,8 +45,7 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 	rel_set(data, nameof(data.watcher), null)
 
 /// The watch record of `holder`, or null.
-/proc/gas_watch_data(datum/holder)
-	RETURN_TYPE(/datum/cap_data/gas_watch)
+/proc/gas_watch_data(datum/holder) as /datum/cap_data/gas_watch
 	var/datum/activation/act = cap_activation(holder, CAP_GAS_WATCH, null, TRUE)
 	return act ? activation_data(act) : null
 
@@ -55,8 +54,7 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 	return gas_air_of(holder, air)
 
 /// The mixture a gas watch or level on `holder` follows: the one in its var `air_var`, or (no var) the air of the turf it stands on.
-/proc/gas_air_of(atom/holder, air_var)
-	RETURN_TYPE(/datum/gas_mixture)
+/proc/gas_air_of(atom/holder, air_var) as /datum/gas_mixture
 	if(air_var)
 		return holder.get_var_by_name(air_var)
 	var/turf/T = get_turf(holder)
@@ -102,8 +100,7 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 /// A world watch on `mixture`: `callback` runs on `owner` as (watch, reason, source, source_kind) when a channel of `mask` (GAS_DEPENDENCY_*) changes. The
 /// watch is on the mixture's gas handle: a turf's cell, a pipe region or a main-owned slot. A watch armed before the turfs register waits for them
 /// (a turf's air moves into its cell then, so the handle is read once they have): the watch object exists at once, Rust learns of it at registration.
-/proc/gas_world_watch(datum/owner, datum/gas_mixture/mixture, mask, callback, lane = LANE_SIMULATION)
-	RETURN_TYPE(/datum/native_watch/world)
+/proc/gas_world_watch(datum/owner, datum/gas_mixture/mixture, mask, callback, lane = LANE_SIMULATION) as /datum/native_watch/world
 	var/channels = gas_dependency_channels(mask)
 	if(!mixture || !channels)
 		return null

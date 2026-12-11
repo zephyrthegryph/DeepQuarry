@@ -148,8 +148,7 @@ GLOBAL_LIST_INIT(worn_zone_parts, list(HEAD, UPPER_TORSO, LOWER_TORSO, LEG_LEFT,
 /// The combined worn armour (/datum/armor) on body part flag `part`; the
 /// empty armour when nothing armoured covers it. What injure()'s armour stage
 /// soaks with (through /mob/living/proc/injury_armor_set()).
-/datum/body/proc/worn_armor_set(part)
-	RETURN_TYPE(/datum/armor)
+/datum/body/proc/worn_armor_set(part) as /datum/armor
 	if(!part)
 		return armor_none()
 	ensure_worn_protection()

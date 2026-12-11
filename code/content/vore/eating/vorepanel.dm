@@ -11,14 +11,12 @@
 #define VORE_CONTENTS_SUBTAB 6
 
 /// The mob's vore panel (LK_VORE_PANEL, gone with the mob), or null.
-/mob/proc/vore_panel()
-	RETURN_TYPE(/datum/vore_look)
+/mob/proc/vore_panel() as /datum/vore_look
 	return link_get(src, LK_VORE_PANEL)
 
 /// The mob's vore panel, made when it has none (a non-living mob starts its vore first). The Vore Panel verb and the vore tab of
 /// character setup act through it: its handlers are the one place a vore preference is changed.
-/mob/proc/vore_panel_ensure()
-	RETURN_TYPE(/datum/vore_look)
+/mob/proc/vore_panel_ensure() as /datum/vore_look
 	if(!isliving(src))
 		init_vore(TRUE)
 

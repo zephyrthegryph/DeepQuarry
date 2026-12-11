@@ -17,8 +17,7 @@
 GLOBAL_DATUM(home_scheduler, /datum/time_scheduler)
 GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 
-/proc/time_scheduler()
-	RETURN_TYPE(/datum/time_scheduler)
+/proc/time_scheduler() as /datum/time_scheduler
 	if(!GLOB.home_scheduler)
 		if(!GLOB.live_scheduler)
 			GLOB.live_scheduler = time_scheduler_factory().make()
@@ -27,8 +26,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 
 /// Starts a deterministic test scheduler (time 0, fixed phases). Entities
 /// that join while it is current belong to it.
-/proc/scheduler_test_begin()
-	RETURN_TYPE(/datum/time_scheduler)
+/proc/scheduler_test_begin() as /datum/time_scheduler
 	definition_registry()
 	var/datum/time_scheduler/sched = time_scheduler_factory().make()
 	sched.manual_time = 0
@@ -208,8 +206,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	var/list/S = stat_for(bid)
 	S[index] += amount
 
-/datum/time_scheduler/proc/stat_for(bid)
-	RETURN_TYPE(/list)
+/datum/time_scheduler/proc/stat_for(bid) as /list
 	var/key = min(bid, SCHED_MAX_STAT_TYPES)
 	if(length(stats) < key)
 		stats.len = key
@@ -1114,8 +1111,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 
 GLOBAL_DATUM(time_scheduler_factory, /datum/time_scheduler_factory)
 
-/proc/time_scheduler_factory()
-	RETURN_TYPE(/datum/time_scheduler_factory)
+/proc/time_scheduler_factory() as /datum/time_scheduler_factory
 	if(!GLOB.time_scheduler_factory)
 		GLOB.time_scheduler_factory = new /datum/time_scheduler_factory
 	return GLOB.time_scheduler_factory

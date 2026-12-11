@@ -90,8 +90,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 	var/feedback_key as text|null
 
 /// The one blueprint of a type.
-/proc/mecha_blueprint_of(blueprint_type)
-	RETURN_TYPE(/datum/mecha_blueprint)
+/proc/mecha_blueprint_of(blueprint_type) as /datum/mecha_blueprint
 	var/static/list/known = list()
 	var/datum/mecha_blueprint/found = known[blueprint_type]
 	if(!found && ispath(blueprint_type, /datum/mecha_blueprint))

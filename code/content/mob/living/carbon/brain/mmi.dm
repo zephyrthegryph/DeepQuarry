@@ -37,8 +37,7 @@ CAPABILITIES(/obj/item/mmi)
 /obj/item/mmi/var/hosts_no_mind = FALSE as num
 
 /// The occupant view mob (the hosted mind lives there), if any.
-/obj/item/mmi/proc/get_occupant()
-	RETURN_TYPE(/mob/living/carbon/brain)
+/obj/item/mmi/proc/get_occupant() as /mob/living/carbon/brain
 	return hosted_view()
 
 /// Seat `B` as this MMI's brain tissue: the occupant's status reads it.

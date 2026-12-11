@@ -18,9 +18,8 @@
 //   dynbulletdamage chain.
 
 /// The shared machine body plan for mechs.
-/proc/mech_body_plan()
+/proc/mech_body_plan() as /datum/mech_body_plan
 	READS_FROM()
-	RETURN_TYPE(/datum/mech_body_plan)
 	var/static/datum/mech_body_plan/plan
 	if(!plan)
 		plan = new /datum/mech_body_plan

@@ -69,8 +69,7 @@ CAPABILITIES(/turf/open)
 /// in the Rust arena already holds its gas there (from its air template, air_template()): the new datum is bound to
 /// that cell. Read before registration, the datum is a copy of the template, and registration moves it into the cell.
 PROC_SUMMARY(/turf/open/proc/turf_air, reads = list(nameof(_air), nameof(blocks_air))) // the air datum, made on first read; its gas is Rust's
-/turf/open/proc/turf_air()
-	RETURN_TYPE(/datum/gas_mixture)
+/turf/open/proc/turf_air() as /datum/gas_mixture
 	if(_air || blocks_air)
 		return _air
 	if(immutable_atmos)
@@ -204,15 +203,13 @@ GLOBAL_VAR_INIT(air_turfs_registered_alone, 0)
 	air_update_turf(FALSE, FALSE)
 	return removed
 
-/turf/return_air()
-	RETURN_TYPE(/datum/gas_mixture)
+/turf/return_air() as /datum/gas_mixture
 	var/static/datum/gas_mixture/immutable/space/vacuum
 	if(!vacuum)
 		vacuum = new
 	return vacuum
 
-/turf/open/return_air()
-	RETURN_TYPE(/datum/gas_mixture)
+/turf/open/return_air() as /datum/gas_mixture
 	// After the /turf/simulated → /turf/open reparent, walls / dense / vacuum tiles
 	// are /turf/open subtypes with air = null. Stock /tg/ never hits this (walls are
 	// a separate /turf/closed type with no return_air), so its ~260 return_air()

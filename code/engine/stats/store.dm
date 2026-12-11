@@ -52,8 +52,7 @@
 	var/datum/stat_record/stats
 
 /// D's stat record, made when first needed.
-/proc/stat_record_of(datum/D)
-	RETURN_TYPE(/datum/stat_record)
+/proc/stat_record_of(datum/D) as /datum/stat_record
 	var/datum/rx_state/rx = rx_of(D)
 	if(!rx.stats)
 		rx.stats = new // ALLOW(ownership): a bookkeeping record the framework owns

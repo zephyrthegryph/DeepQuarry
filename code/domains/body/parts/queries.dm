@@ -101,8 +101,7 @@
 /// Every attached internal organ, as a fresh list (safe to change while
 /// iterating it): each attached limb's organ slot, limbs in attach order
 /// (parents first), then for a mob with no part tree its loose organs.
-/mob/living/proc/internal_organ_list()
-	RETURN_TYPE(/list)
+/mob/living/proc/internal_organ_list() as /list
 	. = list()
 	for(var/obj/item/organ/external/E as anything in organs)
 		var/datum/ledger/EL = E.containment_ledger()

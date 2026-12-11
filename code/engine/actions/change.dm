@@ -123,8 +123,7 @@ DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_re
 	return change_condition(E, cond, shared)
 
 /// A pooled eval context on holder E for a change condition's proc (the caller releases it).
-/proc/change_eval_context(datum/E)
-	RETURN_TYPE(/datum/act/eval)
+/proc/change_eval_context(datum/E) as /datum/act/eval
 	var/datum/act/eval/A = take(/datum/act/eval)
 	A.holder = E // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	return A

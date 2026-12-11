@@ -39,8 +39,7 @@
 /// The registry of adapters: "[RES_X]" -> the singleton.
 GLOBAL_LIST_EMPTY(resource_adapters)
 
-/proc/resource_of(res_id)
-	RETURN_TYPE(/datum/resource)
+/proc/resource_of(res_id) as /datum/resource
 	if(!length(GLOB.resource_adapters))
 		for(var/adapter_type in subtypesof(/datum/resource))
 			var/datum/resource/RS = new adapter_type

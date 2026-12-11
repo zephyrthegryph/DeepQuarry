@@ -22,8 +22,7 @@ CAPABILITIES(/datum/hose)
 	ref_one(nameof(node1))
 	ref_one(nameof(node2))
 
-/datum/hose/proc/get_pairing(datum/hose_connector/target)
-	RETURN_TYPE(/datum/hose_connector)
+/datum/hose/proc/get_pairing(datum/hose_connector/target) as /datum/hose_connector
 	if(target)
 		if(target == node1)
 			return node2

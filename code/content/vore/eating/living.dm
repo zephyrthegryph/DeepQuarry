@@ -1355,8 +1355,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	var/atom/movable/screen/vore_panel/screen_icon
 
 /// The mob's vore panel button datum (LK_VORE_BUTTON), or null.
-/mob/living/proc/vore_panel_button()
-	RETURN_TYPE(/datum/vore_panel_button)
+/mob/living/proc/vore_panel_button() as /datum/vore_panel_button
 	return link_get(src, LK_VORE_BUTTON)
 
 /datum/vore_panel_button/New(mob/living/M)

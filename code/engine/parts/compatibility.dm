@@ -3,8 +3,7 @@ GLOBAL_DATUM(operation_compatibility, /datum/operation_compatibility)
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/operation_compatibility)
 /// Library hooks the engine's op resolution asks (item ranking); input ordering remains owned by the operation engine.
 /datum/operation_compatibility
-/proc/operation_compatibility()
-	RETURN_TYPE(/datum/operation_compatibility)
+/proc/operation_compatibility() as /datum/operation_compatibility
 	if(!GLOB.operation_compatibility)
 		GLOB.operation_compatibility = new /datum/operation_compatibility
 	return GLOB.operation_compatibility
@@ -29,8 +28,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/operation_compatibility)
 
 /// The inventory adapter supplies the transient held-side provider carried by an action context: the held item, or on a drag op the
 /// dragged atom (a mob, a machine or an item).
-/datum/act/action/proc/held_provider()
-	RETURN_TYPE(/atom/movable)
+/datum/act/action/proc/held_provider() as /atom/movable
 	return null
 
 /// `drag`: the provider is a dragged atom (op_provider_dragged()), not an item in the actor's hand.

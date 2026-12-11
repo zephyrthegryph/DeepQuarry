@@ -57,8 +57,7 @@
 	return
 
 /// Builds (and interns) one part of `part_type` with the named `args` and the child entries it nests.
-/proc/part_make(part_type, list/args, list/children)
-	RETURN_TYPE(/datum/entry/part)
+/proc/part_make(part_type, list/args, list/children) as /datum/entry/part
 	var/static/list/interned = list()
 	var/sig = "[part_type]|" + entry_signature(ENTRY_OP_PART, null, args, children)
 	var/datum/entry/part/known = interned[sig]

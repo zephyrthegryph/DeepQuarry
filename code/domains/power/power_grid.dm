@@ -44,20 +44,17 @@ CAPABILITIES(/datum/power_grid_registry)
 	owns_many(nameof(owned_grids), /datum/power_grid)
 	ref_many(nameof(by_id), /datum/power_grid)
 
-/proc/power_grid_registry()
-	RETURN_TYPE(/datum/power_grid_registry)
+/proc/power_grid_registry() as /datum/power_grid_registry
 	return SSmachines.power_grid_registry()
 
 /// A pure lookup: a requirement or draw does not create simulation state.
-/proc/power_grid_lookup(id)
-	RETURN_TYPE(/datum/power_grid)
+/proc/power_grid_lookup(id) as /datum/power_grid
 	return id ? power_grid_registry()?.lookup(id) : null
 
 /proc/power_grid_identity_key(id)
 	return "power_grid:[num2text(id, 20)]"
 
-/datum/power_grid_registry/proc/lookup(id)
-	RETURN_TYPE(/datum/power_grid)
+/datum/power_grid_registry/proc/lookup(id) as /datum/power_grid
 	return by_id?[id]
 
 /datum/power_grid_registry/proc/ids()
@@ -106,8 +103,7 @@ CAPABILITIES(/datum/power_grid_registry)
 		drop(id)
 
 /// Explicit ensure for writers and network binding, not a requirement read.
-/proc/power_grid(id)
-	RETURN_TYPE(/datum/power_grid)
+/proc/power_grid(id) as /datum/power_grid
 	if(!id)
 		return null
 	var/datum/power_grid/grid = power_grid_lookup(id)
@@ -200,8 +196,7 @@ PROC_SUMMARY(/proc/vg_power_region_read)
 	return grid.material_problem || grid.problem_timed
 
 /// The machines bound to region `id` (do not modify).
-/proc/power_grid_nodes(id)
-	RETURN_TYPE(/list)
+/proc/power_grid_nodes(id) as /list
 	var/datum/power_grid/grid = power_grid_lookup(id)
 	return grid?.nodes || list()
 

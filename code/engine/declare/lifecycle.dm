@@ -25,8 +25,7 @@
 /// The declaration table for D's type, or null when the type declares nothing.
 /// Hot (every update_icon() asks), so a type with no declarations caches its table too (with
 /// work = 0) rather than FALSE: a falsy entry would miss the cache's fast path.
-/proc/lifecycle_decls_of(datum/D)
-	RETURN_TYPE(/datum/lifecycle_decls)
+/proc/lifecycle_decls_of(datum/D) as /datum/lifecycle_decls
 	var/datum/lifecycle_decls/decls = CACHED_KEY(lifecycle_decls, D.type, D)
 	return decls.work ? decls : null
 

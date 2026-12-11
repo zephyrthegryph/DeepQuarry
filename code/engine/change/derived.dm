@@ -120,9 +120,8 @@
 
 /// What this type's derived procs read (see the header). Built once per type like capabilities() and
 /// shared: `. = ..()` then `. += drawn_from(...)` and so on. Pure: read no instance state.
-/datum/proc/derived()
+/datum/proc/derived() as /list
 	SHOULD_CALL_PARENT(TRUE)
-	RETURN_TYPE(/list)
 	return list()
 
 /// Capabilities carry their own reads: what each contributes (its draw / ui_data
@@ -211,8 +210,7 @@ GLOBAL_VAR_INIT(derived_write_expected, FALSE)
 
 /// D's table, compiled on the type's first ask; null when the type declares nothing (only a
 /// capability's contribution doesn't count).
-/proc/derived_table_of(datum/D)
-	RETURN_TYPE(/datum/derived_table)
+/proc/derived_table_of(datum/D) as /datum/derived_table
 	if(!islist(GLOB?.derived_tables))
 		return null // the globals are still being built
 	var/known = GLOB.derived_tables[D.type]

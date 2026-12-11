@@ -734,8 +734,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return TRUE
 
 /// A pooled op context for one evaluation outside an op: `holder`, `target` and `actor` set; the caller releases it (A.release()).
-/proc/pooled_op_context(datum/holder, target = null, mob/actor = null)
-	RETURN_TYPE(/datum/act/op)
+/proc/pooled_op_context(datum/holder, target = null, mob/actor = null) as /datum/act/op
 	var/datum/act/op/A = take(/datum/act/op)
 	op_context_point(A, holder, target, actor)
 	return A

@@ -596,8 +596,7 @@ SETTER(/atom, invisibility)
 
 STATIC_ENTRY(passable)
 
-/proc/passable(pass_flags = null)
-	RETURN_TYPE(/datum/entry)
+/proc/passable(pass_flags = null) as /datum/entry
 	return entry_make(ENTRY_PASSABLE, null, list("pass_flags" = pass_flags))
 
 /datum/type_trait/passable

@@ -117,8 +117,7 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 		return
 	rel_set(src, nameof(occupant), L)
 
-/obj/machinery/dna_scannernew/proc/get_occupant()
-	RETURN_TYPE(/mob/living)
+/obj/machinery/dna_scannernew/proc/get_occupant() as /mob/living
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return occupant
 
