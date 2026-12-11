@@ -496,6 +496,17 @@ Two more changes cut the guard's own cost. The global initializers run from a ge
 demand (`callable_procs(key)`: 1024 bucket procs, a lookup builds only its key's bucket), so a boot that looks up a few hundred names
 never builds the other rows.
 
+| the same profiled boot (`boot_profile_run.sh`, focus list) | admission and tables | the dispatch procs' own frames |
+|---|---:|---:|
+| the guard as first switched on | 10.2 s of 145.4 s | (not measured) |
+| one cached lookup per call | 6.1 s of 110.2 s | 4.6 s |
+| direct global initializers, bucketed tables, slots on the entry constructors | 1.38 s of 123.7 s | 0.67 s |
+| and `call_output()`, `adjacency()` as slots | **0.90 s** of 196.4 s | 0.30 s |
+
+The last boot ran on a loaded machine (196 s profiled for the same 127 s of CPU), which inflates every figure, the guard's included.
+What remains is `hook_call()` (0.32 s), `build_type_list()` (0.32 s, a builder reached through a shared cache, so its name is not a
+slot) and `op_pure_call()` (0.09 s): 44 386 guarded calls where the boot made 547 562.
+
 **Built after (lane 6, the same landing): change 7, a capability's callback field is a closed set of procs.** `fabricator.dm`'s
 `run.build_time = build_time ? call_named(M, build_time, D) : D.construction_time` was an unproven store (`typed_stores` baseline
 row 4715): `build_time` is a capability parameter (`fabricator(build_time = PROC_REF(design_build_time))`), written by name by the
