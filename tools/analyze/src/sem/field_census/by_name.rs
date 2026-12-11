@@ -375,25 +375,43 @@ pub fn name_facts(sem: &Sem) -> NameFacts {
     }
     let root = sem.objtree.root();
     let builtin = |n: &str| root.get_proc(n).is_some_and(|p| p.is_builtin());
-    // `file_of`, not `rel`: the record keeps each file's summaries' digest (`sem::incremental`), so the footprint need not hold them.
-    let skip = |f: &str| f.is_empty() || boundary_file(f);
-    let mut defs: Vec<(&str, &dreammaker::objtree::ProcValue, bool)> = Vec::new();
-    for t in std::iter::once(root).chain(sem.objtree.iter_types()) {
+    // Each file's definitions (`iter_types` includes the root), summarized per file and cached in the `incr` store by the file's content
+    // in the macro environment (`Sem::location_key`), as `sem::procs::per_file` does: after an edit only the edited files' bodies are decoded
+    // and walked, so `analyze gen` pays for the files it changed, not for every body. A summary reads only its own body and the fixed set
+    // of built-in proc names.
+    let mut by_file: std::collections::BTreeMap<&str, (u128, Vec<(&str, &dreammaker::objtree::ProcValue)>)> = std::collections::BTreeMap::new();
+    for t in sem.objtree.iter_types() {
         for (pname, procs) in &t.get().procs {
             for v in &procs.value {
                 if !v.location.is_builtins() {
-                    defs.push((pname.as_str(), v, skip(sem.file_of(v.location).unwrap_or(""))));
+                    let rel = sem.file_of(v.location).unwrap_or("");
+                    by_file.entry(rel).or_insert_with(|| (sem.location_key(v.location), Vec::new())).1.push((pname.as_str(), v));
                 }
             }
         }
     }
-    let summaries: Vec<ProcSummary> = crate::sem::par_map(&defs, |(n, v, skipped)| {
-        if *skipped {
-            ProcSummary { proc_name: n.to_string(), params: v.parameters.iter().map(|p| p.name.to_string()).collect(), ..Default::default() }
-        } else {
-            summarize(n, v, &builtin)
-        }
-    });
+    let groups: Vec<(&str, &Vec<(&str, &dreammaker::objtree::ProcValue)>)> = by_file.iter().map(|(rel, (_, defs))| (*rel, defs)).collect();
+    // The by-name writer and readers, and a definition with no file, take part with their parameters only.
+    let of_file = |i: usize| -> Vec<ProcSummary> {
+        let (rel, defs) = groups[i];
+        let skipped = rel.is_empty() || boundary_file(rel);
+        defs.iter()
+            .map(|(n, v)| {
+                if skipped {
+                    ProcSummary { proc_name: n.to_string(), params: v.parameters.iter().map(|p| p.name.to_string()).collect(), ..Default::default() }
+                } else {
+                    summarize(n, v, &builtin)
+                }
+            })
+            .collect()
+    };
+    let per_file: Vec<Vec<ProcSummary>> = if sem.cacheable() {
+        let keys: Vec<u128> = by_file.values().map(|(k, _)| *k).collect();
+        crate::incr::keyed_by("byname-summaries-v1", 0, &keys, of_file)
+    } else {
+        crate::sem::par_map(&(0..groups.len()).collect::<Vec<_>>(), |i| of_file(*i))
+    };
+    let summaries: Vec<ProcSummary> = per_file.into_iter().flatten().collect();
     let reached = reached_from(&summaries, &names);
     let carrying = carrying_from(&summaries, &names);
     NameFacts { reached, filter: NameFilter { names: names.into_iter().collect(), carrying } }

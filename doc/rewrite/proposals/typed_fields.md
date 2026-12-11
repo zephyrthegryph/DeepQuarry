@@ -516,7 +516,8 @@ reaches by name (a string or `nameof()` naming it that is kept, returned or hand
 `set_var_by_name()`: the engine's relation, list-state and per-type lists, `sem/field_census/by_name.rs`) is never element-trusted and
 its by-name branch shares what it is given, as before; every other typed list's by-name branch tests the elements and stores a copy,
 and `get_var_by_name()` / `global_var_by_name()` hand it out as a copy, so an editor changes its copy and writes it back by name
-(`tools/analyze/src/gens/var_getters.rs`). A raw `X.vars[k]` takes only a literal or `nameof()` key (`lints::byname_read`, a hard ban),
+(`tools/analyze/src/gens/var_getters.rs`). The per-proc name summaries are cached per file by its content (an `incr` store), so a
+`gen` after a body edit walks only the edited files. A raw `X.vars[k]` takes only a literal or `nameof()` key (`lints::byname_read`, a hard ban),
 which names the var like any other name value. Six passes on master (before element rows):
 
 | location | proven | declared |
