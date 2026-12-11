@@ -98,7 +98,7 @@ PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the w
 /// A miss's first half: counts the miss and answers what the cache holds without building (a falsy value, the old generation's):
 /// list(value), or null when the value must be built and handed to keep(). A caller that builds the value itself (type_list(), whose
 /// builder is a proc-ref slot that a miss's arglist() would hide) calls recall() and keep() in place of miss().
-/datum/shared_cache/proc/recall(key) as /list|null
+/datum/shared_cache/proc/recall(key) as /list
 	if(!store)
 		resolve_store()
 	misses++
