@@ -483,9 +483,12 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
     let mut strict = Strict::default();
     let mut passes = 0;
     let ps = std::rc::Rc::new(ParamStatic::new(sem, with_tests));
+    // The typed lists the program reaches by name: never element-trusted (`by_name.rs`); test code counts, as for the by-name setters.
+    let reached = super::by_name::reached_list_names(sem, true);
     let c = loop {
         passes += 1;
         let mut c = Census::new(sem, with_tests, false);
+        c.elem_bad.extend(c.fields.iter().filter(|f| matches!(f.decl, Decl::List(Some(_))) && reached.contains(&f.name)).map(|f| ElemLoc::Field(f.owner.clone(), f.name.clone())));
         c.strict = Some(strict.clone());
         c.param_static = Some(ps.clone());
         c.run_passes();
@@ -498,7 +501,7 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
     };
     let mut rows: Vec<String> = Vec::new();
     let (mut f_ok, mut f_all, mut g_ok, mut g_all) = (0, 0, 0, 0);
-    let (mut e_ok, mut e_all) = (0, 0);
+    let (mut e_ok, mut e_all, mut e_named) = (0, 0, 0);
     for (i, f) in c.fields.iter().enumerate() {
         if kind_of(&f.decl, f.shape == Shape::Schema).is_none() {
             continue;
@@ -507,6 +510,9 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
         if global { g_all += 1 } else { f_all += 1 }
         if let Decl::List(Some(e)) = &f.decl {
             e_all += 1;
+            if reached.contains(&f.name) {
+                e_named += 1;
+            }
             if field_proven(&c, i).is_some() && !c.elem_bad.contains(&ElemLoc::Field(f.owner.clone(), f.name.clone())) {
                 e_ok += 1;
                 rows.push(if global { format!("E\tG\t{}\t{e}", f.name) } else { format!("E\tF\t{}\t{}\t{e}", f.owner, f.name) });
@@ -576,7 +582,7 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
         }
     }
     let p_ok = ps.typed.iter().filter(|(n, p)| c.param_trusted(n, p)).count();
-    let counts = vec![("fields", f_ok, f_all), ("globals", g_ok, g_all), ("locals", l_ok, l_all), ("returns", r_ok, r_all), ("params", p_ok, ps.typed.len()), ("elements", e_ok, e_all)];
+    let counts = vec![("fields", f_ok, f_all), ("globals", g_ok, g_all), ("locals", l_ok, l_all), ("returns", r_ok, r_all), ("params", p_ok, ps.typed.len()), ("elements", e_ok, e_all), ("elements reached by name", e_named, e_all)];
     let mut text = String::new();
     let _ = writeln!(text, "#fluff-typed-locations 1");
     let _ = writeln!(text, "#source analyze sem typed-locations; tests {}; {passes} strict passes", if with_tests { "included" } else { "left out" });
