@@ -5,7 +5,7 @@
 //   SSpai.get_invite_list_data() / get_detailed_invite_data(ref) / get_ghost_from_ref(ref)
 //   SSpai.check_is_already_pai(ckey) / block_pai_invites(ref) / clear_pai_block_delay(ref)
 
-/datum/system/pai/proc/get_chassis_list() as /list/datum/pai_sprite
+/datum/system/pai/proc/get_chassis_list() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return pai_chassis_sprites
 

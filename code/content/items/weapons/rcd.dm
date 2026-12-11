@@ -167,7 +167,8 @@ CAPABILITIES(/obj/item/rcd/electric)
 	owns_one(nameof(cell), /obj/item/cell, starts = when(nameof(make_cell), /obj/item/cell/high))
 
 
-/obj/item/rcd/electric/get_cell() as /obj/item/cell
+/obj/item/rcd/electric/get_cell()
+	RETURN_TYPE(/obj/item/cell)
 	return cell
 
 /obj/item/rcd/electric/power_output_envelope(amount)

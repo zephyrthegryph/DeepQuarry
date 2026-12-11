@@ -74,7 +74,8 @@
 	// for an effect such as blindness
 	return null
 
-/mob/living/has_status_effect(datum/status_effect/checked_effect) as /datum/status_effect
+/mob/living/has_status_effect(datum/status_effect/checked_effect)
+	RETURN_TYPE(/datum/status_effect)
 
 	for(var/datum/status_effect/present_effect as anything in status_effects)
 		if(present_effect.id == initial(checked_effect.id))
@@ -83,7 +84,7 @@
 	return null
 
 ///Gets every status effect of an ID and returns all of them in a list, rather than the individual 'has_status_effect'
-/mob/living/proc/get_all_status_effect_of_id(datum/status_effect/checked_effect) as /list/datum/status_effect
+/mob/living/proc/get_all_status_effect_of_id(datum/status_effect/checked_effect) as /list
 
 	var/list/all_effects_of_type = list()
 	for(var/datum/status_effect/present_effect as anything in status_effects)
@@ -104,7 +105,8 @@
 	// See [/mob/proc/has_status_effect] for reason behind having this on the mob level
 	return null
 
-/mob/living/has_status_effect_from_source(datum/status_effect/grouped/checked_effect, sources) as /datum/status_effect
+/mob/living/has_status_effect_from_source(datum/status_effect/grouped/checked_effect, sources)
+	RETURN_TYPE(/datum/status_effect)
 
 	if(!ispath(checked_effect))
 		CRASH("has_status_effect_from_source passed with an improper status effect path.")
@@ -132,7 +134,8 @@
 	// See [/mob/proc/has_status_effect] for reason behind having this on the mob level
 	return null
 
-/mob/living/has_status_effect_list(datum/status_effect/checked_effect) as /list
+/mob/living/has_status_effect_list(datum/status_effect/checked_effect)
+	RETURN_TYPE(/list)
 
 	var/list/effects_found = list()
 	for(var/datum/status_effect/present_effect as anything in status_effects)
