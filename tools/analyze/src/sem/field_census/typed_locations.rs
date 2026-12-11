@@ -360,14 +360,12 @@ pub(super) fn arg_for<'a>(args: &'a [Expression], pos: usize, name: &str) -> Opt
     args.get(pos).filter(|a| !matches!(a, Expression::AssignOp { op: dreammaker::ast::AssignOp::Assign, .. }))
 }
 
-/// Built-in vars the host keeps of their kind whatever code stores (it refuses another value).
-const HOST_KEPT: &[&str] = &["loc", "type", "parent_type", "x", "y", "z", "contents", "vars", "client"];
-
 impl Strict {
     pub fn field_trusted(&self, c: &Census<'_>, owner: &str, name: &str) -> bool {
         match c.index.get(&(owner.to_string(), name.to_string())) {
             Some(_) => !self.fields.contains(&(owner.to_string(), name.to_string())),
-            None => HOST_KEPT.contains(&name),
+            // A built-in var: the host-kept ones read by their kind before trust is asked (`host_kind`); no other is trusted.
+            None => false,
         }
     }
 
