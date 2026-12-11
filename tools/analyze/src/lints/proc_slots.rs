@@ -468,6 +468,17 @@ fn local_types(b: &Block, out: &mut Vec<(String, String)>) {
                     one(&v.name, &v.var_type);
                 }
             }
+            // `for(var/datum/io_job/J as anything in L)`: the loop's own typed var.
+            Statement::ForList(f) => {
+                if let Some(vt) = &f.var_type {
+                    one(f.name.as_str(), vt);
+                }
+            }
+            Statement::ForKeyValue(f) => {
+                if let Some(vt) = &f.var_type {
+                    one(f.key.as_str(), vt);
+                }
+            }
             _ => {}
         }
         for nb in crate::sem::ast::stmt_blocks(&st.elem) {
