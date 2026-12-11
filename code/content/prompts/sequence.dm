@@ -104,7 +104,8 @@ CAPABILITIES(/datum/ask_sequence)
 	PROC_SLOT(proc_ref)
 	return call_on_owner(self_owned, proc_ref, list())
 
-/// proc_ref is a proc-ref slot (a step's ask_call(), on_done or on_stop: the proc_slots lint), so the call is planned, not guarded.
+/// proc_ref is a proc-ref slot (a step's ask_call(), on_done or on_stop: the proc_slots lint), so the call is planned, not guarded:
+/// with_actor() and run_owner_proc() are modelled at this call by runtime/crates/type-infer.
 /datum/ask_sequence/proc/call_on_owner(on_self, proc_ref, list/rest)
 	PROC_SLOT(proc_ref)
 	var/list/call_args = on_self ? rest : list(src) + rest
@@ -115,7 +116,12 @@ CAPABILITIES(/datum/ask_sequence)
 	var/mob/who = as_actor ? actor() : null
 	if(who)
 		return with_actor(who, global_proc ? GLOBAL_PROC : target, proc_ref, call_args)
-	if(global_proc)
+	return run_owner_proc(global_proc ? GLOBAL_PROC : target, proc_ref, call_args)
+
+/// call_on_owner() without an actor: calls proc_ref on target (GLOBAL_PROC for a global proc) with call_args.
+/datum/ask_sequence/proc/run_owner_proc(target, proc_ref, list/call_args)
+	PROC_SLOT(proc_ref)
+	if(target == GLOBAL_PROC)
 		return PLANNED_CALL_GLOBAL(proc_ref)(arglist(call_args))
 	return PLANNED_CALL(target, proc_ref)(arglist(call_args))
 

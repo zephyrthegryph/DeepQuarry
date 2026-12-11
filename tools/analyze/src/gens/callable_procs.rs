@@ -314,8 +314,9 @@ impl Generator for CallableProcs {
         // A slot dispatcher: a planned dispatcher whose `PLANNED_CALL()` calls its own proc-ref slot (`safe_call()`), with that slot's
         // 1-based position. Its call is modelled at each call site, where the slot holds a `PROC_REF()` literal (the `proc_slots` lint).
         // (dispatcher, its slot's position, its receiver's position: 0 when the receiver is the calling proc's src, as safe_call()'s is)
-        // and the arguments it passes: positions of its own parameters, or None for `arglist()` of everything after the slot
-        let mut slot_sites: Vec<(String, usize, usize, Option<Vec<usize>>)> = Vec::new();
+        // and the arguments it passes: positions of its own parameters, or None for `arglist()` of everything after the slot or of one list
+        // parameter (then its position: `with_actor(actor, target, proc_ref, list/call_args)` passes `arglist(call_args)`)
+        let mut slot_sites: Vec<(String, usize, usize, Option<Vec<usize>>, Option<usize>)> = Vec::new();
         // A proc that also calls with a raw `call()` is no plan dispatcher: the analysis could not tell that call from its planned ones.
         let mut mixed: Vec<String> = Vec::new();
         for home in PLANNED_HOMES {
@@ -353,13 +354,19 @@ impl Generator for CallableProcs {
                                     let recv = margs.first().and_then(|r| params.iter().position(|p| p == r)).map_or(0, |r| r + 1);
                                     // The call's own arguments: `PLANNED_CALL(x, s)(a, b)`.
                                     let passed = line.split("PLANNED_CALL(").nth(1).and_then(|a| a.split_once(")(")).map(|(_, rest)| rest.split(')').next().unwrap_or("").to_string()).unwrap_or_default();
+                                    let listed: Option<usize> = passed
+                                        .trim()
+                                        .strip_prefix("arglist(")
+                                        .map(|x| x.trim())
+                                        .and_then(|x| params.iter().position(|p| p == x))
+                                        .map(|j| j + 1);
                                     let pos: Option<Vec<usize>> = if passed.contains("arglist(") {
                                         None
                                     } else {
                                         Some(passed.split(',').map(str::trim).filter(|x| !x.is_empty()).filter_map(|x| params.iter().position(|p| p == x).map(|j| j + 1)).collect())
                                     };
-                                    match slot_sites.iter_mut().find(|(p, _, _, _)| p == d) {
-                                        None => slot_sites.push((d.clone(), i + 1, recv, pos)),
+                                    match slot_sites.iter_mut().find(|(p, _, _, _, _)| p == d) {
+                                        None => slot_sites.push((d.clone(), i + 1, recv, pos, listed)),
                                         Some(e) => match (&mut e.3, pos) {
                                             (Some(a), Some(b)) => {
                                                 for x in b {
@@ -379,14 +386,14 @@ impl Generator for CallableProcs {
             }
         }
         planned.retain(|d| !mixed.contains(d));
-        slot_sites.retain(|(d, _, _, _)| !mixed.contains(d));
+        slot_sites.retain(|(d, _, _, _, _)| !mixed.contains(d));
         out.doc("The procs that call by a name read from a proc-ref slot (PLANNED_CALL(); tools/analyze/src/gens/callable_procs.rs). Read only by runtime/crates/type-infer.");
         out.line("/proc/planned_dispatchers()");
         out.line(format!("	return list({})", planned.join(", ")));
         out.blank();
-        out.doc("The slot dispatchers, each with `<its proc-ref slot's position>:<its receiver's position, 0 for the calling proc's src>:<the positions of the arguments it passes, * for all after the slot>` (tools/analyze/src/gens/callable_procs.rs): their call is modelled at each call site. Read only by runtime/crates/type-infer.");
+        out.doc("The slot dispatchers, each with `<its proc-ref slot's position>:<its receiver's position, 0 for the calling proc's src>:<the positions of the arguments it passes, * for all after the slot, @n for arglist() of its list parameter n>` (tools/analyze/src/gens/callable_procs.rs): their call is modelled at each call site. Read only by runtime/crates/type-infer.");
         out.line("/proc/slot_dispatchers()");
-        out.line(format!("	return list({})", slot_sites.iter().map(|(p, i, r, a)| format!("{p}, \"{i}:{r}:{}\"", a.as_ref().map_or("*".to_string(), |v| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")))).collect::<Vec<_>>().join(", ")));
+        out.line(format!("	return list({})", slot_sites.iter().map(|(p, i, r, a, l)| format!("{p}, \"{i}:{r}:{}\"", match (l, a) { (Some(n), _) => format!("@{n}"), (None, None) => "*".to_string(), (None, Some(v)) => v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",") })).collect::<Vec<_>>().join(", ")));
         out.blank();
     }
 }
