@@ -47,6 +47,11 @@ struct Reader {
     missing: &'static str,
 }
 
+/// The builds a declaration is in, each a superset of the one before: production, the unit-test build, the benchmark build.
+const PROD: u8 = 0;
+const TEST: u8 = 1;
+const BENCH: u8 = 2;
+
 const TYPE_READERS: &[Reader] = &[
     Reader { proc_name: "get_var_by_name", expr: "{}", missing: "null" },
     Reader { proc_name: "initial_var_by_name", expr: "initial({})", missing: "null" },
@@ -67,40 +72,42 @@ impl Generator for VarGetters {
     }
 
     fn generate(&self, cx: &GenCx, out: &mut GenOut) {
-        // name -> the types declaring it as an element-trusted typed list (the root `/` for a global), each with whether the declaration is
-        // test-only (its type, its file or a `#if defined(UNIT_TESTS)` branch: a production compile has no such type or var).
-        let mut copied: std::collections::BTreeMap<String, std::collections::BTreeSet<(String, bool)>> = std::collections::BTreeMap::new();
+        // name -> the types declaring it as an element-trusted typed list (the root `/` for a global), each with the build that has the
+        // declaration: PROD, TEST (its type, its file or a `#if defined(UNIT_TESTS)` branch) or BENCH (a benchmark file: only the bench build).
+        let mut copied: std::collections::BTreeMap<String, std::collections::BTreeSet<(String, u8)>> = std::collections::BTreeMap::new();
         if let Some(sem) = cx.sem() {
             let reached = sem.reached_lists();
             let test_types = crate::sem::gen::test_only_types(cx.tree);
+            let bench_types = crate::sem::gen::bench_only_types(cx.tree);
             let mut guarded: std::collections::HashMap<String, Vec<bool>> = std::collections::HashMap::new();
             for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
                 let path = if t.get().path.is_empty() { "/".to_string() } else { t.get().path.clone() };
                 for (n, v) in &t.get().vars {
                     let Some(d) = &v.declaration else { continue };
                     if !reached.contains(n) && d.var_type.type_path.len() > 1 && d.var_type.type_path[0] == "list" {
+                        let file = (!d.location.is_builtins()).then(|| sem.file_of(d.location)).flatten();
+                        let bench = bench_types.contains(&path) || file.is_some_and(crate::sem::gen::bench_only);
                         let test = test_types.contains(&path)
-                            || (!d.location.is_builtins()
-                                && sem.file_of(d.location).is_some_and(|f| {
-                                    crate::sem::gen::test_only(f)
-                                        || guarded
-                                            .entry(f.to_string())
-                                            .or_insert_with(|| cx.tree.get(f).map(|sf| crate::sem::gen::test_guarded_lines(sf.text())).unwrap_or_default())
-                                            .get((d.location.line as usize).wrapping_sub(1))
-                                            .copied()
-                                            .unwrap_or(false)
-                                }));
-                        copied.entry(n.clone()).or_default().insert((path.clone(), test));
+                            || file.is_some_and(|f| {
+                                crate::sem::gen::test_only(f)
+                                    || guarded
+                                        .entry(f.to_string())
+                                        .or_insert_with(|| cx.tree.get(f).map(|sf| crate::sem::gen::test_guarded_lines(sf.text())).unwrap_or_default())
+                                        .get((d.location.line as usize).wrapping_sub(1))
+                                        .copied()
+                                        .unwrap_or(false)
+                            });
+                        copied.entry(n.clone()).or_default().insert((path.clone(), if bench { BENCH } else if test { TEST } else { PROD }));
                     }
                 }
             }
         }
-        // The table's rows for the roots `roots` admits, with the test-only owners or without them.
-        let table = |roots: &dyn Fn(&str) -> bool, with_tests: bool| -> Vec<String> {
+        // The table's rows for the roots `roots` admits, with the owners a build of level `upto` has.
+        let table = |roots: &dyn Fn(&str) -> bool, upto: u8| -> Vec<String> {
             copied
                 .iter()
                 .filter_map(|(n, ts)| {
-                    let ts: Vec<&str> = ts.iter().filter(|(t, test)| roots(t) && (with_tests || !test)).map(|(t, _)| t.as_str()).collect();
+                    let ts: Vec<&str> = ts.iter().filter(|(t, level)| roots(t) && *level <= upto).map(|(t, _)| t.as_str()).collect();
                     if ts.is_empty() {
                         None
                     } else {
@@ -109,20 +116,26 @@ impl Generator for VarGetters {
                 })
                 .collect()
         };
-        let tables = |roots: &dyn Fn(&str) -> bool| (table(roots, false), table(roots, true));
-        let emit = |out: &mut GenOut, head: String, missing: &str, read: String, copies: Option<((Vec<String>, Vec<String>), bool)>| {
+        let tables = |roots: &dyn Fn(&str) -> bool| [table(roots, PROD), table(roots, TEST), table(roots, BENCH)];
+        let emit = |out: &mut GenOut, head: String, missing: &str, read: String, copies: Option<([Vec<String>; 3], bool)>| {
             out.line(head);
             // The guard is what bounds the read: past it the name is not "vars", so no reader returns a vars list.
             out.line("	if(name == \"vars\")");
             out.line(format!("		return {missing}"));
-            if let Some(((prod, all), global)) = copies.filter(|((_, all), _)| !all.is_empty()) {
+            if let Some(([prod, test, bench], global)) = copies.filter(|([_, _, bench], _)| !bench.is_empty()) {
                 let decl = |rows: &[String]| format!("	var/static/alist/copied = alist({}) // the element-trusted typed lists, handed out as copies", rows.join(", "));
-                if prod == all {
-                    out.line(decl(&all));
+                if prod == bench {
+                    out.line(decl(&prod));
                 } else {
-                    // A test-only owner exists only in the test build (`sem::gen::test_only`).
-                    out.line("#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)");
-                    out.line(decl(&all));
+                    // A test-only owner exists only in the test build, a benchmark's only in the bench build (`sem::gen::test_only`, `bench_only`).
+                    if test != bench {
+                        out.line(crate::sem::gen::BENCH_GUARD);
+                        out.line(decl(&bench));
+                        out.line("#elif defined(UNIT_TESTS) || defined(SPACEMAN_DMM)");
+                    } else {
+                        out.line("#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)");
+                    }
+                    out.line(decl(&test));
                     out.line("#else");
                     out.line(decl(&prod));
                     out.line("#endif");
