@@ -63,9 +63,10 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 	if(why_not())
 		retire()
 		return
-	run_step(PROC_REF(start_step))
+	run_review_step(PROC_REF(start_step))
 
-/datum/inbelly_spawn_review/proc/run_step(step, datum/act/request/A)
+/datum/inbelly_spawn_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	var/datum/result/result = safe_call(step, A)
 	if(!result.ok)
 		stack_trace("inbelly spawn step [step]: [result.error]")
@@ -86,7 +87,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 	open_request(src, /datum/prompt/yes_no/inbelly_spawn, PROC_REF(accepted), answerer = actor, asker = actor, question = "[prey_name] wants to spawn in one of your bellies. Do you accept?")
 
 /datum/inbelly_spawn_review/proc/accepted(datum/act/request/A)
-	run_step(PROC_REF(accepted_step), A)
+	run_review_step(PROC_REF(accepted_step), A)
 
 /datum/inbelly_spawn_review/proc/accepted_step(datum/act/request/A)
 	if(!A.answer)
@@ -101,7 +102,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 	open_request(src, /datum/prompt/choice/inbelly_spawn, PROC_REF(belly_picked), answerer = actor, asker = actor, title = "Belly Choice", question = "Choose Target Belly", choices = actor.vore_organs)
 
 /datum/inbelly_spawn_review/proc/belly_picked(datum/act/request/A)
-	run_step(PROC_REF(belly_picked_step), A)
+	run_review_step(PROC_REF(belly_picked_step), A)
 
 /datum/inbelly_spawn_review/proc/belly_picked_step(datum/act/request/A)
 	if(!A.answer)
@@ -125,14 +126,14 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 	if(A.request.value == FALSE)
 		stopped("declined")
 		return
-	run_step(PROC_REF(ask_absorbed))
+	run_review_step(PROC_REF(ask_absorbed))
 
 /datum/inbelly_spawn_review/proc/ask_absorbed()
 	stage = "absorbed"
 	open_request(src, /datum/prompt/yes_no/inbelly_spawn, PROC_REF(absorbed_picked), answerer = actor, asker = actor, question = "Do you want them to start absorbed?", accept_no = TRUE)
 
 /datum/inbelly_spawn_review/proc/absorbed_picked(datum/act/request/A)
-	run_step(PROC_REF(absorbed_picked_step), A)
+	run_review_step(PROC_REF(absorbed_picked_step), A)
 
 /datum/inbelly_spawn_review/proc/absorbed_picked_step(datum/act/request/A)
 	if(!A.answer)
@@ -145,7 +146,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 	open_request(src, /datum/prompt/yes_no/inbelly_spawn, PROC_REF(pred_sure), answerer = actor, asker = actor, question = "Are you certain that you want [prey_name] spawned in your [belly][absorbed ? ", absorbed" : ""]?")
 
 /datum/inbelly_spawn_review/proc/pred_sure(datum/act/request/A)
-	run_step(PROC_REF(pred_sure_step), A)
+	run_review_step(PROC_REF(pred_sure_step), A)
 
 /datum/inbelly_spawn_review/proc/pred_sure_step(datum/act/request/A)
 	if(!A.answer)
@@ -164,7 +165,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 	open_request(src, /datum/prompt/yes_no/inbelly_spawn, PROC_REF(prey_sure), answerer = prey.mob, asker = actor, question = "Are you certain that you to spawn in [actor]'s [belly][absorbed ? ", absorbed" : ""]?")
 
 /datum/inbelly_spawn_review/proc/prey_sure(datum/act/request/A)
-	run_step(PROC_REF(prey_sure_step), A)
+	run_review_step(PROC_REF(prey_sure_step), A)
 
 /datum/inbelly_spawn_review/proc/prey_sure_step(datum/act/request/A)
 	if(!A.answer)

@@ -19,6 +19,7 @@
 
 /// Calls `proc_ref` (a PROC_REF on the caller, or a GLOBAL_PROC_REF) with the remaining arguments and returns a /datum/result.
 /proc/safe_call(proc_ref, ...)
+	PROC_SLOT(proc_ref)
 	RETURN_TYPE(/datum/result)
 	var/datum/result/R = new
 	var/list/call_args = args.Copy(2)
@@ -29,11 +30,26 @@
 		if(!target)
 			CRASH("safe_call([proc_ref]): a PROC_REF needs a calling proc with a src; use GLOBAL_PROC_REF for a global proc")
 	try
+		// proc_ref is a proc-ref slot (a proc reference literal at every call: the proc_slots lint), so no guard: runtime/crates/type-infer
+		// models the call at each safe_call() site.
 		if(target)
-			R.value = call_named_list(target, proc_ref, call_args)
+			R.value = PLANNED_CALL(target, proc_ref)(arglist(call_args))
 		else
-			R.value = call(proc_ref)(arglist(call_args))
+			R.value = PLANNED_CALL_GLOBAL(proc_ref)(arglist(call_args))
 	catch(var/exception/fault) // ALLOW(silent_catch): safe_call hands the fault back as a /datum/result: the caller decides what it means
+		R.ok = FALSE
+		R.value = null
+		R.error = "[fault.name] ([fault.file]:[fault.line])"
+	return R
+
+/// safe_call() of a proc of `target` named at run time (a step name a prompt carries): through the guard (call_named_list()).
+/proc/safe_call_named(datum/target, name, ...)
+	RETURN_TYPE(/datum/result)
+	var/datum/result/R = new
+	var/list/call_args = args.Copy(3)
+	try
+		R.value = call_named_list(target, name, call_args)
+	catch(var/exception/fault) // ALLOW(silent_catch): safe_call_named hands the fault back as a /datum/result, as safe_call() does
 		R.ok = FALSE
 		R.value = null
 		R.error = "[fault.name] ([fault.file]:[fault.line])"
