@@ -277,7 +277,7 @@ CAPABILITIES(/mob)
 SETTER(/mob, stat)
 
 
-/mob/proc/set_mob_size(value)
+/mob/proc/set_mob_size(value as num)
 	if(mob_size == value)
 		return FALSE
 	mob_size = value

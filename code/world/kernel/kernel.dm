@@ -398,7 +398,7 @@
 
 /// SSbehaviours stopped firing; its profiler and benchmark counters are fed from the kernel's scheduler passes.
 /// `pass_ms` is the whole N..R span (native frame and work items included); `sched_ms` only the scheduler's pieces.
-/datum/controller/kernel/proc/note_behaviours(pass_ms as num, sched_ms)
+/datum/controller/kernel/proc/note_behaviours(pass_ms as num, sched_ms as num)
 	pass_ms_total += pass_ms
 	if(!SSbehaviours)
 		return

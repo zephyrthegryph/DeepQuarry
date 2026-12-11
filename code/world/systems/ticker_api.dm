@@ -1,11 +1,11 @@
 /// Administrative and headless callers request the same next ticker-step behavior.
-/datum/system/ticker/proc/request_immediate_start(enabled)
+/datum/system/ticker/proc/request_immediate_start(enabled as num)
 	start_immediately = enabled
 	refresh_lobbies("immediate start [enabled ? "requested" : "cancelled"]")
 
 /// Every transition of the round state goes through here: the lobby window shows Ready, Join or Initializing from the state, so
 /// each connected new_player is told (the auto-start path used to leave them on Ready until they clicked something).
-/datum/system/ticker/proc/set_current_state(new_state)
+/datum/system/ticker/proc/set_current_state(new_state as num)
 	if(current_state == new_state)
 		return
 	log_world("Ticker state [current_state] -> [new_state]")
@@ -26,10 +26,10 @@ SETTER(/datum/system/ticker, current_state)
 	log_tgui(null, "Lobby refresh ([reason]): pushed [pushed] window(s).", "ticker/refresh_lobbies")
 	return pushed
 
-/datum/system/ticker/proc/request_round_ending(reason)
+/datum/system/ticker/proc/request_round_ending(reason as num)
 	force_ending = reason
 
-/datum/system/ticker/proc/set_round_end_delay(enabled)
+/datum/system/ticker/proc/set_round_end_delay(enabled as num)
 	delay_end = enabled
 
 /datum/system/ticker/proc/toggle_round_end_delay()

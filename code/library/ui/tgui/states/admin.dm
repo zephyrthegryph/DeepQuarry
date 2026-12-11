@@ -18,7 +18,7 @@ GLOBAL_PROTECT(admin_states)
 	/// ckeys already audited as denied by this state, so the poll logs once.
 	var/list/denied_users
 
-/datum/tgui_state/admin_state/New(required_perms = R_ADMIN)
+/datum/tgui_state/admin_state/New(required_perms = R_ADMIN as num)
 	. = ..()
 	src.required_perms = required_perms
 

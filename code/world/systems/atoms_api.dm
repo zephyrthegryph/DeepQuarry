@@ -12,7 +12,7 @@
 	materialize_suppressed--
 
 /// Sets the state atoms are created in; returns the previous one.
-/datum/system/atoms/proc/set_atom_initialized(state)
+/datum/system/atoms/proc/set_atom_initialized(state as num)
 	. = atom_initialized
 	atom_initialized = state
 
