@@ -26,10 +26,10 @@
 	var/name = "affliction" as text
 	/// Convenience: body.owner. Null when detached.
 	var/mob/living/owner
-	/// The part this affliction sits on: an organ for humanoids, a robot
-	/// component for robots (typed as organ for field access), or null when
-	/// systemic.
-	var/obj/item/organ/location
+	/// The part this affliction sits on: an organ (/obj/item/organ) for humanoids, a robot component
+	/// (/datum/robot_component) for robots, or null when systemic. A reader that needs one kind's fields
+	/// checks the kind with istype(); location_name() names either.
+	var/datum/location
 
 	/// Biologies this affliction can exist on (BIOLOGY_*). A body refuses to
 	/// grow an affliction on a part whose biology isn't listed.
@@ -502,6 +502,16 @@ TYPE_TABLE_DECLARE(/datum/affliction, affliction_stages, null)
 
 /datum/affliction/proc/pick_spawn_target(child_typepath)
 	return location
+
+/// The name of the part this affliction sits on (an organ's or a robot component's), or null when systemic.
+/datum/affliction/proc/location_name()
+	if(istype(location, /obj/item/organ))
+		var/obj/item/organ/O = location
+		return O.name
+	if(istype(location, /datum/robot_component))
+		var/datum/robot_component/C = location
+		return C.name
+	return null
 
 /datum/affliction/proc/spawn_child_affliction(typepath)
 	if(!body || !ispath(typepath, /datum/affliction))

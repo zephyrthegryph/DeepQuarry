@@ -138,10 +138,12 @@
 
 /datum/affliction/nerve_damage/tick()
 	. = ..()
-	if(!location)
+	// Nerves are an organ's: systemic or on a robot component, there is no limb to go numb.
+	if(!istype(location, /obj/item/organ))
 		return
+	var/obj/item/organ/O = location
 	// Add limb-specific symptom on top of the base pool.
-	switch(location.organ_tag)
+	switch(O.organ_tag)
 		if(BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND)
 			// Inject numbness_arm into the pool if not already there.
 			if(symptom_pool && !(/datum/affliction_symptom/numbness_arm in symptom_pool))
