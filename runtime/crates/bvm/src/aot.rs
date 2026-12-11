@@ -38,7 +38,7 @@ use crate::vm::{Fiber, Vm};
 pub type NativeBody<H> = fn(&mut Vm, &mut H, &mut Fiber, &[Insn], &[Fast], &mut usize, &mut u64) -> Flow;
 
 /// One generated body, as `game-aot` lists them.
-pub struct Entry<H> {
+pub struct Entry<H: 'static> {
     /// The proc path it was generated from (the selector, the stale report).
     pub label: &'static str,
     /// [`shape_hash`] of the body it was generated from.
@@ -49,14 +49,167 @@ pub struct Entry<H> {
     /// leaves the body off when one differs.
     pub fields: &'static [(&'static str, &'static str, u32, bool)],
     pub body: NativeBody<H>,
+    /// The body as one Rust fn of its own (the native emitter, aot-10): entered with its frame on top at pc 0.
+    pub native: Option<NativeFn<H>>,
+    /// Its spawn entries: `(pc, fn)` resumes a spawned copy of the frame at `pc`.
+    pub spawns: &'static [(u32, NativeFn<H>)],
 }
 
-impl<H> Clone for Entry<H> {
+// ---- The native bodies' runtime (aot-10, `runtime/docs/aot.md` "Native bodies"). ----
+//
+// The fiber's frames, slots and value stack stay the truth; a native activation is a cache of its frame, written back (pc,
+// operand stack) at every call and suspend point, so the interpreter can always finish a frame from its pc. A body returns the
+// value its caller receives, or a boxed trap: `Trap::Resume(d)` (settled: the frame at depth `d` goes on at its pc),
+// `Trap::Cancel` (the fiber was killed asleep), `Trap::Fatal`, or a raw `Runtime`/`Throw`/`Unimplemented` still to settle.
+
+/// A native body: its frame is on top, pushed by its caller, at pc 0 or a spawn entry's pc. `left` is the slice budget.
+pub type NativeFn<H> = fn(&mut Vm, &mut H, &mut Fiber, &mut u64) -> Result<Value, Box<Trap>>;
+
+pub use crate::vm::Trap;
+
+/// Settles `raw`, raised by the instruction at `pc` of the top frame (whose `pc` the body already set past it), as the run
+/// loop does: counters, `try` unwinding, the proc aborted with null for its caller. `Resume(depth)` names the frame that goes
+/// on; `Unimplemented`, `Resume`, `Cancel` and `Fatal` come back untouched (the run loop reports an unimplemented opcode).
+pub fn settle_trap<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, pc: usize, raw: Trap) -> Box<Trap> {
+    if !matches!(raw, Trap::Runtime(_) | Trap::Throw(_)) {
+        return Box::new(raw);
+    }
+    let Some(proc) = fib.frames.last().map(|f| f.proc) else { return Box::new(Trap::Resume(0)) };
+    let image = vm.image.clone();
+    match vm.settle(host, fib, &image, proc, pc, Err(raw)) {
+        Ok(_) => Box::new(Trap::Resume(fib.frames.len() as u32)),
+        Err(e) => Box::new(Trap::Fatal(Box::new(e))),
+    }
+}
+
+/// The top frame returns `v`: what [`Vm::do_return`] does, except that the value its caller receives (by the frame's mode:
+/// `v`, or `New`'s object) comes back instead of being pushed. A caller whose `src` was deleted meanwhile stops, as DreamDaemon
+/// stops it: `Err(Resume(d))`. The last frame returning: `Ok(v)`, the fiber is done.
+pub fn ret<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, v: Value) -> Result<Value, Box<Trap>> {
+    let gives = match vm.end_frame(host, fib, Some(v)) {
+        crate::vm::Ended::Done(v) => return Ok(v),
+        crate::vm::Ended::Gives(v) => v.unwrap_or(Value::Null),
+    };
+    if fib.frames.last().is_some_and(|f| matches!(f.src, Value::Obj(o) if host.is_deleted(o))) {
+        return Err(match vm.stop_deleted_frames(host, fib) {
+            Ok(_) => Box::new(Trap::Resume(fib.frames.len() as u32)),
+            Err(t) => Box::new(t),
+        });
+    }
+    Ok(gives)
+}
+
+/// One budget unit at a back edge: the last one suspends the fiber to the scheduler ([`suspend`] with `Outcome::Yield`); it
+/// goes on with the budget of the slice that resumes it.
+#[inline(always)]
+pub fn spend_raw<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, left: &mut u64) -> Result<(), Box<Trap>> {
+    if *left == 0 {
+        suspend(vm, host, fib, crate::vm::Outcome::Yield)?;
+        *left = vm.aot.wake_budget;
+        return Ok(());
+    }
+    *left -= 1;
+    Ok(())
+}
+
+/// An op just pushed one frame (the callee): runs it to its return, its native body when it has one, else the interpreter on
+/// this native stack. One budget unit at the entry and one at the return, as the run loop charges a frame switch (the one at
+/// the return is taken without a yield: the value is in hand, the next back edge or call yields). The value its caller
+/// receives comes back (not pushed).
+pub fn run_callee<H: Host + 'static>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, left: &mut u64) -> Result<Value, Box<Trap>> {
+    let v = run_interp(vm, host, fib, left)?;
+    *left = left.saturating_sub(1);
+    Ok(v)
+}
+
+/// Interprets the frame on top from its current pc until it returns; the value its caller receives comes back (not pushed).
+/// It runs on this native stack (not `call_sync`: a sleep inside suspends the whole stack). A trap settled below the frame, a
+/// deleted caller stopped, a `waitfor = FALSE` split below it: `Err(Resume(d))`.
+pub fn run_interp<H: Host + 'static>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, left: &mut u64) -> Result<Value, Box<Trap>> {
+    use crate::vm::{Exit, Outcome};
+    let floor = fib.frames.len();
+    let Some(f) = fib.frames.last() else { return Err(Box::new(Trap::Resume(0))) };
+    let gives = !matches!(f.mode, crate::vm::RetMode::Discard);
+    loop {
+        let r = if vm.profile { vm.run_loop::<true, H>(host, fib, left, floor) } else { vm.run_loop::<false, H>(host, fib, left, floor) };
+        let why = match r {
+            Err(e) => return Err(Box::new(Trap::Fatal(Box::new(e)))),
+            Ok(Exit::Below(false)) if fib.frames.len() + 1 == floor => {
+                return Ok(if gives { fib.stack.pop().unwrap_or(Value::Null) } else { Value::Null });
+            }
+            Ok(Exit::Below(_)) => return Err(Box::new(Trap::Resume(fib.frames.len() as u32))),
+            Ok(Exit::Out(Outcome::Done(_))) => return Err(Box::new(Trap::Resume(0))),
+            // The loop split a `waitfor = FALSE` sleep already (`Vm::settle`): this one suspends the stack.
+            Ok(Exit::Out(why)) => why,
+        };
+        match park_native(vm, host, fib, why) {
+            // Woken, or frames at the top ended while it slept: the loop goes on (its floor check sees the latter).
+            Ok(()) => {}
+            Err(t) if matches!(*t, Trap::Resume(_)) => {}
+            Err(t) => return Err(t),
+        }
+        *left = vm.aot.wake_budget;
+    }
+}
+
+/// `sleep`/a spent budget under a native body (its frame's pc written): `waitfor = FALSE` frames split off as the run loop
+/// splits them (`Err(Resume(k))` to the frame that goes on), else the fiber's native stack suspends to the scheduler. Woken:
+/// `Ok(())`; killed asleep: `Err(Cancel)`; `src` deleted while asleep: the frames stop, `Err(Resume(d))`.
+pub fn suspend<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, why: crate::vm::Outcome) -> Result<(), Box<Trap>> {
+    if let crate::vm::Outcome::Sleep(d) = why {
+        // `set waitfor = FALSE` somewhere in the chain: the run loop's split (the caller goes on with null, the rest sleeps on
+        // as a fiber of its own that the interpreter finishes from the frames' pcs).
+        let Some(f) = fib.frames.last() else { return Err(Box::new(Trap::Resume(0))) };
+        let (proc, pc) = (f.proc, f.pc);
+        let image = vm.image.clone();
+        match vm.settle(host, fib, &image, proc, pc, Ok(Step::Sleep(d))) {
+            Ok(None) => return Err(Box::new(Trap::Resume(fib.frames.len() as u32))),
+            Ok(Some(_)) => {}
+            Err(e) => return Err(Box::new(Trap::Fatal(Box::new(e)))),
+        }
+    }
+    park_native(vm, host, fib, why)
+}
+
+/// Suspends the fiber's native stack with `why` (what [`Vm::run`] returns) and takes it up again when the fiber runs next, as
+/// a slice ends and starts: the places counted while it sleeps, a host answer it waits for, a deleted `src` ending its frames
+/// (`Err(Resume(d))`). Killed while suspended: `Err(Cancel)`, and nothing is touched.
+pub(crate) fn park_native<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, why: crate::vm::Outcome) -> Result<(), Box<Trap>> {
+    let s = vm.aot.suspender;
+    if s == 0 {
+        return Err(Box::new(Trap::Fatal(Box::new(crate::vm::VmError {
+            message: "a native body suspended off a native stack".into(),
+            proc: fib.frames.last().map(|f| f.proc),
+            pc: 0,
+            unimplemented: None,
+        }))));
+    }
+    let mut next = why;
+    loop {
+        let out: Result<crate::vm::Outcome, crate::vm::VmError> = Ok(next);
+        vm.pause_fiber(host, fib, &out);
+        vm.aot.pending = out.ok();
+        // SAFETY: `s` is the handle of the stack this code runs on (set when the slice started it, restored below after each
+        // wake); it lives as long as the body runs.
+        let wake = unsafe { &*(s as *const crate::stack::Suspend) }.suspend();
+        if wake == crate::stack::Wake::Cancel {
+            return Err(Box::new(Trap::Cancel));
+        }
+        vm.aot.suspender = s;
+        match vm.wake_fiber(host, fib) {
+            crate::vm::Woken::Run(false) => return Ok(()),
+            crate::vm::Woken::Run(true) | crate::vm::Woken::Done(_) => return Err(Box::new(Trap::Resume(fib.frames.len() as u32))),
+            crate::vm::Woken::Sleep(d) => next = crate::vm::Outcome::Sleep(d),
+        }
+    }
+}
+
+impl<H: 'static> Clone for Entry<H> {
     fn clone(&self) -> Self {
         *self
     }
 }
-impl<H> Copy for Entry<H> {}
+impl<H: 'static> Copy for Entry<H> {}
 
 /// The installed bodies by proc and what the install did ([`Vm::install_aot`]).
 #[derive(Default)]
@@ -88,6 +241,12 @@ pub(crate) struct AotState {
     /// callee a body called (the body leaves and is entered again when it returns), or an interpreted caller of a body. The
     /// boot report prints the top rows: the procs whose bodies would turn the most crossings into direct calls.
     pub crossings: Vec<u64>,
+    /// The running slice's native stack handle ([`suspend`] switches out through it), as an address; 0 off a native stack.
+    pub(crate) suspender: usize,
+    /// Why a native stack suspended ([`suspend`]), for [`Vm::run`] to return.
+    pub(crate) pending: Option<crate::vm::Outcome>,
+    /// The budget of the slice that resumed a suspended native stack: what its body goes on with.
+    pub(crate) wake_budget: u64,
     /// Generated frames on the native stack now, and the stack address where the outermost one started.
     direct_depth: u32,
     direct_base: usize,
@@ -386,16 +545,24 @@ impl Layout {
     /// and none of the field cache's exclusions applies (the static form of `fieldic.rs` `ic_cacheable`: `vars`, `parent_type`,
     /// a `var/global` name, a class whose subtree meets `/regex`). `None`: the site keeps the field cache.
     pub fn direct(&self, class: rustydream_image::TypeId, name: rustydream_image::StrId, write: bool) -> Option<u32> {
+        self.direct_or_why(class, name, write).ok()
+    }
+
+    /// [`Layout::direct`], or why the site is not direct (for the list of sites a typed field would make direct).
+    pub fn direct_or_why(&self, class: rustydream_image::TypeId, name: rustydream_image::StrId, write: bool) -> Result<u32, &'static str> {
         if crate::fieldic::uncached_name(&self.image, &self.static_names, name) {
-            return None;
+            return Err("built-in or uncached name");
         }
         if let Some(r) = self.regex {
             if self.types.is_a(class, r) || self.types.is_a(r, class) {
-                return None;
+                return Err("regex type");
             }
         }
-        let f = self.types.stored_field(&self.names, class, name)?;
-        (!write || f.plain_write).then_some(f.slot)
+        let f = self.types.stored_field(&self.names, class, name).ok_or("no stored field of that name on the type")?;
+        if write && !f.plain_write {
+            return Err("write is not plain (setter or side effect)");
+        }
+        Ok(f.slot)
     }
 
     /// [`Layout::direct`] by class path and variable name (what an [`Entry`] lists, with whether a site writes). A name the
@@ -901,12 +1068,11 @@ pub fn xk_impl<H: Host, const K: u8, const T: u8>(cx: &mut Cx<'_, H>, pc: usize)
 /// The receiver of a direct field site (aot-5): `R` 0 `src`, 1 local `i`, 2 argument `i`, 3 the Cache register.
 #[inline(always)]
 fn direct_recv<H: Host, const R: u8>(cx: &mut Cx<'_, H>, i: u32) -> Option<crate::ids::ObjId> {
-    let f = Vm::frame(cx.fib);
     let v = match R {
-        0 => Some(&f.src),
-        1 => f.locals.get(i as usize),
-        2 => f.args.get(i as usize),
-        _ => Some(&f.cache),
+        0 => Some(&Vm::frame(cx.fib).src),
+        1 => cx.fib.local(i as usize),
+        2 => cx.fib.arg(i as usize),
+        _ => Some(&Vm::frame(cx.fib).cache),
     };
     match v {
         Some(Value::Obj(o)) => Some(*o),
@@ -1043,7 +1209,7 @@ fn slow<H: Host>(cx: &mut Cx<'_, H>, pc: usize, op: u8, n: u32) -> usize {
 #[inline(never)]
 #[doc(hidden)]
 pub fn get_local_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    if let Some(Value::Num(n)) = Vm::frame(cx.fib).locals.get(i as usize) {
+    if let Some(Value::Num(n)) = cx.fib.local(i as usize) {
         let n = *n;
         cx.fib.stack.push(Value::Num(n));
         return FALL;
@@ -1054,7 +1220,7 @@ pub fn get_local_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
 #[inline(never)]
 #[doc(hidden)]
 pub fn get_arg_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    if let Some(Value::Num(n)) = Vm::frame(cx.fib).args.get(i as usize) {
+    if let Some(Value::Num(n)) = cx.fib.arg(i as usize) {
         let n = *n;
         cx.fib.stack.push(Value::Num(n));
         return FALL;
@@ -1070,8 +1236,7 @@ pub fn set_local_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
     if cx.fib.stack.len() > base {
         if let Some(Value::Num(n)) = cx.fib.stack.last() {
             let n = *n;
-            let f = Vm::frame(cx.fib);
-            if let Some(slot @ (Value::Num(_) | Value::Null)) = f.locals.get_mut(i as usize) {
+            if let Some(slot @ (Value::Num(_) | Value::Null)) = cx.fib.local_mut(i as usize) {
                 *slot = Value::Num(n);
                 cx.fib.stack.pop();
                 return FALL;
@@ -1183,15 +1348,18 @@ pub fn spent_impl<H: Host>(cx: &mut Cx<'_, H>, pc: usize, t: usize) -> usize {
 /// Store a number into local `i` that the run read as a number just before (`op_inc_local`'s store).
 #[inline(always)]
 pub fn put_num_local(fib: &mut Fiber, i: u32, n: f32) {
-    Vm::frame(fib).locals[i as usize] = Value::Num(n);
+    if let Some(slot) = fib.local_mut(i as usize) {
+        *slot = Value::Num(n);
+    }
 }
 
 /// `op_aug_local`'s number case: the local and the eval register.
 #[inline(always)]
 pub fn aug_num_local(fib: &mut Fiber, i: u32, n: f32) {
-    let f = Vm::frame(fib);
-    f.locals[i as usize] = Value::Num(n);
-    f.eval = Value::Num(n);
+    if let Some(slot) = fib.local_mut(i as usize) {
+        *slot = Value::Num(n);
+    }
+    Vm::frame(fib).eval = Value::Num(n);
 }
 
 /// A number run's value onto the fiber's stack (the run ends, or a check failed).
@@ -1203,7 +1371,7 @@ pub fn push_f32(fib: &mut Fiber, n: f32) {
 /// Local `i` when it holds a number (what `op_get_local` would push).
 #[inline(always)]
 pub fn num_local(fib: &mut Fiber, i: u32) -> Option<f32> {
-    match Vm::frame(fib).locals.get(i as usize) {
+    match fib.local(i as usize) {
         Some(Value::Num(n)) => Some(*n),
         _ => None,
     }
@@ -1212,7 +1380,7 @@ pub fn num_local(fib: &mut Fiber, i: u32) -> Option<f32> {
 /// Argument `i` when it holds a number (what `op_get_arg` would push).
 #[inline(always)]
 pub fn num_arg(fib: &mut Fiber, i: u32) -> Option<f32> {
-    match Vm::frame(fib).args.get(i as usize) {
+    match fib.arg(i as usize) {
         Some(Value::Num(n)) => Some(*n),
         _ => None,
     }
@@ -1222,7 +1390,7 @@ pub fn num_arg(fib: &mut Fiber, i: u32) -> Option<f32> {
 /// store); `false` leaves it to the interpreter.
 #[inline(always)]
 pub fn store_num_local(fib: &mut Fiber, i: u32, n: f32) -> bool {
-    match Vm::frame(fib).locals.get_mut(i as usize) {
+    match fib.local_mut(i as usize) {
         Some(slot @ (Value::Num(_) | Value::Null)) => {
             *slot = Value::Num(n);
             true
@@ -1481,7 +1649,7 @@ pub fn line<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize) -> usize {
 
 #[inline(always)]
 pub fn get_local<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    match plain_read(&*cx.host, Vm::frame(cx.fib).locals.get(i as usize)) {
+    match plain_read(&*cx.host, cx.fib.local(i as usize)) {
         Some(v) => {
             cx.fib.stack.push(v);
             FALL
@@ -1492,7 +1660,7 @@ pub fn get_local<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
 
 #[inline(always)]
 pub fn get_arg<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
-    match plain_read(&*cx.host, Vm::frame(cx.fib).args.get(i as usize)) {
+    match plain_read(&*cx.host, cx.fib.arg(i as usize)) {
         Some(v) => {
             cx.fib.stack.push(v);
             FALL
@@ -1546,10 +1714,11 @@ pub fn set_local<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, i: u32) -> usize {
             _ => None,
         };
         if let Some(v) = v {
-            let f = Vm::frame(cx.fib);
-            if let Some(slot @ (Value::Num(_) | Value::Null)) = f.locals.get_mut(i as usize) {
-                infer_note!(cx.host, crate::infercheck::Place::Local(f.proc, i), &v);
-                *slot = v;
+            if matches!(cx.fib.local(i as usize), Some(Value::Num(_) | Value::Null)) {
+                infer_note!(cx.host, crate::infercheck::Place::Local(Vm::frame(cx.fib).proc, i), &v);
+                if let Some(slot) = cx.fib.local_mut(i as usize) {
+                    *slot = v;
+                }
                 drop_plain_top(cx.fib, len);
                 return FALL;
             }
@@ -1677,7 +1846,7 @@ pub fn arith<H: AotHost>(cx: &mut Cx<'_, H>, pc: usize, op: u16) -> usize {
 /// What `op_get_local` pushes for local `i`.
 #[inline(always)]
 pub fn read_local<H: Host>(cx: &mut Cx<'_, H>, i: u32) -> Value {
-    match Vm::frame(cx.fib).locals.get(i as usize) {
+    match cx.fib.local(i as usize) {
         Some(Value::Num(n)) => Value::Num(*n),
         Some(Value::Obj(o)) => {
             let o = *o;
@@ -1691,7 +1860,7 @@ pub fn read_local<H: Host>(cx: &mut Cx<'_, H>, i: u32) -> Value {
 /// What `op_get_arg` pushes for argument `i`.
 #[inline(always)]
 pub fn read_arg<H: Host>(cx: &mut Cx<'_, H>, i: u32) -> Value {
-    match Vm::frame(cx.fib).args.get(i as usize) {
+    match cx.fib.arg(i as usize) {
         Some(Value::Num(n)) => Value::Num(*n),
         Some(Value::Obj(o)) => {
             let o = *o;
@@ -1753,25 +1922,19 @@ pub fn text<H: Host>(cx: &mut Cx<'_, H>, pc: usize) -> Option<Value> {
 /// `store_var` (which may let the old value go: the caller checks for a due pass after it).
 #[inline(always)]
 pub fn store_local<H: Host>(cx: &mut Cx<'_, H>, i: u32, v: Value) {
-    let depth = cx.fib.frames.len();
-    let f = Vm::frame(cx.fib);
-    if matches!(v, Value::Null | Value::Num(_)) {
-        if let Some(slot @ (Value::Num(_) | Value::Null)) = f.locals.get_mut(i as usize) {
-            infer_note!(cx.host, crate::infercheck::Place::Local(f.proc, i), &v);
+    if matches!(v, Value::Null | Value::Num(_)) && matches!(cx.fib.local(i as usize), Some(Value::Num(_) | Value::Null)) {
+        infer_note!(cx.host, crate::infercheck::Place::Local(Vm::frame(cx.fib).proc, i), &v);
+        if let Some(slot) = cx.fib.local_mut(i as usize) {
             *slot = v;
-            return;
         }
+        return;
     }
-    store_local_slow(cx.vm, cx.host, f, depth, i, v);
+    store_local_slow(cx.vm, cx.host, cx.fib, i, v);
 }
 
 #[inline(never)]
-fn store_local_slow<H: Host>(vm: &mut Vm, host: &mut H, f: &mut crate::vm::Frame, depth: usize, i: u32, v: Value) {
-    let i = i as usize;
-    if i >= f.locals.len() {
-        f.locals.resize(i + 1, Value::Null);
-    }
-    vm.store_var(host, f, depth, false, i, v);
+fn store_local_slow<H: Host>(vm: &mut Vm, host: &mut H, fib: &mut Fiber, i: u32, v: Value) {
+    vm.store_var(host, fib, false, i as usize, v);
 }
 
 /// `op_pop` with the value in hand: an object or list is let go (the caller checks for a due pass after it).
@@ -1939,11 +2102,15 @@ mod call_cost {
         for i in 0..N / 8 {
             f(i);
         }
-        let t = Instant::now();
-        for i in 0..N {
-            f(i);
+        // The best of five rounds (the machine is shared).
+        let mut ns = f64::MAX;
+        for _ in 0..5 {
+            let t = Instant::now();
+            for i in 0..N / 4 {
+                f(i);
+            }
+            ns = ns.min(t.elapsed().as_nanos() as f64 / f64::from(N / 4));
         }
-        let ns = t.elapsed().as_nanos() as f64 / f64::from(N);
         eprintln!("call_cost: {label:<58} {ns:6.1} ns");
         ns
     }
@@ -1965,6 +2132,23 @@ mod call_cost {
     fn caller(x: f32) -> Result<Value, Trap> {
         let v = callee(x)?;
         Ok(v)
+    }
+
+    /// What a native body for `bench_f3(a, b, c) return a` would do: push its frame with the arguments in its slots, run, pop,
+    /// give the value back; an error is a boxed trap.
+    #[inline(never)]
+    fn native_f3(vm: &mut Vm, host: &mut MemHost, fib: &mut Fiber, f3: ProcId, a: Value, b: Value, c: Value) -> Result<Value, Box<Trap>> {
+        fib.stack.push(a);
+        fib.stack.push(b);
+        fib.stack.push(c);
+        vm.push_frame_stack(host, fib, f3, Value::Null, Value::Null, 3, RetMode::Discard);
+        Vm::frame(fib).pc = 1;
+        let r = fib.arg(0).cloned().unwrap_or(Value::Null);
+        if matches!(r, Value::Null) {
+            return Err(Box::new(Trap::Runtime(String::from("null"))));
+        }
+        vm.do_return(host, fib, Some(r.clone())).map_err(Box::new)?;
+        Ok(r)
     }
 
     /// The lighter frame: what the readers of a frame need (proc, pc, src, usr, where its slots start) and nothing else.
@@ -1992,20 +2176,179 @@ mod call_cost {
         let mut fib = Fiber::default();
         vm.push_frame(&mut host, &mut fib, outer, Value::Null, Value::Null, vec![Value::Num(1.0)], RetMode::Push);
         let (vm, host, fib) = (&mut vm, &mut host, &mut fib);
-        let push_pop = time("frame push + pop, no arguments (push_frame/do_return)", |_| {
+        eprintln!(
+            "call_cost: sizes: Frame {} B, Value {} B, IterState {} B, Trap {} B",
+            std::mem::size_of::<crate::vm::Frame>(),
+            std::mem::size_of::<Value>(),
+            std::mem::size_of::<crate::vm::IterState>(),
+            std::mem::size_of::<Trap>()
+        );
+        time("frame push only (push_frame), popped by hand", |_| {
             let args = vm.take_vec();
             vm.push_frame(host, fib, f0, Value::Null, Value::Null, args, RetMode::Discard);
+            black_box(fib.pop_frame());
+        });
+        // Build f3's defaults (the first call does).
+        let args = vec![Value::Num(1.0), Value::Num(2.0), Value::Num(3.0)];
+        vm.push_frame(host, fib, f3, Value::Null, Value::Null, args, RetMode::Discard);
+        black_box(fib.pop_frame());
+        time("  part: take_vec + recycle_vec", |_| {
+            let v = vm.take_vec();
+            vm.recycle_vec(black_box(v));
+        });
+        time("  part: locals copied from the proc's defaults and dropped", |_| {
+            let d = vm.proc_defaults[f3.index()].as_ref().expect("built");
+            let n = fib.slots.len();
+            fib.slots.extend_from_slice(&d.locals);
+            fib.slots.extend_from_slice(&d.params);
+            black_box(&fib.slots);
+            fib.slots.truncate(n);
+        });
+        time("  part: the frame clock (host.lists().rc.clock)", |_| {
+            let rc = &mut host.lists().rc;
+            rc.clock += 1;
+            black_box(rc.clock);
+        });
+        time("  part: Frame pushed and popped", |i| {
+            fib.frames.push(crate::vm::Frame {
+                proc: f0,
+                pc: 0,
+                slots: 0,
+                nlocals: 0,
+                nargs: 0,
+                passed: 0,
+                flag: false,
+                src: Value::Null,
+                usr: Value::Null,
+                dot: Value::Null,
+                cache: Value::Null,
+                cache_key: Value::Null,
+                eval: Value::Null,
+                base: i as usize,
+                mode: RetMode::Discard,
+                pushed_at: 0,
+                cold: None,
+            });
+            black_box(fib.frames.pop());
+        });
+        let push_pop = time("frame push + pop, no arguments (push_frame/do_return)", |_| {
+            vm.push_frame_stack(host, fib, f0, Value::Null, Value::Null, 0, RetMode::Discard);
             black_box(vm.do_return(host, fib, Some(Value::Num(1.0))).expect("ret"));
         });
-        let with3 = time("frame push + pop, 3 number arguments copied in", |i| {
-            let mut args = vm.take_vec();
-            args.push(Value::Num(i as f32));
-            args.push(Value::Num(2.0));
-            args.push(Value::Num(3.0));
-            vm.push_frame(host, fib, f3, Value::Null, Value::Null, args, RetMode::Discard);
+        let with3 = time("frame push + pop, 3 number arguments from the stack (CallGlob)", |i| {
+            fib.stack.push(Value::Num(i as f32));
+            fib.stack.push(Value::Num(2.0));
+            fib.stack.push(Value::Num(3.0));
+            vm.push_frame_stack(host, fib, f3, Value::Null, Value::Null, 3, RetMode::Discard);
             black_box(vm.do_return(host, fib, Some(Value::Num(1.0))).expect("ret"));
         });
         eprintln!("call_cost: {:<58} {:6.1} ns", "  so the 3 argument copies", with3 - push_pop);
+        // Where the 3-argument push + pop goes (aot-10 breakdown): the push alone (frame popped and dropped by hand), the
+        // release walk alone, the rest of the return.
+        let push3 = time("  part: push_frame_stack (3 args), popped + dropped by hand", |i| {
+            fib.stack.push(Value::Num(i as f32));
+            fib.stack.push(Value::Num(2.0));
+            fib.stack.push(Value::Num(3.0));
+            vm.push_frame_stack(host, fib, f3, Value::Null, Value::Null, 3, RetMode::Discard);
+            black_box(fib.pop_frame());
+        });
+        let drop3 = time("  part: Frame popped + dropped (pop_frame)", |i| {
+            fib.frames.push(crate::vm::Frame {
+                proc: f3,
+                pc: 0,
+                slots: fib.slots.len() as u32,
+                nlocals: 0,
+                nargs: 0,
+                passed: 0,
+                flag: false,
+                src: Value::Null,
+                usr: Value::Null,
+                dot: Value::Null,
+                cache: Value::Null,
+                cache_key: Value::Null,
+                eval: Value::Null,
+                base: i as usize,
+                mode: RetMode::Discard,
+                pushed_at: 0,
+                cold: None,
+            });
+            black_box(fib.pop_frame());
+        });
+        let push_only = time("  part: push_frame_stack (3 args), frame + slots truncated in place", |i| {
+            fib.stack.push(Value::Num(i as f32));
+            fib.stack.push(Value::Num(2.0));
+            fib.stack.push(Value::Num(3.0));
+            let (top, ns) = (fib.frames.len(), fib.slots.len());
+            vm.push_frame_stack(host, fib, f3, Value::Null, Value::Null, 3, RetMode::Discard);
+            black_box(&fib.frames);
+            fib.frames.truncate(top);
+            fib.slots.truncate(ns);
+        });
+        let ended = time("  part: end_frame after a push (minus the push above)", |i| {
+            fib.stack.push(Value::Num(i as f32));
+            fib.stack.push(Value::Num(2.0));
+            fib.stack.push(Value::Num(3.0));
+            vm.push_frame_stack(host, fib, f3, Value::Null, Value::Null, 3, RetMode::Discard);
+            black_box(matches!(vm.end_frame(host, fib, Some(Value::Num(1.0))), crate::vm::Ended::Gives(_)));
+        }) - push_only;
+        eprintln!("call_cost: {:<58} {:6.1} ns", "  so end_frame alone", ended);
+        time("  part: Frame pushed, dropped in place (truncate)", |i| {
+            let top = fib.frames.len();
+            fib.frames.push(crate::vm::Frame {
+                proc: f3,
+                pc: 0,
+                slots: 0,
+                nlocals: 0,
+                nargs: 0,
+                passed: 0,
+                flag: false,
+                src: Value::Null,
+                usr: Value::Null,
+                dot: Value::Null,
+                cache: Value::Null,
+                cache_key: Value::Null,
+                eval: Value::Null,
+                base: i as usize,
+                mode: RetMode::Discard,
+                pushed_at: 0,
+                cold: None,
+            });
+            black_box(&fib.frames);
+            fib.frames.truncate(top);
+        });
+        {
+            let mut lights: Vec<Light> = Vec::with_capacity(256);
+            time("  part: Light frame pushed, dropped in place", |i| {
+                lights.push(Light { proc: f3, pc: i, slots: 0, src: Value::Null, usr: Value::Null });
+                black_box(&lights);
+                lights.truncate(0);
+            });
+        }
+        time("  part: args moved stack -> slots (drain)", |i| {
+            fib.stack.push(Value::Num(i as f32));
+            fib.stack.push(Value::Num(2.0));
+            fib.stack.push(Value::Num(3.0));
+            let n = fib.slots.len();
+            let at = fib.stack.len() - 3;
+            fib.slots.extend(fib.stack.drain(at..));
+            black_box(&fib.slots);
+            fib.slots.truncate(n);
+        });
+        fib.stack.push(Value::Num(1.0));
+        fib.stack.push(Value::Num(2.0));
+        fib.stack.push(Value::Num(3.0));
+        vm.push_frame_stack(host, fib, f3, Value::Null, Value::Null, 3, RetMode::Discard);
+        let rel = time("  part: release_frame_places walk (3 args, 6 registers)", |_| {
+            let top = fib.frames.len() - 1;
+            let (f, rest) = (fib.frames.last_mut().expect("pushed"), &fib.slots);
+            vm.release_frame_places(host, f, rest, top);
+        });
+        let _ = vm.do_return(host, fib, Some(Value::Num(1.0)));
+        time("  part: statement_boundary", |_| {
+            vm.statement_boundary(host, fib);
+        });
+        eprintln!("call_cost: {:<58} {:6.1} ns", "  so the push (with3 - its return)", push3 - drop3);
+        eprintln!("call_cost: {:<58} {:6.1} ns", "  so the return beyond pop+drop and the release walk", with3 - push3 - rel);
         time("pc write (frame.pc = site)", |i| {
             Vm::frame(fib).pc = black_box(i as usize);
         });
@@ -2016,6 +2359,9 @@ mod call_cost {
             black_box(caller(black_box(i as f32)).is_ok());
         });
         eprintln!("call_cost: {:<58} {:6.1} ns", "  so the error check", checked - plain);
+        time("native call end to end: frame, 3 arguments, boxed-trap check", |i| {
+            black_box(native_f3(vm, host, fib, f3, Value::Num(i as f32 + 1.0), Value::Num(2.0), Value::Num(3.0)).is_ok());
+        });
         let mut frames: Vec<Light> = Vec::with_capacity(256);
         let mut slots: Vec<Value> = Vec::with_capacity(4096);
         time("light frame push + pop, 3 number arguments", |i| {

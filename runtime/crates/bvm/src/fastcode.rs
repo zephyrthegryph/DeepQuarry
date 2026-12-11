@@ -435,7 +435,7 @@ impl Vm {
     #[doc(hidden)]
     #[inline(always)]
     pub fn op_get_local<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, i: u32) -> Flow {
-        let v = Vm::frame(fib).locals.get(i as usize).cloned().unwrap_or(Value::Null);
+        let v = fib.local(i as usize).cloned().unwrap_or(Value::Null);
         let v = Vm::live(host, v);
         fib.stack.push(v);
         Flow::Same
@@ -444,7 +444,7 @@ impl Vm {
     #[doc(hidden)]
     #[inline(always)]
     pub fn op_get_arg<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, i: u32) -> Flow {
-        let v = Vm::frame(fib).args.get(i as usize).cloned().unwrap_or(Value::Null);
+        let v = fib.arg(i as usize).cloned().unwrap_or(Value::Null);
         let v = Vm::live(host, v);
         fib.stack.push(v);
         Flow::Same
@@ -478,13 +478,7 @@ impl Vm {
     #[inline(always)]
     pub fn op_set_local<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, i: u32) -> Flow {
         let v = tr!(Vm::pop(fib));
-        let depth = fib.frames.len();
-        let f = Vm::frame(fib);
-        let i = i as usize;
-        if i >= f.locals.len() {
-            f.locals.resize(i + 1, Value::Null);
-        }
-        self.store_var(host, f, depth, false, i, v);
+        self.store_var(host, fib, false, i as usize, v);
         Flow::Same
     }
 
@@ -492,13 +486,7 @@ impl Vm {
     #[inline(always)]
     pub fn op_set_arg<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, i: u32) -> Flow {
         let v = tr!(Vm::pop(fib));
-        let depth = fib.frames.len();
-        let f = Vm::frame(fib);
-        let i = i as usize;
-        if i >= f.args.len() {
-            f.args.resize(i + 1, Value::Null);
-        }
-        self.store_var(host, f, depth, true, i, v);
+        self.store_var(host, fib, true, i as usize, v);
         Flow::Same
     }
 
@@ -527,16 +515,14 @@ impl Vm {
     #[doc(hidden)]
     #[inline(always)]
     pub fn op_get_local_field<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, local: u32, name: StrId, site: u32) -> Flow {
-        let f = Vm::frame(fib);
-        let recv = Vm::live(host, f.locals.get(local as usize).cloned().unwrap_or(Value::Null));
+        let recv = Vm::live(host, fib.local(local as usize).cloned().unwrap_or(Value::Null));
         out!(self.fast_get_field(host, fib, recv, name, site, true))
     }
 
     #[doc(hidden)]
     #[inline(always)]
     pub fn op_get_arg_field<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, arg: u32, name: StrId, site: u32) -> Flow {
-        let f = Vm::frame(fib);
-        let recv = Vm::live(host, f.args.get(arg as usize).cloned().unwrap_or(Value::Null));
+        let recv = Vm::live(host, fib.arg(arg as usize).cloned().unwrap_or(Value::Null));
         out!(self.fast_get_field(host, fib, recv, name, site, true))
     }
 
@@ -558,8 +544,7 @@ impl Vm {
     #[inline(always)]
     pub fn op_set_local_field<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn, local: u32, name: StrId, site: u32) -> Flow {
         let v = tr!(Vm::pop(fib));
-        let f = Vm::frame(fib);
-        let recv = Vm::live(host, f.locals.get(local as usize).cloned().unwrap_or(Value::Null));
+        let recv = Vm::live(host, fib.local(local as usize).cloned().unwrap_or(Value::Null));
         out!(self.fast_set_field(host, fib, recv, name, site, true, v, insn))
     }
 
@@ -591,9 +576,8 @@ impl Vm {
     #[inline(always)]
     #[allow(clippy::too_many_arguments)]
     pub fn op_src_vars_get<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, arg: bool, idx: u32, name: StrId, site: u32, next: u32) -> Flow {
-        let f = Vm::frame(fib);
-        let src = Vm::live(host, f.src.clone());
-        let key = if arg { f.args.get(idx as usize) } else { f.locals.get(idx as usize) }.cloned().unwrap_or(Value::Null);
+        let src = Vm::live(host, Vm::frame(fib).src.clone());
+        let key = if arg { fib.arg(idx as usize) } else { fib.local(idx as usize) }.cloned().unwrap_or(Value::Null);
         if let Value::Obj(o) = src {
             if let Some(r) = self.vars_get_fused(host, o, &key) {
                 self.set_cache(host, fib, Value::Obj(o));
@@ -726,15 +710,12 @@ impl Vm {
     pub(crate) fn push_cache(&mut self, fib: &mut Fiber) {
         let f = Vm::frame(fib);
         let c = f.cache.clone();
-        if f.cache_saved.capacity() == 0 {
-            f.cache_saved = self.vec_pool.pop().unwrap_or_default();
-        }
-        f.cache_saved.push(c);
+        f.cold(&mut self.cold_pool).cache_saved.push(c);
     }
 
     /// `PopCache`: the Cache register back from the save stack.
     pub(crate) fn pop_cache<H: Host>(&mut self, host: &mut H, fib: &mut Fiber) -> Result<(), Trap> {
-        let v = Vm::frame(fib).cache_saved.pop().ok_or_else(|| Trap::Runtime("cache save stack underflow".into()))?;
+        let v = Vm::frame(fib).cold.as_mut().and_then(|c| c.cache_saved.pop()).ok_or_else(|| Trap::Runtime("cache save stack underflow".into()))?;
         self.set_cache(host, fib, v);
         Ok(())
     }
@@ -914,14 +895,13 @@ impl Vm {
     #[doc(hidden)]
     #[inline(always)]
     pub fn op_inc_local<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn, local: u32, op: u16) -> Flow {
-        let f = Vm::frame(fib);
-        let Some(Value::Num(n)) = f.locals.get(local as usize) else { return self.generic(host, fib, insn) };
-        let n = *n;
+        let Some(slot @ Value::Num(_)) = fib.local_mut(local as usize) else { return self.generic(host, fib, insn) };
+        let Value::Num(n) = *slot else { unreachable!("matched") };
         let new = if matches!(op, 0x62 | 0x63 | 0x66) { n + 1.0 } else { n - 1.0 };
-        f.locals[local as usize] = Value::Num(new);
+        *slot = Value::Num(new);
         #[cfg(feature = "infer-check")]
         {
-            let p = f.proc;
+            let p = Vm::frame(fib).proc;
             crate::infercheck::note(host, crate::infercheck::Place::Local(p, local), &Value::Num(new));
         }
         match op {
@@ -940,10 +920,11 @@ impl Vm {
             Some(Value::Num(r)) if fib.stack.len() > base => *r,
             _ => return self.generic(host, fib, insn),
         };
+        let Some(slot @ Value::Num(_)) = fib.local_mut(local as usize) else { return self.generic(host, fib, insn) };
+        let Value::Num(old) = *slot else { unreachable!("matched") };
+        let new = if op == 0x45 { old + rhs } else { old - rhs };
+        *slot = Value::Num(new);
         let f = Vm::frame(fib);
-        let Some(Value::Num(old)) = f.locals.get(local as usize) else { return self.generic(host, fib, insn) };
-        let new = if op == 0x45 { *old + rhs } else { *old - rhs };
-        f.locals[local as usize] = Value::Num(new);
         f.eval = Value::Num(new);
         #[cfg(feature = "infer-check")]
         {
@@ -977,12 +958,7 @@ impl Vm {
         };
         if cur <= end {
             fib.stack[len - 2] = Value::Num(cur + 1.0);
-            let f = Vm::frame(fib);
-            let i = local as usize;
-            if i >= f.locals.len() {
-                f.locals.resize(i + 1, Value::Null);
-            }
-            let old = std::mem::replace(&mut f.locals[i], Value::Num(cur));
+            let old = std::mem::replace(fib.local_grown(local as usize), Value::Num(cur));
             let top = fib.frames.len() - 1;
             self.let_go(host, &old, top);
         } else {
@@ -1046,11 +1022,10 @@ impl Vm {
     #[inline(always)]
     #[allow(clippy::too_many_arguments)]
     pub fn op_call_method<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, insn: &Insn, recv: u8, n: u16, idx: u32, site: u32) -> Flow {
-        let f = Vm::frame(fib);
         let r = match recv {
-            0 => f.locals.get(idx as usize).cloned().unwrap_or(Value::Null),
-            1 => f.args.get(idx as usize).cloned().unwrap_or(Value::Null),
-            _ => f.src.clone(),
+            0 => fib.local(idx as usize).cloned().unwrap_or(Value::Null),
+            1 => fib.arg(idx as usize).cloned().unwrap_or(Value::Null),
+            _ => Vm::frame(fib).src.clone(),
         };
         let Value::Obj(o) = Vm::live(host, r) else { return self.generic(host, fib, insn) };
         let Some(ty) = host.type_of(o) else { return self.generic(host, fib, insn) };
@@ -1068,15 +1043,13 @@ impl Vm {
         };
         // As `call_target` leaves it: the receiver in the Cache register.
         self.set_cache(host, fib, Value::Obj(o));
-        let args = tr!(self.pop_args_pooled(fib, n as usize));
-        Flow::Out(self.enter(host, fib, proc, Value::Obj(o), crate::calls::CallArgs { pos: args, named: Vec::new() }, RetMode::Push).map(|()| Step::Next))
+        Flow::Out(self.enter_stack(host, fib, proc, Value::Obj(o), n as usize).map(|()| Step::Next))
     }
 
     #[doc(hidden)]
     #[inline(always)]
     pub fn op_call_glob<H: Host>(&mut self, host: &mut H, fib: &mut Fiber, proc: u32, n: u32) -> Flow {
-        let args = tr!(self.pop_args_pooled(fib, n as usize));
-        Flow::Out(self.enter(host, fib, ProcId(proc), Value::Null, crate::calls::CallArgs { pos: args, named: Vec::new() }, RetMode::Push).map(|()| Step::Next))
+        Flow::Out(self.enter_stack(host, fib, ProcId(proc), Value::Null, n as usize).map(|()| Step::Next))
     }
 
     /// The proc a decoded method call runs on a receiver of type `ty`, as `dispatch_call` finds it: the receiver type's own

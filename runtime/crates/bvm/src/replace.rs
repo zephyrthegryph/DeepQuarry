@@ -610,7 +610,7 @@ impl Vm {
         let usr = fib.frames.last().map(|f| f.usr.clone()).unwrap_or(Value::Null);
         let args = self.bind_for_replacement(proc, args)?;
         let r = self.run_replacement(host, i, proc, src, usr, args);
-        let tries = fib.frames.iter().any(|f| !f.tries.is_empty());
+        let tries = fib.frames.iter().any(crate::vm::Frame::has_tries);
         let caller = fib.frames.last().map_or(u32::MAX, |f| f.proc.index() as u32);
         let v = self.settle_replacement(host, proc, caller, tries, r)?;
         fib.stack.push(v);
@@ -629,6 +629,8 @@ impl Vm {
                 Trap::Runtime(m) => m,
                 Trap::Throw(_) => "a replacement threw".into(),
                 Trap::Unimplemented(op) => format!("opcode {op:#x} is not implemented"),
+                Trap::Fatal(e) => e.message,
+                Trap::Resume(_) | Trap::Cancel => "a replacement's native body stopped".into(),
             },
             proc: Some(proc),
             pc: 0,

@@ -62,7 +62,7 @@ pub struct Failure {
 pub struct Runner {
     pub vm: Vm,
     pub world: World,
-    queue: BTreeMap<(u32, u64), (Fiber, bool)>,
+    queue: BTreeMap<(u32, u64), (Box<Fiber>, bool)>,
     seq: u64,
     /// Time in ticks (`world.time`).
     pub now: f32,
@@ -133,7 +133,7 @@ impl Runner {
 
     /// `suspended`: the fiber stopped in the middle of its code (a sleep, a yield, a nested call that slept) rather than not having
     /// started (a spawn): it would hold a native stack of its own (`runtime/docs/aot.md` "Native bodies", the peak count).
-    fn enqueue(&mut self, at: f32, fiber: Fiber, main: bool, suspended: bool) {
+    fn enqueue(&mut self, at: f32, fiber: Box<Fiber>, main: bool, suspended: bool) {
         let at = if at.is_nan() || at < self.now { self.now } else { at };
         self.seq += 1;
         if suspended {
