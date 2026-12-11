@@ -6,19 +6,38 @@
  * write into it. Nested lists stay as the proc returned them; a null result is an empty list.
  */
 /proc/type_list(datum/D, proc_ref, post) as /list
-	var/list/result = CACHED_KEY(type_lists, "[D.type]|[proc_ref]", D, proc_ref, post)
+	PROC_SLOT(post)
+	PROC_SLOT(proc_ref)
+	var/key = "[D.type]|[proc_ref]"
+	// The cache's store read directly (CACHED_KEY()'s fast path); a miss builds here, not through the cache's builder, so proc_ref and
+	// post reach build_type_list() as slots (a miss's arglist() would hide them from the analysis).
+	var/list/result = _scs_type_lists[key]
+	if(result)
+#if (defined(UNIT_TESTS) && !defined(BENCHMARK)) || defined(SPACEMAN_DMM)
+		SHARED_CACHE(type_lists).guard_lookups++
+		SHARED_CACHE(type_lists).verify(key, result) // a test build checks every hit against the snapshot, as CACHED_KEY() does
+#endif
+	else
+		var/list/known = SHARED_CACHE(type_lists).recall(key)
+		result = known ? known[1] : SHARED_CACHE(type_lists).keep(key, build_type_list(D, proc_ref, post))
 #if defined(UNIT_TESTS) && !defined(BENCHMARK)
 	type_list_purity_check(D, proc_ref, result, post)
 #endif
 	return result
 
-/// Builder for type_lists. `post` (a global proc ref, optional) maps the built list once, before it
-/// is cached (capabilities are interned through it).
+/// Builds a type_lists entry (type_list() calls it on a miss). `post` (a global proc ref, optional) maps the built list once, before it
+/// is cached (capabilities are interned through it). Both are proc-ref slots: no guard.
 /proc/build_type_list(datum/D, proc_ref, post)
+	PROC_SLOT(post)
+	PROC_SLOT(proc_ref)
 	var/result
 	try
-		// A global builder takes the instance (caps_build(A)); a type proc is called on it.
-		result = IS_GLOBAL_PROC_REF(proc_ref) ? call(proc_ref)(D) : call_named(D, proc_ref)
+		// A type proc is called on the instance; a global builder takes it (caps_build(A)). The receiver branch comes first: the slot row
+		// is made from it, and the global branch's argument joins it (gens/callable_procs.rs).
+		if(!IS_GLOBAL_PROC_REF(proc_ref))
+			result = PLANNED_CALL(D, proc_ref)()
+		else
+			result = PLANNED_CALL_GLOBAL(proc_ref)(D)
 	catch(var/exception/e)
 		// Surface it and don't cache an empty list: the next instance tries again (and fails loudly).
 		throw EXCEPTION("type_list: [D.type].[proc_ref] failed while building: [e] ([e.file]:[e.line])")
@@ -28,8 +47,12 @@
 		stack_trace("type_list: [D.type].[proc_ref] returned [result], not a list")
 		result = list(result)
 	if(post)
-		result = call(post)(result)
+		result = PLANNED_CALL_GLOBAL(post)(result)
 	return result
+
+/// type_lists' cache builder, never called: type_list() builds its own misses (build_type_list()).
+/proc/type_list_cache_unbuilt(key)
+	CRASH("type_lists: [key] reached the cache's builder; type_list() builds its own entries")
 
 /// The names of the vars of D's type that count toward its signature (saved vars, not "vars" or "tag"), built once per type: whether a
 /// var is saved depends on the type alone, so the per-var issaved() test need not run again for every datum signed.
@@ -87,7 +110,7 @@
 		return "d[D.type]{[jointext(parts, ";")]}"
 	return "x[value]"
 
-DECLARE_SHARED_CACHE(type_lists, GLOBAL_PROC_REF(build_type_list), SC_NEVER)
+DECLARE_SHARED_CACHE(type_lists, GLOBAL_PROC_REF(type_list_cache_unbuilt), SC_NEVER)
 
 /// "[type]|[proc]" -> the first instance's ref, until a second instance has been compared (then TRUE).
 GLOBAL_LIST_EMPTY(type_list_purity)
