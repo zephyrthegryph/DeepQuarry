@@ -110,10 +110,17 @@ impl<'a, 's> ProcCx<'a, 's> {
             // The same list under two names: both must hold the same type, and the source must be trusted (its read keeps the type).
             return e == elem && matches!(&self.eval(rhs)[..], [St::List(Some(x))] if x == elem);
         }
-        // Otherwise a list whose elements the host keeps (`contents`) or makes fresh (`view()`, `block()`), or null: in the strict pass only
-        // those, and a trusted location's read (whose escape the walk reports), keep an element type.
+        // Otherwise a list the host makes fresh (`view()`, `block()`) or keeps of its class (`contents`), or null. A name narrowed by a
+        // test of its elements still belongs to whoever passed it, so it is stored only as a `.Copy()` (above).
+        let host_made = match rhs {
+            Expression::Base { term, follow } if follow.is_empty() => {
+                matches!(&term.elem, Term::Call(n, _) if self.c.sem.objtree.root().get_proc(n.as_str()).is_some_and(|p| p.is_builtin()))
+            }
+            Expression::Base { follow, .. } => matches!(follow.last().map(|f| &f.elem), Some(Follow::Field(_, n)) if n.as_str() == "contents"),
+            _ => false,
+        };
         let v = self.eval(rhs);
-        !v.is_empty() && self.lists_fit(elem, &v)
+        if host_made { !v.is_empty() && self.lists_fit(elem, &v) } else { v.iter().all(|s| matches!(s, St::Null)) }
     }
 
     /// Judges one statement's own expressions (not its nested blocks') for the list locations they store into or let escape.
