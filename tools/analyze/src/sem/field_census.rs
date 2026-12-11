@@ -1126,6 +1126,9 @@ impl<'a, 's> ProcCx<'a, 's> {
     /// the run assumes stage 2 (`--assume-init-kinds`: every such field declared with its initializer's kind).
     /// A field or global read through its declaration; in the strict pass only a field the last pass proved reads as its kind.
     fn field_sts(&self, owner: &str, name: &str, d: &Decl, reason: Reason) -> Vec<St> {
+        if let Some(k) = host_kind(owner, name) {
+            return vec![k];
+        }
         let v = sts_of_decl(&self.read_decl(d), reason);
         match &self.c.strict {
             None => v,
@@ -1139,6 +1142,17 @@ impl<'a, 's> ProcCx<'a, 's> {
             Decl::Untyped(_) if !self.c.assume_init => Decl::Untyped(None),
             d => d.clone(),
         }
+    }
+}
+
+/// A built-in var the host keeps of one kind whatever code does (it refuses or converts another value), read as that kind: the clocks and
+/// counters of `/world`, an atom's coordinates, a datum's type.
+fn host_kind(owner: &str, name: &str) -> Option<St> {
+    match (owner, name) {
+        ("/world", "time" | "timeofday" | "realtime" | "tick_usage" | "cpu" | "map_cpu" | "tick_lag" | "fps" | "maxx" | "maxy" | "maxz") => Some(St::Num),
+        ("/atom", "x" | "y" | "z") => Some(St::Num),
+        ("/datum", "type" | "parent_type") => Some(St::Path),
+        _ => None,
     }
 }
 
