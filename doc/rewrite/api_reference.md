@@ -1062,7 +1062,6 @@ Macros are in `code/defines/host/` and `code/defines/engine/`; procs in `code/ho
 | Weighted pick from `list(item = weight)` | `pickweight(L)` (read-only, null-safe) | `code/host/helpers/_lists.dm:226` |
 | Take a random element out | `pick_n_take(list)` | `code/host/helpers/_lists.dm:252` |
 | "Is this one of these types" | `typecacheof()` into a `var/static/list`, then `is_type_in_typecache()` | `code/host/helpers/_lists.dm:139` |
-| "Is every element of this list a `T`" (a boundary storing a typed list) | `list_elements_are(L, /T)`, then store `L.Copy()` | `code/host/helpers/_lists.dm:889` |
 | Player text | `sanitize()`; names `reject_bad_name()` | `code/host/helpers/text.dm:42` |
 | Time constants | `5 SECONDS`, `TICKS` (postfix macros) | `code/defines/engine/time.dm:19` |
 | Constants in a global | `GLOBAL_LIST_INIT` / `GLOBAL_DATUM_INIT`, read as `GLOB.x` | `code/defines/host/__globals.dm:40` |

@@ -110,8 +110,8 @@ impl<'a, 's> ProcCx<'a, 's> {
             // The same list under two names: both must hold the same type, and the source must be trusted (its read keeps the type).
             return e == elem && matches!(&self.eval(rhs)[..], [St::List(Some(x))] if x == elem);
         }
-        // Otherwise a list the host makes fresh (`view()`, `block()`) or keeps of its class (`contents`), or null. A name narrowed by a
-        // test of its elements still belongs to whoever passed it, so it is stored only as a `.Copy()` (above).
+        // Otherwise a list the host makes fresh (`view()`, `block()`) or keeps of its class (`contents`), or null. Any other list belongs to
+        // whoever made it, who may add anything to it later.
         let host_made = match rhs {
             Expression::Base { term, follow } if follow.is_empty() => {
                 matches!(&term.elem, Term::Call(n, _) if self.c.sem.objtree.root().get_proc(n.as_str()).is_some_and(|p| p.is_builtin()))

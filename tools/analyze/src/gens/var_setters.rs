@@ -39,9 +39,6 @@ const AS_TEXT: &str = "@text";
 
 /// The check marker of a capability's callback field (`sem::cap_callbacks`), followed by its names: the branch takes one of them or null.
 const CALLBACK: &str = "@callback:";
-/// A `var/list/T` var: the branch tests every element (`list_elements_are()`) and stores a copy, so the caller keeps no hold on the
-/// list it gave and the elements stay `T` (`sem::field_census::list_elements`).
-const LIST_OF: &str = "@list_of:";
 
 /// The roots whose instances can be written by name: everything under `/datum`, and `/client`.
 const ROOTS: &[&str] = &["/datum", "/client"];
@@ -126,8 +123,6 @@ impl Generator for VarSetters {
                     Some(format!("{CALLBACK}{}", names.iter().cloned().collect::<Vec<_>>().join(",")))
                 } else if !as_kind.is_empty() {
                     Some(as_kind.to_string())
-                } else if let Some(elem) = declared.strip_prefix("/list/").map(|e| format!("/{e}")).filter(|e| checkable(&sem, e)) {
-                    Some(format!("{LIST_OF}{elem}"))
                 } else if declared.is_empty() || !checkable(&sem, &declared) {
                     None
                 } else {
@@ -173,16 +168,6 @@ impl Generator for VarSetters {
                 Some(c) => {
                     // One test per branch, so the value each assignment stores is narrowed to what its test admits. An object var takes an
                     // object of its type, never the type path (a path and the object it makes are two fields: decision 3 of typed_fields.md).
-                    if let Some(elem) = c.strip_prefix(LIST_OF) {
-                        out.line(format!("			if(islist(value) && list_elements_are(value, {elem}))"));
-                        out.line(format!("				src.{} = value.Copy()", name));
-                        out.line("				return TRUE");
-                        out.line("			if(isnull(value))");
-                        out.line(format!("				src.{} = null", name));
-                        out.line("				return TRUE");
-                        out.line(format!("			return var_write_refused(src, \"{}\", value)", name));
-                        return;
-                    }
                     let tests = match c {
                         "/list" => vec!["islist(value)".to_string()],
                         AS_NUM => vec!["isnum(value)".to_string()],
