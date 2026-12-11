@@ -753,9 +753,9 @@
 	D.set_panel_open(TRUE) // the maintenance panel, opened as a screwdriver would
 	hci_click(H, D, M)
 	TEST_ASSERT(asked(H), "an open driver asks for an id")
-	hci_answer(H, 42)
+	hci_answer(H, "chapelgun")
 	settle()
-	TEST_ASSERT_EQUAL(D.id, 42, "the answer becomes the id")
+	TEST_ASSERT_EQUAL(D.id, "chapelgun", "the answer becomes the id (a text tag, as the maps set it)")
 
 /datum/unit_test/hc_struct/camera_assembly_is_configured_through_three_questions
 /datum/unit_test/hc_struct/camera_assembly_is_configured_through_three_questions/run_gate()
