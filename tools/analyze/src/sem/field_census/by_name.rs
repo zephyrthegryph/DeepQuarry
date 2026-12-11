@@ -329,8 +329,39 @@ pub fn boundary_file(f: &str) -> bool {
     f == super::BYNAME_SETTERS || f == crate::gens::var_getters::OUTPUT_REL
 }
 
-/// The `var/list/T` var names the program reaches by name (see the module doc). `with_tests`: the test code counts too.
-pub fn reached_list_names(sem: &Sem, with_tests: bool) -> BTreeSet<String> {
+/// Which name facts can move the reached set: the `var/list/T` names, and the parameters a name value of one of them can flow into
+/// (`carrying`, forward through the calls). The semantic record digests each file's summaries through this filter only, so an edit that
+/// adds a literal naming no typed list, or passes a parameter no such name reaches, keeps the record (`sem::incremental`). Both sets are
+/// functions of the whole program: the record keeps them and collects every file again when they change.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NameFilter {
+    pub names: BTreeSet<String>,
+    pub carrying: BTreeSet<(String, String)>,
+}
+
+impl NameFilter {
+    /// One summary as the record digests it, or None when nothing in it can move the reached set.
+    pub fn line(&self, owner: &str, s: &ProcSummary) -> Option<String> {
+        let kept: Vec<&String> = s.kept_names.iter().filter(|n| self.names.contains(*n)).collect();
+        let edges: Vec<&(String, String, Pos)> = s.name_edges.iter().filter(|(n, _, _)| self.names.contains(n)).collect();
+        let carried = |p: &String| self.carrying.contains(&(s.proc_name.clone(), p.clone()));
+        let kept_params: Vec<&String> = s.kept_params.iter().filter(|p| carried(p)).collect();
+        let param_edges: Vec<&(String, String, Pos)> = s.param_edges.iter().filter(|(p, _, _)| carried(p)).collect();
+        if kept.is_empty() && edges.is_empty() && kept_params.is_empty() && param_edges.is_empty() {
+            return None;
+        }
+        Some(format!("{owner}|{}|{kept:?}|{edges:?}|{kept_params:?}|{param_edges:?}", s.proc_name))
+    }
+}
+
+/// What the program does with names: the typed lists it reaches by name, and the record's filter.
+pub struct NameFacts {
+    pub reached: BTreeSet<String>,
+    pub filter: NameFilter,
+}
+
+/// The `var/list/T` var names the program reaches by name (see the module doc), with the record's filter. Test code counts.
+pub fn name_facts(sem: &Sem) -> NameFacts {
     // Every name a `var/list/T` declares.
     let mut names: HashSet<String> = HashSet::new();
     for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
@@ -345,7 +376,7 @@ pub fn reached_list_names(sem: &Sem, with_tests: bool) -> BTreeSet<String> {
     let root = sem.objtree.root();
     let builtin = |n: &str| root.get_proc(n).is_some_and(|p| p.is_builtin());
     // `file_of`, not `rel`: the record keeps each file's summaries' digest (`sem::incremental`), so the footprint need not hold them.
-    let skip = |f: &str| f.is_empty() || boundary_file(f) || (!with_tests && f.starts_with("code/tests/"));
+    let skip = |f: &str| f.is_empty() || boundary_file(f);
     let mut defs: Vec<(&str, &dreammaker::objtree::ProcValue, bool)> = Vec::new();
     for t in std::iter::once(root).chain(sem.objtree.iter_types()) {
         for (pname, procs) in &t.get().procs {
@@ -363,16 +394,66 @@ pub fn reached_list_names(sem: &Sem, with_tests: bool) -> BTreeSet<String> {
             summarize(n, v, &builtin)
         }
     });
-    reached_from(&summaries, &names)
+    let reached = reached_from(&summaries, &names);
+    let carrying = carrying_from(&summaries, &names);
+    NameFacts { reached, filter: NameFilter { names: names.into_iter().collect(), carrying } }
+}
+
+/// Proc name -> the parameter names of each of its definitions.
+fn params_of(summaries: &[ProcSummary]) -> HashMap<&str, Vec<&[String]>> {
+    let mut out: HashMap<&str, Vec<&[String]>> = HashMap::new();
+    for s in summaries {
+        out.entry(s.proc_name.as_str()).or_default().push(&s.params);
+    }
+    out
+}
+
+/// The parameters an argument at `pos` of `callee` lands in; None when no definition takes it.
+fn targets(params_of: &HashMap<&str, Vec<&[String]>>, callee: &str, pos: &Pos) -> Option<Vec<(String, String)>> {
+    let defs = params_of.get(callee)?;
+    let out: Vec<(String, String)> = defs
+        .iter()
+        .filter_map(|d| match pos {
+            Pos::At(i) => d.get(*i).cloned(),
+            Pos::Named(n) => d.iter().find(|p| *p == n).cloned(),
+        })
+        .map(|p| (callee.to_string(), p))
+        .collect();
+    if out.is_empty() { None } else { Some(out) }
+}
+
+/// The parameters a name in `names` can flow into, forward through the calls.
+fn carrying_from(summaries: &[ProcSummary], names: &HashSet<String>) -> BTreeSet<(String, String)> {
+    let po = params_of(summaries);
+    let mut out: BTreeSet<(String, String)> = BTreeSet::new();
+    for s in summaries {
+        for (n, callee, pos) in &s.name_edges {
+            if names.contains(n) {
+                out.extend(targets(&po, callee, pos).unwrap_or_default());
+            }
+        }
+    }
+    loop {
+        let before = out.len();
+        for s in summaries {
+            for (p, callee, pos) in &s.param_edges {
+                if out.contains(&(s.proc_name.clone(), p.clone())) {
+                    out.extend(targets(&po, callee, pos).unwrap_or_default());
+                }
+            }
+        }
+        if out.len() == before {
+            break;
+        }
+    }
+    out
 }
 
 /// The fixed point over the summaries, kept to the names in `names`.
 pub fn reached_from(summaries: &[ProcSummary], names: &HashSet<String>) -> BTreeSet<String> {
-    // Proc name -> the parameter names of each of its definitions.
-    let mut params_of: HashMap<&str, Vec<&[String]>> = HashMap::new();
+    let po = params_of(summaries);
     let mut kept: HashSet<(String, String)> = HashSet::new();
     for s in summaries {
-        params_of.entry(s.proc_name.as_str()).or_default().push(&s.params);
         kept.extend(s.kept_params.iter().map(|p| (s.proc_name.clone(), p.clone())));
         // The by-name writer's name is the one sink no read shows (it switches on the name and stores the branch's var).
         if s.proc_name == "set_var_by_name" || s.proc_name.starts_with("set_var_by_name_part") {
@@ -381,20 +462,8 @@ pub fn reached_from(summaries: &[ProcSummary], names: &HashSet<String>) -> BTree
             }
         }
     }
-    // The parameters an argument at `pos` of `callee` lands in; None when no definition takes it (the value is kept: fail closed).
-    let targets = |callee: &str, pos: &Pos| -> Option<Vec<(String, String)>> {
-        let defs = params_of.get(callee)?;
-        let out: Vec<(String, String)> = defs
-            .iter()
-            .filter_map(|d| match pos {
-                Pos::At(i) => d.get(*i).cloned(),
-                Pos::Named(n) => d.iter().find(|p| *p == n).cloned(),
-            })
-            .map(|p| (callee.to_string(), p))
-            .collect();
-        if out.is_empty() { None } else { Some(out) }
-    };
-    let reaches = |kept: &HashSet<(String, String)>, callee: &str, pos: &Pos| match targets(callee, pos) {
+    // A callee no definition takes the argument of keeps it (fail closed).
+    let reaches = |kept: &HashSet<(String, String)>, callee: &str, pos: &Pos| match targets(&po, callee, pos) {
         Some(ts) => ts.iter().any(|t| kept.contains(t)),
         None => true,
     };
