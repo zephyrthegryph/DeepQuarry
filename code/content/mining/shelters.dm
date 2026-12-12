@@ -356,7 +356,7 @@
 /datum/map_template/shelter/superpose/GrandLibrary
 	shelter_id = "GrandLibrary"
 	mappath = "maps/submaps/shelters/GrandLibrary-31x24.dmm"
-	name = "Pizza Parlor"
+	name = "Grand Library"
 	description = "A grand ornate library, more books than you can count."
 
 /datum/map_template/shelter/superpose/logcabin
