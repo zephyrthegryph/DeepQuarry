@@ -657,3 +657,17 @@ Found and fixed on the way (each at its cause):
   asks for text.
 - **By-name census cost.** `field_census::by_name`'s two fixed points swept every parameter edge per round (225 s of a gen pass);
   they are worklists now, with byte-identical `var_getters.dm` / `var_setters.dm`.
+
+| measured once at the end (2026-12-12, master 3aaea43bb99) | before (section 10) | after |
+|---|---:|---:|
+| by-name calls the solve leaves dynamic (`today-nolists`, `DynamicCall` rows) | 97 | **94** |
+| guarded call sites that rely on the guard (type-infer) | 212 of 216 | **206** of 210 |
+| `open_call` guarded ceiling (`lint_scopes.toml`) | 183 | **179** |
+| guard overhead in the profiled boot (admission and tables) | 0.35 s of 91.1 s | not measured (no boots authorised) |
+| the dispatch procs' own frames | 0.12 s | not measured (no boots authorised) |
+| params proven, without / with tests (`typed-locations`) | 9 074 of 90 424 / 16 415 of 95 062 | 9 075 of 90 457 / **16 422** of 95 098 |
+| fields proven, with tests (`typed-locations`) | 13 120 of 24 182 | 13 139 of 24 182 |
+
+The `guarded_names` lint (`tools/analyze/src/lints/guarded_names.rs`, hard, no baseline) sees the names that reach the guard: of 206
+guarded calls in the source, 0 have the name written at the call, 5 take it through parameters that written names reach, and **201 are
+fed only from stores** (a local, a list, a field, a declaration table, or a name built at run time), which it does not judge.
