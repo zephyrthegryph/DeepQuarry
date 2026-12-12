@@ -613,3 +613,38 @@ of its own, and the plan row records the kind at build time, so `op_pure_call()`
 picks today (a `PROC_REF()` literal is a proc; `nameof()` a var), and the `proc_slots` lint then refuses a `PROC_REF()` in the plain form.
 Cost: one more form per family in `api_reference.md` and a sweep of every `when()` / `contributes()` site; gain: the boot's last guarded
 engine calls go, and the condition evaluator loses its two vars scans per proc gate.
+
+## 12. Built: deferred_run() gone, type_list() slots, the guard's table-driven callers (lane 6, 2026-12-11)
+
+**`deferred_call()` / `deferred_run()` are deleted** (their two API-only assertions with them, as ruled); the wake and world-watch tests
+take a `/datum/callback`. **`type_list(D, proc_ref, post)` takes proc-ref slots** (`PROC_SLOT(post)`, `PROC_SLOT(proc_ref)`) and builds its
+own miss in `build_type_list()` with `PLANNED_CALL` / `PLANNED_CALL_GLOBAL`, so the `type_lists` shared cache has **no builder**:
+`DECLARE_SHARED_CACHE(type_lists, null, SC_NEVER)`, filled through `recall(key)` / `keep(key, value)`, and `miss()` / `miss_int()` refuse a
+null builder. A slot dispatcher row merges a global branch's argument positions into the row a receiver branch made (`2:1:1`).
+
+Three callers of the guard read their proc names from tables, not slots; each is now a direct call:
+- `rebind_global()` (`lookup_reads.dm`) calls a global chain's getter link through **`lookup_chain_call(D, name)`**, generated in `reads.dm`
+  from each call link's receiver type (`GlobalStep.on`): an `istype()` branch per receiver type and a direct `R.getter()`.
+- `lazy_field_read()` reads a weak reference field as `weak_get()` of its handle (what its generated accessor returns).
+- The station alert console registers its alarm handler with `PROC_REF(update_console_icon)` (it was a bare string the guard refused).
+
+`op_pure_call()` / `stat_call()` stay guarded (section 11 is the proposal).
+
+Found and fixed on the way (each at its cause):
+- **The analyzer's model store kept a fixed file's parse errors.** `update()` carried the base's error list over unchanged, so a file
+  edited to a parse error and back still reported it. A patch now carries the errors its parse raised in its own file
+  (`model_store::Patch`), and a patched file's old errors are dropped before its new ones join (model engine `model-v5`); the
+  regression test is `tools/analyze/tests/model_store_errors.rs`.
+- **Two Menu tests predated the Nov 6 applicability rule** (a generic type match hides its row, FAILS_HIDDEN): with an empty hand a
+  single-item row is in the hidden view, not greyed. The tests now assert that (`single_item_menus_hide_without_an_item`,
+  `cell_item_menu_hides_without_an_item`), as `round2_menu_refusal_restore/status_display` does; `combat_mode_living_stance_defaults`
+  expects "Use <held>" for an item default (Nov 7, `op_menu_label()`).
+- **A first use of a static entry inside a requirement tripped the purity guard.** `loot_decl_for()` builds the table on first use, and
+  its owned rows are `rel_set()` on the new declaration; `static_built_of()` now builds with the purity depth cleared (construction of
+  shared data, not a condition's write).
+- **A stat with no var left cached Menu rows stale.** `stat_recompute()` publishes such a stat by its key only; it now marks the rows
+  that read it (`op_menu_key_changed()`, which `state_changed()` uses too).
+- **The mass driver's and pod console's `id` is a text tag**, as every map and keyed driver, door and button sets it; the multitool
+  asks for text.
+- **By-name census cost.** `field_census::by_name`'s two fixed points swept every parameter edge per round (225 s of a gen pass);
+  they are worklists now, with byte-identical `var_getters.dm` / `var_setters.dm`.
