@@ -375,14 +375,20 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 /// TRUE the moment `condition` is truthy, FALSE if `max_attempts` is
 /// exhausted first. `condition` and `advance` are GLOBAL_PROC_REFs called with their `_with` lists; `advance` may be null to just poll `condition` on a sleep.
 /proc/wait_for_condition(condition, list/condition_with, advance, list/advance_with, max_attempts = 60)
+	PROC_SLOT(condition)
+	PROC_SLOT(advance)
+	if(!condition_with)
+		condition_with = list()
+	if(!advance_with)
+		advance_with = list()
 	for(var/i in 1 to max_attempts)
-		if(call(condition)(arglist(condition_with || list())))
+		if(PLANNED_CALL_GLOBAL(condition)(arglist(condition_with)))
 			return TRUE
 		if(advance)
-			call(advance)(arglist(advance_with || list()))
+			PLANNED_CALL_GLOBAL(advance)(arglist(advance_with))
 		else
 			sleep(world.tick_lag)
-	return call(condition)(arglist(condition_with || list()))
+	return PLANNED_CALL_GLOBAL(condition)(arglist(condition_with))
 
 /// The focused test types: the file named by the test-focus world param
 /// (`dm-test --focus=`, tools/focused_test.sh) when given, otherwise every
