@@ -731,14 +731,15 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 /mob/living/carbon/human/proc/shapeshifter_regenerate()
 	set name = "Fully Reform"
 	set desc = "Reload your appearance from whatever character slot you have loaded."
-	open_request(src, /datum/prompt/choice/shapeshift_reform, PROC_REF(shapeshifter_reform_confirmed), answerer = src, title = "Reformation", question = "Do you want to copy the appearance data of your currently loaded save slot?", choices = list("Reform", "Cancel"), finish_proc = PROC_REF(shapeshifter_regenerate_answered))
+	open_request(src, /datum/prompt/choice/shapeshift_reform, PROC_REF(shapeshifter_reform_confirmed), answerer = src, title = "Reformation", question = "Do you want to copy the appearance data of your currently loaded save slot?", choices = list("Reform", "Cancel"), reassemble = FALSE)
 
 /// "Are you sure?", then whether to include flavour text and OOC notes.
 /datum/prompt/choice/shapeshift_reform
 	timeout = 0
 	buttons = TRUE
 	ask_flags = ASK_CONSCIOUS
-	var/finish_proc
+	/// TRUE: the answers finish shapeshifter_reassemble_answered(); FALSE: shapeshifter_regenerate_answered().
+	var/reassemble = FALSE as num
 	var/flavour
 	recheck_on_open = TRUE
 
@@ -746,19 +747,22 @@ TYPE_TABLE(/datum/species/shapeshifter, shared_table_vars, list("assisted_langs"
 	if(!A.answer || A.request.value == "Cancel")
 		return
 	var/datum/prompt/choice/shapeshift_reform/ask = A.request
-	open_request(src, /datum/prompt/choice/shapeshift_reform, PROC_REF(shapeshifter_reform_flavour_picked), answerer = src, question = "Include Flavourtext?", title = "Reformation", choices = list("Yes", "No", "Cancel"), finish_proc = ask.finish_proc)
+	open_request(src, /datum/prompt/choice/shapeshift_reform, PROC_REF(shapeshifter_reform_flavour_picked), answerer = src, question = "Include Flavourtext?", title = "Reformation", choices = list("Yes", "No", "Cancel"), reassemble = ask.reassemble)
 
 /mob/living/carbon/human/proc/shapeshifter_reform_flavour_picked(datum/act/request/A)
 	if(!A.answer || A.request.value == "Cancel")
 		return
 	var/datum/prompt/choice/shapeshift_reform/ask = A.request
-	open_request(src, /datum/prompt/choice/shapeshift_reform, PROC_REF(shapeshifter_reform_ooc_picked), answerer = src, question = "Include OOC notes?", title = "Reformation", choices = list("Yes", "No", "Cancel"), finish_proc = ask.finish_proc, flavour = ask.value == "Yes")
+	open_request(src, /datum/prompt/choice/shapeshift_reform, PROC_REF(shapeshifter_reform_ooc_picked), answerer = src, question = "Include OOC notes?", title = "Reformation", choices = list("Yes", "No", "Cancel"), reassemble = ask.reassemble, flavour = ask.value == "Yes")
 
 /mob/living/carbon/human/proc/shapeshifter_reform_ooc_picked(datum/act/request/A)
 	if(!A.answer || A.request.value == "Cancel")
 		return
 	var/datum/prompt/choice/shapeshift_reform/ask = A.request
-	call_named(src, ask.finish_proc, ask.flavour, ask.value == "Yes")
+	if(ask.reassemble)
+		shapeshifter_reassemble_answered(ask.flavour, ask.value == "Yes")
+	else
+		shapeshifter_regenerate_answered(ask.flavour, ask.value == "Yes")
 
 /mob/living/carbon/human/proc/shapeshifter_regenerate_answered(flavour, oocnotes)
 	to_chat(src, span_notify("You begin to reform. You will need to remain still."))
@@ -934,7 +938,7 @@ CAPABILITIES(/datum/prompt/choice/copy_body_flavour)
 
 	STATE_SET(src, cooldowns, last_special, world.time + (5 SECONDS))
 
-	open_request(src, /datum/prompt/choice/shapeshift_reform, PROC_REF(shapeshifter_reform_confirmed), answerer = src, title = "Reform", question = "Are you sure you want to reform yourself? This will reset you to what you look like in your current preferences slot.", choices = list("Yes", "Cancel"), finish_proc = PROC_REF(shapeshifter_reassemble_answered))
+	open_request(src, /datum/prompt/choice/shapeshift_reform, PROC_REF(shapeshifter_reform_confirmed), answerer = src, title = "Reform", question = "Are you sure you want to reform yourself? This will reset you to what you look like in your current preferences slot.", choices = list("Yes", "Cancel"), reassemble = TRUE)
 
 /mob/living/carbon/human/proc/shapeshifter_reassemble_answered(flavour, oocnotes)
 	to_chat(src, span_notify("You begin to reform. You will need to remain still."))

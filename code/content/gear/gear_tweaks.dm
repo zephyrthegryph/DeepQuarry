@@ -47,6 +47,7 @@ CAPABILITIES(/datum/ask_sequence/gear_tweak)
 /// state. `common_fields` are request fields every question gets (the re-checks: usable_state, ask_flags). Returns FALSE when there is
 /// nothing to ask.
 /datum/gear_tweak/proc/ask_metadata(mob/user, metadata, datum/gear/gear, title, datum/requester, on_changed, datum/ask_sequence/gear_tweak/sequence, list/common_fields)
+	PROC_SLOT(on_changed)
 	var/list/steps = metadata_steps(user, metadata, gear, title || "Character Preference")
 	if(!length(steps))
 		return FALSE
@@ -64,7 +65,7 @@ CAPABILITIES(/datum/ask_sequence/gear_tweak)
 	var/datum/requester = seq.requester
 	if(!requester || QDELETED(requester))
 		return
-	call_named(requester, seq.on_changed, seq.actor(), new_value, seq)
+	PLANNED_CALL(requester, seq.on_changed)(seq.actor(), new_value, seq) // on_changed is ask_metadata()'s proc-ref slot field
 
 // Step builders for metadata_steps().
 
