@@ -127,6 +127,49 @@ impl<'a, 's> ProcCx<'a, 's> {
         })
     }
 
+    /// A non-mutating list operator produces a fresh list. Subtraction and
+    /// intersection only remove values. Addition, union and symmetric difference
+    /// must also account for every possible element from the right.
+    pub(super) fn list_result(&self, left: &[St], added: Option<&[St]>) -> St {
+        if self.c.strict.is_none() {
+            return left[0].clone();
+        }
+        let [St::List(Some(elem))] = left else { return St::List(None) };
+        if added.is_some_and(|v| !self.added_values_fit(elem, v)) {
+            return St::List(None);
+        }
+        St::List(Some(elem.clone()))
+    }
+
+    fn added_values_fit(&self, elem: &str, v: &[St]) -> bool {
+        !v.is_empty() && v.iter().all(|s| match s {
+            St::List(_) => self.lists_fit(elem, std::slice::from_ref(s)),
+            _ => self.elem_fits(elem, std::slice::from_ref(s)),
+        })
+    }
+
+    /// Only a fresh, non-null left operand ensures that DM dispatches a list
+    /// operation. An ordinary declared list may still be null.
+    fn fresh_list_fits(&self, elem: &str, value: &Expression) -> bool {
+        match value {
+            Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
+                Term::Expr(inner) => self.fresh_list_fits(elem, inner),
+                Term::List(_) => self.whole_store_ok(elem, value),
+                _ => false,
+            },
+            Expression::Base { follow, .. } => {
+                // One direct call: no earlier safe navigation can skip the copy.
+                matches!(&**follow, [f] if matches!(&f.elem, Follow::Call(PropertyAccessKind::Dot, m, _) if m.as_str() == "Copy"))
+                    && self.whole_store_ok(elem, value)
+            }
+            Expression::BinaryOp { op: BinaryOp::Add | BinaryOp::BitOr | BinaryOp::BitXor, lhs, rhs } => {
+                self.fresh_list_fits(elem, lhs) && self.addition_fits(elem, rhs)
+            }
+            Expression::BinaryOp { op: BinaryOp::Sub | BinaryOp::BitAnd, lhs, .. } => self.fresh_list_fits(elem, lhs),
+            _ => false,
+        }
+    }
+
     /// List addition flattens one level. Check a literal member by member, including when
     /// a conditional selects a single element on one branch and a list on the other.
     fn addition_fits(&self, elem: &str, value: &Expression) -> bool {
@@ -139,18 +182,25 @@ impl<'a, 's> ProcCx<'a, 's> {
             },
             _ => {}
         }
-        let v = self.eval(value);
-        !v.is_empty() && v.iter().all(|s| match s {
-            St::List(_) => self.lists_fit(elem, std::slice::from_ref(s)),
-            _ => self.elem_fits(elem, std::slice::from_ref(s)),
-        })
+        self.added_values_fit(elem, &self.eval(value))
     }
 
     /// Aliases share mutations in both directions. The source must lose its trust if
     /// the previous pass found that the destination escapes or accepts a bad store.
     fn alias_escapes(&self, dest: &ElemLoc, elem: &str, value: &Expression) -> bool {
-        !self.elem_loc(value).is_some_and(|(_, e)| e == elem)
-            || self.c.strict.as_ref().is_some_and(|st| st.elems.contains(dest))
+        if self.c.strict.as_ref().is_some_and(|st| st.elems.contains(dest)) {
+            return true;
+        }
+        // A conditional can select an alias or a fresh fallback list. Only an
+        // alias with the same element declaration can stay in the trust set.
+        match value {
+            Expression::TernaryOp { if_, else_, .. } => self.alias_escapes(dest, elem, if_) || self.alias_escapes(dest, elem, else_),
+            Expression::BinaryOp { op: BinaryOp::Or | BinaryOp::And, lhs, rhs } => {
+                self.alias_escapes(dest, elem, lhs) || self.alias_escapes(dest, elem, rhs)
+            }
+            Expression::Base { term, follow } if follow.is_empty() && matches!(term.elem, Term::Null | Term::List(_)) => false,
+            _ => !self.elem_loc(value).is_some_and(|(_, e)| e == elem),
+        }
     }
 
     /// Whether storing `rhs` as the whole list of a location of `elem` keeps its elements `elem`.
@@ -158,6 +208,7 @@ impl<'a, 's> ProcCx<'a, 's> {
         match rhs {
             Expression::TernaryOp { if_, else_, .. } => return self.whole_store_ok(elem, if_) && self.whole_store_ok(elem, else_),
             Expression::BinaryOp { op: BinaryOp::Or | BinaryOp::And, lhs, rhs } => return self.whole_store_ok(elem, lhs) && self.whole_store_ok(elem, rhs),
+            Expression::BinaryOp { .. } => return self.fresh_list_fits(elem, rhs),
             Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
                 Term::Expr(inner) => return self.whole_store_ok(elem, inner),
                 Term::Null => return true,
@@ -514,6 +565,18 @@ mod tests {
             "\tvar/list/mob/source = list()\n",
             "\tvar/list/mob/destination = list()\n",
             "\tdestination.Add(source)\n",
+            "\tvar/list/mob/fallback = source || list()\n",
+            "\tvar/list/mob/combined = list(new /mob) + source + list(new /mob)\n",
+            "\tvar/list/mob/copied = source.Copy() + new /mob\n",
+            "\tvar/list/mob/invalid = source.Copy() + new /obj\n",
+            "\tvar/list/mob/consumer = list()\n",
+            "\tconsumer.Add(source.Copy())\n",
+            "\tvar/list/mob/tainted = list()\n",
+            "\ttainted.Add(source + new /obj)\n",
+            "\tvar/unchecked = source.Copy()\n",
+            "\tunchecked.Add(new /obj)\n",
+            "\tvar/list/mob/indirect = list()\n",
+            "\tindirect.Add(unchecked)\n",
             "\tdestination.Insert(1, list(new /mob, null))\n",
             "\tdestination.Add(flag ? new /mob : list(new /mob))\n",
             "\tvar/list/mob/nested = list()\n",
@@ -536,10 +599,10 @@ mod tests {
             let row = format!("E\tL\t/datum/element_probe\tprobe\t0\t{name}\t/mob");
             text.lines().any(|line| line == row)
         };
-        for name in ["source", "destination"] {
+        for name in ["source", "destination", "fallback", "combined", "copied", "consumer"] {
             assert!(has(name), "missing proof for {name}: {text}");
         }
-        for name in ["nested", "keyed", "original", "alias", "kept"] {
+        for name in ["nested", "keyed", "original", "alias", "kept", "invalid", "tainted", "indirect"] {
             assert!(!has(name), "unexpected proof for {name}: {text}");
         }
     }

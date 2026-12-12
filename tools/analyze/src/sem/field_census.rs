@@ -32,6 +32,7 @@ use super::Sem;
 
 pub mod by_name;
 mod list_elements;
+mod params;
 mod typed_locations;
 
 use list_elements::{ElemLoc, Why};
@@ -765,7 +766,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                         } else if all(&l, &|s| matches!(s, St::Text)) || (all(&r, &|s| matches!(s, St::Text)) && all(&l, &|s| matches!(s, St::Text | St::Null))) {
                             vec![St::Text]
                         } else if all(&l, &|s| matches!(s, St::List(_))) {
-                            vec![l[0].clone()]
+                            vec![self.list_result(&l, Some(&r))]
                         } else if l.is_empty() && !r.is_empty() && all(&r, &|s| matches!(s, St::Num | St::Text)) {
                             r
                         } else {
@@ -777,7 +778,8 @@ impl<'a, 's> ProcCx<'a, 's> {
                         if !l.is_empty() && l.iter().all(|s| matches!(s, St::Num | St::Null)) {
                             vec![St::Num]
                         } else if !l.is_empty() && l.iter().all(|s| matches!(s, St::List(_))) {
-                            vec![l[0].clone()]
+                            let added = (self.c.strict.is_some() && matches!(op, BitOr | BitXor)).then(|| self.eval(rhs));
+                            vec![self.list_result(&l, added.as_deref())]
                         } else if l.is_empty() {
                             vec![St::Num]
                         } else {
@@ -970,6 +972,9 @@ impl<'a, 's> ProcCx<'a, 's> {
             v = vec![u];
         }
         self.busy.borrow_mut().remove(name);
+        // Untyped locals have no element-store audit. A copied list may have been
+        // mutated since the assignment, even if its source remains trusted.
+        let v = self.strict_list(v);
         self.memo.borrow_mut().insert(name.to_string(), v.clone());
         v
     }
@@ -1026,6 +1031,7 @@ impl<'a, 's> ProcCx<'a, 's> {
         for r in recv {
             let s = match r {
                 St::List(_) => match name {
+                    "Copy" if self.c.strict.is_some() => r.clone(),
                     "Copy" => St::List(None),
                     "Join" => St::Text,
                     "Find" | "Remove" | "RemoveAll" | "Cut" | "Insert" | "Swap" | "Splice" => St::Num,
@@ -1494,10 +1500,24 @@ impl<'s> Census<'s> {
             Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } => match lhs.as_term() {
                 Some(Term::Ident(n)) => (Some(n.to_string()), &**rhs),
                 Some(Term::String(n)) => (Some(n.to_string()), &**rhs),
-                _ => (None, a),
+                // A computed argument key cannot be assigned to just one parameter.
+                _ => {
+                    procs.push(name.to_string());
+                    return;
+                }
             },
             _ if ps.unordered.contains(name) => {
-                procs.push(name.to_string());
+                // There may be several possible recipients, but no other position
+                // receives this argument. Evaluate once, judging each declaration.
+                let mut value = None;
+                for param in ps.unordered.at(name, i) {
+                    let key = (name.to_string(), param.clone());
+                    let Some(d) = ps.decl.get(&key) else { continue };
+                    // The element pass cannot bind ambiguous positional lists.
+                    if matches!(d, Decl::List(Some(_))) || self.judge(d, value.get_or_insert_with(|| cx.eval(a))) != Verdict::Proven {
+                        bad.push(key);
+                    }
+                }
                 return;
             }
             _ => (ps.order[name].get(i).cloned(), a),
@@ -1963,7 +1983,13 @@ impl<'s> Census<'s> {
                     if let Expression::Base { term, follow } = e {
                         match &term.elem {
                             Term::Call(n, args) | Term::GlobalCall(n, args) => cx.c.param_votes(&cx, n.as_str(), args, &mut p_bad, &mut p_procs),
-                            Term::SelfCall(args) | Term::ParentCall(args) if !args.is_empty() => p_procs.push(pname.to_string()),
+                            Term::SelfCall(args) | Term::ParentCall(args) if !args.is_empty() => {
+                                cx.c.param_votes(&cx, pname, args, &mut p_bad, &mut p_procs);
+                            }
+                            // Implicit forwarding across renamed positions has no expression to judge.
+                            Term::ParentCall(_) if cx.c.param_static.as_ref().is_some_and(|ps| ps.unordered.contains(pname)) => {
+                                p_procs.push(pname.to_string());
+                            }
                             Term::DynamicCall(a, b) => {
                                 cx.c.dynamic_call_votes(&cx, a, b, &mut p_bad, &mut p_procs);
                                 if let Some(Expression::Base { term: nt, .. }) = a.last() {

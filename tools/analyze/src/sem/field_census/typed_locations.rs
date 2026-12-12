@@ -93,10 +93,10 @@ pub(super) struct ParamStatic {
     pub never: HashSet<String>,
     /// (proc name, parameter) -> the one declaration every definition gives it.
     pub decl: HashMap<(String, String), Decl>,
-    /// Proc name -> its parameters in order (the longest list; every definition's list is a beginning of it).
+    /// Longest compatible parameter list. For divergent signatures see unordered.
     pub order: HashMap<String, Vec<String>>,
-    /// Proc names whose definitions place their parameters differently: an argument by position is not bound (the name is distrusted).
-    pub unordered: HashSet<String>,
+    /// For names with divergent signatures, every possible binding of a positional argument.
+    pub unordered: super::params::Alternatives,
     /// Every typed parameter of a walked definition, for the count.
     pub typed: Vec<(String, String)>,
     /// The raw `call()` sites that can reach any name taken as a value with arguments nothing judges: (file, line).
@@ -119,7 +119,7 @@ impl ParamStatic {
         let mut decl: HashMap<(String, String), Decl> = HashMap::new();
         let mut mixed: HashSet<(String, String)> = HashSet::new();
         let mut order: HashMap<String, Vec<String>> = HashMap::new();
-        let mut unordered: HashSet<String> = HashSet::new();
+        let mut unordered = super::params::Alternatives::default();
         let mut typed = Vec::new();
         let (names, paths) = crate::dm::value_procs::callable_names(sem);
         // The names the program takes as values (a proc path's name included): untrusted below while any raw call is open.
@@ -233,16 +233,7 @@ impl ParamStatic {
                         None => {
                             order.insert(pname.clone(), list);
                         }
-                        Some(o) => {
-                            let n = o.len().min(list.len());
-                            if o[..n] != list[..n] {
-                                // Definitions that place their parameters differently (each request type's `request_set()`): a call by
-                                // position cannot be bound, a call by name still is.
-                                unordered.insert(pname.clone());
-                            } else if list.len() > o.len() {
-                                *o = list;
-                            }
-                        }
+                        Some(o) => unordered.record(&pname, o, list),
                     }
                     for p in v.parameters.iter() {
                         let key = (pname.clone(), p.name.to_string());
