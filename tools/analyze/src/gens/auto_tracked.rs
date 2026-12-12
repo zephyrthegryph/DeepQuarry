@@ -563,6 +563,49 @@ impl Generator for AutoTracked {
             }
             out.line("#endif");
         }
+        // Each lazy state type's write by field name: x_write() (gens/declare.rs) passes the field STATE_SET() names, and this calls its setter directly.
+        if let Some(sem) = sem.as_ref() {
+            out.doc("state_set_field(field, value): a lazy state's write by field name (STATE_SET(), lazy_state_write_named()), its setter called directly.");
+            for l in &lazy {
+                let mut fields: BTreeSet<String> = BTreeSet::new();
+                for a in set.tracked.iter() {
+                    if sem.is_subtype(l, &a.ty) {
+                        fields.insert(a.var.clone());
+                    }
+                }
+                // A hand-written setter (`SETTER(T, v)` or a plain `set_v()`) on the type or a parent below /datum.
+                let mut at = Some(l.clone());
+                while let Some(t) = at.filter(|t| t != "/datum" && t != "/") {
+                    if let Some(tr) = sem.ty(&t) {
+                        for (pname, _) in tr.get().procs.iter() {
+                            if let Some(v) = pname.strip_prefix("set_") {
+                                if sem.var_decl(l, v).is_some() {
+                                    fields.insert(v.to_string());
+                                }
+                            }
+                        }
+                    }
+                    at = sem.parent_of(&t);
+                }
+                let guard = tests.contains(l);
+                if guard {
+                    out.line(crate::sem::gen::TEST_GUARD);
+                }
+                out.line(format!("{}/proc/state_set_field(field, value)", l));
+                if !fields.is_empty() {
+                    out.line("\tswitch(field)");
+                    for f in &fields {
+                        out.line(format!("\t\tif(\"{}\")", f));
+                        out.line(format!("\t\t\tset_{}(value)", f));
+                        out.line("\t\t\treturn");
+                    }
+                }
+                out.line("\tCRASH(\"[type] has no setter for [field]\")");
+                if guard {
+                    out.line("#endif");
+                }
+            }
+        }
     }
 }
 

@@ -61,8 +61,9 @@
 /// The table-form read (`lazy_state(feature, /datum/feature_state)` in a CAPABILITIES block, code/engine/declare/lazy_state.dm): the field, or the state type's default.
 #define STATE_PEEK(A, S, F) lazy_state_get(A, #S, #F, /datum/##S##_state::F)
 /// Writes a field of a lazy state, either form, through the generated `S_write()`: it makes the state on a non-default value, does nothing for a default value
-/// when there is no state, and drops the state when its last non-default field returns to the default.
-#define STATE_SET(A, S, F, V) S##_write(A, V, /datum/##S##_state::F, TYPE_PROC_REF(/datum/##S##_state, set_##F))
+/// when there is no state, and drops the state when its last non-default field returns to the default. The field goes by name to the state type's generated
+/// `state_set_field()` (its setter called directly); the `TYPE_PROC_REF` names the setter so a field without one fails the compile.
+#define STATE_SET(A, S, F, V) S##_write(A, V, /datum/##S##_state::F, (#F || TYPE_PROC_REF(/datum/##S##_state, set_##F)))
 /// Reads a weak reference field of a lazy state (`ref_one(nameof(F), /type, weak = TRUE)` in the state type's CAPABILITIES block, either form): the datum it names, or null
 /// when it is unset or gone. Allocates nothing.
 #define STATE_REF(A, S, F) (S##_peek(A)?.F())
