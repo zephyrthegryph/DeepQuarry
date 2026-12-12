@@ -591,7 +591,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	return "SETTLE: +[round((REALTIMEOFDAY - init_real) * 0.1)]s after init: [n] sources ran since init complete ([round(total, 0.1)]ms); [late_n] still ran past +[KA_SETTLE_FIRST / 10]s ([round(late_total, 0.1)]ms there); top: [length(names) ? jointext(names, "; ") : "none"]"
 
 /// Slow single calls logged so far this round (the log keeps the first KM_SLOW_CALL_LOG_MAX).
-GLOBAL_VAR_INIT(km_slow_calls_logged, 0)
+GLOBAL_VAR_INIT(km_slow_call_count, 0)
 #define KM_SLOW_CALL_LOG_MAX 60
 
 /// What a holder adds to its slow-call line (where it stands, what it was doing). Overridden by the types whose slow calls need more than a type.
@@ -605,11 +605,11 @@ GLOBAL_VAR_INIT(km_slow_calls_logged, 0)
 /// Logs one callback that took `ms` or more (KM_SLOW_CALL_MS): the holder, the callback, how long after init it ran, and the holder's own detail, so a
 /// single 1 s call in a settle table is named by what it was holding and where, which a total by type cannot show.
 /proc/km_slow_call(datum/holder, what, ms)
-	if(GLOB.km_slow_calls_logged >= KM_SLOW_CALL_LOG_MAX)
+	if(GLOB.km_slow_call_count >= KM_SLOW_CALL_LOG_MAX)
 		return
 	if(!km_meter().attr.init_real)
 		return // during init the settle table and the boot logs account for every call; a line each would bury the round
-	GLOB.km_slow_calls_logged++
+	GLOB.km_slow_call_count++
 	var/init_real = km_meter().attr.init_real
 	var/since = init_real ? "+[round((REALTIMEOFDAY - init_real) * 0.1)]s after init" : "during init"
 	if(istype(what, /datum/entry))
