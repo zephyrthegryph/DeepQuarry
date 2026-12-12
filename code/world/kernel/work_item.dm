@@ -5,8 +5,8 @@
 /// framework) produce these and hand them to kernel_register_work(); the kernel owns everything after that:
 /// phase, ordering, budget, lane, clock, urgent requests, cost accounting and fault isolation.
 ///
-/// Field names follow work_every(interval, handler, when=, members=, phase=, after=, budget=): `while` is a
-/// reserved word in DM, so the constructor argument is `when` and the field is `run_when`.
+/// Field names follow work_every(interval, handler, when_proc=, members=, phase=, after=, budget=): the constructor argument
+/// is the proc-ref slot `when_proc` and the field is `run_when` (a work_every() var gate is its reaction's `when`, work.dm).
 ///
 /// Handler convention (procs on the owner, named with PROC_REF):
 ///   no members:  handler(dt)            dt in deciseconds since the item's last run (on its clock)
@@ -31,7 +31,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 	/// What the item runs: the proc (PROC_REF) its type's perform() calls (a reaction's handler, a test fixture's), or the name of the work its
 	/// type does itself (a sequence's "run_member", a scheduler piece). The item's key and profiler name.
 	var/handler
-	/// Optional proc on the owner: the item runs only while it returns TRUE. A FALSE answer costs one call.
+	/// Optional proc on the owner (New()'s proc-ref slot `when_proc`): the item runs only while it returns TRUE. A FALSE answer costs one call.
 	var/run_when
 	/// A capability or system type: the item runs once per member (membership.dm), not once. Null: runs once.
 	var/members
@@ -119,11 +119,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 CAPABILITIES(/datum/work_item)
 	ref_one(nameof(owner_cache))
 
-/datum/work_item/New(handler, interval = WORK_EVERY_TICK as num, when = null, members = null, phase = KERNEL_PHASE_P as num, list/after = null, budget = 0 as num, lane = LANE_SIMULATION as num, urgent = FALSE as num, clock = CLOCK_WORLD as num)
+/datum/work_item/New(handler, interval = WORK_EVERY_TICK as num, when_proc = null, members = null, phase = KERNEL_PHASE_P as num, list/after = null, budget = 0 as num, lane = LANE_SIMULATION as num, urgent = FALSE as num, clock = CLOCK_WORLD as num)
+	PROC_SLOT(when_proc)
 	..()
 	src.handler = handler
 	src.interval = interval
-	src.run_when = when
+	src.run_when = when_proc
 	src.members = members
 	src.phase = phase
 	src.after = after
@@ -234,8 +235,8 @@ CAPABILITIES(/datum/work_item)
 	if(!run_when)
 		return TRUE
 	if(member)
-		return !!call_named(owner, run_when, member)
-	return !!call_named(owner, run_when)
+		return !!PLANNED_CALL(owner, run_when)(member) // New()'s proc-ref slot `when_proc`
+	return !!PLANNED_CALL(owner, run_when)()
 
 /// Does the work for one invocation (`member` null for a memberless item). Returns the step protocol. Every item type does its own work: a
 /// reaction calls its handler (work.dm), a sequence runs its frames, a stage its pipeline, a scheduler piece its pass (sweep()); nothing is

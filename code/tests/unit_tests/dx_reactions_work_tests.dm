@@ -101,7 +101,7 @@
 	TEST_ASSERT(W && late, "both every() reactions registered work items")
 	TEST_ASSERT_EQUAL(K.work_by_key[W.key], W, "the item is on the kernel under its key")
 	TEST_ASSERT_EQUAL(W.interval, 1 SECONDS, "the interval is the item's")
-	TEST_ASSERT_EQUAL(W.run_when, "on", "`when` is the item's run_when")
+	TEST_ASSERT_EQUAL(W.reaction.when, "on", "`when` is the item's var gate")
 	TEST_ASSERT_EQUAL(late.budget, 3, "the budget is the item's")
 	TEST_ASSERT(late.after && (/datum/rxw_pump in late.after), "the after edge is the item's")
 	var/list/phase_items = K.items_of_phase(KERNEL_PHASE_P)
