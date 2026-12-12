@@ -501,6 +501,61 @@ pub fn slot_fields(tree: &Tree, sem: &crate::sem::Sem) -> Vec<(String, String, S
             }
         }
     }
+    out.extend(declared_proc_fields(sem));
+    out
+}
+
+/// The proc-ref fields set only where they are declared: a var name whose every declaration and override, on any type, is a proc literal or
+/// null (`verbpath = /mob/proc/changeling_claw`), with at least one literal, and that no code assigns (any var of that name, any receiver:
+/// a name match is enough to disqualify it). (the declaring type, the var, "": no slot proc fills it, so any write is outside one.)
+fn declared_proc_fields(sem: &crate::sem::Sem) -> Vec<(String, String, String)> {
+    let mut written: HashSet<String> = HashSet::new();
+    for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+        for (_, tp) in t.get().procs.iter() {
+            for v in &tp.value {
+                let Some(code) = v.code.as_ref() else { continue };
+                crate::sem::ast::walk_block(code, &mut |e, _| {
+                    let Expression::AssignOp { lhs, .. } = e else { return };
+                    let Expression::Base { term, follow } = &**lhs else { return };
+                    match follow.last().map(|x| &x.elem) {
+                        Some(Follow::Field(_, n)) => {
+                            written.insert(n.to_string());
+                        }
+                        None => {
+                            if let Term::Ident(n) = &term.elem {
+                                written.insert(n.to_string());
+                            }
+                        }
+                        _ => {}
+                    }
+                });
+            }
+        }
+    }
+    // Per var name, over every type that declares or overrides one: (a proc literal seen, every value a proc literal or null).
+    let mut by_name: std::collections::HashMap<String, (bool, bool)> = std::collections::HashMap::new();
+    for t in sem.objtree.iter_types() {
+        for (name, v) in &t.get().vars {
+            let e = by_name.entry(name.to_string()).or_insert((false, true));
+            match v.value.expression.as_ref() {
+                None => {}
+                Some(x) if is_null(x) => {}
+                Some(x) if proc_ref(x) => e.0 = true,
+                Some(_) => e.1 = false,
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for t in sem.objtree.iter_types() {
+        for (name, v) in &t.get().vars {
+            if v.declaration.is_none() || written.contains(name.as_str()) {
+                continue;
+            }
+            if by_name.get(name.as_str()).is_some_and(|(lit, fits)| *lit && *fits) {
+                out.push((t.get().path.clone(), name.to_string(), String::new()));
+            }
+        }
+    }
     out
 }
 
