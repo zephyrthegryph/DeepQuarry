@@ -369,7 +369,7 @@ PROC_SUMMARY(/proc/stat_compute) // vars[] / call() dispatcher: the walk cannot 
 			if(CG_PROC)
 				// A holder proc under the context the caller shares: the pure call, without the evaluator's form tests and its two scans of the vars.
 				if(ctx && !GLOB.op_menu_read_frame)
-					if(QDELETED(E) || !op_pure_call(E, cond, ctx))
+					if(QDELETED(E) || !op_pure_call(E, islist(cond) ? cond[2] : cond, ctx))
 						return FALSE
 				else if(!condition_holds(E, cond, ctx))
 					return FALSE

@@ -284,7 +284,9 @@ PROC_SUMMARY(/proc/stat_type_build) // vars[] / call() dispatcher: the walk cann
 	var/list/kinds = list()
 	for(var/datum/entry/W as anything in contrib.whens)
 		var/cond = W.args["cond"]
-		if(!istext(cond))
+		if(islist(cond) && length(cond) == 2 && cond[1] == COND_PROC && istext(cond[2]) && copytext(cond[2], 1, 5) != "cap:")
+			kinds += CG_PROC // cond_proc() / when_proc =: the holder's proc (the evaluator calls cond[2])
+		else if(!istext(cond))
 			kinds += CG_OTHER
 		else if(cond in E.vars)
 			kinds += CG_VAR
