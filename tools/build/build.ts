@@ -76,7 +76,7 @@ import { renderReport } from './lib/bench_report';
 import { checkVerdigrisAbi, DreamDaemon, DreamMaker, NamedVersionFile } from './lib/byond';
 import { prependDefines } from './lib/tgs';
 import { compilerMode, nativeDefaultCompiler } from './lib/compiler_selection';
-import { currentCompiledOutput, NativeAcquisitionError, type CompiledOutput } from './lib/native_pair';
+import { currentCompiledOutput, NativeAcquisitionError, withCompiledOutput, type CompiledOutput } from './lib/native_pair';
 import { beginCompilerReceipt, CompilerProvenanceError, type CompilerProvenance } from './lib/compiler_provenance';
 import { MAP_BOUNDS_FILE, writeMapBounds } from './lib/map_bounds';
 import { archiveRuntimeLogs, type RuntimeLogArchive } from './lib/runtime_log_archive';
@@ -1824,13 +1824,31 @@ function linkOrCopy(from: string, to: string): void {
 // ---------------------------------------------------------------------------
 // The declaration bake (code/engine/declare/baked_tables.dm). A world reads its per-type declaration tables from a file the builder wrote
 // for its exact image: before the first world of an image boots, one bake world of the same image runs the builder for every type,
-// writes data/declare-bake/<image hash>.json and shuts down; every world of that image is then passed the file (world param
+// writes data/declare-bake/<image hash>/ and shuts down; every world of that image is then passed the file (world param
 // declare-tables) and builds no table. A bake is keyed by the image's hash, so a stale one can never be read, and is made once per image.
 
-/** The hash that names a compiled image's bake: the native pair's own dmb hash, else the conventional .dmb's SHA-256. */
-function declareBakeKey(compiled: CompiledOutput): string {
-  if (compiled.kind === 'native_pair') return compiled.dmbHash;
-  return createHash('sha256').update(fs.readFileSync(compiled.dmb)).digest('hex').slice(0, 32);
+/** The SHA-256 (32 hex digits) of a .dmb file's bytes. */
+function dmbSha256(dmbFile: string): string {
+  return createHash('sha256').update(fs.readFileSync(dmbFile)).digest('hex').slice(0, 32);
+}
+
+/**
+ * The hash that names an image's bake: the SHA-256 of the .dmb bytes a world of it loads, whether the image is a native pair or a
+ * conventional output, so one image has one bake (a native pair's own dmb hash is another function of the same bytes: keyed by it, the
+ * pair and the same bytes on disk had two bakes). A pair's SHA-256 is worked out once from the acquired .dmb and remembered beside the
+ * bakes (data/declare-bake/pair-keys/<dmb hash>).
+ */
+async function declareBakeKey(compiled: CompiledOutput): Promise<string> {
+  if (compiled.kind !== 'native_pair') return dmbSha256(compiled.dmb);
+  const remembered = path.resolve(`data/declare-bake/pair-keys/${compiled.dmbHash}`);
+  if (fs.existsSync(remembered)) {
+    const key = fs.readFileSync(remembered, 'utf-8').trim();
+    if (/^[0-9a-f]{32}$/.test(key)) return key;
+  }
+  const key = await withCompiledOutput(compiled, Juke.exec, async (dmb) => dmbSha256(dmb));
+  fs.mkdirSync(path.dirname(remembered), { recursive: true });
+  fs.writeFileSync(remembered, `${key}\n`);
+  return key;
 }
 
 /** The bakes this process made or is making, by file: concurrent callers (the shards of one run) share one bake world. */
@@ -1841,8 +1859,8 @@ const declareBakesMade = new Map<string, Promise<string>>();
  * Every launcher of a world calls this first and passes the file as the world param declare-tables (runHostedWorld() in lib/byond.ts
  * refuses a world started without it); a sharded run calls it once before it takes its shards' slots.
  */
-function ensureDeclareBake(dmbFile: string, dmVersion: string | null, compiled: CompiledOutput, options: { linkFrom?: string } = {}): Promise<string> {
-  const final = path.resolve(`data/declare-bake/${declareBakeKey(compiled)}`);
+async function ensureDeclareBake(dmbFile: string, dmVersion: string | null, compiled: CompiledOutput, options: { linkFrom?: string } = {}): Promise<string> {
+  const final = path.resolve(`data/declare-bake/${await declareBakeKey(compiled)}`);
   let made = declareBakesMade.get(final);
   if (!made) {
     made = makeDeclareBake(final, dmbFile, dmVersion, compiled, options);

@@ -2,45 +2,34 @@
 
 /// What tells two compiled plans apart: where it came from, its position and tier, and every part folded into it.
 /proc/op_plan_text(datum/op_plan/P)
-	return "[P.key]|[P.base_key]|[P.origin]|[P.owner]|[P.seq]|[P.tier]|[P.claim_mask]|[P.priority_tier]|[length(P.bindings)]|[length(P.needs)]|[length(P.effects)]|[length(P.steps)]|[length(P.conds)]|[jointext(P.provenance || list(), ";")]|[jointext(P.problems || list(), ";")]|[json_encode(P.click_below)]"
+	return "[P.key]|[P.base_key]|[P.origin]|[P.owner]|[P.seq]|[P.tier]|[P.claim_mask]|[P.priority_tier]|[length(P.bindings)]|[length(P.needs)]|[length(P.effects)]|[length(P.steps)]|[length(P.conds)]|[jointext(op_plan_provenance(P), ";")]|[jointext(P.problems || list(), ";")]|[json_encode(P.click_below)]"
 
-/// Every compiled table's op index, built by the compiler (inherited plans shared), equals one built from scratch over the same items. A world
-/// reads its tables from the declaration bake (code/engine/declare/baked_tables.dm), whose op indexes are rebuilt from scratch on first use, so
-/// the test compiles the tables of a family itself, each block on its parent's fresh table as table_build_chain() does in the bake world.
+/// Every table's op index, as a world reads it from the declaration bake (code/engine/declare/baked_tables.dm: compiled in the bake world,
+/// inherited plans shared with the parent's index), equals one built from scratch over the same items. Checked over the /obj/machinery family.
 /datum/unit_test/op_index_inherit_parity
 
 /datum/unit_test/op_index_inherit_parity/Run()
-	var/list/procs = declared_entries_procs()
-	// block type -> its table compiled here (kept out of the world's caches).
-	var/list/compiled = list()
+	var/list/seen = list()
 	var/tables = 0
-	var/inherited_before = GLOB.op_plans_inherited
-	for(var/type in procs)
-		if(!ispath(type, /obj/machinery) || compiled[type])
+	var/shared = 0
+	for(var/type in declared_entries_procs())
+		if(!ispath(type, /obj/machinery))
 			continue
-		// The chain table_of_type() collects in the bake world: each ancestor's own block proc, parents first.
-		var/list/block_procs = list()
-		for(var/at = type; at; at = type_parent_of(at))
-			if(procs[at])
-				block_procs.Insert(1, procs[at])
-		var/list/chain = list()
-		try
-			for(var/block_proc in block_procs)
-				call(block_proc)(chain)
-		catch
-			continue // a block that reads its instance: the bake world builds it from a throwaway one
-		var/datum/type_table/T = null
-		for(var/list/block in table_split_blocks(chain))
-			var/datum/entry/block/B = block[1]
-			var/datum/type_table/known = compiled[B.block_type]
-			if(!known)
-				known = table_compile(B.block_type, T, block[2], entry_origin_text(B.file, B.line), B.file)
-				compiled[B.block_type] = known
-				tables += op_index_inherit_check(known)
-			T = known
+		var/datum/type_table/T = table_of_type(type)
+		if(!T || seen[T])
+			continue
+		seen[T] = TRUE
+		TEST_ASSERT_NOTNULL(T.op_index, "[type]: the read table carries its compiled op index")
+		tables += op_index_inherit_check(T)
+		// The plans a subtype inherits are its parent's plan objects, read back shared.
+		var/datum/type_table/parent = T.parent_owner_type ? table_of_type(T.parent_owner_type) : null
+		var/datum/op_index/mine = T.op_index
+		var/datum/op_index/theirs = parent?.op_index
+		if(length(mine?.ordered) && length(theirs?.ordered) && mine.ordered[1] == theirs.ordered[1])
+			shared++
 	TEST_ASSERT(tables > 100, "tables checked ([tables])")
-	TEST_ASSERT(GLOB.op_plans_inherited > inherited_before, "no plan was shared from a parent table")
-	log_world("op_index_inherit_parity: [tables] tables; plans built [GLOB.op_plans_built], inherited [GLOB.op_plans_inherited - inherited_before] here")
+	TEST_ASSERT(shared > 0, "no read table shares a plan with its parent's index")
+	log_world("op_index_inherit_parity: [tables] tables; [shared] share their parent's plans")
 
 /// Checks one compiled table's op index against one built from scratch over its items: 1 when it had one, else 0.
 /datum/unit_test/op_index_inherit_parity/proc/op_index_inherit_check(datum/type_table/T)

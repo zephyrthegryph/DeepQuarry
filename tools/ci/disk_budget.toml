@@ -397,7 +397,8 @@ age_days = 3
 
 # The declaration bake of each compiled image (tools/build/build.ts ensureDeclareBake(), code/engine/declare/baked_tables.dm): a directory of
 # about 22 MB per image. A world reads every file of its bake when it starts, so evicting one later harms no running world, and the build
-# makes a bake again when one of its files is gone (declareBakeComplete()).
+# makes a bake again when one of its files is gone (declareBakeComplete()). pair-keys/ holds a native pair's .dmb SHA-256 (the bake key), worked
+# out again when evicted.
 [worktree.declare-bake]
 path = data/declare-bake
 policy = files-lru
