@@ -869,7 +869,7 @@
 	for(var/sample in 1 to 20)
 		F.percent_unstable = 0.05
 		F.check_instability()
-		TEST_ASSERT(F.percent_unstable > 0.02 - 0.0001 && F.percent_unstable <= 0.04 + 0.0001, "a calm step from 5% bleeds 0.01 to 0.03: [F.percent_unstable]")
+		TEST_ASSERT(F.percent_unstable > 0.02 - 0.000001 && F.percent_unstable <= 0.04 + 0.000001, "a calm step from 5% bleeds 0.01 to 0.03: [F.percent_unstable]")
 	F.owned_core.Shutdown()
 
 /// The reaction table (rates per unit reacted): D+D 1 in, 2 out; D+He3 1 in, 5 out; D+T 1 in, 1 out, He3 product, 0.5 instability; D+Li 2 in,
