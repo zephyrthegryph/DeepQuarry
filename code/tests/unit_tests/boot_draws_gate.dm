@@ -1,19 +1,42 @@
 /// The map's deferred first draws gate entry: while the refresh queue still holds them, the round does not start (and observing and an
 /// admin ghost from the lobby are refused through the same check), and the gate opens for good once the queue is empty.
 /datum/unit_test/boot_draws_gate_blocks_round_start/Run()
-	var/list/saved_queue = GLOB.refresh_queue
-	var/saved_flag = GLOB.boot_draws_outstanding
-	var/datum/pending = new
-	GLOB.refresh_queue = list(pending)
-	GLOB.boot_draws_outstanding = TRUE
+	// The runner restores these values even if an assertion returns early.
+	var/datum/pending = allocate(/datum)
+	set_var(SSticker, nameof(SSticker.draws_wait_announced), TRUE)
+	set_global("refresh_queue", list(pending))
+	set_global("boot_draws_outstanding", TRUE)
 	TEST_ASSERT(boot_draws_pending(), "first draws are still queued, so they are pending")
 	TEST_ASSERT(SSticker.round_start_blocked(), "the round may not start while the map's first draws are still queued")
-	GLOB.refresh_queue = list()
+	set_global("refresh_queue", list())
 	TEST_ASSERT(!boot_draws_pending(), "an empty queue opens the map")
 	TEST_ASSERT(isnull(SSticker.round_start_blocked()), "with the draws done the round may start")
-	GLOB.refresh_queue = list(pending)
+	set_global("refresh_queue", list(pending))
 	TEST_ASSERT(!boot_draws_pending(), "once open the gate stays open (later draws are ordinary refreshes)")
-	GLOB.refresh_queue = saved_queue
-	GLOB.boot_draws_outstanding = saved_flag
-	SSticker.draws_wait_announced = FALSE
-	qdel(pending)
+
+/// A separate ticker prevents this test from advancing the live round. The gate above
+/// tests actual draw readiness. Here it stays closed so the probe never changes runlevel.
+/datum/system/ticker/boot_draws_probe
+	abstract_type = /datum/system/ticker/boot_draws_probe
+	current_state = GAME_STATE_PREGAME
+	timeLeft = 1 SECOND
+	var/gate_checks = 0
+
+/datum/system/ticker/boot_draws_probe/round_start_blocked()
+	gate_checks++
+	return "Waiting for the map's first draws"
+
+/datum/unit_test/boot_draws_gate_retries_expired_countdown/Run()
+	var/datum/system/ticker/boot_draws_probe/probe = allocate(/datum/system/ticker/boot_draws_probe)
+	set_global("round_progressing", TRUE)
+	TEST_ASSERT(probe.timeLeft > 0 && probe.timeLeft < probe.wait, "The countdown must expire between ticker steps")
+	probe.round_step(probe.wait)
+	TEST_ASSERT_EQUAL(probe.timeLeft, 0, "Expired countdown became a suspended timer while draws were pending")
+	probe.round_step(probe.wait)
+	TEST_ASSERT_EQUAL(probe.gate_checks, 2, "The next tick did not retry the draw gate")
+	TEST_ASSERT_EQUAL(probe.timeLeft, 0, "Waiting another tick must leave the countdown expired")
+	TEST_ASSERT_EQUAL(probe.current_state, GAME_STATE_PREGAME, "A closed gate must not advance the round")
+	probe.timeLeft = -1 SECOND
+	probe.round_step(probe.wait)
+	TEST_ASSERT_EQUAL(probe.gate_checks, 2, "An explicitly suspended timer must not check readiness")
+	TEST_ASSERT_EQUAL(probe.timeLeft, -1 SECOND, "Suspended timer changed during a lobby tick")
