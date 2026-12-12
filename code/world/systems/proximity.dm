@@ -93,9 +93,13 @@ CAPABILITIES(/datum/system/proximity)
 
 /// A cell nothing refers to any more goes.
 /datum/system/proximity/proc/cell_prune(datum/proximity_cell/P)
-	if(P.eyes || P.near || P.applied || length(P.members))
+	// Spreading the last eye's departure can already have pruned this cell.
+	if(QDELETED(P) || P.eyes || P.near || P.applied || length(P.members))
+		return
+	if(cells["[P.id]"] != P)
 		return
 	cells -= "[P.id]"
+	qdel(P)
 
 /// The cell id of a location, or null off the map.
 /datum/system/proximity/proc/id_of(atom/location)
@@ -167,7 +171,7 @@ CAPABILITIES(/datum/system/proximity)
 		done++
 		reconciled++
 		if(cell_ms >= PROXIMITY_RECONCILE_SLOW_MS)
-			log_world("PROXIMITY_RECONCILE_SLOW: cell [P.id] took [round(cell_ms, 0.1)] ms for [touched] member(s) (dearest so far [round(reconcile_max_ms, 0.1)] ms, [length(reconcile_queue)] cell(s) still waiting)")
+			log_world("PROXIMITY_RECONCILE_SLOW: cell [queued_id] took [round(cell_ms, 0.1)] ms for [touched] member(s) (dearest so far [round(reconcile_max_ms, 0.1)] ms, [length(reconcile_queue)] cell(s) still waiting)")
 		if(length(reconcile_queue) && TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) >= PROXIMITY_RECONCILE_BUDGET_MS)
 			break
 	if(!length(reconcile_queue))
