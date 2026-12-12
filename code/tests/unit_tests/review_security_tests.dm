@@ -75,6 +75,18 @@
 	TEST_ASSERT_EQUAL(topic_rate_class_of(list("tgui" = 1, "window_id" = "tgui-window-1", "type" = "Set-Tab"), null, TRUE), TOPIC_RATE_NORMAL, "a client with no stat panel has none to claim")
 	TEST_ASSERT_EQUAL(topic_rate_class_of(list("tgui" = 1, "window_id" = "tgui-window-1", "type" = "payloadChunk"), panel_id, TRUE), TOPIC_RATE_CHUNK, "a chunk for a real window is metered by the window and the client")
 	TEST_ASSERT_EQUAL(topic_rate_class_of(list("tgui" = 1, "window_id" = "nowhere", "type" = "payloadChunk"), panel_id, FALSE), TOPIC_RATE_NORMAL, "a chunk for no window is not exempt")
+	var/list/message = list("tgui" = 1, "window_id" = "browseroutput", "type" = "col/msg", "payload" = json_encode(list("wid" = panel_id, "type" = "Send-Tabs")))
+	TEST_ASSERT_EQUAL(topic_rate_class_of(message, panel_id, TRUE, TRUE), TOPIC_RATE_STAT_PANEL, "a docked stat panel uses its own budget")
+	TEST_ASSERT_EQUAL(topic_rate_class_of(message, panel_id, TRUE, FALSE), TOPIC_RATE_NORMAL, "a different host cannot claim the column")
+	TEST_ASSERT_EQUAL(topic_rate_class_of(message, "other", TRUE, TRUE), TOPIC_RATE_NORMAL, "a different child cannot claim the stat panel")
+	message["payload"] = json_encode(list("wid" = panel_id, "type" = "act/ready"))
+	TEST_ASSERT_EQUAL(topic_rate_class_of(message, panel_id, TRUE, TRUE), TOPIC_RATE_NORMAL, "actions keep the normal budget")
+	message["payload"] = "invalid"
+	TEST_ASSERT_EQUAL(topic_rate_class_of(message, panel_id, TRUE, TRUE), TOPIC_RATE_NORMAL, "invalid envelopes stay on the normal path")
+	message["type"] = "col/page"
+	message["payload"] = json_encode(list("type" = "WM-Error"))
+	TEST_ASSERT_EQUAL(topic_rate_class_of(message, panel_id, TRUE, TRUE), TOPIC_RATE_STAT_PANEL, "page startup logs do not consume clicks")
+	TEST_ASSERT_EQUAL(topic_rate_class_of(message, panel_id, FALSE, FALSE), TOPIC_RATE_NORMAL, "unknown windows cannot claim the panel budget")
 
 // ---------------------------------------------------------------- modals
 

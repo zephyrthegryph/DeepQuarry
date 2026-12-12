@@ -27,6 +27,8 @@
 #define TGUI_DEV_DIAGNOSTICS
 #endif
 
+/// Maximum unchunked column envelope inspected to identify a panel message before rate limiting.
+#define TGUI_RATE_ENVELOPE_LIMIT 2048
 /// Minimum spacing between accepted browser perf/... telemetry topics per window.
 #define TGUI_PERF_LOG_COOLDOWN (1 SECONDS)
 /// Maximum number of chunked (oversized) browser payloads a window may be assembling at once.
