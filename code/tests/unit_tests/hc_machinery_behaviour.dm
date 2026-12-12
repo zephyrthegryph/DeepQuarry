@@ -1137,37 +1137,32 @@ CAPABILITIES(/obj/machinery/fixture_native_emag_storage)
 	TEST_ASSERT_EQUAL(B.RCon_tag, old_tag, "cancel keeps the tag")
 	TEST_ASSERT_EQUAL(B.on, old_on, "the multitool never toggles power")
 
-/datum/unit_test/hc_struct/single_item_menus_preserve_disabled_rows
-/datum/unit_test/hc_struct/single_item_menus_preserve_disabled_rows/run_gate()
+/// A single-item op (inputs(item(/obj/item), menu()) with req(/obj/item)) is about which thing is used: an empty hand does not list it, it is in
+/// the hidden view (generic type matches hide, FAILS_HIDDEN, since the Nov 6 menu applicability work).
+/datum/unit_test/hc_struct/single_item_menus_hide_without_an_item
+/datum/unit_test/hc_struct/single_item_menus_hide_without_an_item/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/list/cases = list(
-		/obj/machinery/button = list("button_press_item", "needs an item", "button_press"),
-		/obj/machinery/button/doorbell = list("doorbell_rename", "needs an item"),
-		/obj/machinery/power/breakerbox = list("breakerbox_use", "needs an item"),
-		/obj/machinery/computer/aiupload = list("install_module", "needs an item"),
-		/obj/machinery/computer/borgupload = list("install_module", "needs a AI module"),
-		/obj/machinery/computer/teleporter = list("teleporter_computer_insert_card", "needs a data card"),
+		/obj/machinery/button = "button_press_item",
+		/obj/machinery/button/doorbell = "doorbell_rename",
+		/obj/machinery/power/breakerbox = "breakerbox_use",
+		/obj/machinery/computer/aiupload = "install_module",
+		/obj/machinery/computer/borgupload = "install_module",
+		/obj/machinery/computer/teleporter = "teleporter_computer_insert_card",
 	)
-	var/list/missing = list()
 	for(var/path in cases)
-		var/list/expected = cases[path]
+		var/key = cases[path]
 		var/obj/machinery/M = mach(path, tile(3, 2))
-		var/list/found
+		var/list/hidden = list()
 		var/list/keys = list()
-		for(var/list/row as anything in op_menu(H, M, null))
+		for(var/list/row as anything in op_menu(H, M, null, hidden))
 			keys += "[row["key"]]"
-			if(row["key"] == expected[1])
-				found = row
-		if(isnull(found) && length(expected) > 2)
-			// The row shares its label with an open op of the machine: the Menu shows one line per label, the open one.
-			TEST_ASSERT(expected[3] in keys, "[path]: the line its single-item row merges into ([expected[3]]) is listed (menu: [jointext(keys, ", ")])")
-		else if(isnull(found))
-			missing += "[path] (menu: [jointext(keys, ", ")])"
-		else
-			TEST_ASSERT(!found["enabled"], "[path]: that row is disabled without a held item")
-			TEST_ASSERT_EQUAL(found["reason"], expected[2], "[path]: the original refusal stays visible")
+		TEST_ASSERT(!(key in keys), "[path]: an empty hand is not offered [key] (menu: [jointext(keys, ", ")])")
+		var/list/hidden_keys = list()
+		for(var/list/row as anything in hidden)
+			hidden_keys += "[row["key"]]"
+		TEST_ASSERT(key in hidden_keys, "[path]: [key] is in the hidden view (hidden: [jointext(hidden_keys, ", ")])")
 		qdel(M)
-	TEST_ASSERT(!length(missing), "these keep no single-item menu row with an empty hand: [jointext(missing, "; ")]")
 
 /datum/unit_test/hc_struct/emag_menus_follow_integrator_policy
 /datum/unit_test/hc_struct/emag_menus_follow_integrator_policy/run_gate()
@@ -1223,17 +1218,22 @@ CAPABILITIES(/obj/machinery/fixture_native_emag_storage)
 	for(var/list/row as anything in op_menu(H, B, null))
 		TEST_ASSERT(row["key"] != "robot_remote_blocked", "the robot-only row is never offered to a human")
 
-/datum/unit_test/hc_struct/cell_item_menu_preserves_disabled_row
-/datum/unit_test/hc_struct/cell_item_menu_preserves_disabled_row/run_gate()
+/// The cell's single-item Use row (req(/obj/item)) is hidden with an empty hand and in the hidden view, as every generic type match is.
+/datum/unit_test/hc_struct/cell_item_menu_hides_without_an_item
+/datum/unit_test/hc_struct/cell_item_menu_hides_without_an_item/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/obj/item/cell/C = allocate(/obj/item/cell, tile(3, 2))
+	var/list/hidden = list()
 	var/list/found
-	for(var/list/row as anything in op_menu(H, C, null))
+	for(var/list/row as anything in op_menu(H, C, null, hidden))
 		if(row["key"] == "inject_cell")
 			found = row
-	TEST_ASSERT_NOTNULL(found, "the single-item Use row remains visible with an empty hand")
-	TEST_ASSERT(!found?["enabled"], "the item-use row cannot run without an item")
-	TEST_ASSERT_EQUAL(found?["reason"], "needs an item", "the old item-use refusal is preserved")
+	TEST_ASSERT_NULL(found, "an empty hand is not offered the cell's item-use row")
+	var/list/hidden_row
+	for(var/list/row as anything in hidden)
+		if(row["key"] == "inject_cell")
+			hidden_row = row
+	TEST_ASSERT_NOTNULL(hidden_row, "the cell's item-use row is in the hidden view")
 
 /// Real machine operation and exact-refusal regressions for declarative requirements.
 /datum/unit_test/hc_struct/cablelayer_declarative_requirement

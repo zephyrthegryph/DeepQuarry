@@ -313,14 +313,6 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	var/what = src.args["what"]
 	return (ispath(what) || islist(what)) ? FAILS_HIDDEN : FAILS_GREYED
 
-/// A type match with nothing to match (an empty hand for req(/obj/item)) is not the wrong kind of thing: what is missing is a state, so the
-/// Menu greys the row with its reason ("needs an item") instead of hiding it. A thing of the wrong kind still hides it; a declared `fails =` wins.
-/datum/entry/part/req/generic/derived_hides(datum/act/op/A)
-	var/what = src.args["what"]
-	if((ispath(what) || islist(what)) && isnull(op_subject(A, src.args["of"])))
-		return FALSE
-	return ..()
-
 /datum/entry/part/req/generic/holds(datum/act/op/A)
 	var/what = src.args["what"]
 	if(ispath(what))
