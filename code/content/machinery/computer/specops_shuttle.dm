@@ -144,9 +144,10 @@ GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0)
 /// Counts the shuttle timer down in half-second steps, announcing on the way,
 /// then calls `done_proc(announcer, user)`.
 /proc/specops_countdown(list/message_tracker, obj/item/radio/intercom/announcer, done_proc, mob/user)
+	PROC_SLOT(done_proc)
 	var/ticksleft = GLOB.specops_shuttle_time - world.timeofday
 	if(ticksleft <= 0)
-		call(done_proc)(announcer, user)
+		PLANNED_CALL_GLOBAL(done_proc)(announcer, user)
 		return
 	if(ticksleft > 1e5)
 		GLOB.specops_shuttle_time = world.timeofday + 1 SECOND	// midnight rollover
