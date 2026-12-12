@@ -12,16 +12,23 @@ export type StatHost = {
   /** A message the server sent the stat panel's window. */
   receive: (type: string, payload: any) => void;
   /** The panel is mounted: the server marks it ready and sends its data. */
-  ready: () => void;
+  ready: () => () => void;
 };
 
 export function createStatHost(
   send: (type: string, payload?: Record<string, unknown>) => void,
+  initialStatus?: string[],
 ): StatHost {
   const store = new StatStore({
     sendMessage: (type, payload) =>
       send(type, payload as Record<string, unknown> | undefined),
   });
+  // Seed the first render before a window message listener can run. Only a live
+  // status push confirms that this particular window is subscribed.
+  if (initialStatus?.length) {
+    store.receive('update_stat', { global_data: initialStatus });
+  }
+  let receivedStatus = false;
   // Sprite sheets the server sends the panel (asset/stylesheet and asset/mappings messages).
   const assetMap: Record<string, string> = {};
   return {
@@ -35,15 +42,23 @@ export function createStatHost(
         loadMappings(payload, assetMap);
         return;
       }
+      if (type === 'update_stat' && Array.isArray(payload?.global_data)) {
+        receivedStatus = true;
+      }
       store.receive(type, payload);
     },
     ready() {
       send('Set-Tab', { tab: 'Status' });
       send('Update-Verbs');
-      // The server can miss the first request while the client is still logging in.
-      setTimeout(() => {
+      // Login can lose either request independently. Never steal the user's
+      // chosen tab, or send a stale request from a window that was redocked.
+      const retry = setTimeout(() => {
+        if (!receivedStatus && store.state.currentTab === 'Status') {
+          send('Set-Tab', { tab: 'Status' });
+        }
         if (!store.state.verbs.length) send('Update-Verbs');
       }, 5000);
+      return () => clearTimeout(retry);
     },
   };
 }
