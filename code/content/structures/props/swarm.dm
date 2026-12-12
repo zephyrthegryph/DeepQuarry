@@ -21,7 +21,7 @@ CAPABILITIES(/obj/structure/cult/pylon/swarm)
 			return TRUE
 	else if(istype(mover, /obj/item/projectile))
 		var/obj/item/projectile/P = mover
-		if(istype(P.firer) && mob_rules_of(P.firer).faction == FACTION_SWARMER)
+		if(ismob(P.firer) && mob_rules_of(P.firer).faction == FACTION_SWARMER)
 			return TRUE
 	return ..()
 

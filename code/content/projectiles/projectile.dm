@@ -87,7 +87,8 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 
 	/// Aiming at
 	var/def_zone = "" as text //: text
-	var/mob/firer = null //Who shot it
+	/// Who shot it: a mob, or a thing that fires on its own (a turret, an emitter, a reflector, a blob, point defence).
+	var/atom/movable/firer = null
 	var/silenced = FALSE as num //Attack message
 	var/shot_from = "" as text   // name of the object which shot us
 
@@ -558,9 +559,13 @@ CAPABILITIES(/obj/item/projectile)
 	if(QDELETED(target))
 		return FALSE
 	if(!ignore_source_check && firer)
-		var/mob/M = firer
-		if((target == firer) || ((target == firer.loc) && istype(firer.loc, /obj/mecha)) || (target in firer?.buckled_mob_list()) || (istype(M) && (M?.buckled_to() == target)))
+		if((target == firer) || ((target == firer.loc) && istype(firer.loc, /obj/mecha)) || (target in firer.buckled_mob_list()))
 			return FALSE
+		var/atom/movable/shooter = firer
+		if(ismob(shooter))
+			var/mob/M = shooter
+			if(M.buckled_to() == target)
+				return FALSE
 	if(!ignore_loc && (loc != target.loc))
 		return FALSE
 	if(target in passthrough)
@@ -801,8 +806,9 @@ CAPABILITIES(/obj/item/projectile)
 
 	//admin logs
 	if(!handling_of(src).no_attack_log)
-		if(istype(firer, /mob) && istype(target_mob))
-			add_attack_logs(firer,target_mob,"Shot with \a [src.type] projectile")
+		var/atom/movable/shooter = firer
+		if(ismob(shooter) && istype(target_mob))
+			add_attack_logs(shooter, target_mob, "Shot with \a [src.type] projectile")
 
 	if(dephasing)
 		target_mob.phase_in() //If the mob is phased, dephase them. If they're not phased, this does nothing.
@@ -813,7 +819,7 @@ CAPABILITIES(/obj/item/projectile)
 
 	return TRUE
 
-/obj/item/projectile/proc/launch_projectile(atom/target, target_zone, mob/user, params, angle_override, forced_spread = 0)
+/obj/item/projectile/proc/launch_projectile(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread = 0)
 
 	if(!get_turf(user) && !get_turf(src)) // if both the user of the projectile AND the projectile itself are in nullspace, don't fire, just remove ourselves
 		expire(0.1 SECONDS)
@@ -870,7 +876,7 @@ CAPABILITIES(/obj/item/projectile)
 
 	return launch_projectile(target, target_zone, user, params, angle_override, forced_spread)
 
-/obj/item/projectile/proc/launch_projectile_from_turf(atom/target, target_zone, mob/user, params, angle_override, forced_spread = 0)
+/obj/item/projectile/proc/launch_projectile_from_turf(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread = 0)
 	rel_set(src, nameof(original), target)
 	def_zone = check_zone(target_zone)
 	rel_set(src, nameof(firer), user)
