@@ -71,6 +71,9 @@
 
 /// handler is test_work_item()'s proc-ref slot, on the fixture owner.
 /datum/work_item/test_fixture/perform(datum/owner, datum/member, dt)
+	return call_handler(owner, member, dt)
+
+/datum/work_item/test_fixture/proc/call_handler(datum/owner, datum/member, dt)
 	if(members)
 		return PLANNED_CALL(owner, handler)(member, dt)
 	return PLANNED_CALL(owner, handler)(dt)

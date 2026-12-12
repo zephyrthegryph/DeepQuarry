@@ -96,13 +96,22 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 		return TRUE
 	if(reaction.when) // work_every(when =): a var
 		return !!subject.get_var_by_name(reaction.when)
-	if(holder_run || !member) // work_every(when_proc =), the item's run_when
+	return when_proc_holds(subject, member)
+
+/// work_every(when_proc =), the item's run_when, asked of `subject`. (The planned calls sit in a proc of this type's own: an
+/// override has no proc reference the dispatcher list can name.)
+/datum/work_item/reaction/proc/when_proc_holds(datum/subject, datum/member) as num
+	if(holder_run || !member)
 		return !!PLANNED_CALL(subject, run_when)()
 	return !!PLANNED_CALL(subject, run_when)(member)
 
 /datum/work_item/reaction/perform(datum/owner, datum/member, dt)
 	if(reaction.kind == RXN_CROSS)
 		return perform_cross(member)
+	return call_handler(owner, member, dt)
+
+/// Runs the reaction's handler for one firing.
+/datum/work_item/reaction/proc/call_handler(datum/owner, datum/member, dt)
 	// handler is the reaction's: rx_make()'s proc-ref slot (work_every(), on_cross(), reaction_on_notice()). A global handler gets the
 	// holder first, as rx_call_reaction() passes it.
 	if(reaction.global_handler)

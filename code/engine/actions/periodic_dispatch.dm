@@ -70,7 +70,7 @@ CAPABILITIES(/datum/work_item/every_dispatch)
 		var/saved_nulled = GLOB.handle_resolve_nulled
 		try
 			if(resolve_captured(captured[1], captured[2], TRUE))
-				PLANNED_CALL_GLOBAL(row.handler)(arglist(captured[1]))
+				run_row(row.handler, captured[1])
 		catch(var/exception/e)
 			row_faults++
 			report_caught_exception(e, "every() dispatch [key]: handler [row.handler] threw (row fault [row_faults]); the other rows run")
@@ -78,3 +78,7 @@ CAPABILITIES(/datum/work_item/every_dispatch)
 		if(KERNEL_OVER_BUDGET && length(pending))
 			return STEP_YIELD
 	return STEP_PARK
+
+/// Calls one row's handler (the every() proc-ref slot) with its resolved arguments.
+/datum/work_item/every_dispatch/proc/run_row(handler, list/row_args)
+	PLANNED_CALL_GLOBAL(handler)(arglist(row_args))
