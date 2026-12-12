@@ -354,21 +354,26 @@ CAPABILITIES(/obj/lanea_owner/bare)
 
 // ---------------------------------------------------------------- E3, E4: services
 
-/datum/lanea_runechat_probe
+/// A chat message that only records the order its finish runs in (the queue delivers a message's finish_image_generation()).
+/datum/chatmessage/fixture_runechat_probe
 	var/list/order = list()
 
-/datum/lanea_runechat_probe/proc/finish(n)
+/// No image, target or owner: the probe stands in for a queued message only.
+/datum/chatmessage/fixture_runechat_probe/New()
+	return
+
+/datum/chatmessage/fixture_runechat_probe/finish_image_generation(n)
 	order += n
 
 /datum/unit_test/lane_a_runechat_oldest_first
 
 /datum/unit_test/lane_a_runechat_oldest_first/Run()
-	var/datum/lanea_runechat_probe/probe = new
-	SSrunechat.enqueue(probe, TYPE_PROC_REF(/datum/lanea_runechat_probe, finish), list(1))
-	var/list/second = SSrunechat.enqueue(probe, TYPE_PROC_REF(/datum/lanea_runechat_probe, finish), list(2))
-	SSrunechat.enqueue(probe, TYPE_PROC_REF(/datum/lanea_runechat_probe, finish), list(3))
+	var/datum/chatmessage/fixture_runechat_probe/probe = new
+	SSrunechat.enqueue(probe, list(1))
+	var/list/second = SSrunechat.enqueue(probe, list(2))
+	SSrunechat.enqueue(probe, list(3))
 	SSrunechat.dequeue(second)
-	SSrunechat.enqueue(second[1], second[2], second[3])
+	SSrunechat.enqueue(second[1], second[2])
 	var/result = SSrunechat.deliver_messages(0)
 	for(var/i in 1 to 20)
 		if(result != STEP_YIELD)
