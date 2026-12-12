@@ -9,7 +9,7 @@
 	var/worst_stages = ""
 	var/views0 = GLOB.ai_pack_view_builds
 	var/los0 = GLOB.ai_pack_los_checks
-	var/perc0 = GLOB.ai_pack_perceptions
+	var/perc0 = GLOB.ai_pack_perception_count
 	for(var/i in 1 to runs)
 		B.strategic_wait = 0
 		if(B.pack)
@@ -22,8 +22,8 @@
 			worst_stages = ""
 			for(var/s in B.strategic_stage_ms)
 				worst_stages += " [s]=[round(B.strategic_stage_ms[s], 0.01)]"
-	TEST_NOTICE(src, "WAKE_COST [label]: worst run [round(worst, 0.01)] ms ([worst_stages]); over [runs] runs: [GLOB.ai_pack_perceptions - perc0] passes, [GLOB.ai_pack_los_checks - los0] los checks, [GLOB.ai_pack_view_builds - views0] view builds")
-	return list("ms" = worst, "passes" = GLOB.ai_pack_perceptions - perc0, "views" = GLOB.ai_pack_view_builds - views0, "los" = GLOB.ai_pack_los_checks - los0)
+	TEST_NOTICE(src, "WAKE_COST [label]: worst run [round(worst, 0.01)] ms ([worst_stages]); over [runs] runs: [GLOB.ai_pack_perception_count - perc0] passes, [GLOB.ai_pack_los_checks - los0] los checks, [GLOB.ai_pack_view_builds - views0] view builds")
+	return list("ms" = worst, "passes" = GLOB.ai_pack_perception_count - perc0, "views" = GLOB.ai_pack_view_builds - views0, "los" = GLOB.ai_pack_los_checks - los0)
 
 /datum/unit_test/ai_wake_cost
 

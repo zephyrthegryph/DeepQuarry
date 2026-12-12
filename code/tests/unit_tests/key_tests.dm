@@ -18,7 +18,7 @@
 /datum/unit_test/keys_wake_calm_brain
 
 /datum/unit_test/keys_wake_calm_brain/Run()
-	set_global(nameof(GLOB.ai_pack_perceptions), GLOB.ai_pack_perceptions)
+	set_global(nameof(GLOB.ai_pack_perception_count), GLOB.ai_pack_perception_count)
 	var/turf/T = run_loc_floor_bottom_left || locate(1, 1, 1)
 	var/mob/living/simple_mob/M = allocate(/mob/living/simple_mob, T)
 	var/datum/ai_brain/B = M.ai_brain
