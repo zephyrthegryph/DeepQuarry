@@ -27,6 +27,7 @@
 
 /// Builds a type_lists entry (type_list() calls it on a miss). `post` (a global proc ref, optional) maps the built list once, before it
 /// is cached (capabilities are interned through it). Both are proc-ref slots: no guard.
+PROC_SUMMARY(/proc/build_type_list) // per-type declaration data, the same for every instance (type_list_purity_check() holds it): no entity state
 /proc/build_type_list(datum/D, proc_ref, post)
 	PROC_SLOT(post)
 	PROC_SLOT(proc_ref)
