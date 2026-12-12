@@ -27,7 +27,10 @@
 	return "Waiting for the map's first draws"
 
 /datum/unit_test/boot_draws_gate_retries_expired_countdown/Run()
+	// SYSTEM_DEF assigns SSticker in its inherited New() even for an abstract subtype.
+	var/datum/system/ticker/live_ticker = SSticker
 	var/datum/system/ticker/boot_draws_probe/probe = allocate(/datum/system/ticker/boot_draws_probe)
+	SSticker = live_ticker
 	set_global("round_progressing", TRUE)
 	TEST_ASSERT(probe.timeLeft > 0 && probe.timeLeft < probe.wait, "The countdown must expire between ticker steps")
 	probe.round_step(probe.wait)
