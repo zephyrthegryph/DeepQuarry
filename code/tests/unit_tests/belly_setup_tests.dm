@@ -42,6 +42,20 @@
 	var/datum/preferences/test_stub/prefs = palette_test_prefs()
 	var/mob/new_player/lobby = allocate(/mob/new_player)
 
+	// The Preferences tab opens on the lobby mob before the Bellies tab gets a setup body.
+	var/datum/vore_preferences/empty_slot = allocate(/datum/vore_preferences)
+	empty_slot.load_bellies_onto(lobby)
+	TEST_ASSERT_EQUAL(LAZYLEN(lobby.vore_organs), 0, "an empty slot never creates a default belly on a lobby")
+	TEST_ASSERT_NULL(lobby.soulgem, "an empty slot never creates a soulcatcher on a lobby")
+	var/saved_organs = json_encode(store.belly_prefs)
+	var/saved_gem = json_encode(store.soulcatcher_prefs)
+	store.load_bellies_onto(lobby)
+	TEST_ASSERT_EQUAL(LAZYLEN(lobby.vore_organs), 0, "saved bellies are not materialized on the lobby")
+	TEST_ASSERT_NULL(lobby.soulgem, "a saved soulcatcher is not materialized on the lobby")
+	store.store_bellies_of(lobby)
+	TEST_ASSERT_EQUAL(json_encode(store.belly_prefs), saved_organs, "saving lobby settings keeps the slot's bellies")
+	TEST_ASSERT_EQUAL(json_encode(store.soulcatcher_prefs), saved_gem, "saving lobby settings keeps the slot's soulcatcher")
+
 	var/mob/living/carbon/human/dummy/body = prefs.belly_setup_ensure(store)
 	TEST_ASSERT_NOTNULL(body, "the setup body is made")
 	TEST_ASSERT_EQUAL(prefs.belly_setup_ensure(store), body, "and made once")

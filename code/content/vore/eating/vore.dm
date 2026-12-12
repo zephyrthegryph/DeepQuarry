@@ -182,6 +182,9 @@
 /// The one serializer of a slot's bellies: a live body's save (/mob/proc/copy_to_prefs_vr()) and the character creator's setup body
 /// (/datum/preferences/proc/belly_setup_save()) both call it. A belly marked prevent_saving is left out.
 /datum/vore_preferences/proc/store_bellies_of(mob/body)
+	// A lobby or observer may save settings, but has no body to replace the slot's saved organs.
+	if(!isliving(body))
+		return
 	var/list/serialized = list()
 	for(var/obj/belly/B as anything in body.vore_organs)
 		if(B.prevent_saving) // Dont save bellies marked as unsavable.
@@ -204,9 +207,12 @@
 /// bellies gives the body the default Stomach. The one loader of a slot's bellies: a live body (/mob/proc/copy_from_prefs_vr()) and the
 /// character creator's setup body (/datum/preferences/proc/belly_setup_ensure()) both call it.
 /datum/vore_preferences/proc/load_bellies_onto(mob/body)
-	if(isliving(body))
-		var/mob/living/L = body
-		L.release_vore_contents(silent = TRUE)
+	// The preferences tab reads settings from the lobby mob. Only the living setup dummy or
+	// a live character can own a belly and soulcatcher, including the default ones.
+	if(!isliving(body))
+		return
+	var/mob/living/L = body
+	L.release_vore_contents(silent = TRUE)
 	rel_clear(body, nameof(body.vore_organs))
 	for(var/entry in belly_prefs)
 		var/list/errors = list()
