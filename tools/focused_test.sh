@@ -23,6 +23,10 @@
 # way to check a flake), --force runs the list anyway, and any edit to the tree lets a run through by itself. --bless, --repeat=N and
 # --list are never guarded. The record is data/focused-runs/ledger.tsv.
 #
+# A name that would run no test is refused before anything compiles: an abstract parent (its `abstract_type` is itself; the runner skips it, so
+# naming it ran none of its children, silently) is named with its children, and a glob that matches only abstract parents is refused. After
+# the run every asked test must be in the record as passed, failed or skipped: one that is not is named and the run exits 5.
+#
 # Every run ends with one line: "FOCUSED RESULT: N passed, M failed (json: path)". A merge agent keeps that line and the
 # exit code; it must not hand back while a run is going: start with --detach and poll --status (agent_workflow.md section 9).
 #
@@ -313,6 +317,90 @@ test_types() {
 		}'
 }
 
+# Every abstract /datum/unit_test type (`abstract_type = <itself>`) in a compiled file, without the prefix (one per line). The runner runs no
+# abstract type: naming one runs nothing.
+abstract_test_types() {
+	{
+		included_files | sed 's/^/INCLUDED /'
+		git grep -H -o -E --untracked 'abstract_type[[:space:]]*=[[:space:]]*/datum/unit_test/[A-Za-z0-9_/]+' -- 'code/*.dm' 2>/dev/null
+	} | awk '
+		/^INCLUDED / { inc[substr($0, 10)] = 1; next }
+		{
+			i = index($0, ":"); file = substr($0, 1, i - 1); name = substr($0, i + 1)
+			if (!(file in inc)) next
+			sub(/^abstract_type[[:space:]]*=[[:space:]]*\/datum\/unit_test\//, "", name)
+			if (!seen[name]++) print name
+		}'
+}
+
+# resolve_test_name <arg>: adds the tests `arg` (a name, a /datum/unit_test path or a glob) selects to `tests`, or reports why it selects none
+# and sets bad_names=1. Reads (and fills) all_types and abstract_types.
+resolve_test_name() {
+	local arg="$1" name type matched=0 children
+	name="${arg#/datum/unit_test/}"
+	if [[ "$name" == /* ]]; then
+		echo "not a unit test path: $arg" >&2
+		exit 2
+	fi
+	[ -n "$all_types" ] || all_types="$(test_types)"
+	[ -n "$abstract_types" ] || abstract_types="$(abstract_test_types)"
+	if [[ "$name" == *[*?[]* ]]; then
+		local only_abstract=0
+		while IFS= read -r type; do
+			# shellcheck disable=SC2053  # $name is deliberately a glob
+			if [[ -n "$type" && "$type" == $name ]]; then
+				if grep -qxF -- "$type" <<<"$abstract_types"; then
+					only_abstract=1
+					continue
+				fi
+				tests+=("$type")
+				matched=1
+			fi
+		done <<<"$all_types"
+		if [ "$matched" -eq 0 ]; then
+			if [ "$only_abstract" -eq 1 ]; then
+				echo "'$arg' matches only abstract parents, which run no test; name their children (a glob such as '${name%/}/*')" >&2
+			else
+				report_unknown "$arg" "no /datum/unit_test type matches '$arg'"
+			fi
+			bad_names=1
+		fi
+		return 0
+	fi
+	# A name the build does not compile would reach the world as an unknown type and fail the run at boot: refuse it here.
+	if ! grep -qxF -- "$name" <<<"$all_types"; then
+		report_unknown "$arg" "no compiled /datum/unit_test type named '$name' (is its file included in _unit_tests.dm?)"
+		bad_names=1
+		return 0
+	fi
+	# An abstract parent runs nothing itself; its children are what to name.
+	if grep -qxF -- "$name" <<<"$abstract_types"; then
+		children="$(awk -v p="$name/" 'index($0, p) == 1' <<<"$all_types" | grep -vxF -f <(printf '%s\n' "$abstract_types") || true)"
+		echo "'$arg' is an abstract parent (abstract_type): it runs no test, and naming it runs none of its children. Its $(grep -c . <<<"$children" || true) children:" >&2
+		sed 's/^/    /' <<<"$children" >&2
+		echo "  name them, or the glob '$name/*'" >&2
+		bad_names=1
+		return 0
+	fi
+	tests+=("$name")
+}
+
+# unrun_tests <record json> <name>...: the asked names (bare or /datum/unit_test/ paths) that are not in the record's tests as passed,
+# failed or skipped, one per line.
+unrun_tests() {
+	local json="$1"
+	shift
+	# The names go on stdin: Git Bash would rewrite a /datum/unit_test/... argument into a Windows path.
+	printf '%s\n' "$@" | node -e '
+		const fs = require("fs");
+		const r = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+		const seen = new Set(Object.keys(r.tests || {}));
+		for (const n of fs.readFileSync(0, "utf8").split("\n").filter(Boolean)) {
+			const full = n.startsWith("/datum/unit_test/") ? n : "/datum/unit_test/" + n;
+			if (!seen.has(full)) console.log(n);
+		}' "$json"
+}
+
 # close_matches <name-or-glob>: up to 8 declared test types that look like what was typed (a missing dir prefix such as eg2/, a typo
 # in one word, a glob whose literal parts match something else), one per line, best first.
 close_matches() {
@@ -346,6 +434,8 @@ report_unknown() { # arg what
 }
 
 bad_names=0
+abstract_types=""
+unran=0
 allow_exhaustive=0
 args=()
 tests=()
@@ -378,37 +468,7 @@ for arg in "$@"; do
 		--profile-tests|--ci|--exhaustive|--tier=*|--dm-version=*|--warning=*|--no-warning=*|--define=*|--label=*|--port=*) args+=("$arg") ;;
 		--*) echo "unknown flag: $arg (see usage; dm-test flags forwarded: --profile-tests --tier= --dm-version= --warning= --no-warning= --define= --label= --port= --ci --exhaustive)" >&2; usage ;;
 		-*) echo "unknown argument: $arg" >&2; usage ;;
-		*)
-			name="${arg#/datum/unit_test/}"
-			if [[ "$name" == /* ]]; then
-				echo "not a unit test path: $arg" >&2
-				exit 2
-			fi
-			if [[ "$name" == *[*?[]* ]]; then
-				[ -n "$all_types" ] || all_types="$(test_types)"
-				matched=0
-				while IFS= read -r type; do
-					# shellcheck disable=SC2053  # $name is deliberately a glob
-					if [[ -n "$type" && "$type" == $name ]]; then
-						tests+=("$type")
-						matched=1
-					fi
-				done <<<"$all_types"
-				if [ "$matched" -eq 0 ]; then
-					report_unknown "$arg" "no /datum/unit_test type matches '$arg'"
-					bad_names=1
-				fi
-			else
-				# A name the build does not compile would reach the world as an unknown type and fail the run at boot: refuse it here.
-				[ -n "$all_types" ] || all_types="$(test_types)"
-				if ! grep -qxF -- "$name" <<<"$all_types"; then
-					report_unknown "$arg" "no compiled /datum/unit_test type named '$name' (is its file included in _unit_tests.dm?)"
-					bad_names=1
-					continue
-				fi
-				tests+=("$name")
-			fi
-			;;
+		*) resolve_test_name "$arg" ;;
 	esac
 done
 # Every unknown name is reported before anything compiles (a typo or a missing dir prefix used to cost a whole run).
@@ -648,7 +708,19 @@ print_result() {
 		return 0
 	fi
 	if [ "${skipped:-0}" -gt 0 ]; then note=", $skipped skipped"; fi
-	if [ "$rc" -ne 0 ] && [ "${failed:-0}" -eq 0 ]; then tail_note=" [exit $rc: the world was not clean: boot gate, watchdog or crash]"; fi
+	# Every asked test must have run (or been skipped): one missing from the record ran nowhere, and the run says so and fails.
+	local missing=""
+	if [ -n "$json" ] && [ -f "$json" ]; then
+		missing="$(unrun_tests "$json" "${tests[@]}")"
+	fi
+	if [ -n "$missing" ]; then
+		unran=1
+		echo "FOCUSED UNRUN: $(grep -c . <<<"$missing") of the ${#tests[@]} asked tests are not in the record (not run, not skipped):"
+		sed 's/^/    /' <<<"$missing"
+		note="$note, $(grep -c . <<<"$missing") NOT RUN"
+		if [ "$rc" -eq 0 ]; then rc=5; fi
+	fi
+	if [ "$rc" -ne 0 ] && [ "${failed:-0}" -eq 0 ] && [ -z "$missing" ]; then tail_note=" [exit $rc: the world was not clean: boot gate, watchdog or crash]"; fi
 	echo "FOCUSED RESULT: $passed passed, $failed failed$note (json: ${json:-none})$tail_note"
 	ledger_add "$rc" "${failed:-0}" "${json:-}"
 	if [ "$rc" -ne 0 ]; then st=failed; fi
@@ -872,6 +944,7 @@ if [ "$do_split" -eq 1 ]; then
 	run_worlds
 	rc=$?
 	print_result "$combined_log" "$rc" "$SPLIT_JSON"
+	if [ "$rc" -eq 0 ] && [ "$unran" -eq 1 ]; then rc=5; fi
 	rm -f "$combined_log"
 	if [ "$rc" -eq 0 ]; then
 		rm -f data/focused-runs/split."$$".*.log data/focused-runs/split."$$".*.log.rc
@@ -888,6 +961,7 @@ if [ "$repeat" -eq 1 ]; then
 	rc=${PIPESTATUS[0]}
 	print_result "$combined_log" "$rc"
 	rm -f "$combined_log"
+	if [ "$rc" -eq 0 ] && [ "$unran" -eq 1 ]; then rc=5; fi
 	exit "$rc"
 fi
 
@@ -897,13 +971,15 @@ for ((i = 1; i <= repeat; i++)); do
 	echo "=== focused run $i/$repeat ==="
 	run_once 2>&1 | tee "$combined_log"
 	rc=${PIPESTATUS[0]}
+	unran=0
+	print_result "$combined_log" "$rc"
+	if [ "$rc" -eq 0 ] && [ "$unran" -eq 1 ]; then rc=5; fi
 	if [ "$rc" -eq 0 ]; then
 		results+=("run $i: pass")
 	else
 		results+=("run $i: FAIL")
 		failures=$((failures + 1))
 	fi
-	print_result "$combined_log" "$rc"
 done
 rm -f "$combined_log"
 echo "=== focused repeat summary: $((repeat - failures))/$repeat passed ==="

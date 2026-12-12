@@ -250,6 +250,10 @@ instead of failing (`tools/ci/test_admission_retry.sh`).
 A focused run compiles only `fluffstation.test.dme` (the game plus `UNIT_TESTS` code); the game-only production compile is not part of it. CI runs the production compile (and DreamChecker, "DreamChecker policy" below).
 Nothing gates master any more (`bash tools/land.sh` merges and pushes); a run's cap is `FOCUSED_MAX_MIN`, and the exhaustive refusal is unchanged. The shared compile root (`tools/build/lib/compile_root.ts`) never copies or deletes `*.lk` lock files
 (held by a running DreamDaemon/DreamMaker) and retries a busy (EBUSY) copy for a few seconds before failing with a message. `tools/ci/test_focused_caps.sh` tests the caps against a fake world.
+A name that would run no test is refused before the compile: an abstract parent (`abstract_type` set to itself, which the runner skips) is
+named with its runnable children, and a glob that matches only abstract parents is refused. After the run, every asked test must be in
+the record as passed, failed or skipped; any that is not is listed under `FOCUSED UNRUN` and the run exits 5. `tools/ci/test_focused_zero_run.sh`
+tests both checks.
 
 The exhaustive tier holds the tests that check every subtype of a root, or
 every cell of a large matrix:
