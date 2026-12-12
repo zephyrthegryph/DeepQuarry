@@ -249,9 +249,11 @@
 /// (after a half-second deploy), then retracts with `retract_message` and calls
 /// `then_proc(target)` if given.
 /mob/living/simple_mob/proc/rocket_volley(atom/target, rocket_type, count, retract_message, then_proc)
+	PROC_SLOT(then_proc)
 	after(src, 0.5 SECONDS, PROC_REF(rocket_volley_step), with = list(target, rocket_type, count, retract_message, then_proc, 1))
 
 /mob/living/simple_mob/proc/rocket_volley_step(atom/target, rocket_type, count, retract_message, then_proc, i)
+	PROC_SLOT(then_proc)
 	var/turf/T = get_turf(target)
 	if(T)
 		act_message(src, null, null, MSG_OTHERS(span_warning("%U% fires a rocket into the air!")))
@@ -266,10 +268,11 @@
 	after(src, 1 SECOND, PROC_REF(rocket_volley_end), with = list(target, retract_message, then_proc), keeps_dead = TRUE)
 
 /mob/living/simple_mob/proc/rocket_volley_end(atom/target, retract_message, then_proc)
+	PROC_SLOT(then_proc)
 	visible_message(span_warning(retract_message))
 	play_sfx(src, SFX_EFFECTS_TURRET_MOVE2)
 	if(then_proc)
-		call_named(src, then_proc, target)
+		PLANNED_CALL(src, then_proc)(target)
 
 // Override this for the actual special attack. `stance` is the stance the attacker chose (player input or AI).
 /mob/living/simple_mob/proc/do_special_attack(atom/A, stance)
@@ -279,6 +282,7 @@
 // Also makes sure the AI doesn't do anything stupid in the middle of the delay.
 /// Extra arguments after `then_proc` are passed on to it after `A`.
 /mob/living/simple_mob/proc/handle_attack_delay(atom/A, delay_amount, then_proc, ...)
+	PROC_SLOT(then_proc)
 	ai_busy_begin()
 	// Click delay modifiers also affect telegraphing time.
 	// This means berserked enemies will leave less time to dodge.
@@ -290,12 +294,13 @@
 		ai_busy_end()
 
 /mob/living/simple_mob/proc/attack_delay_done(then_proc, list/call_args)
+	PROC_SLOT(then_proc)
 	ai_busy_end()
 	var/atom/A = call_args[1]
 	if(QDELETED(A))
 		return
 	if(then_proc)
-		call_named_list(src, then_proc, call_args)
+		PLANNED_CALL(src, then_proc)(arglist(call_args))
 // Override these four for special custom animations (like the GOLEM).
 /mob/living/simple_mob/proc/melee_pre_animation(atom/A)
 	do_windup_animation(A, melee_attack_delay)
