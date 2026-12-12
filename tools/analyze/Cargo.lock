@@ -401,6 +401,7 @@ dependencies = [
  "dm-profile",
  "dm-session",
  "serde",
+ "xxhash-rust",
 ]
 
 [[package]]
