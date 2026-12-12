@@ -248,7 +248,7 @@
 	var/obj/fixture_hook_hand_receiver/host = allocate(/obj/fixture_hook_hand_receiver, start)
 	var/datum/range_probe/probe = new
 	var/watching_before = GLOB.range_watch_count
-	var/datum/connect_range/watcher = new(probe, host, list(RANGE_ENTERED = TYPE_PROC_REF(/datum/range_probe, on_enter), RANGE_EXITED = TYPE_PROC_REF(/datum/range_probe, on_exit), RANGE_INITIALIZED = TYPE_PROC_REF(/datum/range_probe, on_create)), 10)
+	var/datum/connect_range/watcher = new(probe, host, TYPE_PROC_REF(/datum/range_probe, on_enter), TYPE_PROC_REF(/datum/range_probe, on_exit), TYPE_PROC_REF(/datum/range_probe, on_create), 10)
 	TEST_ASSERT_EQUAL(GLOB.range_watch_count, watching_before + 1, "one watcher in the grid")
 	TEST_ASSERT(length(watcher.buckets) <= 9, "a range-10 watcher is in at most nine buckets, not 441 turfs ([length(watcher.buckets)])")
 	var/obj/item/pen/mover = allocate(/obj/item/pen, far)

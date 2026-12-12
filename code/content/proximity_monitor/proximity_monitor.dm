@@ -7,12 +7,6 @@
 	var/current_range
 	///If we don't check turfs in range if the host's loc isn't a turf
 	var/ignore_if_not_on_turf
-	///What the range connector tells the monitor about the turfs in range.
-	var/static/list/loc_connections = list(
-		RANGE_ENTERED = PROC_REF(on_entered),
-		RANGE_EXITED = PROC_REF(on_uncrossed),
-		RANGE_INITIALIZED = PROC_REF(on_initialized_on),
-	)
 	/// Hooks the containers of the host (owned).
 	var/datum/connect_containers/containers_connector
 	/// Hooks the turfs in range of the host (owned).
@@ -71,9 +65,9 @@ CAPABILITIES(/datum/proximity_monitor)
 /// Creates the range connector, or updates the live one with the current host and range.
 /datum/proximity_monitor/proc/update_range_connector(works_in_containers)
 	if(range_connector && !QDELETED(range_connector))
-		range_connector.update(host(), loc_connections, current_range, works_in_containers)
+		range_connector.update(host(), current_range, works_in_containers)
 		return
-	rel_set(src, nameof(range_connector), new /datum/connect_range(src, host(), loc_connections, current_range, works_in_containers))
+	rel_set(src, nameof(range_connector), new /datum/connect_range(src, host(), PROC_REF(on_entered), PROC_REF(on_uncrossed), PROC_REF(on_initialized_on), current_range, works_in_containers))
 
 /datum/proximity_monitor/proc/on_moved(datum/act/notice/N)
 	SHOULD_NOT_SLEEP(TRUE)
