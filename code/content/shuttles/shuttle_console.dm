@@ -292,3 +292,32 @@ SETTER(/obj/machinery/computer/shuttle_control, shuttle_tag)
 		set_info("<center><h2>Daily Docking Codes</h2></center><br>The docking codes for this shift are '[dockingcodes]'.<br>These codes are secret, as they will allow hostile shuttles to dock with impunity if discovered.<br>")
 	info_links = info
 	set_icon_state("paper_words")
+
+/// Call only to the berth the button serves. The onboard console owns piloting.
+/obj/machinery/button/merchant_call
+	name = "Merchant ferry call button"
+	desc = "Requests the Merchant ferry at this berth. Wait for both sets of doors to open."
+	var/berth_tag = "merchant_station" as text
+
+/obj/machinery/button/merchant_call/home
+	berth_tag = "merchant_offsite"
+
+CAPABILITIES(/obj/machinery/button/merchant_call)
+	extend("button_press", needs(req_adjacent(), req_capable(), req(PROC_REF(call_refusal))))
+
+/obj/machinery/button/merchant_call/proc/call_refusal(datum/act/op/A)
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()["Merchant"]
+	if(!F || !F.grid_enabled() || !operable() || !allowed(A.actor))
+		return "The ferry call circuit is unavailable."
+	if(F.current_location()?.landmark_tag == berth_tag)
+		return "The Merchant is already here."
+	if(F.next_location()?.landmark_tag != berth_tag || !F.can_launch())
+		return "The Merchant is busy or its berth is obstructed."
+	return null
+
+/obj/machinery/button/merchant_call/interaction_press(datum/act/op/A)
+	..()
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()["Merchant"]
+	F.launch(src, A.actor)
+	to_chat(A.actor, span_notice("Merchant requested. Wait until the docking doors open."))
+	return OP_OK
