@@ -154,7 +154,7 @@ GLOBAL_VAR_INIT(hook_caps_reused, 0)
 
 /// observe(source, /datum/notice/x, listener, parts...): `listener` hears the notice when `source` publishes it. The handlers run on the
 /// listener, with A.holder the listener and A.target the source. An activation of a hook capability on `source` sourced by the listener: either
-/// end dying ends it. The legacy form takes a reaction and a handler.
+/// end dying ends it. A reaction trigger with a handler is observe_reaction() (delivery.dm).
 ///
 /// observe(source, /datum/act/x, listener, parts...) is the runtime counterpart of extend(/datum/act/x, parts...): the listener refuses
 /// (needs), takes over (instead) or modifies in flight (adjusts, adjusts_with) an action done to `source`. The parts run on the listener
@@ -164,7 +164,9 @@ GLOBAL_VAR_INIT(hook_caps_reused, 0)
 ///	observe(host, /datum/act/pre_emp, src, adjusts_with(PROC_REF(shield_emp)))      // writes A.protection in flight
 /proc/observe(datum/source, trigger, datum/listener, p1, p2, p3, p4, p5, outcome = ACT_COMMITTED, op = null)
 	if(!ispath(trigger))
-		return legacy_observe(source, trigger, listener, p1)
+		// A reaction goes to observe_reaction(); anything else is a mistake (arguments out of order, a trigger that came out null): it would never fire.
+		declare_report("observe(): the trigger must be a notice or act type, got [isnull(trigger) ? "null" : "[trigger]"] (source [source], listener [listener]); a reaction trigger is observe_reaction(source, trigger, listener, handler)")
+		return null
 	if(!source || !listener || QDELETED(source) || QDELETED(listener))
 		return null
 	if(!own_guard(listener, source, "an observe ([trigger])")) // the one teardown guard (code/engine/refs/guard.dm)
@@ -236,7 +238,8 @@ GLOBAL_VAR_INIT(observe_shapes_reused, 0)
 /// Ends what observe(source, notice, listener) made. TRUE when there was one. The legacy form takes a reaction.
 /proc/unobserve(datum/source, trigger, datum/listener)
 	if(!isnull(trigger) && !ispath(trigger))
-		return legacy_unobserve(source, trigger, listener)
+		declare_report("unobserve(): the trigger must be a notice or act type, got [trigger]; a reaction trigger is unobserve_reaction(source, trigger, listener)")
+		return 0
 	. = 0
 	for(var/datum/activation/A as anything in source?.rx?.activations?.Copy())
 		if(A.dead || A.def.cap_id != CAP_HOOK || (listener && A.source != listener))
@@ -670,7 +673,7 @@ GLOBAL_VAR_INIT(rx_counter_writes_spared, 0)
 	/// The /datum/hook records the live activations of this datum brought (the type's own are in its compiled table).
 	var/list/hooks
 
-/// Ends every reaction observation the listener made (observe(source, on_change(...), listener, handler), a notice reaction), on anything.
+/// Ends every reaction observation the listener made (observe_reaction(source, reaction_on_change(...), listener, handler), a notice reaction), on anything.
 /// The count ended. unobserve_all() ends the hook activations of the other form.
 /proc/unobserve_reactions(datum/listener)
 	. = 0

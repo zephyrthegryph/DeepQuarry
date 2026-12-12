@@ -167,7 +167,7 @@ Worked conversions: dry galoshes hear `/datum/notice/shoes_step` (published by t
 ## 3a. Guards [built on master, A1]
 
 "May this proceed?" for what is not an operation is a guard key: `before_op(GUARD_X, handler)` in `reactions()` (or
-`observe(source, before_op(GUARD_X), listener, handler)`), asked by the call site with `guard(E, GUARD_X, actor, item,
+`observe_reaction(source, before_op(GUARD_X), listener, handler)`), asked by the call site with `guard(E, GUARD_X, actor, item,
 data)`, which runs the same before_op reactions an operation would and returns null or the first refusal
 (code/datums/reactions/guard.dm). The handler gets a pooled `/datum/guard_ctx` (key, target, actor, item, data); a
 GLOBAL_PROC_REF handler reads the holder from `ctx.target`. `guarded(E, key)` costs one table read. Guard keys replace

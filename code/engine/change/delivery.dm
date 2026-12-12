@@ -1,13 +1,22 @@
 // Delivery of reactions: change drains, operations, notices, band crossings, periodic work and observe().
 // The contracts are stated in reactions.dm.
 
-/// Calls `handler` (a PROC_REF on `holder`, or a /proc path) with the rest of the arguments.
+/// Calls an observe_reaction() listener's `handler` (a PROC_REF on `holder`, or a /proc path): handler(source, a). `handler` is a proc-ref slot
+/// (the listener record's, filled by observe_reaction()'s slot).
 PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/rx_call(datum/holder, handler, ...)
-	var/list/rest = length(args) > 2 ? args.Copy(3) : list()
+/proc/rx_call(datum/holder, handler, source, a)
+	PROC_SLOT(handler)
 	if(deferred_proc_is_global(handler))
-		return call(handler)(arglist(list(holder) + rest)) // globals get the holder first (see reactions.dm)
-	return call_named_list(holder, handler, rest)
+		return PLANNED_CALL_GLOBAL(handler)(holder, source, a) // globals get the holder first (see reactions.dm)
+	return PLANNED_CALL(holder, handler)(source, a)
+
+/// rx_call() for an on_cross() trigger: handler(source, band, previous_band).
+PROC_SUMMARY(/proc/rx_call_band) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
+/proc/rx_call_band(datum/holder, handler, source, band, previous)
+	PROC_SLOT(handler)
+	if(deferred_proc_is_global(handler))
+		return PLANNED_CALL_GLOBAL(handler)(holder, source, band, previous)
+	return PLANNED_CALL(holder, handler)(source, band, previous)
 
 /// A runtime subscription made by observe().
 /datum/rx_listener
@@ -15,6 +24,7 @@ PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter
 	var/source_slot = 0 as num
 	var/datum/reaction/trigger
 	var/listener_slot = 0 as num
+	/// A proc-ref slot field: observe_reaction()'s slot fills it.
 	var/handler
 
 /// The observed datum, or null once it is deleted.
@@ -72,15 +82,15 @@ PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter
 			S.notice_types = null
 
 /**
- * `listener` reacts to `trigger` (a reaction made by on_change / on_notice / before_op / after_op /
+ * `listener` reacts to `trigger` (a reaction made by reaction_on_change / reaction_on_notice / before_op / after_op /
  * on_cross) on `source`, calling `handler` on the listener: handler(source, ...) with the trigger's own
  * arguments after the source. Stored as a LISTENER relation on the source; both ends drop it when either
- * dies. Returns the record (the same one if it already exists).
+ * dies. Returns the record (the same one if it already exists). observe() is the notice and act form; this is the reaction form.
  */
-/proc/legacy_observe(datum/source, datum/reaction/trigger, datum/listener, handler)
+/proc/observe_reaction(datum/source, datum/reaction/trigger, datum/listener, handler)
+	PROC_SLOT(handler)
 	if(!istype(trigger))
-		// A path goes to the hook form in observe(), so this is a mistake: arguments out of order, or a trigger that came out null. It would never fire.
-		declare_report("observe(): the trigger must be a notice or act type or a reaction, got [isnull(trigger) ? "null" : "[trigger]"] (source [source], listener [listener]); arguments are observe(source, trigger, listener, ...)")
+		declare_report("observe_reaction(): the trigger must be a reaction, got [isnull(trigger) ? "null" : "[trigger]"] (source [source], listener [listener]); arguments are observe_reaction(source, trigger, listener, handler)")
 		return null
 	if(!source || !listener || QDELING(source) || QDELING(listener))
 		return null
@@ -109,7 +119,7 @@ PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter
 
 /// Removes the observations matching `trigger` (null: any trigger) and `listener` (null: any listener) on
 /// `source`. Returns how many were removed.
-/proc/legacy_unobserve(datum/source, datum/reaction/trigger, datum/listener)
+/proc/unobserve_reaction(datum/source, datum/reaction/trigger, datum/listener)
 	. = 0
 	for(var/datum/rx_listener/L as anything in source?.rx?.listeners?.Copy())
 		if(listener && L.listener_slot != SLOT_KNOWN(listener))
@@ -337,7 +347,7 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 		return
 	if(L)
 		if(L.source_slot && L.listener_slot && !QDELETED(L.listener()))
-			rx_call(L.listener(), L.handler, E, band, previous)
+			rx_call_band(L.listener(), L.handler, E, band, previous)
 		return
 	var/started = TICK_USAGE
 	rx_call_reaction_band(E, R, band, previous)

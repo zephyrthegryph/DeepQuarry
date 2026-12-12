@@ -631,10 +631,10 @@ Notes: an `instead()` with no `then` takes nothing. `adjusts_with(PROC_REF(x))` 
 
 #### `on_notice(/datum/notice/x, then(...))` and `observe(source, trigger, listener, parts...)`
 Need: react after an event, on the type (`on_notice`) or on one source (`observe`).
-Defined: `on_notice` at `code/engine/actions/hooks.dm:102`, `observe` at `code/engine/actions/hooks.dm:165`, `observe_notices` at `code/engine/actions/hooks.dm:209`
+Defined: `on_notice` at `code/engine/actions/hooks.dm:102`, `observe` at `code/engine/actions/hooks.dm:165`, `observe_notices` at `code/engine/actions/hooks.dm:211`, `observe_reaction` at `code/engine/change/delivery.dm:90`
 Example: `on_notice(/datum/notice/bumped, then(PROC_REF(bumped_into)))`, `code/content/artifice/telecube.dm:221`
 Replaces / bans: `om_hook`.
-Notes: `on_op("key", ...)` is sugar for an op-done notice. `observe_notices(source, listener, list(/datum/notice/a = then(...), ...))` follows several notices of one source through one grant (one activation, ended by `unobserve()` of any of them): for a listener that always takes and drops the same notices together, such as a light following its holder (`code/content/lighting/overlay_lighting.dm`).
+Notes: `on_op("key", ...)` is sugar for an op-done notice. A reaction trigger (`reaction_on_change(keys, PROC_REF(h))`, `before_op()`, `on_cross()`) observed with a handler is `observe_reaction(source, trigger, listener, PROC_REF(h))` / `unobserve_reaction()`: `observe()` takes only notice and act types. `observe_notices(source, listener, list(/datum/notice/a = then(...), ...))` follows several notices of one source through one grant (one activation, ended by `unobserve()` of any of them): for a listener that always takes and drops the same notices together, such as a light following its holder (`code/content/lighting/overlay_lighting.dm`).
 
 #### `PUBLISH(E, token, args)`
 Need: publish a past-tense fact that cannot be refused.
