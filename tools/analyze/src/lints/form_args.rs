@@ -6,12 +6,16 @@
 //!   `on_notice(type, ...)` are the CAPABILITIES entry forms; a bare `PROC_REF()` in their handler position is the kernel / reaction
 //!   form, which has its own name (`work_every()`, `reaction_on_change()`, `reaction_on_notice()`, code/engine/actions/reactions.dm).
 //!   The forms declare_report() it at run time; this sees it where it is written.
+//! - `when_proc`: a proc given as a `when` condition. A text condition is a var of the holder; a proc condition has its own name:
+//!   `when_proc = PROC_REF(x)` on a constructor, `when_proc(PROC_REF(x), ...)` for the part, `cond_proc(PROC_REF(x))` as a leaf of
+//!   `not()` / `all_of()` / `any_of()` / `on_change()`. The readers never tell a var from a proc at run time (relations.dm cond_proc()).
 
 use crate::dm::dx::call_arg_spans;
 use crate::lint::{Cx, Lint, Meta, Policy, Registry, RuleMeta, ScanKind, Sink};
 use crate::tree::{SourceFile, CODE_DM};
 
 const HINT_SEQ: &str = "give a seq_step() one rewake setting (rewake = PROC_REF(x) or rewake_in = deciseconds), and no should_run on a once step";
+const HINT_WHEN: &str = "a text condition is a var: a proc condition is when_proc = PROC_REF(x), when_proc(PROC_REF(x), ...) or cond_proc(PROC_REF(x))";
 const HINT_ENTRY: &str = "every(), on_change() and on_notice() take parts: then(PROC_REF(x)). A system's reaction with a handler is work_every(interval, PROC_REF(x), ...), reaction_on_change(reads, PROC_REF(x)) or reaction_on_notice(type, PROC_REF(x)) in its reactions()";
 
 static META: Meta = Meta {
@@ -22,7 +26,7 @@ static META: Meta = Meta {
     select: CODE_DM,
     scan: ScanKind::File,
     policy: Policy::Hard,
-    rules: &[RuleMeta { name: "seq_step_conflict", hint: HINT_SEQ }, RuleMeta { name: "entry_handler", hint: HINT_ENTRY }],
+    rules: &[RuleMeta { name: "seq_step_conflict", hint: HINT_SEQ }, RuleMeta { name: "entry_handler", hint: HINT_ENTRY }, RuleMeta { name: "when_proc", hint: HINT_WHEN }],
     allow: &[],
     lists: &[],
 };
@@ -63,6 +67,11 @@ fn findings(f: &SourceFile) -> Vec<(usize, &'static str, String)> {
     let clean = f.clean();
     let text = clean.text.as_str();
     let mut out = Vec::new();
+    // `when = REF(`, `when(REF(` and a bare REF( leaf of a condition combinator or of on_change()'s condition.
+    let when_ref = crate::pat!(r"(?<![\w./:])(?:when\s*=(?!=)\s*|when\s*\(\s*|(?:not|all_of|any_of|on_change)\s*\(\s*)((?:GLOBAL_|TYPE_)?PROC_REF|CAP_PROC)\s*\(");
+    for m in when_ref.captures_iter(text) {
+        out.push((clean.line_of(m.start(0)), "when_proc", format!("a proc condition ({}) where a var is read: write it as when_proc = / when_proc() / cond_proc()", m.s(1))));
+    }
     for m in call.captures_iter(text) {
         let Some(spans) = call_arg_spans(text, m.end(0) - 1) else { continue };
         let args: Vec<&str> = spans.iter().map(|(a, b)| text.get(*a..*b).unwrap_or("")).filter(|a| !a.trim().is_empty()).collect();
@@ -90,6 +99,7 @@ fn findings(f: &SourceFile) -> Vec<(usize, &'static str, String)> {
             }
         }
     }
+    out.sort_by_key(|(line, rule, _)| (*line, *rule));
     out
 }
 
@@ -117,7 +127,7 @@ impl Lint for FormArgs {
 \t. += seq_step(PROC_REF(e), once = TRUE, rewake = null, rewake_in = 2)
 CAPABILITIES(/obj/a)
 \tevery(1 SECOND, PROC_REF(tick))
-\tevery(1 SECOND, then(PROC_REF(tick)), when = PROC_REF(ready))
+\tevery(1 SECOND, then(PROC_REF(tick)), when_proc = PROC_REF(ready))
 \ton_change(nameof(v), PROC_REF(changed))
 \ton_change(nameof(v), ANY, then(PROC_REF(changed)))
 \ton_notice(/datum/notice/x, GLOBAL_PROC_REF(heard))
@@ -127,10 +137,17 @@ CAPABILITIES(/obj/a)
 \t. += reaction_on_change(list(nameof(v)), PROC_REF(changed))
 \t// every(1, PROC_REF(no))
 \tx = \"on_notice(/datum/notice/x, PROC_REF(no))\"
+\tasks(/datum/request/x, when = PROC_REF(open))
+\twhen(CAP_PROC(ready), then(PROC_REF(go)))
+\tevery(1 SECOND, then(PROC_REF(tick)), when = not(PROC_REF(busy)))
+\tasks(/datum/request/x, when_proc = PROC_REF(open))
+\twhen_proc(CAP_PROC(ready), then(PROC_REF(go)))
+\tevery(1 SECOND, then(PROC_REF(tick)), when = not(cond_proc(PROC_REF(busy))))
+\tif(x == when)
 ";
         let f = SourceFile::from_text("code/a.dm", text);
         let got: Vec<(usize, &str)> = findings(&f).into_iter().map(|(l, r, _)| (l, r)).collect();
-        let want = [(2, "seq_step_conflict"), (3, "seq_step_conflict"), (5, "seq_step_conflict"), (8, "entry_handler"), (10, "entry_handler"), (12, "entry_handler")];
+        let want = [(2, "seq_step_conflict"), (3, "seq_step_conflict"), (5, "seq_step_conflict"), (8, "entry_handler"), (10, "entry_handler"), (12, "entry_handler"), (19, "when_proc"), (20, "when_proc"), (21, "when_proc")];
         if got == want {
             Ok(String::new())
         } else {
