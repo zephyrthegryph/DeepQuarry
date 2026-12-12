@@ -150,19 +150,28 @@ fn the_implicit_bulk_solve_is_bit_identical_across_thread_counts() {
 /// The same room embedded in a wider grid exercises the sparse solver index.
 /// It straddles both spatial chunk seams and includes reservoirs at both ends.
 fn pressure_room(width: u32, side: u32) -> Room {
-	let dims = GridDims::new(width, side, 1).unwrap();
+	pressure_regions(width, side, 1)
+}
+
+/// Separate the rooms by a single row with no live edges.
+fn pressure_regions(width: u32, side: u32, rooms: u32) -> Room {
+	let dims = GridDims::new(width, (side + 1) * rooms - 1, 1).unwrap();
 	let layout = ChunkLayout::spatial(dims);
 	let mut cells = CowStore::new(layout);
 	let mut geom = CowStore::new(layout);
-	for y in 0..side {
+	for y in 0..(side + 1) * rooms - 1 {
+		if y % (side + 1) == side {
+			continue;
+		}
 		for x in 0..side {
 			let i = y * width + x;
-			if (x == 0 || x == side - 1) && y == side / 2 {
+			if (x == 0 || x == side - 1) && y % (side + 1) == side / 2 {
 				geom.set(i, Geom::reservoir(CAPACITY));
 				continue;
 			}
 			let mut c = GasCell::new([0.0; N], 293.0);
-			c.moles[GAS_OXYGEN] = [300.0, 100.0, 30.0][(x * 3 / side) as usize];
+			c.moles[GAS_OXYGEN] =
+				[300.0, 100.0, 30.0][(x * 3 / side) as usize] + (y / (side + 1)) as f32;
 			c.refresh_in(CAPACITY);
 			geom.set(i, Geom::cell(CAPACITY));
 			cells.set(i, c);
@@ -253,4 +262,49 @@ fn only_changed_geometry_reclassifies_a_reservoir_chunk() {
 	r.step();
 	assert_eq!(r.field.stats().touched_chunks, 1);
 	assert_eq!(r.moles(16), fixed);
+}
+
+#[test]
+fn separate_and_joined_pressure_regions_match_across_worker_counts() {
+	const SIDE: u32 = 48;
+	let run = |threads| {
+		let pool = rayon::ThreadPoolBuilder::new()
+			.num_threads(threads)
+			.build()
+			.unwrap();
+		pool.install(|| {
+			let mut r = pressure_regions(SIDE, SIDE, 4);
+			let mut trace = Vec::new();
+			for step in 0..3 {
+				let bridge = SIDE * SIDE + 1;
+				if step == 1 {
+					r.geom.set(bridge, Geom::cell(CAPACITY));
+				} else if step == 2 {
+					r.geom.set(bridge, Geom::reservoir(CAPACITY));
+				}
+				r.step();
+				assert!(r.field.stats().implicit_sweeps > 1);
+				let mut bits = Vec::new();
+				for y in 0..(SIDE + 1) * 4 - 1 {
+					for x in 0..SIDE {
+						let c = r.cells.get(y * SIDE + x).unwrap();
+						bits.extend(c.moles.map(f32::to_bits));
+						bits.push(c.temperature.to_bits());
+					}
+				}
+				let ledger: Vec<_> = r.field.ledger().iter().copied().map(f64::to_bits).collect();
+				trace.push((bits, ledger, r.field.stats()));
+			}
+			trace
+		})
+	};
+	let one = run(1);
+	for threads in [2, 4] {
+		let result = run(threads);
+		for (a, b) in one.iter().zip(result) {
+			assert!(a.0 == b.0, "cell bits changed at {threads} threads");
+			assert_eq!(a.1, b.1);
+			assert_eq!(a.2, b.2);
+		}
+	}
 }

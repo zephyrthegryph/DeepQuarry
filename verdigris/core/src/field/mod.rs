@@ -1117,28 +1117,13 @@ impl<K: FieldKind> FieldState<K> {
         offsets.copy_within(..n, 1);
         offsets[0] = 0;
         let mut p = p0.clone();
-        let mut sweeps = 0u32;
-        for _ in 0..IMPLICIT_SWEEPS {
-            sweeps += 1;
-            let mut moved = 0.0f32;
-            for k in 0..n {
-                let c = slope[k];
-                let row = &adj[offsets[k]..offsets[k + 1]];
-                if c <= 0.0 || row.is_empty() {
-                    continue;
-                }
-                let (sum, weight) = row.iter().fold((0.0f32, 0.0f32), |(s, w), &(j, g)| {
-                    (s + g * p[j as usize], w + g)
-                });
-                let next = (p0[k] + c * sum) / (1.0 + c * weight);
-                moved = moved.max((next - p[k]).abs() / p[k].abs().max(1.0));
-                p[k] = next;
-            }
-            if moved < IMPLICIT_TOLERANCE {
-                break;
-            }
+        self.stats.implicit_sweeps = BulkSystem {
+            initial: &p0,
+            slope: &slope,
+            offsets: &offsets,
+            adj: &adj,
         }
-        self.stats.implicit_sweeps = sweeps;
+        .solve(&mut p);
         // Release solver scratch before allocating per-cell fluxes and
         // before writing through the copy-on-write frame snapshot.
         drop((adj, offsets, slope, p0));
@@ -1500,6 +1485,91 @@ impl<K: FieldKind> FieldState<K> {
     }
 }
 
+/// Rows are ordered by cell id. A disconnected deck or a strip of rooms can
+/// advance independently when no edge crosses the cut in this ordering.
+/// Interleaved islands stay together to avoid permuting the solver or fluxes.
+struct BulkSystem<'a> {
+    initial: &'a [f32],
+    slope: &'a [f32],
+    offsets: &'a [usize],
+    adj: &'a [(u32, f32)],
+}
+
+impl BulkSystem<'_> {
+    /// One Gauss-Seidel sweep in ascending order inside a closed region.
+    fn sweep(&self, base: usize, p: &mut [f32]) -> f32 {
+        let mut moved = 0.0f32;
+        for i in 0..p.len() {
+            let k = base + i;
+            let c = self.slope[k];
+            let row = &self.adj[self.offsets[k]..self.offsets[k + 1]];
+            if c <= 0.0 || row.is_empty() {
+                continue;
+            }
+            let (sum, weight) = row.iter().fold((0.0f32, 0.0f32), |(s, w), &(j, g)| {
+                (s + g * p[j as usize - base], w + g)
+            });
+            let next = (self.initial[k] + c * sum) / (1.0 + c * weight);
+            moved = moved.max((next - p[i]).abs() / p[i].abs().max(1.0));
+            p[i] = next;
+        }
+        moved
+    }
+
+    /// Every live edge is stored in both directions. If the largest endpoint
+    /// in the prefix is inside it, the suffix cannot refer back to that prefix.
+    /// Include fixed reservoirs in the scan even though sweep skips their rows.
+    fn regions<'p>(&self, mut p: &'p mut [f32]) -> Vec<(usize, &'p mut [f32])> {
+        const MIN_ROWS: usize = 2048;
+        let mut regions = Vec::new();
+        let mut base = 0;
+        if p.len() >= 2 * MIN_ROWS && rayon::current_num_threads() > 1 {
+            let mut reach = 0;
+            for end in 1..=p.len() - MIN_ROWS {
+                for &(j, _) in &self.adj[self.offsets[end - 1]..self.offsets[end]] {
+                    reach = reach.max(j as usize);
+                }
+                if reach < end && end - base >= MIN_ROWS {
+                    let (head, rest) = p.split_at_mut(end - base);
+                    regions.push((base, head));
+                    p = rest;
+                    base = end;
+                }
+            }
+        }
+        if base != 0 {
+            regions.push((base, p));
+        }
+        regions
+    }
+
+    fn solve(&self, p: &mut [f32]) -> u32 {
+        // Settled atmospheres need only one sweep. Avoid partitioning them.
+        if self.sweep(0, p) < IMPLICIT_TOLERANCE {
+            return 1;
+        }
+        let mut regions = self.regions(p);
+        if regions.is_empty() {
+            drop(regions);
+            return (2..=IMPLICIT_SWEEPS)
+                .find(|_| self.sweep(0, p) < IMPLICIT_TOLERANCE)
+                .unwrap_or(IMPLICIT_SWEEPS);
+        }
+        for step in 2..=IMPLICIT_SWEEPS {
+            // Keep one global convergence barrier. Stopping each island early
+            // would change rounding and the amounts transferred by later edges.
+            let moved = regions
+                .par_iter_mut()
+                .map(|(base, rows)| self.sweep(*base, rows))
+                .reduce(|| 0.0, f32::max);
+            if moved < IMPLICIT_TOLERANCE {
+                return step;
+            }
+        }
+        IMPLICIT_SWEEPS
+    }
+}
+
 /// Ascending solver rows. Dense rooms need just one indexed lookup per
 /// endpoint. Distant islands use a sorted vector instead of allocating the
 /// intervening part of the world.
@@ -1767,6 +1837,105 @@ const fn prev_power_of_two(n: u32) -> u32 {
 #[cfg(test)]
 mod field_count_tests {
     use super::*;
+
+    #[test]
+    fn pressure_partitions_follow_edges_including_fixed_rows() {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            let n = 8192;
+            let mut p = vec![0.0; n];
+            let mut offsets = vec![0; n + 1];
+            let mut adj = Vec::new();
+            for i in 0..n {
+                if i % 2048 != 0 {
+                    adj.push((u32::try_from(i - 1).unwrap(), 1.0));
+                }
+                if i % 2048 != 2047 {
+                    adj.push((u32::try_from(i + 1).unwrap(), 1.0));
+                }
+                if i == 2050 || i == 4200 {
+                    adj.push((6250 - u32::try_from(i).unwrap(), 1.0));
+                }
+                offsets[i + 1] = adj.len();
+            }
+            let system = BulkSystem {
+                initial: &vec![1.0; n],
+                slope: &vec![0.0; n],
+                offsets: &offsets,
+                adj: &adj,
+            };
+            let cuts: Vec<_> = system.regions(&mut p).iter().map(|r| r.0).collect();
+            assert_eq!(cuts, [0, 2048, 6144]);
+        });
+    }
+
+    #[test]
+    #[ignore = "release pressure sweep benchmark, excludes matrix assembly and flux application"]
+    fn bench_regional_pressure() {
+        // Eight isolated 96x96 decks. Compare identical matrices, tolerances,
+        // sweep counts and output pressures with only worker count changing.
+        let side = 96;
+        let n = side * side * 8;
+        let mut offsets = vec![0; n + 1];
+        let mut adj = Vec::new();
+        let mut initial = vec![30.0; n];
+        for k in 0..n {
+            let x = k % side;
+            let y = k / side % side;
+            if x < side / 2 {
+                initial[k] = 300.0;
+            }
+            for (open, j) in [
+                (x > 0, k.wrapping_sub(1)),
+                (x + 1 < side, k + 1),
+                (y > 0, k.wrapping_sub(side)),
+                (y + 1 < side, k + side),
+            ] {
+                if open {
+                    adj.push((u32::try_from(j).unwrap(), 4.0));
+                }
+            }
+            offsets[k + 1] = adj.len();
+        }
+        let system = BulkSystem {
+            initial: &initial,
+            slope: &vec![0.975; n],
+            offsets: &offsets,
+            adj: &adj,
+        };
+        let pools = [1, 4].map(|n| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(n)
+                .build()
+                .unwrap()
+        });
+        let mut times = [Vec::new(), Vec::new()];
+        let mut reference = None;
+        for run in 0..8 {
+            for i in [run % 2, 1 - run % 2] {
+                let mut p = initial.clone();
+                let start = std::time::Instant::now();
+                let count = pools[i].install(|| system.solve(&mut p));
+                let elapsed = start.elapsed();
+                if run != 0 {
+                    times[i].push(elapsed);
+                }
+                let result = (count, p.into_iter().map(f32::to_bits).collect::<Vec<_>>());
+                assert!(reference.get_or_insert_with(|| result.clone()) == &result);
+            }
+        }
+        for (pool, mut samples) in pools.iter().zip(times) {
+            samples.sort_unstable();
+            eprintln!(
+                "{} workers median {:?}, 7 runs",
+                pool.current_num_threads(),
+                samples[3]
+            );
+        }
+    }
 
     #[test]
     fn bulk_rows_preserve_sorted_order_and_bound_sparse_scratch() {
