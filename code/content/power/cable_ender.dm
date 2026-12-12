@@ -55,3 +55,21 @@ GLOBAL_LIST_EMPTY(cable_ender_link_ids)
 		link = length(GLOB.cable_ender_link_ids) + 1
 		GLOB.cable_ender_link_ids["[id]"] = link
 	return link
+
+/// The plug's ordinary cable end faces into its own grid. Only its remote end
+/// changes when the ship docks, so all local nodes retain their native IDs.
+/obj/structure/cable/ender/berth
+	name = "shore power socket"
+	desc = "A docking contact. The matching ship plug connects when the berth is occupied."
+	icon_state = "0-1"
+
+/obj/structure/cable/ender/berth/plug
+	name = "shore power plug"
+	icon_state = "0-2"
+
+/obj/structure/cable/ender/berth/proc/connect_berth(tag)
+	var/connection = tag ? "shore:[tag]" : null
+	if(id == connection)
+		return
+	id = connection
+	power_register()

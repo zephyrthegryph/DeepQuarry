@@ -126,6 +126,9 @@
 					var/turf/hatch = get_step(S.interior_origin(), NORTH)
 					if(get_step(hatch, NORTH))
 						return "Resident hatch still exposes a berth in flight"
+					var/obj/structure/cable/ender/berth/plug/plug = locate() in hatch
+					if(!plug || plug.id)
+						return "Shore power failed to release during departure"
 			else if(S.current_location() == destination && !saw_motion)
 				return "Merchant docked without a moving native hull"
 		if(S.current_location() != destination || S.moving_status != SHUTTLE_IDLE || S.process_state != IDLE_STATE)
@@ -249,8 +252,15 @@
 				var/turf/port = locate(destination.x, destination.y + 2, destination.z)
 				TEST_ASSERT_EQUAL(get_step(hatch, NORTH), port, "Ship hatch leads to this berth")
 				TEST_ASSERT_EQUAL(get_step(port, SOUTH), hatch, "Berth leads to ship hatch")
-				TEST_ASSERT(port in vg_atmos_adjacent_turfs(hatch), "Open hatch shares air with berth")
-				TEST_ASSERT(hatch in vg_atmos_adjacent_turfs(port), "Open berth shares air with hatch")
+				if(port.blocks_air)
+					TEST_ASSERT(!(port in vg_atmos_adjacent_turfs(hatch)), "Fixed Trade Station flooring remains sealed")
+				else
+					TEST_ASSERT(port in vg_atmos_adjacent_turfs(hatch), "Open hatch shares air with berth")
+					TEST_ASSERT(hatch in vg_atmos_adjacent_turfs(port), "Open berth shares air with hatch")
+				var/obj/structure/cable/ender/berth/plug/plug = locate() in hatch
+				var/obj/structure/cable/ender/berth/socket = locate() in port
+				TEST_ASSERT(plug && socket && plug.get_power_region(), "Both shore contacts are registered")
+				TEST_ASSERT_EQUAL(plug.get_power_region(), socket.get_power_region(), "Power topology paired this berth")
 				actor.forceMove(hatch)
 				actor.Move(get_step(hatch, NORTH), NORTH)
 				TEST_ASSERT_EQUAL(actor.loc, port, "Passenger stepped onto berth")

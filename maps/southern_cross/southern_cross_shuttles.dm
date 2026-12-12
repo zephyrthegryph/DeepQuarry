@@ -89,6 +89,39 @@
 	icon_screen = "shuttle"
 	shuttle_tag = "Merchant"
 
+/// A pilot can fly from the docking vestibule without gaining access to the trader's bridge.
+/obj/machinery/computer/shuttle_control/merchant/berthing
+	name = "Merchant docking helm"
+	req_one_access = list(ACCESS_PILOT, ACCESS_TRADER)
+
+/obj/machinery/button/merchant_call
+	name = "Merchant ferry call button"
+	desc = "Requests the Merchant ferry at this berth. Wait for both sets of doors to open."
+	var/berth_tag = "merchant_station" as text
+
+/obj/machinery/button/merchant_call/home
+	berth_tag = "merchant_offsite"
+
+CAPABILITIES(/obj/machinery/button/merchant_call)
+	extend("button_press", needs(req_adjacent(), req_capable(), req(PROC_REF(call_refusal))))
+
+/obj/machinery/button/merchant_call/proc/call_refusal(datum/act/op/A)
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()["Merchant"]
+	if(!F || !F.grid_enabled() || !operable() || !allowed(A.actor))
+		return "The ferry call circuit is unavailable."
+	if(F.current_location()?.landmark_tag == berth_tag)
+		return "The Merchant is already here."
+	if(F.next_location()?.landmark_tag != berth_tag || !F.can_launch())
+		return "The Merchant is busy or its berth is obstructed."
+	return null
+
+/obj/machinery/button/merchant_call/interaction_press(datum/act/op/A)
+	..()
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()["Merchant"]
+	F.launch(src, A.actor)
+	to_chat(A.actor, span_notice("Merchant requested. Wait until the docking doors open."))
+	return OP_OK
+
 /datum/shuttle/autodock/ferry/merchant
 	name = "Merchant"
 	location = FERRY_LOCATION_OFFSITE
@@ -97,6 +130,32 @@
 	landmark_station_tag = "merchant_station"
 	landmark_offsite_tag = "merchant_offsite"
 	docking_controller_tag = "trade_shuttle"
+
+/// Fit the contacts after the complete map is available. Both socket ends
+/// face north into their station. The ship's local cable end faces south.
+/obj/effect/shuttle_landmark/southern_cross/merchant_offsite/find_docking_controller(datum/act/timer/A)
+	..()
+	if(world.params[MERCHANT_GRID_PARAMETER] == "1")
+		make(/obj/machinery/button/merchant_call/home, at = locate(x, y + 7, z))
+		make(/obj/machinery/computer/shuttle_control/merchant/berthing, at = locate(x + 1, y - 3, z))
+		var/obj/structure/cable/ender/berth/plug/ship = make(/obj/structure/cable/ender/berth/plug, at = locate(x, y + 1, z))
+		var/obj/structure/cable/ender/berth/socket = make(/obj/structure/cable/ender/berth, at = locate(x, y + 2, z))
+		socket.connect_berth(landmark_tag)
+		ship.connect_berth(landmark_tag)
+
+/obj/effect/shuttle_landmark/southern_cross/merchant_station/find_docking_controller(datum/act/timer/A)
+	..()
+	if(world.params[MERCHANT_GRID_PARAMETER] == "1")
+		make(/obj/machinery/button/merchant_call, at = locate(x, y + 7, z))
+		var/obj/structure/cable/ender/berth/socket = make(/obj/structure/cable/ender/berth, at = locate(x, y + 2, z))
+		socket.connect_berth(landmark_tag)
+
+/datum/shuttle/autodock/ferry/merchant/proc/shore_power(obj/effect/shuttle_landmark/berth)
+	var/turf/hatch = get_step(interior_origin(), NORTH)
+	var/obj/structure/cable/ender/berth/plug/ship = locate() in hatch
+	if(ship)
+		ship.connect_berth(berth?.landmark_tag)
+		power_net_commit()
 
 /datum/shuttle/autodock/ferry/merchant/grid_enabled()
 	return world.params[MERCHANT_GRID_PARAMETER] == "1"
@@ -144,6 +203,7 @@
 		if(!call_ext(flight)("grid_approach", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME, list(west, NORTH, east, NORTH)))
 			abort_approach()
 			return
+		shore_power(null)
 		COOLDOWN_RESET(src, assist_arrival)
 		if(manual_flight)
 			call_ext(flight)("brake", src)
@@ -196,7 +256,11 @@
 	if(world.params[MERCHANT_GRID_PARAMETER] == "1")
 		committed = valid && attempt_move(destination)
 		if(!committed)
-			call_ext(flight)("grid_abort", src)
+			if(!call_ext(flight)("grid_abort", src))
+				log_world("Merchant grid could not restore its reserved berth, keeping the hull isolated")
+				after(src, 1 SECOND, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+				return
+			shore_power(start_location)
 	else
 		call_ext(flight)("unregister", src)
 		committed = valid && attempt_move(destination)
@@ -229,6 +293,7 @@
 	force_undock()
 	rel_set(src, nameof(current_location), destination)
 	set_location(destination == landmark_station() ? FERRY_LOCATION_STATION : FERRY_LOCATION_OFFSITE)
+	shore_power(destination)
 	destination.shuttle_arrived(src)
 	PUBLISH(src, observer_shuttle_moved, old_location = source, destination = destination)
 	log_world("Merchant grid committed at [destination.name] in [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - start), 0.1)] ms")
