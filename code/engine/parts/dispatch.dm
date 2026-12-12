@@ -372,11 +372,12 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 /// Runs `proc_name` (op_fast_winner_walk or op_fast_next_walk) with one op context for every row's when() test, released after: a click that walks
 /// a body's surgery steps fills one context, not one per step. The conditions' answers are kept for the walk only.
 /proc/op_fast_walk(datum/op_resolution/R, proc_name, datum/op_cand/after = null)
+	PROC_SLOT(proc_name)
 	if(R.menu_scratch)
-		return call(proc_name)(R, after)
+		return PLANNED_CALL_GLOBAL(proc_name)(R, after)
 	R.menu_scratch = list(take(/datum/act/op))
 	try
-		. = call(proc_name)(R, after)
+		. = PLANNED_CALL_GLOBAL(proc_name)(R, after)
 	catch(var/exception/fault)
 		op_fast_walk_end(R)
 		throw fault

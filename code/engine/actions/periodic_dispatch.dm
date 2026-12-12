@@ -19,17 +19,30 @@ GLOBAL_LIST_EMPTY(every_dispatch_items)
 	return W
 
 /proc/every_dispatch_queue(datum/entry/E, handler, list/arguments)
+	PROC_SLOT(handler)
 	var/list/captured = capture_args(arguments, TRUE)
 	if(!captured)
 		return
 	every_dispatch_captured(E, handler, captured)
 
 /proc/every_dispatch_captured(datum/entry/E, handler, list/captured, default_phase = KERNEL_PHASE_P)
+	PROC_SLOT(handler)
 	var/datum/work_item/every_dispatch/W = every_dispatch_item(E, default_phase)
-	LAZYADD(W.pending, list(list(handler, captured)))
+	LAZYADD(W.pending, new /datum/every_dispatch_row(handler, captured))
 	W.wake()
 
+/// One queued every() delivery: the global proc to call (a proc-ref slot field: New() fills it) and its captured arguments (capture_args()).
+/datum/every_dispatch_row
+	var/handler
+	var/list/captured
+
+/datum/every_dispatch_row/New(handler, list/captured)
+	PROC_SLOT(handler)
+	src.handler = handler
+	src.captured = captured
+
 /datum/work_item/every_dispatch
+	/// The queued deliveries (/datum/every_dispatch_row), oldest first.
 	var/list/pending
 	/// Rows whose handler threw (each reported; the batch went on).
 	var/row_faults = 0 as num
@@ -45,9 +58,9 @@ GLOBAL_LIST_EMPTY(every_dispatch_items)
 
 /datum/work_item/every_dispatch/perform(datum/owner, datum/member, dt)
 	while(length(pending))
-		var/list/row = pending[1]
+		var/datum/every_dispatch_row/row = pending[1]
 		pending.Cut(1, 2)
-		var/list/captured = row[2]
+		var/list/captured = row.captured
 		// One row's runtime is that row's (a row is one firing of one holder's every()): it is reported and counted,
 		// the batch goes on, and the shared item never faults or parks for it.
 		// resolve_captured() counts the handles it nulled in a caller's scratch count: put back as timers do, so a row whose
@@ -55,10 +68,10 @@ GLOBAL_LIST_EMPTY(every_dispatch_items)
 		var/saved_nulled = GLOB.handle_resolve_nulled
 		try
 			if(resolve_captured(captured[1], captured[2], TRUE))
-				call(row[1])(arglist(captured[1]))
+				PLANNED_CALL_GLOBAL(row.handler)(arglist(captured[1]))
 		catch(var/exception/e)
 			row_faults++
-			report_caught_exception(e, "every() dispatch [key]: handler [row[1]] threw (row fault [row_faults]); the other rows run")
+			report_caught_exception(e, "every() dispatch [key]: handler [row.handler] threw (row fault [row_faults]); the other rows run")
 		GLOB.handle_resolve_nulled = saved_nulled
 		if(KERNEL_OVER_BUDGET && length(pending))
 			return STEP_YIELD
