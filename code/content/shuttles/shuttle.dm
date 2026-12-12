@@ -134,7 +134,7 @@ SETTER(/datum/shuttle, process_state)
 
 // This creates a graphical warning to where the shuttle is about to land, in approximately five seconds.
 /datum/shuttle/proc/create_warning_effect(obj/effect/shuttle_landmark/destination)
-	if(!destination) // No landmark, no warning to draw â€” callers may legitimately pass a null interim.
+	if(!destination) // No landmark, no warning to draw — callers may legitimately pass a null interim.
 		return
 	destination.create_warning_effect(src)
 
