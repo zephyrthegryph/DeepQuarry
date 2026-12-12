@@ -98,6 +98,69 @@
 	landmark_offsite_tag = "merchant_offsite"
 	docking_controller_tag = "trade_shuttle"
 
+/// Both ends have independent map levels. Fly the final approach in the
+/// destination's frame while the closed ship remains at its source.
+/// No physical turf or passenger is moved until attempt_move revalidates.
+/datum/shuttle/autodock/ferry/merchant/short_jump_transfer(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
+	if(world.params[MERCHANT_FLIGHT_PARAMETER] != "1")
+		return ..()
+	if(!start_location || !destination || current_location() != start_location || destination != next_location())
+		abort_approach()
+		return
+	var/flight = load_ext("rustydream", "flight")
+	var/list/hull = list()
+	for(var/area/A in shuttle_area)
+		for(var/turf/T in contents_of(A))
+			hull += T
+	var/turf/anchor = get_turf(start_location)
+	var/dx = destination == landmark_station() ? MERCHANT_APPROACH_DISTANCE : -MERCHANT_APPROACH_DISTANCE
+	if(!call_ext(flight)("approach", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME))
+		abort_approach()
+		return
+	var/list/proxies = list()
+	for(var/turf/T as anything in hull)
+		if(!T.icon || istype(T, /turf/space))
+			continue
+		var/obj/effect/merchant_section/section_sprite = make(/obj/effect/merchant_section, at = null)
+		proxies += section_sprite
+		section_sprite.set_icon(T.icon)
+		section_sprite.set_icon_state(T.icon_state)
+		call_ext(flight)("proxy", src, section_sprite, T.x - anchor.x, T.y - anchor.y, T.z - anchor.z)
+	create_warning_effect(destination)
+	log_world("Merchant flight approaching [destination.name] with [length(hull)] turfs, [length(proxies)] exterior sections")
+	after(src, MERCHANT_APPROACH_TIME, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+
+/// Use the standard cancellation path to redock at the source. WAIT_ARRIVE
+/// would otherwise attempt a handshake with the unreachable remote port.
+/datum/shuttle/autodock/ferry/merchant/proc/abort_approach()
+	log_world("Merchant flight aborted, redocking at [current_location()?.name]")
+	set_moving_status(SHUTTLE_WARMUP)
+	cancel_launch(null)
+	make_sounds(HYPERSPACE_END)
+
+/datum/shuttle/autodock/ferry/merchant/proc/complete_approach(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, list/proxies)
+	var/flight = load_ext("rustydream", "flight")
+	var/aligned = !QDELETED(destination) && call_ext(flight)("aligned", src, get_turf(destination), NORTH)
+	call_ext(flight)("unregister", src)
+	for(var/obj/effect/merchant_section/section_sprite as anything in proxies)
+		qdel(section_sprite)
+	if(!aligned || QDELETED(start_location) || current_location() != start_location || destination != next_location() || !attempt_move(destination))
+		abort_approach()
+		return
+	set_moving_status(SHUTTLE_IDLE)
+	on_shuttle_arrival(start_location, destination)
+	make_sounds(HYPERSPACE_END)
+	log_world("Merchant flight completed at [destination.name]")
+
+/// Only projected by RustyDream. Nullspace avoids a second physical hull.
+/obj/effect/merchant_section
+	name = "merchant shuttle"
+	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	anchored = TRUE
+	density = FALSE
+	plane = OBJ_PLANE
+	layer = OBJ_LAYER
+
 /obj/effect/shuttle_landmark/southern_cross/merchant_offsite
 	name = "Trade Station"
 	landmark_tag = "merchant_offsite"

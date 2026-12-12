@@ -108,9 +108,21 @@
 /// Lets time pass until `S` has flown, arrived and finished docking at `destination` (or the limit passes). Returns the failure text, or null.
 /datum/unit_test/docking_end_to_end/proc/await_docked(datum/shuttle/autodock/S, obj/effect/shuttle_landmark/destination)
 	var/waited = 0
+	var/verify_approach = world.params[MERCHANT_FLIGHT_PARAMETER] == "1" && S.name == "Merchant" && S.current_location() != destination
+	var/saw_motion = FALSE
 	while(waited < DOCK_E2E_FLIGHT_LIMIT)
 		wait_real(2 SECONDS)
 		waited += 2 SECONDS
+		if(verify_approach)
+			var/flight = load_ext("rustydream", "flight")
+			var/list/pose = call_ext(flight)("state", S)
+			if(pose)
+				if(S.moving_status != SHUTTLE_INTRANSIT || S.current_location() == destination || pose[10])
+					return "Merchant hull blocked or transferred before arrival"
+				if(pose[7] && abs(text2num(pose[1]) - destination.x) < MERCHANT_APPROACH_DISTANCE)
+					saw_motion = TRUE
+			else if(S.current_location() == destination && !saw_motion)
+				return "Merchant docked without a moving native hull"
 		if(S.current_location() != destination || S.moving_status != SHUTTLE_IDLE || S.process_state != IDLE_STATE)
 			continue
 		if(S.shuttle_docking_controller?.docked() && S.active_docking_controller()?.docked())

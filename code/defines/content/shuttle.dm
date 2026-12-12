@@ -1,3 +1,8 @@
+// Opt-in RustyDream final approach for the mapped Merchant ferry.
+#define MERCHANT_FLIGHT_PARAMETER "merchant-flight"
+#define MERCHANT_APPROACH_TIME (5 SECONDS)
+#define MERCHANT_APPROACH_DISTANCE 32
+
 // Shuttle flags
 #define SHUTTLE_FLAGS_NONE    0
 #define SHUTTLE_FLAGS_PROCESS 1		// Should be processed by shuttle subsystem
