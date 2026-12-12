@@ -82,7 +82,7 @@ pub fn run(args: &[String], root: &Path) -> ExitCode {
         "closure" => super::closure::run(&engine.tree, root, args.iter().any(|a| a == "--write")),
         "fields" => super::field_census::run(&sem, root, &args[1..]),
         // The typed-locations sidecar (typed_fields.md section 7b): `--out FILE` writes it, `--with-tests` judges the test code too (for
-        // the test image).
+        // the test image), `--why FILE` writes each unproven location with the first thing that keeps it unproven.
         "typed-locations" => {
             let t = std::time::Instant::now();
             let with_tests = args.iter().any(|a| a == "--with-tests");
@@ -99,8 +99,16 @@ pub fn run(args: &[String], root: &Path) -> ExitCode {
                 }
                 None => print!("{}", side.text),
             }
+            if let Some(out) = args.iter().position(|a| a == "--why").and_then(|i| args.get(i + 1)) {
+                if let Err(e) = std::fs::write(out, &side.why) {
+                    eprintln!("typed-locations: cannot write {out}: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
             ExitCode::SUCCESS
         }
+        // `annotate-returns [--apply]`: an `as` return where every definition's returns are proven of one kind (`field_census::annotate_returns`).
+        "annotate-returns" => super::field_census::annotate_returns(&sem, root, &args[1..]),
         "annotate-as" => super::field_as::run(&sem, root, &args[1..]),
         "annotate-kinds" => super::field_as::run_kinds(&sem, root, &args[1..]),
         "annotate-schema" => super::field_annotation::convert_run(&sem, root, &args[1..]),

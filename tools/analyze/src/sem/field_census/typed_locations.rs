@@ -66,6 +66,13 @@ pub(super) struct ProcFacts {
     /// reads trust them, but the image stores every element into the variable before its `istype` test, so the variable's location
     /// holds other values and no sidecar row is written (the store check found 45 such locations).
     pub filtered: BTreeSet<String>,
+    /// The definition's file, and for the `--why` report the first thing that kept each unproven local, and the return, unproven:
+    /// (line, what; line 0 when it is not one store).
+    pub file: String,
+    pub local_why: BTreeMap<String, (u32, String)>,
+    pub ret_why: Option<(u32, String)>,
+    /// A definition with no declared return: every value its `return v` and `. = v` give, when each is known (`annotate_returns.rs`).
+    pub inferred: Option<Vec<St>>,
 }
 
 /// What decides, before any pass, which parameters the strict census may ever trust (`Census::param_trusted`).
@@ -392,6 +399,27 @@ impl Strict {
     }
 }
 
+impl Strict {
+    /// Whether `..()` in definition `ordinal` of `name` on `t` may run a definition whose return is not proven: an earlier definition on
+    /// `t` itself (keyed by owner, so any when this is not the first) or one on a type `t` inherits from.
+    pub fn parent_return_distrusted(&self, c: &Census<'_>, t: TypeRef<'_>, name: &str, ordinal: usize) -> bool {
+        let Some(owners) = self.returns.get(name) else { return false };
+        let own = super::type_path(t);
+        owners.iter().any(|o| {
+            if *o == own {
+                return ordinal > 0;
+            }
+            if o == "/" {
+                return false;
+            }
+            match c.sem.ty(o) {
+                Some(ot) => t.is_subtype_of(ot.get()),
+                None => true,
+            }
+        })
+    }
+}
+
 /// A list read without its element type (the strict pass trusts no element).
 pub(super) fn without_elements(v: Vec<St>) -> Vec<St> {
     v.into_iter().map(|s| if let St::List(Some(_)) = s { St::List(None) } else { s }).collect()
@@ -420,7 +448,7 @@ fn field_proven(c: &Census<'_>, i: usize) -> Option<String> {
     let f = &c.fields[i];
     let kind = kind_of(&f.decl, f.shape == Shape::Schema)?;
     let all_proven = f.verdicts.keys().all(|v| *v == Verdict::Proven);
-    (all_proven && f.boundary_ok && !c.blind_store_names.contains(&f.name) && !c.blind_fields.contains(&i)).then_some(kind)
+    (all_proven && f.boundary_ok && !c.blind_store_names.contains(&f.name) && !c.blind_bad.contains_key(&i) && !c.blind_fields.contains(&i)).then_some(kind)
 }
 
 /// The next pass's distrust from a finished pass.
@@ -476,10 +504,13 @@ pub struct Sidecar {
     pub passes: usize,
     /// (class, proven, declared).
     pub counts: Vec<(&'static str, usize, usize)>,
+    /// The `--why` report: each declared location left unproven and the first thing that keeps it so (`why_report`).
+    pub why: String,
 }
 
-/// Runs the strict census to its fixed point and writes the proven rows.
-pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
+/// Runs the strict census to its fixed point: the last pass, the distrust it was run with (which it reproduces), the parameter facts and
+/// the number of passes.
+pub(super) fn fixpoint(sem: &Sem, with_tests: bool) -> (Census<'_>, Strict, std::rc::Rc<ParamStatic>, usize) {
     let mut strict = Strict::default();
     let mut passes = 0;
     let ps = std::rc::Rc::new(ParamStatic::new(sem, with_tests));
@@ -487,16 +518,17 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
     let c = loop {
         passes += 1;
         let mut c = Census::new(sem, with_tests, false);
+        c.strict = Some(strict.clone());
+        c.param_static = Some(ps.clone());
+        c.run_passes();
+        // After the fields are declared: the typed lists reached by name.
         let named: Vec<(ElemLoc, Why)> = c
             .fields
             .iter()
             .filter(|f| matches!(f.decl, Decl::List(Some(_))) && sem.reached_by_name(&f.owner, &f.name))
             .map(|f| (ElemLoc::Field(f.owner.clone(), f.name.clone()), Why::ReachedByName))
             .collect();
-        c.note_elem_bad(named);
-        c.strict = Some(strict.clone());
-        c.param_static = Some(ps.clone());
-        c.run_passes();
+        c.note_elem_bad(named, None);
         let next = distrust_of(&c);
         // Distrust only grows from pass to pass (a read that becomes unknown can only make a store unproven), so this ends.
         if next == strict || passes >= 64 {
@@ -504,6 +536,12 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
         }
         strict = next;
     };
+    (c, strict, ps, passes)
+}
+
+/// Runs the strict census to its fixed point and writes the proven rows.
+pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
+    let (c, strict, ps, passes) = fixpoint(sem, with_tests);
     let mut rows: Vec<String> = Vec::new();
     let (mut f_ok, mut f_all, mut g_ok, mut g_all) = (0, 0, 0, 0);
     let (mut e_ok, mut e_all, mut e_named) = (0, 0, 0);
@@ -643,7 +681,125 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
     for r in rows {
         let _ = writeln!(text, "{r}");
     }
-    Sidecar { text, passes, counts }
+    let why = why_report(&c, &strict, &ps, with_tests);
+    Sidecar { text, passes, counts, why }
+}
+
+/// For each declared location the fixed point left unproven, the first site that keeps it so, one tab-separated row each, after a
+/// count of the reasons per class. A reason `a typed location not proven` (or `a typed parameter not proven`) is a cascade: the value
+/// is read from another unproven location, so fixing that one may prove this one too.
+///
+/// ```text
+/// F <declaring type> <var> <file>:<line> <reason>
+/// L <owner> <proc> <ordinal> <local> <file>:<line> <reason>
+/// R <owner> <proc> <ordinal> <file>:<line> <reason>
+/// A <proc> <parameter> <file>:<line> <reason>        (where a call or store gave it an unproven value, when one did)
+/// E <location> <why> <file>:<line>
+/// ```
+fn why_report(c: &Census<'_>, strict: &Strict, ps: &ParamStatic, with_tests: bool) -> String {
+    let mut rows: Vec<(&'static str, String, String)> = Vec::new();
+    // Fields: the first store not proven, else what else keeps it.
+    let mut first: HashMap<&str, (&str, u32, Verdict)> = HashMap::new();
+    for site in &c.sites {
+        if site.verdict != Verdict::Proven && site.target.contains('.') && !matches!(site.stage, "local" | "argument" | "return") && !site.stage.starts_with("src") {
+            first.entry(site.target.as_str()).or_insert((site.file.as_str(), site.line, site.verdict));
+        }
+    }
+    for (i, f) in c.fields.iter().enumerate() {
+        if kind_of(&f.decl, f.shape == Shape::Schema).is_none() || field_proven(c, i).is_some() {
+            continue;
+        }
+        let target = format!("{}.{}", f.owner, f.name);
+        let (at, reason) = match first.get(target.as_str()) {
+            Some((file, line, v)) => (format!("{file}:{line}"), super::verdict_label(*v)),
+            None if !f.boundary_ok => (format!("{}:{}", f.file, f.line), "the by-name or tracked setter body".into()),
+            None if c.blind_fields.contains(&i) => (format!("{}:{}", f.file, f.line), "written by the host (`>>`, `&`)".into()),
+            None => match c.blind_bad.get(&i) {
+                Some((file, line)) => (format!("{file}:{line}"), "a store of its name through an unknown receiver or `:` of a value that may not fit".into()),
+                None => (format!("{}:{}", f.file, f.line), "its name written by the host through an unknown receiver (`>>`, `&`)".into()),
+            },
+        };
+        rows.push(("F", format!("F\t{}\t{}\t{at}\t{reason}", f.owner, f.name), reason));
+    }
+    let mut facts: Vec<_> = c.proc_facts.iter().collect();
+    facts.sort_by(|a, b| a.0.cmp(b.0));
+    for ((owner, pname, ord), pf) in facts {
+        for (n, (d, ok)) in &pf.locals {
+            if kind_of(d, false).is_none() || (*ok && !pf.filtered.contains(n)) {
+                continue;
+            }
+            let (line, reason) = match pf.local_why.get(n) {
+                Some((l, r)) => (*l, r.clone()),
+                None => (0, "a filtering loop variable (`for (var/T x in L)`)".into()),
+            };
+            rows.push(("L", format!("L\t{owner}\t{pname}\t{ord}\t{n}\t{}:{line}\t{reason}", pf.file), reason));
+        }
+        if let Some((d, ok)) = &pf.ret {
+            if kind_of(d, false).is_none() {
+                continue;
+            }
+            let reason = match (&pf.ret_why, *ok) {
+                (Some((l, r)), _) => Some((*l, r.clone())),
+                (None, true) if strict.returns.get(pname).is_some_and(|o| o.contains(owner)) => Some((0, "distrusted by an earlier pass".into())),
+                _ => None,
+            };
+            if let Some((line, reason)) = reason {
+                rows.push(("R", format!("R\t{owner}\t{pname}\t{ord}\t{}:{line}\t{reason}", pf.file), reason));
+            }
+        }
+    }
+    let mut typed: Vec<&(String, String)> = ps.typed.iter().collect();
+    typed.sort();
+    typed.dedup();
+    for (pname, p) in typed {
+        if c.param_trusted(pname, p) {
+            continue;
+        }
+        let key = (pname.clone(), p.clone());
+        let reason = if ps.never.contains(pname) {
+            if ps.held_back.contains(pname) { "taken as a value while a raw call() is open" } else { "called by the host or unseen" }
+        } else if !ps.decl.contains_key(&key) {
+            "declared differently across definitions"
+        } else if strict.procs.contains(pname) {
+            "a call the census cannot bind (arglist, ..(args), a built name)"
+        } else {
+            "a call or store gives it a value not proven"
+        };
+        let at = c.param_bad_at.get(&key).map(|(f, l)| format!("{f}:{l}")).unwrap_or_default();
+        rows.push(("A", format!("A\t{pname}\t{p}\t{at}\t{reason}"), reason.to_string()));
+    }
+    let mut elems: Vec<(&ElemLoc, &BTreeSet<Why>)> = c.elem_why.iter().collect();
+    elems.sort();
+    for (loc, whys) in elems {
+        let name = match loc {
+            ElemLoc::Field(o, n) => format!("{o}.{n}"),
+            ElemLoc::Local(o, p, i, n) => format!("{o}/proc/{p}#{i} {n}"),
+            ElemLoc::Param(p, n) => format!("{p}({n})"),
+        };
+        for w in whys {
+            let at = c.elem_at.get(&(loc.clone(), *w)).map(|(f, l)| format!("{f}:{l}")).unwrap_or_default();
+            rows.push(("E", format!("E\t{name}\t{}\t{at}", w.label()), w.label().to_string()));
+        }
+    }
+    let mut text = String::new();
+    let _ = writeln!(text, "#fluff-typed-why 1 (tests {})", if with_tests { "included" } else { "left out" });
+    let mut counts: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+    for (k, _, r) in &rows {
+        *counts.entry((k, r.as_str())).or_default() += 1;
+    }
+    let mut counts: Vec<_> = counts.into_iter().collect();
+    counts.sort_by(|a, b| a.0 .0.cmp(b.0 .0).then(b.1.cmp(&a.1)));
+    for ((k, r), n) in counts {
+        let _ = writeln!(text, "#{k} {n}\t{r}");
+    }
+    // The raw `call()` sites that keep every name taken as a value untrusted (`ParamStatic::open_sites`).
+    for (f, l) in &ps.open_sites {
+        let _ = writeln!(text, "#open call {f}:{l}");
+    }
+    for (_, row, _) in rows {
+        let _ = writeln!(text, "{row}");
+    }
+    text
 }
 
 #[cfg(test)]
