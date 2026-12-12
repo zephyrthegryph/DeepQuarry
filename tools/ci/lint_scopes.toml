@@ -2484,7 +2484,7 @@ exempt_prefixes = ["code/world/tgs/"]
 
 [lint.open_call.ceilings]
 # The game's calls through the run-time-named guard (code/engine/kernel/named_calls.dm; unit tests not counted): only shrinks. A new one is a call by a literal.
-guarded = 181
+guarded = 179
 
 [lint.typed_stores]
 # typed_stores.rs: a store into a typed field must be proven to fit (doc/rewrite/proposals/typed_fields.md). A shrink-only ratchet over
