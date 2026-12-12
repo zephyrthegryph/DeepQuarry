@@ -159,14 +159,14 @@ CAPABILITIES(/obj/item/eftpos)
 
 /obj/item/eftpos/proc/eftpos_change_code_stage(mob/user, datum/tgui/ui, list/eftpos_answers)
 	if(!("k147" in eftpos_answers))
-		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "change_code", eftpos_key = "k147", eftpos_stage = PROC_REF(eftpos_change_code_stage), question = "Re-enter the current EFTPOS access code", title = "Confirm old EFTPOS code")
+		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "change_code", eftpos_key = "k147", question = "Re-enter the current EFTPOS access code", title = "Confirm old EFTPOS code")
 		return
 	var/attempt_code = eftpos_answers["k147"]
 	if(isnull(attempt_code))
 		return
 	if(attempt_code == access_code)
 		if(!("k149" in eftpos_answers))
-			open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "change_code", eftpos_key = "k149", eftpos_stage = PROC_REF(eftpos_change_code_stage), question = "Enter a new access code for this device (4-6 digits, numbers only)", title = "Enter new EFTPOS code", eftpos_max = 999999, eftpos_min = 1000)
+			open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "change_code", eftpos_key = "k149", question = "Enter a new access code for this device (4-6 digits, numbers only)", title = "Enter new EFTPOS code", eftpos_max = 999999, eftpos_min = 1000)
 			return
 		var/trycode = eftpos_answers["k149"]
 		if(isnull(trycode))
@@ -187,14 +187,14 @@ CAPABILITIES(/obj/item/eftpos)
 
 /obj/item/eftpos/proc/eftpos_change_id_stage(mob/user, datum/tgui/ui, list/eftpos_answers)
 	if(!("k159" in eftpos_answers))
-		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "change_id", eftpos_key = "k159", eftpos_stage = PROC_REF(eftpos_change_id_stage), question = "Re-enter the current EFTPOS access code", title = "Confirm EFTPOS code")
+		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "change_id", eftpos_key = "k159", question = "Re-enter the current EFTPOS access code", title = "Confirm EFTPOS code")
 		return
 	var/attempt_code = eftpos_answers["k159"]
 	if(isnull(attempt_code))
 		return
 	if(attempt_code == access_code)
 		if(!("k161" in eftpos_answers))
-			open_request(src, /datum/prompt/text/eftpos_settings, PROC_REF(eftpos_settings_text_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "change_id", eftpos_key = "k161", eftpos_stage = PROC_REF(eftpos_change_id_stage), question = "Enter a new terminal ID for this device", title = "Enter new EFTPOS ID", max_len = MAX_NAME_LEN, name_text = TRUE)
+			open_request(src, /datum/prompt/text/eftpos_settings, PROC_REF(eftpos_settings_text_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "change_id", eftpos_key = "k161", question = "Enter a new terminal ID for this device", title = "Enter new EFTPOS ID", max_len = MAX_NAME_LEN, name_text = TRUE)
 			return
 		var/_answer_k161 = eftpos_answers["k161"]
 		if(isnull(_answer_k161))
@@ -212,13 +212,13 @@ CAPABILITIES(/obj/item/eftpos)
 
 /obj/item/eftpos/proc/eftpos_link_account_stage(mob/user, datum/tgui/ui, list/eftpos_answers)
 	if(!("k167" in eftpos_answers))
-		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "link_account", eftpos_key = "k167", eftpos_stage = PROC_REF(eftpos_link_account_stage), question = "Enter account number to pay EFTPOS charges into", title = "New account number")
+		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "link_account", eftpos_key = "k167", question = "Enter account number to pay EFTPOS charges into", title = "New account number")
 		return
 	var/attempt_account_num = eftpos_answers["k167"]
 	if(isnull(attempt_account_num))
 		return
 	if(!("k168" in eftpos_answers))
-		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "link_account", eftpos_key = "k168", eftpos_stage = PROC_REF(eftpos_link_account_stage), question = "Enter pin code", title = "Account pin")
+		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "link_account", eftpos_key = "k168", question = "Enter pin code", title = "Account pin")
 		return
 	var/attempt_pin = eftpos_answers["k168"]
 	if(isnull(attempt_pin))
@@ -239,7 +239,7 @@ CAPABILITIES(/obj/item/eftpos)
 
 /obj/item/eftpos/proc/eftpos_trans_purpose_stage(mob/user, datum/tgui/ui, list/eftpos_answers)
 	if(!("k178" in eftpos_answers))
-		open_request(src, /datum/prompt/text/eftpos_settings, PROC_REF(eftpos_settings_text_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "trans_purpose", eftpos_key = "k178", eftpos_stage = PROC_REF(eftpos_trans_purpose_stage), question = "Enter reason for EFTPOS transaction", title = "Transaction purpose", name_text = FALSE)
+		open_request(src, /datum/prompt/text/eftpos_settings, PROC_REF(eftpos_settings_text_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "trans_purpose", eftpos_key = "k178", question = "Enter reason for EFTPOS transaction", title = "Transaction purpose", name_text = FALSE)
 		return
 	var/choice = eftpos_answers["k178"]
 	if(isnull(choice))
@@ -255,7 +255,7 @@ CAPABILITIES(/obj/item/eftpos)
 
 /obj/item/eftpos/proc/eftpos_trans_value_stage(mob/user, datum/tgui/ui, list/eftpos_answers)
 	if(!("k183" in eftpos_answers))
-		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "trans_value", eftpos_key = "k183", eftpos_stage = PROC_REF(eftpos_trans_value_stage), question = "Enter amount for EFTPOS transaction", title = "Transaction amount")
+		open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "trans_value", eftpos_key = "k183", question = "Enter amount for EFTPOS transaction", title = "Transaction amount")
 		return
 	var/try_num = eftpos_answers["k183"]
 	if(isnull(try_num))
@@ -278,7 +278,7 @@ CAPABILITIES(/obj/item/eftpos)
 			set_transaction_paid(0)
 		else
 			if(!("k195" in eftpos_answers))
-				open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "toggle_lock", eftpos_key = "k195", eftpos_stage = PROC_REF(eftpos_toggle_lock_stage), question = "Enter EFTPOS access code", title = "Reset Transaction")
+				open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "toggle_lock", eftpos_key = "k195", question = "Enter EFTPOS access code", title = "Reset Transaction")
 				return
 			var/attempt_code = eftpos_answers["k195"]
 			if(isnull(attempt_code))
@@ -449,7 +449,7 @@ CAPABILITIES(/datum/prompt/number/eftpos_pin)
 	var/datum/prompt/text/eftpos_settings/ask = context.answer
 	var/list/eftpos_answers = ask.eftpos_answers.Copy()
 	eftpos_answers[ask.eftpos_key] = ask.value
-	return eftpos_settings_resume(ask.eftpos_ui, ask.eftpos_action, eftpos_answers, ask.eftpos_stage)
+	return eftpos_settings_resume(ask.eftpos_ui, ask.eftpos_action, eftpos_answers)
 
 /obj/item/eftpos/proc/eftpos_settings_number_answered(datum/act/request/context)
 	if(!context.answer)
@@ -457,13 +457,28 @@ CAPABILITIES(/datum/prompt/number/eftpos_pin)
 	var/datum/prompt/number/eftpos_settings/ask = context.answer
 	var/list/eftpos_answers = ask.eftpos_answers.Copy()
 	eftpos_answers[ask.eftpos_key] = ask.value
-	return eftpos_settings_resume(ask.eftpos_ui, ask.eftpos_action, eftpos_answers, ask.eftpos_stage)
+	return eftpos_settings_resume(ask.eftpos_ui, ask.eftpos_action, eftpos_answers)
 
 /// Match the original typed UI replay gates; stages have no UI arguments to parse.
-/obj/item/eftpos/proc/eftpos_settings_resume(datum/tgui/ui, action, list/eftpos_answers, stage)
+/obj/item/eftpos/proc/eftpos_settings_resume(datum/tgui/ui, action, list/eftpos_answers)
 	if(QDELETED(src) || !ui || ui.status != STATUS_INTERACTIVE)
 		return FALSE
-	var/replayed = call_named(src, stage, ui.user, ui, eftpos_answers)
+	var/replayed
+	switch(action)
+		if("change_code")
+			replayed = eftpos_change_code_stage(ui.user, ui, eftpos_answers)
+		if("change_id")
+			replayed = eftpos_change_id_stage(ui.user, ui, eftpos_answers)
+		if("link_account")
+			replayed = eftpos_link_account_stage(ui.user, ui, eftpos_answers)
+		if("toggle_lock")
+			replayed = eftpos_toggle_lock_stage(ui.user, ui, eftpos_answers)
+		if("trans_purpose")
+			replayed = eftpos_trans_purpose_stage(ui.user, ui, eftpos_answers)
+		if("trans_value")
+			replayed = eftpos_trans_value_stage(ui.user, ui, eftpos_answers)
+		else
+			CRASH("eftpos_settings_resume(): no stage for [action]")
 	if(replayed)
 		SStgui.update_uis(src)
 	return replayed
@@ -475,7 +490,6 @@ CAPABILITIES(/datum/prompt/number/eftpos_pin)
 	var/list/eftpos_answers
 	var/eftpos_action
 	var/eftpos_key
-	var/eftpos_stage
 
 CAPABILITIES(/datum/prompt/text/eftpos_settings)
 	ref_one(nameof(eftpos_ui), /datum/tgui)
@@ -506,7 +520,6 @@ CAPABILITIES(/datum/prompt/text/eftpos_settings)
 	var/list/eftpos_answers
 	var/eftpos_action
 	var/eftpos_key
-	var/eftpos_stage
 	var/eftpos_min = 0 as num
 	var/eftpos_max = INFINITY as num
 

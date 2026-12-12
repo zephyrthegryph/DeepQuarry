@@ -278,6 +278,7 @@ CAPABILITIES(/datum/pin_value_review)
 
 /// Asks for a type and value; a caller may supply a specialized native review carrying its state.
 /datum/integrated_io/proc/ask_for_data_type(mob/user, default, list/allowed_data_types = list("string","number","null"), on_value, datum/pin_value_review/sequence)
+	PROC_SLOT(on_value)
 	if(istype(user, /client))
 		var/client/C = user
 		user = C.mob
@@ -308,7 +309,7 @@ CAPABILITIES(/datum/pin_value_review)
 			to_chat(user, span_notice("You clear the pin's memory."))
 		else
 			return
-	call_named(src, seq.on_value, user, new_data, seq)
+	PLANNED_CALL(src, seq.on_value)(user, new_data, seq) // on_value is ask_for_data_type()'s proc-ref slot field
 
 // Basically a null check
 /datum/integrated_io/proc/is_valid()
