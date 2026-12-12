@@ -666,7 +666,7 @@ fn apply_select(name: &str, inner: &str, op: &mut Op) -> bool {
                 op.tier = compact(&first);
             }
         }
-        "when" => {
+        "when" | "when_proc" => {
             for c in split_args(inner) {
                 add_cond(op, &compact(&c));
             }

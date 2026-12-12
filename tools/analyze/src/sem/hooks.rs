@@ -163,7 +163,12 @@ fn hook_ranges(body: &str) -> Vec<(usize, usize, usize)> {
         while i < b.len() && is_word(b[i]) {
             i += 1;
         }
-        let word = &body[start..i];
+        // `when_proc` (a constructor's proc condition, or the when_proc() entry) and `cond_proc()` (the proc leaf of a condition tree) are
+        // when's proc forms: the same hook form.
+        let word = match &body[start..i] {
+            "when_proc" | "cond_proc" => "when",
+            w => w,
+        };
         let prev_ok = start == 0 || !(is_word(b[start - 1]) || b[start - 1] == b'.');
         if prev_ok {
             // `because = PROC_REF(x)` is a named argument, not a call.
