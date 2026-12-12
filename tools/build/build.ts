@@ -2033,8 +2033,7 @@ async function runIsolatedTestWorld(
         '-close',
         ddSecurityFlag(),
         '-verbose',
-        // The bake world profiles its own start too (declare_bake_world() logs what ran before world/New).
-        ...(params.boot_profile || params['declare-bake'] ? ['-profile'] : []),
+        ...(params.boot_profile ? ['-profile'] : []),
         '-params',
         new URLSearchParams(params).toString(),
       );
