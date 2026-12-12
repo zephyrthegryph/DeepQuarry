@@ -35,7 +35,7 @@ CAPABILITY(/obj/structure/fixture_reflect_probe, reflects(list(/obj/item/project
 /obj/structure/fixture_reflect_probe/burn_only
 	var/reflect_chance = 100
 
-CAPABILITY(/obj/structure/fixture_reflect_probe/burn_only, reflects(list(BURN), PROC_REF(current_reflect_chance)))
+CAPABILITY(/obj/structure/fixture_reflect_probe/burn_only, reflects(list(BURN), chance_proc = PROC_REF(current_reflect_chance)))
 
 /obj/structure/fixture_reflect_probe/burn_only/proc/current_reflect_chance()
 	return reflect_chance
