@@ -182,9 +182,9 @@ GLOBAL_VAR(refuse_capture)
 	PROC_SLOT(proc_ref)
 	if(QDELETED(holder))
 		return null
-	if(IS_GLOBAL_PROC_REF(proc_ref))
-		with = list(holder) + (with || list()) // a global handler takes the holder first
-		return PLANNED_CALL_GLOBAL(proc_ref)(arglist(with))
 	if(!with)
 		with = list()
-	return PLANNED_CALL(holder, proc_ref)(arglist(with))
+	if(!IS_GLOBAL_PROC_REF(proc_ref))
+		return PLANNED_CALL(holder, proc_ref)(arglist(with))
+	with = list(holder) + with // a global handler takes the holder first
+	return PLANNED_CALL_GLOBAL(proc_ref)(arglist(with))
