@@ -148,13 +148,15 @@ CAPABILITIES(/obj/machinery/telecomms)
 /// Runs `handler` on a copy of `signal` after `delay`. The signal in delivery ends when its delivery returns, so the machine keeps a copy it owns
 /// (dropped with the machine) and ends it when the handler is done.
 /obj/machinery/telecomms/proc/defer_signal(datum/signal/signal, delay, handler)
+	PROC_SLOT(handler)
 	var/datum/signal/held = signal.duplicate()
 	held.data -= "original" // the original ends with its delivery
 	signal_keep(src, nameof(held_signals), held)
 	after(src, delay, PROC_REF(run_deferred_signal), with = list(held, handler))
 
 /obj/machinery/telecomms/proc/run_deferred_signal(datum/signal/held, handler)
-	call_named(src, handler, held)
+	PROC_SLOT(handler)
+	PLANNED_CALL(src, handler)(held)
 	spent(held)
 
 /obj/machinery/telecomms/proc/relay_direct_information(datum/signal/signal, obj/machinery/telecomms/machine)
