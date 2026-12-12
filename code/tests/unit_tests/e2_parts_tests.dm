@@ -242,6 +242,13 @@
 	GLOB.declare_report_capture = null
 	TEST_ASSERT_EQUAL(length(exclusive), 0, "mutually exclusive when() parts do not clash: [jointext(exclusive, " | ")]")
 	GLOB.declare_report_capture = list()
+	table_compile(/obj/e2_box, null, list( \
+		op("k", hand(), when_proc(TYPE_PROC_REF(/obj/e2_box, note_peek)), then(TYPE_PROC_REF(/obj/e2_box, note_pry))), \
+		op("l", hand(), when(not(proc_value(TYPE_PROC_REF(/obj/e2_box, note_peek)))), then(TYPE_PROC_REF(/obj/e2_box, note_key)))), "test:5")
+	var/list/proc_exclusive = GLOB.declare_report_capture
+	GLOB.declare_report_capture = null
+	TEST_ASSERT_EQUAL(length(proc_exclusive), 0, "when_proc(x) and when(not(proc_value(x))) are mutually exclusive: [jointext(proc_exclusive, " | ")]")
+	GLOB.declare_report_capture = list()
 	table_compile(/obj/e2_box, null, list(op("i", ui_act("same"), then(TYPE_PROC_REF(/obj/e2_box, note_pry))), op("j", ui_act("same"), then(TYPE_PROC_REF(/obj/e2_box, note_key)))), "test:4")
 	var/list/ui_clash = GLOB.declare_report_capture
 	GLOB.declare_report_capture = null

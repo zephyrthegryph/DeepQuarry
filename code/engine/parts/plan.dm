@@ -824,13 +824,20 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 
 /proc/op_cond_negates(cond_a, cond_b)
 	var/inner_b = op_cond_negated_inner(cond_b)
-	if(!isnull(inner_b) && inner_b == cond_a)
+	if(!isnull(inner_b) && op_cond_same(inner_b, cond_a))
 		return TRUE
 	if(istype(cond_a, /datum/entry/part/req/any) || istype(cond_a, /datum/entry/part/req/all))
 		return op_cond_group_negates(cond_a, cond_b)
 	if(istype(cond_b, /datum/entry/part/req/any) || istype(cond_b, /datum/entry/part/req/all))
 		return op_cond_group_negates(cond_b, cond_a)
 	return op_cond_leaf_negates(cond_a, cond_b)
+
+/// The same condition: the same value, or two proc_value() leaves (each call a list of its own) of one proc.
+/proc/op_cond_same(cond_a, cond_b)
+	if(cond_a == cond_b)
+		return TRUE
+	var/handler = proc_value_handler(cond_a)
+	return !isnull(handler) && handler == proc_value_handler(cond_b)
 
 /// `group` is an any_of or an all_of; does it exclude `other` (a leaf or another group)?
 /proc/op_cond_group_negates(datum/entry/group, other)
@@ -849,7 +856,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 
 /proc/op_cond_leaf_negates(cond_a, cond_b)
 	var/inner_b = op_cond_negated_inner(cond_b)
-	if(!isnull(inner_b) && inner_b == cond_a)
+	if(!isnull(inner_b) && op_cond_same(inner_b, cond_a))
 		return TRUE
 	// req_actor_kind(T) against req_actor_kind(T, not = TRUE), or against not(req_actor_kind(T)): one actor is of a kind or it is not
 	if(istype(cond_a, /datum/entry/part/req/actor_kind))
