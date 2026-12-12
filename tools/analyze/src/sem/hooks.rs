@@ -163,10 +163,10 @@ fn hook_ranges(body: &str) -> Vec<(usize, usize, usize)> {
         while i < b.len() && is_word(b[i]) {
             i += 1;
         }
-        // `when_proc` (a constructor's proc condition, or the when_proc() entry) and `cond_proc()` (the proc leaf of a condition tree) are
-        // when's proc forms: the same hook form.
+        // `when_proc` (a constructor's proc condition, or the when_proc() entry) is when's proc form: the same hook form. A proc_value() leaf
+        // is read where it stands (on_change()'s condition, a combinator), as its bare PROC_REF() was.
         let word = match &body[start..i] {
-            "when_proc" | "cond_proc" => "when",
+            "when_proc" => "when",
             w => w,
         };
         let prev_ok = start == 0 || !(is_word(b[start - 1]) || b[start - 1] == b'.');

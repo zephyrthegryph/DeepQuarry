@@ -67,7 +67,7 @@
 
 CAPABILITIES(/obj/machinery/ai_slipper)
 	configure(uses_power(idle = 10))
-	on_change(cond_proc(PROC_REF(emagged)), ANY, then(PROC_REF(reset_cooldown_repeat)))
+	on_change(proc_value(PROC_REF(emagged)), ANY, then(PROC_REF(reset_cooldown_repeat)))
 	on_change(nameof(density), ANY, then(PROC_REF(reset_cooldown_repeat)))
 	on_change(nameof(use_power), ANY, then(PROC_REF(reset_cooldown_repeat)))
 	every(0.5 SECONDS, then(PROC_REF(slip_process)), when = all_of(nameof(cooldown_on), not(nameof(cooldown_stopped))))

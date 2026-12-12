@@ -89,7 +89,7 @@ PROC_SUMMARY(/proc/op_cond_eval) // vars[] / call() dispatcher: the walk cannot 
 				return FALSE
 			if("config") // cond_config(): the server's config flag (constant in a round)
 				return !!global.config?.Get(L[2])
-			if(COND_PROC) // cond_proc() / when_proc =: the holder's proc answers
+			if(COND_PROC) // proc_value() / when_proc =: the holder's proc answers
 				return !!op_call(A, L[2])
 		return FALSE
 	if(istype(cond, /datum/simulation_condition))
@@ -102,11 +102,11 @@ PROC_SUMMARY(/proc/op_cond_eval) // vars[] / call() dispatcher: the walk cannot 
 		return op_req_holds(A, cond)
 	if(isnum(cond))
 		return condition_id_holds(A.holder, cond)
-	if(istext(cond)) // a var of the holder: a proc condition is cond_proc() / when_proc =
+	if(istext(cond)) // a var of the holder: a proc condition is proc_value() / when_proc =
 		var/datum/holder = A.holder
 		if(holder && op_type_has_var(holder, cond))
 			return !!holder.get_var_by_name(cond)
-		CRASH("condition \"[cond]\" is no var of [holder?.type]: a proc condition is when_proc = PROC_REF(x) or cond_proc(PROC_REF(x))")
+		CRASH("condition \"[cond]\" is no var of [holder?.type]: a proc condition is when_proc = PROC_REF(x) or proc_value(PROC_REF(x))")
 	return !!cond
 
 /// type -> var name -> TRUE: the vars an instance of the type has (every instance of a type has the same names).

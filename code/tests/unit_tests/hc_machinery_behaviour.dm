@@ -986,7 +986,7 @@
 /obj/machinery/fixture_native_emag_storage
 CAPABILITIES(/obj/machinery/fixture_native_emag_storage)
 	emag(powered = FALSE)
-	on_change(cond_proc(PROC_REF(emagged)), ANY, then(PROC_REF(emag_storage_changed)))
+	on_change(proc_value(PROC_REF(emagged)), ANY, then(PROC_REF(emag_storage_changed)))
 /obj/machinery/fixture_native_emag_storage/var/emag_notifications = 0
 /obj/machinery/fixture_native_emag_storage/proc/emag_storage_changed(datum/act/A)
 	emag_notifications++

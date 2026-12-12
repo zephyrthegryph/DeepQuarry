@@ -517,7 +517,7 @@ PROC_SUMMARY(/proc/hook_call) // vars[] / call() dispatcher: the walk cannot ent
 /// condition id or a condition tree. The context is the action's own typed act, so the gate reads its fields.
 PROC_SUMMARY(/proc/hook_gate) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/hook_gate(datum/hook/H, datum/act/A, cond)
-	if(islist(cond) && length(cond) && cond[1] == COND_PROC) // cond_proc() / when_proc =
+	if(islist(cond) && length(cond) && cond[1] == COND_PROC) // proc_value() / when_proc =
 		return !!hook_call_plain(A.holder, cond[2], A)
 	return condition_holds(A.holder, cond)
 

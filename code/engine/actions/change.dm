@@ -1,6 +1,6 @@
 // on_change: an edge trigger on a condition, or a change of a key's value (doc/rewrite/final_api.html, section 10 "After hooks"; section 19 "E4").
 //
-//	on_change(cond_proc(PROC_REF(is_powered)), ENTER | EXIT, then(PROC_REF(power_flipped)))   // replaces a power_change() override
+//	on_change(proc_value(PROC_REF(is_powered)), ENTER | EXIT, then(PROC_REF(power_flipped)))   // replaces a power_change() override
 //	on_change(nameof(charge), ANY, then(PROC_REF(charge_changed)))                 // a key: fires when its value changed
 //	on_change(cond_published(MOB_KEY_STATUS, nameof(stat)), ANY, then(PROC_REF(x))) // an event: fires each time one of its keys is published
 //
@@ -131,7 +131,7 @@ DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_re
 /// A condition (a var, an id, a tree, a proc of the holder) evaluated now. A proc gets a pooled eval context.
 PROC_SUMMARY(/proc/change_condition) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/change_condition(datum/E, cond, datum/act/eval/shared = null)
-	if(islist(cond) && length(cond) && cond[1] == COND_PROC) // cond_proc() / when_proc =: the holder's proc
+	if(islist(cond) && length(cond) && cond[1] == COND_PROC) // proc_value() / when_proc =: the holder's proc
 		cond = cond[2]
 		if(shared) // the caller's context for this holder (a baseline of every hook it has): one take and release for the run
 			return op_pure_call(E, cond, shared)

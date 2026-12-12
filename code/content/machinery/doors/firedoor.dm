@@ -192,7 +192,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 		needs(req_is(nameof(blocked), FALSE, because = MSG(firedoor/welded_shut))), then(PROC_REF(nothing_done)))
 	op("pry", item(/obj/item), label("Force"), when_proc(PROC_REF(prying_item)), priority(OP_PRIORITY_CLAW + 3), wait(3 SECONDS), claims(),
 		needs(req(PROC_REF(wielded_if_axe), because = MSG(firedoor/need_wield))), then(PROC_REF(item_forced)))
-	op("weld", tool(TOOL_WELDER), label("Weld"), when(not(cond_proc(PROC_REF(repairable)))), priority(OP_PRIORITY_CLAW + 6), wait(0), costs(RES_FUEL, 0),
+	op("weld", tool(TOOL_WELDER), label("Weld"), when(not(proc_value(PROC_REF(repairable)))), priority(OP_PRIORITY_CLAW + 6), wait(0), costs(RES_FUEL, 0),
 		needs(req_unclaimed(because = MSG(firedoor/busy_prying))), then(PROC_REF(weld_toggled)))
 	op("hatch", tool(TOOL_SCREWDRIVER), label("Maintenance hatch"), when(nameof(density)), priority(OP_PRIORITY_CLAW + 6), wait(0), then(PROC_REF(hatch_toggled)))
 	op("remove_electronics", tool(TOOL_CROWBAR), label("Remove electronics"), when(nameof(blocked)), priority(OP_PRIORITY_CLAW + 6), wait(3 SECONDS),

@@ -12,7 +12,7 @@
 CAPABILITIES(/obj/machinery/magnetic_controller)
 	setup(PROC_REF(link_magnets))
 	configure(uses_power(idle = 45))
-	on_change(cond_proc(PROC_REF(emagged)), ANY, then(PROC_REF(reset_path_repeat)))
+	on_change(proc_value(PROC_REF(emagged)), ANY, then(PROC_REF(reset_path_repeat)))
 	on_change(nameof(density), ANY, then(PROC_REF(reset_path_repeat)))
 	on_change(nameof(use_power), ANY, then(PROC_REF(reset_path_repeat)))
 	every(PROC_REF(magnet_delay), then(PROC_REF(magnet_move_step)), when = all_of(nameof(path_moving), not(nameof(path_stopped))))

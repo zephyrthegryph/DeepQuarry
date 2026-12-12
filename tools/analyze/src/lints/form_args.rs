@@ -7,15 +7,15 @@
 //!   form, which has its own name (`work_every()`, `reaction_on_change()`, `reaction_on_notice()`, code/engine/actions/reactions.dm).
 //!   The forms declare_report() it at run time; this sees it where it is written.
 //! - `when_proc`: a proc given as a `when` condition. A text condition is a var of the holder; a proc condition has its own name:
-//!   `when_proc = PROC_REF(x)` on a constructor, `when_proc(PROC_REF(x), ...)` for the part, `cond_proc(PROC_REF(x))` as a leaf of
-//!   `not()` / `all_of()` / `any_of()` / `on_change()`. The readers never tell a var from a proc at run time (relations.dm cond_proc()).
+//!   `when_proc = PROC_REF(x)` on a constructor, `when_proc(PROC_REF(x), ...)` for the part, `proc_value(PROC_REF(x))` as a leaf of
+//!   `not()` / `all_of()` / `any_of()` / `on_change()`. The readers never tell a var from a proc at run time (relations.dm proc_value()).
 
 use crate::dm::dx::call_arg_spans;
 use crate::lint::{Cx, Lint, Meta, Policy, Registry, RuleMeta, ScanKind, Sink};
 use crate::tree::{SourceFile, CODE_DM};
 
 const HINT_SEQ: &str = "give a seq_step() one rewake setting (rewake = PROC_REF(x) or rewake_in = deciseconds), and no should_run on a once step";
-const HINT_WHEN: &str = "a text condition is a var: a proc condition is when_proc = PROC_REF(x), when_proc(PROC_REF(x), ...) or cond_proc(PROC_REF(x))";
+const HINT_WHEN: &str = "a text condition is a var: a proc condition is when_proc = PROC_REF(x), when_proc(PROC_REF(x), ...) or proc_value(PROC_REF(x))";
 const HINT_ENTRY: &str = "every(), on_change() and on_notice() take parts: then(PROC_REF(x)). A system's reaction with a handler is work_every(interval, PROC_REF(x), ...), reaction_on_change(reads, PROC_REF(x)) or reaction_on_notice(type, PROC_REF(x)) in its reactions()";
 
 static META: Meta = Meta {
@@ -70,7 +70,7 @@ fn findings(f: &SourceFile) -> Vec<(usize, &'static str, String)> {
     // `when = REF(`, `when(REF(` and a bare REF( leaf of a condition combinator or of on_change()'s condition.
     let when_ref = crate::pat!(r"(?<![\w./:])(?:when\s*=(?!=)\s*|when\s*\(\s*|(?:not|all_of|any_of|on_change)\s*\(\s*)((?:GLOBAL_|TYPE_)?PROC_REF|CAP_PROC)\s*\(");
     for m in when_ref.captures_iter(text) {
-        out.push((clean.line_of(m.start(0)), "when_proc", format!("a proc condition ({}) where a var is read: write it as when_proc = / when_proc() / cond_proc()", m.s(1))));
+        out.push((clean.line_of(m.start(0)), "when_proc", format!("a proc condition ({}) where a var is read: write it as when_proc = / when_proc() / proc_value()", m.s(1))));
     }
     for m in call.captures_iter(text) {
         let Some(spans) = call_arg_spans(text, m.end(0) - 1) else { continue };
@@ -142,7 +142,7 @@ CAPABILITIES(/obj/a)
 \tevery(1 SECOND, then(PROC_REF(tick)), when = not(PROC_REF(busy)))
 \tasks(/datum/request/x, when_proc = PROC_REF(open))
 \twhen_proc(CAP_PROC(ready), then(PROC_REF(go)))
-\tevery(1 SECOND, then(PROC_REF(tick)), when = not(cond_proc(PROC_REF(busy))))
+\tevery(1 SECOND, then(PROC_REF(tick)), when = not(proc_value(PROC_REF(busy))))
 \tif(x == when)
 ";
         let f = SourceFile::from_text("code/a.dm", text);

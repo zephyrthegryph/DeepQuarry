@@ -261,9 +261,9 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 /proc/cond_config(entry_type)
 	return list("config", entry_type)
 
-/// cond_proc(PROC_REF(x)): a condition a proc of the holder answers (x(datum/act/A) returns TRUE or FALSE; CAP_PROC(x) runs on the capability). It is
+/// proc_value(PROC_REF(x)): a condition a proc of the holder answers (x(datum/act/A) returns TRUE or FALSE; CAP_PROC(x) runs on the capability). It is
 /// the proc leaf of not()/all_of()/any_of() and what a constructor's `when_proc =` carries; a text condition is always a var or a hop path.
-/proc/cond_proc(handler)
+/proc/proc_value(handler)
 	PROC_SLOT(handler)
 	return list(COND_PROC, handler)
 
