@@ -420,6 +420,9 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
             });
         }
     }
+    // A call reached twice (a `new` both as an expression and as a returned value) is one site.
+    let mut kept = HashSet::new();
+    out.retain(|x| kept.insert(x.clone()));
     (out, seen)
 }
 
