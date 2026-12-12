@@ -354,29 +354,49 @@ CAPABILITIES(/datum/generated_station_materializer)
 		generation_checkpoint("Allocating station areas", 25)
 	return TRUE
 
-/// The phases of a materialization, in order: procs on the materializer called as (cursor), each
-/// returning null when it is done, GENERATED_STATION_PHASE_FAILED, or the cursor it resumes from.
-TYPE_TABLE_DECLARE(/datum/generated_station_materializer, materialize_phases, list( \
-		/datum/generated_station_materializer/proc/phase_tile_grid, \
-		/datum/generated_station_materializer/proc/phase_tile_nodes, \
-		/datum/generated_station_materializer/proc/phase_tile_circulation, \
-		/datum/generated_station_materializer/proc/phase_tile_maintenance, \
-		/datum/generated_station_materializer/proc/phase_tile_structure, \
-		/datum/generated_station_materializer/proc/phase_tile_hull, \
-		/datum/generated_station_materializer/proc/phase_tile_seal, \
-		/datum/generated_station_materializer/proc/phase_modules, \
-		/datum/generated_station_materializer/proc/phase_utilities, \
-		/datum/generated_station_materializer/proc/phase_apply_turfs, \
-		/datum/generated_station_materializer/proc/phase_apply_doors, \
-		/datum/generated_station_materializer/proc/phase_floor_styling, \
-		/datum/generated_station_materializer/proc/phase_services, \
-		/datum/generated_station_materializer/proc/phase_synthesis, \
-		/datum/generated_station_materializer/proc/phase_emergency, \
-		/datum/generated_station_materializer/proc/phase_access, \
-		/datum/generated_station_materializer/proc/phase_walls, \
-		/datum/generated_station_materializer/proc/phase_air, \
-		/datum/generated_station_materializer/proc/phase_finalize, \
-	))
+/// Phase `index` of a materialization, in order, from `cursor`: null when it is done, GENERATED_STATION_PHASE_FAILED, or the cursor it
+/// resumes from.
+/datum/generated_station_materializer/proc/run_phase(index, cursor)
+	switch(index)
+		if(1)
+			return phase_tile_grid(cursor)
+		if(2)
+			return phase_tile_nodes(cursor)
+		if(3)
+			return phase_tile_circulation(cursor)
+		if(4)
+			return phase_tile_maintenance(cursor)
+		if(5)
+			return phase_tile_structure(cursor)
+		if(6)
+			return phase_tile_hull(cursor)
+		if(7)
+			return phase_tile_seal(cursor)
+		if(8)
+			return phase_modules(cursor)
+		if(9)
+			return phase_utilities(cursor)
+		if(10)
+			return phase_apply_turfs(cursor)
+		if(11)
+			return phase_apply_doors(cursor)
+		if(12)
+			return phase_floor_styling(cursor)
+		if(13)
+			return phase_services(cursor)
+		if(14)
+			return phase_synthesis(cursor)
+		if(15)
+			return phase_emergency(cursor)
+		if(16)
+			return phase_access(cursor)
+		if(17)
+			return phase_walls(cursor)
+		if(18)
+			return phase_air(cursor)
+		if(19)
+			return phase_finalize(cursor)
+	CRASH("run_phase(): no phase [index]")
 
 /// A phase failed: drop the partial result. Returns GENERATED_STATION_PHASE_FAILED.
 /datum/generated_station_materializer/proc/abort_materialization(stage, details)

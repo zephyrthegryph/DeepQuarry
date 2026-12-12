@@ -24,8 +24,7 @@
 	var/tmp/datum/generated_station_materialization/materialization
 	/// Runs every phase at once (materialize()), or as lane work (materialize_async()).
 	var/now = TRUE as num
-	/// The materializer's phases, the one running and where it resumes.
-	var/list/phases
+	/// The materializer's phase running (run_phase()) and where it resumes.
 	var/phase_index = 1 as num
 	var/phase_cursor
 	/// materialize_async(): at the end, after(then_owner, 0, then, with = then_with + the materialization (or null)) runs; the caller made it.
@@ -106,7 +105,6 @@ CAPABILITIES(/datum/generated_station_materialization_job)
 	peak_tick_usage = 0
 	rustg_time_reset(timer_id)
 	last_checkpoint_microseconds = 0
-	phases = TYPE_TABLE_GET(materializer(), materialize_phases)
 	if(!materializer().prepare_materialization(spec, z_level, origin_x, origin_y, src))
 		failed = TRUE
 		return FALSE
@@ -119,8 +117,7 @@ CAPABILITIES(/datum/generated_station_materialization_job)
 		// A slice's budget counts from its own start, not across the ticks between slices.
 		rustg_time_reset(timer_id)
 		last_checkpoint_microseconds = 0
-	var/phase = phases[phase_index]
-	var/resume = call_named(materializer(), phase, phase_cursor)
+	var/resume = materializer().run_phase(phase_index, phase_cursor)
 	if(resume == GENERATED_STATION_PHASE_FAILED)
 		failed = TRUE
 		return null
@@ -129,7 +126,7 @@ CAPABILITIES(/datum/generated_station_materialization_job)
 		return phase_index
 	phase_cursor = null
 	phase_index++
-	return phase_index <= length(phases) ? phase_index : null
+	return phase_index <= GENERATED_STATION_PHASE_COUNT ? phase_index : null
 
 /datum/generated_station_materialization_job/proc/end_run() as /datum/generated_station_materialization
 	finished_at = REALTIMEOFDAY

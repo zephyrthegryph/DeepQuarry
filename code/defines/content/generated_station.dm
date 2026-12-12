@@ -39,3 +39,5 @@
 #define GENERATED_STATION_SEARCH_DURATION (30 SECONDS)
 #define GENERATED_STATION_PATROL_DURATION (20 SECONDS)
 #define GENERATED_STATION_PHASE_FAILED "phase-failed"
+/// The number of phases of a materialization (/datum/generated_station_materializer/proc/run_phase()).
+#define GENERATED_STATION_PHASE_COUNT 19
