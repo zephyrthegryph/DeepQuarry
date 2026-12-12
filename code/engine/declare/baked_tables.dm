@@ -10,7 +10,7 @@
 // "caps": {sig: index}, "problems": [text, ...]}. A record is ["<datum type>", var name, value, var name, value, ...] with the vars that differ
 // from the type's initial values (tmp vars and the table memos are left out: they refill). A value is a number, a text, null, or a tagged list:
 // ["o", i] the object of record i (shared objects stay shared), ["p", "/type"] a type path, ["f", "/proc/x"] a proc path, ["n", "text"] a
-// number kept at full precision, ["x", i, v...] a table's items: the items of table record i followed by these, ["l", v...] a list, ["m", k, v, k, v...] a list with associated values, ["a", k, v, ...] an alist. Lists are
+// number kept at full precision ("inf" and "-inf" for the infinities, which text2num() does not read), ["x", i, v...] a table's items: the items of table record i followed by these, ["l", v...] a list, ["m", k, v, k, v...] a list with associated values, ["a", k, v, ...] an alist. Lists are
 // values: two vars that held one list hold equal copies after a read.
 
 /// The format's version: a reader refuses any other.
@@ -153,6 +153,12 @@
 	if(isnum(v))
 		if(v == round(v) && abs(v) < 1000000)
 			return v
+		if(v != v)
+			var/list/problems = W[BAKE_W_PROBLEMS]
+			problems += "[where]: NaN has no text that reads back"
+			return null
+		if(v == INFINITY || v == -INFINITY)
+			return list("n", v > 0 ? "inf" : "-inf") // text2num() reads neither
 		return list("n", num2text(v, 17))
 	if(istype(v, /alist))
 		var/alist/table = v
@@ -315,6 +321,11 @@
 				L += list(declare_bake_value(B, V[j]))
 			return L
 		if("n")
+			switch(V[2])
+				if("inf")
+					return INFINITY
+				if("-inf")
+					return -INFINITY
 			return text2num(V[2])
 		if("l")
 			var/list/L = new /list(length(V) - 1)
