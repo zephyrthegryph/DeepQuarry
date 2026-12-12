@@ -413,7 +413,6 @@
 		if(CONTAGION_FALTER)
 			D.Falter()
 
-/// Plays a sound at `volume_mult` times its usual volume (null: the usual volume).
 /// An XFORM_FX_LATER effect's delay is over: its handler (a GLOBAL_PROC_REF carried as a sets_off() part argument, so read at
 /// run time and called through the guard) runs on the subject.
 /proc/xform_later_fire(atom/subject, handler)
@@ -421,6 +420,7 @@
 		return
 	call_global_named(handler, list(subject))
 
+/// Plays a sound at `volume_mult` times its usual volume (null: the usual volume).
 /proc/xform_play_sfx(atom/subject, sfx, volume_mult = null)
 	play_sfx(subject, sfx, isnull(volume_mult) ? 1 : volume_mult)
 

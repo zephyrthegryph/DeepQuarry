@@ -76,6 +76,19 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 			if("starts")
 				ctor["starts"] = value
 				ctor -= "add"
+			// A volume (or contents) given either way replaces the inherited one given the other way.
+			if("volume")
+				ctor["volume"] = value
+				ctor -= "volume_proc"
+			if("volume_proc")
+				ctor["volume_proc"] = value
+				ctor -= "volume"
+			if("contents_from")
+				ctor["contents_from"] = value
+				ctor -= "contents_proc"
+			if("contents_proc")
+				ctor["contents_proc"] = value
+				ctor -= "contents_from"
 			else
 				ctor[name] = value
 
