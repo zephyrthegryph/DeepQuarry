@@ -39,21 +39,7 @@
 
 	var/tmp/datum/data/pda/app/current_app
 	var/tmp/datum/data/pda/app/lastapp
-	var/list/programs = list( // ALLOW(instance_list): d: edited in place per instance (1 writers)
-		new/datum/data/pda/app/main_menu,
-		new/datum/data/pda/app/notekeeper,
-		new/datum/data/pda/app/timeclock, // Add the timeclock to default apps
-		new/datum/data/pda/app/news,
-		new/datum/data/pda/app/messenger,
-		new/datum/data/pda/app/manifest,
-		new/datum/data/pda/app/contracts,
-		new/datum/data/pda/app/supply_orders,
-		new/datum/data/pda/app/service_receipts,
-		new/datum/data/pda/app/atmos_scanner,
-		new/datum/data/pda/app/nerdle,
-		new/datum/data/pda/app/game_launcher,
-		new/datum/data/pda/utility/scanmode/notes,
-		new/datum/data/pda/utility/flashlight)
+	var/list/programs
 	var/list/shortcut_cache
 	var/list/shortcut_cat_order
 	var/list/notifying_programs
@@ -81,6 +67,7 @@ CAPABILITIES(/obj/item/pda)
 	// Ten seconds of threatening to make it disappear in front of its owner (obj/item/proc/threat_eaten, code/game/objects/trash_eating.dm).
 	op("threaten_eat", ai(), wait(10 SECONDS), then(PROC_REF(threat_eaten)))
 	owns_one(nameof(cartridge), /obj/item/cartridge, starts = nameof(default_cartridge))
+	owns_many(nameof(programs), /datum/data/pda, starts = PROC_REF(starting_programs))
 	owns_one(nameof(pai), /obj/item/paicard)
 	drag_onto(PROC_REF(mousedrop_input))
 	interface("Pda", title = "Personal Data Assistant", state = nameof(GLOB.tgui_inventory_state), forwards = nameof(current_app), pressed = PROC_REF(pda_pressed))
@@ -180,6 +167,23 @@ CAPABILITIES(/obj/item/pda)
 	return 0
 
 REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
+
+/obj/item/pda/proc/starting_programs()
+	return list(
+		new/datum/data/pda/app/main_menu,
+		new/datum/data/pda/app/notekeeper,
+		new/datum/data/pda/app/timeclock, // Add the timeclock to default apps
+		new/datum/data/pda/app/news,
+		new/datum/data/pda/app/messenger,
+		new/datum/data/pda/app/manifest,
+		new/datum/data/pda/app/contracts,
+		new/datum/data/pda/app/supply_orders,
+		new/datum/data/pda/app/service_receipts,
+		new/datum/data/pda/app/atmos_scanner,
+		new/datum/data/pda/app/nerdle,
+		new/datum/data/pda/app/game_launcher,
+		new/datum/data/pda/utility/scanmode/notes,
+		new/datum/data/pda/utility/flashlight)
 
 /obj/item/pda/proc/item_pda_setup()
 	update_programs()

@@ -155,10 +155,12 @@ CAPABILITIES(/obj/item/pda/librarian)
 	icon_state = "NONE"
 	detonate = 0
 	spam_proof = TRUE // Spam messages don't actually work and its difficult to disable these.
-	programs = list(
+	var/list/cartridges_to_send_to
+
+/obj/item/pda/multicaster/starting_programs()
+	return list(
 		new/datum/data/pda/app/messenger/multicast
 	)
-	var/list/cartridges_to_send_to
 
 /obj/item/pda/multicaster/command/on_materialize()
 	set_owner("Command Department")
