@@ -34,7 +34,7 @@ const CLEAN: &str = "/obj/thing
 
 /// The same file with a body that does not parse.
 fn broken(text: &str) -> String {
-    text.replace("/obj/thing/proc/second()\n\treturn 2\n", "/obj/thing/proc/second()\n\treturn (2 +\n")
+    text.replace("/obj/thing/proc/second()\n\treturn 2\n", "/obj/thing/proc/second()\n\treturn 2 3\n")
 }
 
 /// A tree of a.dm and more files than the tail holds after it (so a.dm is an ordinary file).
