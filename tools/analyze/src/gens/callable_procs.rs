@@ -307,14 +307,27 @@ impl Generator for CallableProcs {
 
         // The plan dispatchers (`plan_dispatchers`): runtime/crates/type-infer (`guard.rs`) reads this list and bounds their calls by name
         // by the callable names; a slot dispatcher's call is modelled at each call site, where the slot holds a `PROC_REF()` literal.
-        let (planned, slot_sites) = plan_dispatchers(&|home: &str| cx.tree.get(home).map(|f| f.text().to_string()));
+        // A test-only home's dispatchers exist only in a test compile: their rows go under the test guard.
+        let (planned, slot_sites) = plan_dispatchers(&|home: &str| if crate::sem::gen::test_only(home) { None } else { cx.tree.get(home).map(|f| f.text().to_string()) });
+        let (test_planned, test_slot_sites) = plan_dispatchers(&|home: &str| if crate::sem::gen::test_only(home) { cx.tree.get(home).map(|f| f.text().to_string()) } else { None });
+        let slot_rows = |sites: &[SlotDispatcher]| sites.iter().map(|(p, i, r, a, l)| format!("{p}, \"{i}:{r}:{}\"", match (l, a) { (Some(n), _) => format!("@{n}"), (None, None) => "*".to_string(), (None, Some(v)) => v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",") })).collect::<Vec<_>>().join(", ");
         out.doc("The procs that call by a name read from a proc-ref slot (PLANNED_CALL(); tools/analyze/src/gens/callable_procs.rs). Read only by runtime/crates/type-infer.");
         out.line("/proc/planned_dispatchers()");
-        out.line(format!("	return list({})", planned.join(", ")));
+        out.line(format!("	. = list({})", planned.join(", ")));
+        if !test_planned.is_empty() {
+            out.line("#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)");
+            out.line(format!("	. += list({})", test_planned.join(", ")));
+            out.line("#endif");
+        }
         out.blank();
         out.doc("The slot dispatchers, each with `<its proc-ref slot's position>:<its receiver's position, 0 for the calling proc's src>:<the positions of the arguments it passes, * for all after the slot, @n for arglist() of its list parameter n>` (tools/analyze/src/gens/callable_procs.rs): their call is modelled at each call site. Read only by runtime/crates/type-infer.");
         out.line("/proc/slot_dispatchers()");
-        out.line(format!("	return list({})", slot_sites.iter().map(|(p, i, r, a, l)| format!("{p}, \"{i}:{r}:{}\"", match (l, a) { (Some(n), _) => format!("@{n}"), (None, None) => "*".to_string(), (None, Some(v)) => v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",") })).collect::<Vec<_>>().join(", ")));
+        out.line(format!("	. = list({})", slot_rows(&slot_sites)));
+        if !test_slot_sites.is_empty() {
+            out.line("#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)");
+            out.line(format!("	. += list({})", slot_rows(&test_slot_sites)));
+            out.line("#endif");
+        }
         out.blank();
     }
 }

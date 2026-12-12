@@ -80,9 +80,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 	PROC_SLOT(rewake)
 	var/datum/seq_step/S = new
 	if(once && should_run)
-		CRASH("seq_step([handler]): a once step has no should_run (it runs once per wake)")
+		CRASH("[handler]: a once seq step has no should_run (it runs once per wake)")
 	if(rewake && rewake_in)
-		CRASH("seq_step([handler]): rewake (a proc) and rewake_in (deciseconds) are one setting: give one")
+		CRASH("[handler]: a seq step's rewake (a proc) and rewake_in (deciseconds) are one setting: give one")
 	S.once = !!once
 	S.handler = handler
 	S.key = isnull(key) ? null : "[key]"
@@ -305,7 +305,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 /proc/seq_collect_list(datum/seq_table/T, list/decls, list/declared, list/entries, kind, datum/contributor, extra_slot)
 	for(var/entry in entries)
 		if(!istype(entry, /datum/seq_step))
-			T.error("[contributor ? contributor.type : "the entity's table"] returned [entry], not a seq_step()")
+			T.error("[contributor ? contributor.type : "the entity's table"] returned [entry], not a step of seq_step")
 			continue
 		seq_collect(T, decls, declared, entry, kind, contributor, extra_slot)
 
