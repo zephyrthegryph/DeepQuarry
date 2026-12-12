@@ -3,65 +3,66 @@
 // a per-holder copy of a registry type (a mob's species copy, a mutated seed, a holder's
 // reagent) is not registered and must be owned (or PROTO) by its holder.
 
-REGISTRY_TYPE(/datum/controller, GLOBAL_PROC_REF(registry_controller))
-REGISTRY_TYPE(/datum/ntnet, GLOBAL_PROC_REF(registry_ntnet))
-REGISTRY_TYPE(/datum/transcore_db, GLOBAL_PROC_REF(registry_transcore_db))
-REGISTRY_TYPE(/datum/property_registry, GLOBAL_PROC_REF(registry_property_registry))
-REGISTRY_TYPE(/datum/property_def, GLOBAL_PROC_REF(registry_property_def))
-REGISTRY_TYPE(/datum/techweb, GLOBAL_PROC_REF(registry_techweb))
-REGISTRY_TYPE(/datum/planet, GLOBAL_PROC_REF(registry_planet))
-REGISTRY_TYPE(/datum/asset, GLOBAL_PROC_REF(registry_asset))
-REGISTRY_TYPE(/datum/log_category, GLOBAL_PROC_REF(registry_log_category))
-REGISTRY_TYPE(/datum/decl, GLOBAL_PROC_REF(registry_decl))
-REGISTRY_TYPE(/datum/definition_decl, GLOBAL_PROC_REF(registry_definition_decl))
-REGISTRY_TYPE(/datum/work_stage, GLOBAL_PROC_REF(registry_stage))
-REGISTRY_TYPE(/datum/material, GLOBAL_PROC_REF(registry_material))
-REGISTRY_TYPE(/datum/body_effect, GLOBAL_PROC_REF(registry_body_effect))
-REGISTRY_TYPE(/datum/body_factor_def, GLOBAL_PROC_REF(registry_body_factor_def))
-REGISTRY_TYPE(/datum/language, GLOBAL_PROC_REF(registry_language))
-REGISTRY_TYPE(/datum/species, GLOBAL_PROC_REF(registry_species))
-REGISTRY_TYPE(/datum/sprite_accessory, GLOBAL_PROC_REF(registry_sprite_accessory))
-REGISTRY_TYPE(/datum/tgui_state, GLOBAL_PROC_REF(registry_tgui_state))
-REGISTRY_TYPE(/datum/rule, GLOBAL_PROC_REF(registry_rule))
-REGISTRY_TYPE(/datum/rule_type_table, GLOBAL_PROC_REF(registry_rule_type_table))
-REGISTRY_TYPE(/datum/job, GLOBAL_PROC_REF(registry_job))
-REGISTRY_TYPE(/datum/access, GLOBAL_PROC_REF(registry_access))
-REGISTRY_TYPE(/datum/ore, GLOBAL_PROC_REF(registry_ore))
-REGISTRY_TYPE(/datum/pipe_recipe, GLOBAL_PROC_REF(registry_pipe_recipe))
-REGISTRY_TYPE(/datum/uplink_item, GLOBAL_PROC_REF(registry_uplink_item))
-REGISTRY_TYPE(/datum/supply_pack, GLOBAL_PROC_REF(registry_supply_pack))
-REGISTRY_TYPE(/datum/category_collection, GLOBAL_PROC_REF(registry_category_collection))
-REGISTRY_TYPE(/datum/category_group, GLOBAL_PROC_REF(registry_category_group))
-REGISTRY_TYPE(/datum/category_item, GLOBAL_PROC_REF(registry_category_item))
-REGISTRY_TYPE(/datum/instrument, GLOBAL_PROC_REF(registry_instrument))
-REGISTRY_TYPE(/datum/map_template, GLOBAL_PROC_REF(registry_map_template))
-REGISTRY_TYPE(/datum/suit_cycler_choice, GLOBAL_PROC_REF(registry_suit_cycler_choice))
-REGISTRY_TYPE(/datum/trade_destination, GLOBAL_PROC_REF(registry_trade_destination))
-REGISTRY_TYPE(/datum/reagent, GLOBAL_PROC_REF(registry_reagent))
-REGISTRY_TYPE(/datum/chem_structure, GLOBAL_PROC_REF(registry_chem_structure))
-REGISTRY_TYPE(/datum/chem_route, GLOBAL_PROC_REF(registry_chem_route))
-REGISTRY_TYPE(/datum/seed, GLOBAL_PROC_REF(registry_seed))
-REGISTRY_TYPE(/datum/robot_sprite, GLOBAL_PROC_REF(registry_robot_sprite))
-REGISTRY_TYPE(/datum/ai_icon, GLOBAL_PROC_REF(registry_ai_icon))
-REGISTRY_TYPE(/datum/robolimb, GLOBAL_PROC_REF(registry_robolimb))
-REGISTRY_TYPE(/datum/time_scheduler, GLOBAL_PROC_REF(registry_time_scheduler))
-REGISTRY_TYPE(/datum/time_scheduler_factory, GLOBAL_PROC_REF(registry_time_scheduler_factory))
-REGISTRY_TYPE(/datum/tick_meter, GLOBAL_PROC_REF(registry_tick_meter))
-REGISTRY_TYPE(/datum/timer_owner, GLOBAL_PROC_REF(registry_timer_owner))
-REGISTRY_TYPE(/datum/cadence_ring, GLOBAL_PROC_REF(registry_cadence_ring))
+REGISTRY_TYPE(/datum/controller, registry_controller)
+REGISTRY_TYPE(/datum/ntnet, registry_ntnet)
+REGISTRY_TYPE(/datum/transcore_db, registry_transcore_db)
+REGISTRY_TYPE(/datum/property_registry, registry_property_registry)
+REGISTRY_TYPE(/datum/property_def, registry_property_def)
+REGISTRY_TYPE(/datum/techweb, registry_techweb)
+REGISTRY_TYPE(/datum/planet, registry_planet)
+REGISTRY_TYPE(/datum/asset, registry_asset)
+REGISTRY_TYPE(/datum/log_category, registry_log_category)
+REGISTRY_TYPE(/datum/decl, registry_decl)
+REGISTRY_TYPE(/datum/definition_decl, registry_definition_decl)
+REGISTRY_TYPE(/datum/work_stage, registry_stage)
+REGISTRY_TYPE(/datum/material, registry_material)
+REGISTRY_TYPE(/datum/body_effect, registry_body_effect)
+REGISTRY_TYPE(/datum/body_factor_def, registry_body_factor_def)
+REGISTRY_TYPE(/datum/language, registry_language)
+REGISTRY_TYPE(/datum/species, registry_species)
+REGISTRY_TYPE(/datum/sprite_accessory, registry_sprite_accessory)
+REGISTRY_TYPE(/datum/tgui_state, registry_tgui_state)
+REGISTRY_TYPE(/datum/rule, registry_rule)
+REGISTRY_TYPE(/datum/rule_type_table, registry_rule_type_table)
+REGISTRY_TYPE(/datum/job, registry_job)
+REGISTRY_TYPE(/datum/access, registry_access)
+REGISTRY_TYPE(/datum/ore, registry_ore)
+REGISTRY_TYPE(/datum/pipe_recipe, registry_pipe_recipe)
+REGISTRY_TYPE(/datum/uplink_item, registry_uplink_item)
+REGISTRY_TYPE(/datum/supply_pack, registry_supply_pack)
+REGISTRY_TYPE(/datum/category_collection, registry_category_collection)
+REGISTRY_TYPE(/datum/category_group, registry_category_group)
+REGISTRY_TYPE(/datum/category_item, registry_category_item)
+REGISTRY_TYPE(/datum/instrument, registry_instrument)
+REGISTRY_TYPE(/datum/map_template, registry_map_template)
+REGISTRY_TYPE(/datum/suit_cycler_choice, registry_suit_cycler_choice)
+REGISTRY_TYPE(/datum/trade_destination, registry_trade_destination)
+REGISTRY_TYPE(/datum/reagent, registry_reagent)
+REGISTRY_TYPE(/datum/chem_structure, registry_chem_structure)
+REGISTRY_TYPE(/datum/chem_route, registry_chem_route)
+REGISTRY_TYPE(/datum/seed, registry_seed)
+REGISTRY_TYPE(/datum/robot_sprite, registry_robot_sprite)
+REGISTRY_TYPE(/datum/ai_icon, registry_ai_icon)
+REGISTRY_TYPE(/datum/robolimb, registry_robolimb)
+REGISTRY_TYPE(/datum/time_scheduler, registry_time_scheduler)
+REGISTRY_TYPE(/datum/time_scheduler_factory, registry_time_scheduler_factory)
+REGISTRY_TYPE(/datum/tick_meter, registry_tick_meter)
+REGISTRY_TYPE(/datum/timer_owner, registry_timer_owner)
+REGISTRY_TYPE(/datum/cadence_ring, registry_cadence_ring)
 
 /// Enumerators for the DEF freeze (shared.dm): each returns a list (or assoc) of registered
 /// instances whose vars must not change after boot. Services with round state (controllers,
 /// techwebs, transcore, planets, logs) are registries but not frozen.
-GLOBAL_LIST_INIT(registry_enum_procs, list(
-	GLOBAL_PROC_REF(registry_enum_species),
-	GLOBAL_PROC_REF(registry_enum_materials),
-	GLOBAL_PROC_REF(registry_enum_languages),
-	GLOBAL_PROC_REF(registry_enum_decls),
-	GLOBAL_PROC_REF(registry_enum_reagents),
-	GLOBAL_PROC_REF(registry_enum_jobs),
-	GLOBAL_PROC_REF(registry_enum_ores),
-))
+/proc/registry_enumerations()
+	return list(
+		registry_enum_species(),
+		registry_enum_materials(),
+		registry_enum_languages(),
+		registry_enum_decls(),
+		registry_enum_reagents(),
+		registry_enum_jobs(),
+		registry_enum_ores(),
+	)
 
 /proc/registry_controller(datum/controller/D)
 	if(D == Kernel || D == config || D == GLOB)

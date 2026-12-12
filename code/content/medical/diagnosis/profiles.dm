@@ -44,7 +44,7 @@
 GLOBAL_LIST_EMPTY(diagnostic_profiles)
 
 /// Profiles are registry singletons: a /datum/diagnostic_profile var is implicitly shared.
-REGISTRY_TYPE(/datum/diagnostic_profile, GLOBAL_PROC_REF(registry_diagnostic_profile))
+REGISTRY_TYPE(/datum/diagnostic_profile, registry_diagnostic_profile)
 
 /proc/registry_diagnostic_profile(datum/diagnostic_profile/D)
 	return GLOB.diagnostic_profiles[D.type]
