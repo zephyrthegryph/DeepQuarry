@@ -492,8 +492,8 @@ they read a block. The legacy backslash list is still read, for the fixtures. `l
 
 `stats.dm` (`analyze gen stats`, E3): for each `STAT(T, name, RULE, base =, reapply =, units =, formula = PROC_REF(x), reads = list(...), schema =,
 virtual = TRUE)` the stat's var on `T` with the rule's base as its default (not when `T` or an ancestor already declares a var of that name, when the
-name is one of BYOND's own, or with `virtual = TRUE`; the line carries `// ALLOW(base_vars)`), a `__stat_<name>()` proc returning the stat's row, and
-the registration the stat layer reads at boot. A row declared under `code/tests/` is written inside `#if defined(UNIT_TESTS)`. The generator ignores its
+name is one of BYOND's own, or with `virtual = TRUE`; the line carries `// ALLOW(base_vars)`), and
+the registration the stat layer reads at boot (`/datum/stat_decl/T/__name/spec()`, which returns the type and the stat's row). A row declared under `code/tests/` is written inside `#if defined(UNIT_TESTS)`. The generator ignores its
 own previous output when it decides which vars a type already has. `system_accessors.dm` does the same for accessors declared under `code/tests/`.
 
 `ui_types` (`analyze gen ui_types`, E2/E5): for each `CAPABILITIES(T, ...)` that names `interface("Window", ...)`, one TypeScript file
