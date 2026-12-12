@@ -150,6 +150,7 @@
 
 /// Asks the client whether control `control_id` exists; the answer arrives in `handler`(type, document_id). Nothing waits.
 /datum/tgui_window/proc/open_probe(control_id, handler)
+	PROC_SLOT(handler)
 	if(!dx_winexists(src, client(), control_id, handler, document_id))
 		abort_open("probe [control_id] could not be issued")
 
