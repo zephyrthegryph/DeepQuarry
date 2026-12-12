@@ -126,6 +126,15 @@ that source typed, which is cheap (about 2 minutes) once the change exists.
 - **Savefiles and the database.** Same as admin tools: decoders through `schema_write()`.
 - **Map files.** `.dmm` overrides are in the image and are joined into the field family (type_inference.md section 4).
 - **Natives.** `call_ext` results and the two `_extools_*` fields stay as section 3 of type_inference.md describes.
+- **Lists the engine holds by name (ruling 2026-12-12).** A name passed to `ref_many()`, `owns_many()` or `rel_add()` is stored in an
+  entry with no receiver, so the by-name census (`field_census::by_name`) reaches every var of that name for any owner, and those
+  lists' elements stay untrusted. This is fail-closed by design. That a type's compiled entries run only on its own instances
+  (`table_of(T)`) is a contract of the declare engine, not something the analysis proves, and `grant()` and `CAPABILITY_TYPE` already
+  apply entries to other holders. Measured on master 03c79b5a373 (`analyze sem typed-locations`): 3 of 378 element locations are
+  trusted and 225 are reached by name, the owner known for none of them (ref_many 52, owns_many 46, rel_add 28). Reach by name is the
+  sole blocker for almost none of them: 323 have an unproven location, 294 a whole store, 280 an escape and 104 an element store
+  (each location may have several). So trusting the entry builders would trust nothing new; the open work is typing those stores in
+  the content.
 
 ## 6. Built: change 1, every by-name write bounded (lane 3, 2026-12-08)
 
