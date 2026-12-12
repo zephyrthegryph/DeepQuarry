@@ -194,10 +194,10 @@ CAPABILITIES(/datum/lookup_read_scope)
 	if(!resolved)
 		rebinding = FALSE
 		return // do not watch an invented null registry identity for an absent relation path
-	var/datum/registry = call(spec["registry"])()
+	var/datum/registry = lookup_binding_call(spec["registry"])
 	if(registry && !QDELING(registry))
-		add_read(registry, call(spec["identity_key"])(argument))
-	var/datum/selected = call(spec["lookup"])(argument)
+		add_read(registry, lookup_binding_call(spec["identity_key"], argument))
+	var/datum/selected = lookup_binding_call(spec["lookup"], argument)
 	if(selected && !QDELING(selected))
 		add_read(selected, spec["field"])
 	rebinding = FALSE
