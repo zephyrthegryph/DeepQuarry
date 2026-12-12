@@ -850,7 +850,8 @@
 	TEST_ASSERT(pp_close(F.radiation, 5, 0.0001), "to radiation: [F.radiation]")
 	F.owned_core.Shutdown()
 
-/// Instability: a step's tick instability adds tick * size / 10000 to the field's instability (a calm step's bleed rounds to nothing).
+/// Instability: a step's tick instability adds tick * size / 10000 to the field's instability; a calm step bleeds 0.01 + rand() * 0.02 off
+/// it (at least 0.01, under 0.03), never below 0.
 /datum/unit_test/pp/fusion_instability
 
 /datum/unit_test/pp/fusion_instability/run_pp()
@@ -861,7 +862,14 @@
 	TEST_ASSERT(pp_close(F.percent_unstable, 0.01, 0.0001), "100 instability on a size-1 field is 1%: [F.percent_unstable]")
 	TEST_ASSERT_EQUAL(F.tick_instability, 0, "and the tick's count is spent")
 	F.check_instability()
-	TEST_ASSERT(pp_close(F.percent_unstable, 0.01, 0.0001), "a calm step's bleed is rand(0.01, 0.03), which rounds to 0: it stays: [F.percent_unstable]")
+	TEST_ASSERT_EQUAL(F.percent_unstable, 0, "a calm step bleeds at least 0.01, so 1% is gone, and it stops at 0: [F.percent_unstable]")
+	F.check_instability()
+	TEST_ASSERT_EQUAL(F.percent_unstable, 0, "a calm step at 0 stays at 0: [F.percent_unstable]")
+	// The bleed's range, from 5% (under 10%, where a step may flare): 0.01 at least, under 0.03.
+	for(var/sample in 1 to 20)
+		F.percent_unstable = 0.05
+		F.check_instability()
+		TEST_ASSERT(F.percent_unstable > 0.02 - 0.0001 && F.percent_unstable <= 0.04 + 0.0001, "a calm step from 5% bleeds 0.01 to 0.03: [F.percent_unstable]")
 	F.owned_core.Shutdown()
 
 /// The reaction table (rates per unit reacted): D+D 1 in, 2 out; D+He3 1 in, 5 out; D+T 1 in, 1 out, He3 product, 0.5 instability; D+Li 2 in,
