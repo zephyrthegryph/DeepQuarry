@@ -1,12 +1,13 @@
-/// The original single Authorize row stays visible without a card and never duplicates the emag route.
+/// The single Authorize row is hidden without a card (in the hidden view), and a held card or emag selects one route, never both.
 /datum/unit_test/hc_struct/shuttle_authorize_menu_parity
 /datum/unit_test/hc_struct/shuttle_authorize_menu_parity/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/obj/machinery/computer/shuttle/S = mach(/obj/machinery/computer/shuttle, tile(3, 2))
-	var/list/row = authorize_row(H, S, null)
-	TEST_ASSERT_EQUAL(row?["key"], "shuttle_authorize", "the missing-card menu uses the existing authorization op")
-	TEST_ASSERT(!row?["enabled"], "the empty-hand authorization is disabled")
-	TEST_ASSERT_EQUAL(row?["reason"], "needs a card", "the original missing-card refusal is exact")
+	// No card held: the authorization is a generic type match (a card), so the Menu hides it (FAILS_HIDDEN) and the emag route is not listed.
+	hidden_item_row(H, S, "shuttle_authorize")
+	for(var/list/menu_row as anything in op_menu(H, S, null))
+		TEST_ASSERT(menu_row["key"] != "shuttle_emag_launch", "an empty hand is not offered the emag launch")
+	var/list/row
 	var/obj/item/card/id/ID = allocate(/obj/item/card/id, tile(2, 2))
 	TEST_ASSERT(H.put_in_active_hand(ID), "the actor holds a real ID card")
 	row = authorize_row(H, S, ID)
