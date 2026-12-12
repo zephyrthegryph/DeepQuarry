@@ -616,7 +616,7 @@ GLOBAL_VAR(test_select_names)
 	/// Original config values set_config() changed, each boxed in a one-element
 	/// list (so a saved null is still a saved value); restored on destroy.
 	var/tmp/list/saved_configs
-	/// Rows list(target, PROC_REF, with) defer_cleanup() queued; run last-first on destroy.
+	/// The /datum/deferred_cleanup rows defer_cleanup() queued; run last-first on destroy.
 	var/tmp/list/deferred_cleanups
 
 /// A stable, deterministic seed for a test's own name: same input, same
@@ -749,11 +749,24 @@ GLOBAL_VAR(test_select_names)
 /// even if a TEST_ASSERT returned from Run() early or Run() runtimed. For cleanup that isn't a
 /// qdel(): releasing a site, unregistering from a global list. A null target calls a global proc.
 /datum/unit_test/proc/defer_cleanup(datum/target, proc_ref, ...)
-	var/list/with = length(args) > 2 ? args.Copy(3) : null
-	if(target)
-		LAZYADD(deferred_cleanups, list(list(target, proc_ref, with)))
-	else
-		LAZYADD(deferred_cleanups, list(list(src, TYPE_PROC_REF(/datum/unit_test, run_global_cleanup), list(proc_ref) + with)))
+	PROC_SLOT(proc_ref)
+	LAZYADD(deferred_cleanups, new /datum/deferred_cleanup(target, proc_ref, length(args) > 2 ? args.Copy(3) : list()))
+
+/// One defer_cleanup() call: target.proc_ref(with...), or the global proc_ref(with...) when there is no target.
+/datum/deferred_cleanup
+	var/datum/target
+	/// New()'s proc-ref slot.
+	var/proc_ref
+	var/list/with
+	var/global_call = FALSE as num
+
+/datum/deferred_cleanup/New(datum/target, proc_ref, list/with)
+	PROC_SLOT(proc_ref)
+	..()
+	src.target = target
+	src.proc_ref = proc_ref
+	src.with = with
+	global_call = isnull(target)
 
 /// Remembers the solid (floor) temperature of every turf within `radius` of `centre` and puts them back when the test ends (a deferred cleanup).
 /// A test that heats a floor with add_heat() leaves it hot for every later test that takes the same floor, and the floor's conduction then warms that
@@ -952,17 +965,16 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			else
 				D.set_var_by_name(name, row[name])
 
-/// A deferred cleanup that is a global proc taking no holder: defer_cleanup(null, GLOBAL_PROC_REF(x), args...).
-/datum/unit_test/proc/run_global_cleanup(proc_ref, ...)
-	call(proc_ref)(arglist(args.Copy(2)))
-
 /datum/unit_test/proc/run_deferred_cleanups()
 	var/list/pending = deferred_cleanups
 	deferred_cleanups = null
 	for(var/i in length(pending) to 1 step -1)
 		try
-			var/list/row = pending[i]
-			holder_call(row[1], row[2], row[3])
+			var/datum/deferred_cleanup/row = pending[i]
+			if(row.global_call)
+				PLANNED_CALL_GLOBAL(row.proc_ref)(arglist(row.with))
+			else if(!QDELETED(row.target))
+				PLANNED_CALL(row.target, row.proc_ref)(arglist(row.with))
 		catch(var/exception/e)
 			// Teardown runs after the test's result is logged: fail the run, not just the test.
 			log_world("::error::UNIT TEST CLEANUP RUNTIME: [type]: [e.name] at [e.file]:[e.line]")

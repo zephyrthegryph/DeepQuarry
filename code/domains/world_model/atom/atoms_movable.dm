@@ -625,6 +625,7 @@ ACTION(movable_impact, atom/hit_atom, datum/throwingdatum, FIXED, notice = /datu
 		T.hitby(src, throwingdatum)
 
 /atom/movable/proc/throw_at(atom/target, range, speed, mob/thrower, spin = TRUE as num, then = null, datum/then_owner = null, list/then_with = null) //If this returns FALSE then then_owner.then() will not be called.
+	PROC_SLOT(then)
 	. = TRUE
 	if (!target || speed <= 0 || QDELETED(src) || (target.z != src.z))
 		return FALSE

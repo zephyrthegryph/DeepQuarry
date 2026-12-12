@@ -43,7 +43,7 @@
 	var/source_name as text|null
 	/// When the support lapses (a cooldown; 0 = until removed).
 	COOLDOWN_DECLARE(expires_at)
-	/// Optional validity check (performer adjacent, machine powered...): a PROC_REF on the source, called as source.still_valid() (holder_call()).
+	/// Optional validity check (performer adjacent, machine powered...): a PROC_REF on the source (set_support()'s proc-ref slot), called as source.still_valid() (holder_call()).
 	var/still_valid
 
 
@@ -87,14 +87,17 @@ CAPABILITIES(/datum/body)
 /// A floor on `factor_id` from `source` for `duration` (0 = until removed or
 /// `still_valid` fails). Re-adding from the same source refreshes it.
 /datum/body/proc/add_support(datum/source, factor_id, floor, duration = 0 as num, still_valid)
+	PROC_SLOT(still_valid)
 	return set_support(source, factor_id, floor, null, duration, still_valid)
 
 /// A multiplier below 1 on `factor_id` from `source`: a restriction (a
 /// chokehold on the airway, a crushing grip on the chest).
 /datum/body/proc/add_restriction(datum/source, factor_id, multiplier, duration = 0 as num, still_valid)
+	PROC_SLOT(still_valid)
 	return set_support(source, factor_id, null, multiplier, duration, still_valid)
 
 /datum/body/proc/set_support(datum/source, factor_id, floor, multiplier, duration, still_valid)
+	PROC_SLOT(still_valid)
 	if(!physiology || !source)
 		return null
 	var/datum/body_support/S

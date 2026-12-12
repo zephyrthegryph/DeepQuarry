@@ -63,6 +63,7 @@ CAPABILITIES(/datum/experiment_handler)
 	start_experiment = null,
 	list/experiment_events
 )
+	PROC_SLOT(start_experiment)
 	. = ..()
 	if(!ismovable(new_owner))
 		log_runtime("experiment_handler: created for a non-movable ([new_owner]); discarded")

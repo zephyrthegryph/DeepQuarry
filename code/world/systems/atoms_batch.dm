@@ -59,8 +59,10 @@
 /datum/system/atoms
 	/// The frame currently initializing atoms, or null (no batch, or its frame is yielding).
 	var/tmp/datum/materialize_batch/active_batch
-	/// Test hook: when set to list(owner, PROC_REF), every chunk boundary suspends the frame and calls owner.proc(batch).
+	/// Test hook (set_batch_yield_probe()): when set to list(owner), every chunk boundary suspends the frame and calls owner.handler(batch).
 	var/tmp/list/batch_yield_probe
+	/// The probe's handler: set_batch_yield_probe()'s proc-ref slot.
+	var/tmp/batch_yield_handler
 
 
 /// Opens a frame for one InitializeAtoms() call and makes it the active one.
@@ -114,6 +116,12 @@
 	batch_suspend(batch)
 	batch_resume(batch)
 
+/// Test hook: every chunk boundary suspends the frame and calls owner.handler(batch); a null owner clears it.
+/datum/system/atoms/proc/set_batch_yield_probe(datum/owner, handler)
+	PROC_SLOT(handler)
+	batch_yield_probe = owner ? list(owner) : null
+	batch_yield_handler = handler
+
 /// Suspends a frame at a chunk boundary: while it is suspended no frame is active (rule 5 above).
 /datum/system/atoms/proc/batch_suspend(datum/materialize_batch/batch)
 	var/list/probe = batch_yield_probe
@@ -123,7 +131,7 @@
 	active_batch = null
 	clear_tracked_initalize(batch.source)
 	if(probe)
-		holder_call(probe[1], probe[2], list(batch))
+		holder_call(probe[1], batch_yield_handler, list(batch))
 
 /// Resumes a suspended frame.
 /datum/system/atoms/proc/batch_resume(datum/materialize_batch/batch)

@@ -502,6 +502,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 // character button) wrap a series of update_preference calls in this so disk writes
 // coalesce. Pass the owner, a PROC_REF on it and its arguments: update_many(src, PROC_REF(my_proc), list(arg1, arg2, ...)).
 /datum/preferences/proc/update_many(datum/owner, handler, list/with = null)
+	PROC_SLOT(handler)
 	begin_update_batch()
 	holder_call(owner, handler, with)
 	end_update_batch()

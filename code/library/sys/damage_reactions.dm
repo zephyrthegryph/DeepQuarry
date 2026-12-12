@@ -83,26 +83,28 @@ GLOBAL_LIST_EMPTY(projectile_hits)
 /datum/capability/reflects
 	/// Projectile type paths, or the obj damage types BRUTE / BURN.
 	var/list/kinds
-	/// Percent: a number, or a PROC_REF of a holder proc answering it (a legacy REFLECTS() may name a var).
+	/// Percent.
 	var/chance = 100 as num
+	/// A holder proc answering the percent in place of `chance` (reflects()'s proc-ref slot), or null.
+	var/chance_proc
 
-/// Projectiles matching `kinds` (projectile type paths, or BRUTE / BURN) bounce with `chance` percent (a number, or
-/// a PROC_REF of a holder proc answering it).
-/proc/reflects(list/kinds, chance = 100 as num)
+/// Projectiles matching `kinds` (projectile type paths, or BRUTE / BURN) bounce with `chance` percent, or with what the holder proc
+/// `chance_proc` (PROC_REF(x)) answers.
+/proc/reflects(list/kinds, chance = 100 as num, chance_proc = null)
+	PROC_SLOT(chance_proc)
 	if(!islist(kinds))
 		CRASH("reflects(): kinds must be a list of projectile types or BRUTE / BURN")
 	var/datum/capability/reflects/C = new
 	C.kinds = kinds.Copy()
 	C.chance = chance
+	C.chance_proc = chance_proc
 	return C
 
 /// The holder's reflect chance now.
 /datum/capability/reflects/proc/chance_for(atom/holder)
-	if(isnum(chance))
-		return chance
-	if(hascall(holder, chance))
-		return holder_call(holder, chance)
-	return lifecycle_decl_value(holder, chance) // legacy REFLECTS(..., "var_name")
+	if(chance_proc)
+		return holder_call(holder, chance_proc)
+	return chance
 
 /// Bounces `P` back towards where it came from if this atom reflects it (reflects()). Returns TRUE
 /// when it did (the caller returns PROJECTILE_CONTINUE: the round keeps flying).

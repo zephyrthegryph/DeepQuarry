@@ -189,7 +189,7 @@ CAPABILITIES(/datum/chatmessage)
 	if(!VERB_SHOULD_YIELD)
 		return finish_image_generation(msgwidth, mheight, target, owner, complete_text, lifespan)
 
-	finish_queued = SSrunechat.enqueue(src, PROC_REF(finish_image_generation), list(msgwidth, mheight, target, owner, complete_text, lifespan))
+	finish_queued = SSrunechat.enqueue(src, list(msgwidth, mheight, target, owner, complete_text, lifespan))
 
 /datum/chatmessage/proc/finish_image_generation(msgwidth, mheight, atom/target, mob/owner, complete_text, lifespan)
 	finish_queued = null

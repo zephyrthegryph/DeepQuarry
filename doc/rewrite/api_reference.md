@@ -500,7 +500,7 @@ Notes: placements live on the thing (`movable_misc` lazy state `grid_cell`, `gri
 
 #### `rel_set`, `rel_add`, `rel_remove`, `rel_clear`, `rel_take`, `rel_move`
 Need: the one write verb set for declared relations; each dispatches on the declared kind (ref, owned, weak, shared).
-Defined: `code/engine/declare/relations.dm:360`, `rel_add` at `code/engine/declare/relations.dm:390`
+Defined: `code/engine/declare/relations.dm:404`, `rel_add` at `code/engine/declare/relations.dm:434`
 Example: `rel_set(src, nameof(focused_obj), req_thing)`, `code/content/admin/access_viewer.dm:81`
 Replaces / bans: `own_set` accessors.
 Notes: a raw write to a declared relation var skips the reverse index and the teardown. Many holders onto one target (a pipeline taking its pipes) is `rel_set_many(holders, var_name, target)` (`code/engine/refs/views.dm:314`): what one `rel_set()` per holder leaves, with the partner list's membership read once, one append and one announcement of the partner var.

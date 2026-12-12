@@ -171,19 +171,20 @@ GLOBAL_VAR(refuse_capture)
 
 /**
  * Calls a holder proc ref with the arguments in `with` (the shape of after(owner, delay, PROC_REF, with = ...)): a type proc of
- * `holder` (call(holder, proc_ref)(with...)), or a global proc that takes the holder as its first argument (call(proc_ref)(holder, with...)).
- * Nothing is called, and null returned, when `holder` is gone. The proc is a PROC_REF()/TYPE_PROC_REF()/GLOBAL_PROC_REF() (or one stored
- * from them), never a string literal. Capability handlers, name procs and
+ * `holder` (holder.proc_ref(with...)), or a global proc that takes the holder as its first argument (proc_ref(holder, with...)).
+ * Nothing is called, and null returned, when `holder` is gone. `proc_ref` is a proc-ref slot (the proc_slots lint): a PROC_REF()/TYPE_PROC_REF()/
+ * GLOBAL_PROC_REF() literal, a caller's own slot or a slot field, so the call is planned. Capability handlers, name procs and
  * predicates are global procs of that form rather than procs on /atom: BYOND gives every type a slot for every
  * proc it inherits, so a proc declared on /atom costs each of the ~22k atom types memory (about 0.55 MB a proc),
  * while a global proc costs one entry. dispatch_call() passes a global handler the holder as `holder`.
  */
 /proc/holder_call(datum/holder, proc_ref, list/with = null)
+	PROC_SLOT(proc_ref)
 	if(QDELETED(holder))
 		return null
 	if(IS_GLOBAL_PROC_REF(proc_ref))
-		var/list/call_args = list(holder)
-		if(with)
-			call_args += with
-		return call(proc_ref)(arglist(call_args))
-	return call_named_list(holder, proc_ref, with || list())
+		with = list(holder) + (with || list()) // a global handler takes the holder first
+		return PLANNED_CALL_GLOBAL(proc_ref)(arglist(with))
+	if(!with)
+		with = list()
+	return PLANNED_CALL(holder, proc_ref)(arglist(with))

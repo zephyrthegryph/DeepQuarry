@@ -222,7 +222,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 		return 1
 	var/handler = proc_value_handler(value)
 	if(handler)
-		value = holder_call(holder, handler)
+		value = call_named(holder, handler) // a proc_value() leaf of the declaration
 	else if(islist(value))
 		var/sum = 0
 		for(var/part in value)
@@ -239,7 +239,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 	var/value = data[id]
 	var/handler = proc_value_handler(value)
 	if(handler)
-		return holder_call(holder, handler)
+		return call_named(holder, handler) // a proc_value() leaf of the declaration
 	if(istext(value))
 		return holder.get_var_by_name(value)
 	return value

@@ -50,6 +50,11 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 	return act ? activation_data(act) : null
 
 /// The mixture the holder's watch is on now.
+/// The watched mixture changed: the holder's `changed` runs.
+/datum/capability/lib/gas_watch/proc/heard(atom/holder)
+	if(changed)
+		holder_call(holder, changed) // `changed`: a callback field
+
 /datum/capability/lib/gas_watch/proc/mixture_of(atom/holder)
 	return gas_air_of(holder, air)
 
@@ -84,8 +89,7 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 	if(!target || QDELETED(target))
 		return
 	var/datum/capability/lib/gas_watch/def = cap_of(target, CAP_GAS_WATCH)
-	if(def?.changed)
-		holder_call(target, def.changed, list())
+	def?.heard(target)
 
 /// The CH_BIT() mask of the gas channels a GAS_DEPENDENCY_* mask names.
 /proc/gas_dependency_channels(mask)

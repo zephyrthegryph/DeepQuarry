@@ -1,7 +1,8 @@
 //! Callback fields of capability definitions (runtime/docs/typed_contracts.md section 10): a capability's parameter that names a proc of its
 //! holder (`fabricator(build_time = PROC_REF(design_build_time))`), read as the name of a guarded call (`call_named(M, build_time, D)`).
 //!
-//! A field is a callback field when the capability's own procs pass it as the name of `call_named()` / `call_named_list()`, and every
+//! A field is a callback field when the capability's own procs pass it as the name of `call_named()` / `call_named_list()` or as the proc
+//! of `holder_call()` (a planned call whose slot a callback field proves), and every
 //! value the program gives it is a proc reference or null: each call of the capability's constructor (the generated `/proc/<cap>(...)`
 //! whose body is `return cap_construct(KEY, /datum/capability/T, list(<its parameters>), ...)`) passes `PROC_REF(x)` or nothing for it, no
 //! type overrides its initial value, and nothing assigns it. Its names are then the closed set of those references. The by-name boundary
@@ -147,9 +148,10 @@ pub fn callback_fields(sem: &Sem) -> CallbackFields {
                     }
                     let Some(owner) = &owner else { return };
                     if let Some((n, args)) = super::ast::as_call(e) {
-                        // The name of a guarded call, or the handler of a then() / adjusts_with() part (a proc-ref slot of its own).
+                        // The name of a guarded call, or the handler of a then() / adjusts_with() part or of holder_call() (a proc-ref slot
+                        // of its own).
                         let at = match n {
-                            "call_named" | "call_named_list" => Some(1),
+                            "call_named" | "call_named_list" | "holder_call" => Some(1),
                             "then" | "adjusts_with" => Some(0),
                             _ => None,
                         };

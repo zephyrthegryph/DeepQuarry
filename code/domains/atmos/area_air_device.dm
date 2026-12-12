@@ -130,11 +130,15 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	for(var/key in def.commands)
 		var/value = data[key]
 		if(!isnull(value))
-			holder_call(holder, def.commands[key], list(value, key))
+			call_named_list(holder, def.commands[key], list(value, key)) // a table of the device's procs, keyed by command
 	if(!isnull(data["init"]))
 		holder.name = data["init"]
 		return
 	area_air_status_soon(holder)
+
+/// The device's status fields: its `status` proc's answer, or none.
+/datum/capability/lib/area_air_device/proc/status_fields(obj/holder)
+	return status ? holder_call(holder, status) : list() // `status`: a callback field
 
 /// The device reports its status in 0.2 seconds (a burst of commands answers once); `spread`: at a random moment within AREA_AIR_REPORT_SPREAD.
 /proc/area_air_status_soon(obj/holder, spread = FALSE as num)
@@ -146,7 +150,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	var/datum/cap_data/area_air_device/data = area_air_data(holder)
 	if(QDELETED(holder) || !def || !data)
 		return
-	var/list/fields = def.status ? holder_call(holder, def.status) : list()
+	var/list/fields = def.status_fields(holder)
 	if(!islist(fields))
 		fields = list()
 	var/tag = holder.get_var_by_name(def.tag_var)
