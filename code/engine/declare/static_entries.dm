@@ -93,7 +93,21 @@ DECLARE_SHARED_CACHE(static_tables, GLOBAL_PROC_REF(static_table_build), SC_NEVE
 		return known || null
 	var/datum/centry/C = static_find(T, kind)
 	var/datum/entry_engine/engine = C && entry_engine_for(kind)
-	var/made = engine ? engine.static_build(T, C) : null
+	// The first use builds the type's shared declaration (a loot table's owned rows are rel_set() on the new datum): construction of data
+	// nothing has read yet, not a write of the condition or output that happened to ask first, so the purity guard does not count it.
+	var/pure_depth = GLOB.op_pure_depth
+	var/derived_depth = GLOB.derived_evaluating
+	GLOB.op_pure_depth = 0
+	GLOB.derived_evaluating = 0
+	var/made
+	try
+		made = engine ? engine.static_build(T, C) : null
+	catch(var/exception/fault)
+		GLOB.op_pure_depth = pure_depth
+		GLOB.derived_evaluating = derived_depth
+		throw fault
+	GLOB.op_pure_depth = pure_depth
+	GLOB.derived_evaluating = derived_depth
 	LAZYSET(T.static_built, kind, made || FALSE)
 	return made
 
