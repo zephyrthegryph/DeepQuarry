@@ -100,11 +100,6 @@ test('engineering diagnostics presents operating energy and independent installe
                   ),
                 );
               }
-              if (url.startsWith('highlight.js/')) {
-                return pathToFileURL(
-                  Bun.resolveSync(url, resolve(import.meta.dir, '..')),
-                );
-              }
               return url.startsWith('~')
                 ? pathToFileURL(Bun.resolveSync(url.slice(1), import.meta.dir))
                 : null;
