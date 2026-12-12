@@ -175,13 +175,6 @@
 	TEST_ASSERT_NOTNULL(sky, "get_skybox() built nothing for the test z-level")
 	TEST_ASSERT_EQUAL(SSskybox.get_skybox(z), sky, "get_skybox() did not cache the skybox")
 
-/// A callable a test can queue as a runechat message: counts its runs.
-/datum/runechat_probe
-	var/runs = 0
-
-/datum/runechat_probe/proc/finish()
-	runs++
-
 /// Runechat: delivered every tick during the game, parked while the queue is empty, woken by a queued message, and a
 /// message that went away first is dropped.
 /datum/unit_test/system_runechat
@@ -191,20 +184,20 @@
 	var/datum/work_item/W = assert_work_declared(SSrunechat, nameof(/datum/system/runechat/proc/deliver_messages), 1, LANE_SIMULATION)
 	TEST_ASSERT_EQUAL(SSrunechat.periodic_runlevels, RUNLEVEL_GAME | RUNLEVEL_POSTGAME, "runechat delivers outside the game")
 	TEST_ASSERT_EQUAL(SSrunechat.deliver_messages(0), STEP_PARK, "an empty runechat queue must park")
-	var/datum/runechat_probe/probe = new
+	var/datum/chatmessage/fixture_runechat_probe/probe = new
 	W.parked = TRUE
-	var/list/message = SSrunechat.enqueue(probe, TYPE_PROC_REF(/datum/runechat_probe, finish))
+	var/list/message = SSrunechat.enqueue(probe, list(1))
 	TEST_ASSERT(!W.parked, "enqueue() did not wake the parked item")
 	SSrunechat.dequeue(message)
 	TEST_ASSERT_EQUAL(length(SSrunechat.vars["message_queue"]), 0, "dequeue() left the message queued")
-	SSrunechat.enqueue(message[1], message[2], message[3])
+	SSrunechat.enqueue(message[1], message[2])
 	var/result = SSrunechat.deliver_messages(0)
 	for(var/i in 1 to 20)
 		if(result != STEP_YIELD)
 			break
 		result = SSrunechat.deliver_messages(0)
 	TEST_ASSERT_EQUAL(result, STEP_PARK, "a drained queue must park the item")
-	TEST_ASSERT_EQUAL(probe.runs, 1, "the queued message was not delivered once")
+	TEST_ASSERT_EQUAL(length(probe.order), 1, "the queued message was not delivered once")
 	W.parked = FALSE
 	qdel(probe)
 
