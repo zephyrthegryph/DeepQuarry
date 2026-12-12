@@ -44,9 +44,9 @@ CAPABILITIES(/obj/item/uav)
 	configure(atom_rules(light_system = MOVABLE_LIGHT_DIRECTIONAL))
 	configure(movable_motion(cone_y = 5))
 	setup(PROC_REF(prepare_ion_trail))
-	look_glow(GLOW(4, 4, null), when = PROC_REF(is_flying)) // it lights while it flies, whatever put it in that state
+	look_glow(GLOW(4, 4, null), when_proc = PROC_REF(is_flying)) // it lights while it flies, whatever put it in that state
 	ref_many(nameof(masters), /mob)
-	every(2 SECONDS, then(PROC_REF(uav_step)), when = PROC_REF(is_flying))
+	every(2 SECONDS, then(PROC_REF(uav_step)), when_proc = PROC_REF(is_flying))
 	owns_one(nameof(cell), /obj/item/cell, starts = nameof(cell_type))
 	owns_one(nameof(ion_trail), /datum/effect/effect/system/ion_trail_follow, starts = /datum/effect/effect/system/ion_trail_follow)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), needs(req(PROC_REF(has_cell), silent = TRUE)), wait(3 SECONDS), then(PROC_REF(screwdriver_used)))
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/uav)
 	op("repack", ai(), wait(10 SECONDS), then(PROC_REF(repacked)))
 	// the old attack_hand: on the floor, a radial of what to do with it (elsewhere the click declines to the ordinary hand)
 	op("handle", hand(), label("Handle"),
-		asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(handle_options)), "radial" = TRUE, "autopick_single_option" = TRUE, "timeout" = 0), when = PROC_REF(uav_on_floor)),
+		asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(handle_options)), "radial" = TRUE, "autopick_single_option" = TRUE, "timeout" = 0), when_proc = PROC_REF(uav_on_floor)),
 		then(PROC_REF(option_chosen)))
 	// the old attackby: a pairing computer pairs it, a cell goes in
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))

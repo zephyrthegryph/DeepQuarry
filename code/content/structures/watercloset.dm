@@ -62,12 +62,12 @@ CAPABILITIES(/obj/structure/toilet)
 	rolls(nameof(open), range_of(0, 1))   // the lid starts up or down
 	// the old attack_hand: slam the swirlie victim, loot the cistern (a person may take the teleplumbing crystal from an empty one, after a yes), or the lid
 	op("use", hand(), label("Use"),
-		asks(/datum/prompt/yes_no, fields = list("title" = "Toilet Crystal", "question" = "You see a glimmering crystal attached to parts of the toilet's components... Do you want to take it?", "yes_text" = "Take it!", "no_text" = "Leave it.", "timeout" = 0), step = "crystal", when = PROC_REF(offers_crystal)),
+		asks(/datum/prompt/yes_no, fields = list("title" = "Toilet Crystal", "question" = "You see a glimmering crystal attached to parts of the toilet's components... Do you want to take it?", "yes_text" = "Take it!", "no_text" = "Leave it.", "timeout" = 0), step = "crystal", when_proc = PROC_REF(offers_crystal)),
 		then(PROC_REF(interaction_hand)))
 	// the old attack_ai: the hand's Use for a silicon, except a cyborg that is remote viewing or has no player
 	op("silicon_use", remote(), label("Use"), needs(any_of(req_actor_kind(/mob/living/silicon/robot, not = TRUE, because = /datum/msg/req_silent), req(PROC_REF(silicon_at_hand), silent = TRUE))), then(PROC_REF(interaction_hand)))
-	op("swirlie", item(/obj/item/grab), label("Give a swirlie"), priority(OP_PRIORITY_DEFAULT), when(PROC_REF(swirlie_possible)), starts(PROC_REF(swirlie_started)), begins(PROC_REF(swirlie_begins)), wait(3 SECONDS), then(PROC_REF(swirlie_done)))
-	op("insert_crystal", item(/obj/item/bluespace_crystal), label("Insert"), priority(OP_PRIORITY_DEFAULT), when(PROC_REF(crystal_slot_free)), begins(MSG(toilet/inserting_crystal)), wait(2 SECONDS), then(PROC_REF(crystal_inserted)))
+	op("swirlie", item(/obj/item/grab), label("Give a swirlie"), priority(OP_PRIORITY_DEFAULT), when_proc(PROC_REF(swirlie_possible)), starts(PROC_REF(swirlie_started)), begins(PROC_REF(swirlie_begins)), wait(3 SECONDS), then(PROC_REF(swirlie_done)))
+	op("insert_crystal", item(/obj/item/bluespace_crystal), label("Insert"), priority(OP_PRIORITY_DEFAULT), when_proc(PROC_REF(crystal_slot_free)), begins(MSG(toilet/inserting_crystal)), wait(2 SECONDS), then(PROC_REF(crystal_inserted)))
 	op("replace_bin", item(/obj/item/stock_parts/matter_bin), label("Replace the bin"), priority(OP_PRIORITY_DEFAULT), when(nameof(cistern)), begins(PROC_REF(bin_begins)), wait(2 SECONDS), then(PROC_REF(bin_replaced)))
 	op("item", item(/obj/item), label("Use"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), then(PROC_REF(interaction_item)))
 	op("item_cyborg", item(/obj/item), label("Use"), when(req_actor_kind(/mob/living/silicon/robot)), then(PROC_REF(interaction_item_cyborg)))
@@ -1327,7 +1327,7 @@ CAPABILITIES(/obj/structure/biowaste_tank)
 	owns_one(nameof(muffinmonster), /mob/living/simple_mob/vore/aggressive/corrupthound/muffinmonster, starts = /mob/living/simple_mob/vore/aggressive/corrupthound/muffinmonster)
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE)
 	op("eject", hand(), label("Use"),
-		asks(/datum/prompt/choice, fields = list("title" = "Item Retrieval Console", "question" = "It appears the machine has caught some items in the lost-and-found filter system. Would you like to eject something?", "choices" = computed(PROC_REF(caught_items)), "timeout" = 0), when = PROC_REF(has_caught)),
+		asks(/datum/prompt/choice, fields = list("title" = "Item Retrieval Console", "question" = "It appears the machine has caught some items in the lost-and-found filter system. Would you like to eject something?", "choices" = computed(PROC_REF(caught_items)), "timeout" = 0), when_proc = PROC_REF(has_caught)),
 		then(PROC_REF(eject_chosen)))
 
 /// The sequencer shorts the grinder's safety: a muffin monster at work is let out.

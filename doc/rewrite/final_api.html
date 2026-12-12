@@ -438,7 +438,7 @@ CAPABILITIES(/obj/machinery/space_heater)                              <span cla
 	when(nameof(pumping), heat_pump(HEAT_AIR, HEAT_AMBIENT, nameof(heating_power), nameof(set_temperature), HEAT_PUMP_BOTH, TRUE))
 
 CAPABILITIES(/obj/machinery/atmospherics/pipe/simple/heat_exchanging)  <span class="c">// radiates to space through its surface</span>
-	when(PROC_REF(he_pipe_in_space), heat_link(HEAT_PORT(1), HEAT_SKY(HE_PIPE_SKY_TEMPERATURE), 0, 1, nameof(surface)))
+	when_proc(PROC_REF(he_pipe_in_space), heat_link(HEAT_PORT(1), HEAT_SKY(HE_PIPE_SKY_TEMPERATURE), 0, 1, nameof(surface)))
 
 /obj/machinery/power/generator/machine_step()                         <span class="c">// a TEG: one engine pass on the gas its circulators moved</span>
 	last_thermal_gen = heat_engine_once(air1, air2, thermal_efficiency)</code></pre>
@@ -1056,7 +1056,7 @@ granted(E, what)</div>
 
   <h3>Conditional entries</h3>
   <div class="sig">when(condition, entries...)        <span class="c">// an activation whose scope is the condition and whose source is the holder's type</span></div>
-  <div class="prose"><p>The condition's reads are generated, so the framework applies and removes the entries itself, and no code calls a "changed" proc. Species, preferences, worn items and modes all use this: <code>when(PROC_REF(spont_vore_on), spontaneous_vore())</code>, <code>when(EMAG_EMAGGED, emagged_menu())</code>. What happens when the condition flips follows the consistency rule of <a href="#change">section 7</a>: a stat contribution inside it is gated by the condition, which is one of the stat's inputs, so the stat is correct before the setter that flipped the condition returns; hooks, observes and outputs inside it attach and detach at the drain, and an op inside it is checked when resolution reads it.</p>
+  <div class="prose"><p>The condition's reads are generated, so the framework applies and removes the entries itself, and no code calls a "changed" proc. Species, preferences, worn items and modes all use this: <code>when_proc(PROC_REF(spont_vore_on), spontaneous_vore())</code>, <code>when(EMAG_EMAGGED, emagged_menu())</code>. What happens when the condition flips follows the consistency rule of <a href="#change">section 7</a>: a stat contribution inside it is gated by the condition, which is one of the stat's inputs, so the stat is correct before the setter that flipped the condition returns; hooks, observes and outputs inside it attach and detach at the drain, and an op inside it is checked when resolution reads it.</p>
     <p>Wrapping only ops, <code>when(cond, op(...), op(...))</code> means the same as putting <code>when(cond)</code> on each op: they exist only while the condition holds. Both compile to one applicability check evaluated when resolution reads it, so nothing is attached or detached at runtime (<a href="#parts">section 9</a>).</p></div>
 
   <h3>Domain APIs over stats and grants</h3>
@@ -1356,7 +1356,7 @@ M.set_active_power_usage(x)                                          <span class
 mob_movement(...) · mob_senses(...) · mob_kind(...)                                   <span class="c">// /mob trait blocks</span>
 set_trait(E, ENTRY_X, "field", v)        <span class="c">// copy-on-write; publishes the trait's key; VV and the map loader route here</span>
 profile(nameof(appearance), /datum/record/appearance)        <span class="c">// identity and preferences; records hold data fields only</span>
-hud_element(nameof(x), /atom/movable/screen/y, when = PROC_REF(z)) · hud_of(M)?.x    <span class="c">// /datum/hud, owned while a client is attached</span>
+hud_element(nameof(x), /atom/movable/screen/y, when_proc = PROC_REF(z)) · hud_of(M)?.x    <span class="c">// /datum/hud, owned while a client is attached</span>
 sparse(type, nameof(x), type = T) · sparse_get(A, x) · sparse_set(A, x, v)          <span class="c">// rare per-instance state, one lazy list</span>
 cooldowns(a, b, ...) · cooldown_ready(M, a) · cooldown_start(M, a, dur)            <span class="c">// one lazy list; no COOLDOWN_DECLARE on a base type</span>
 configure(light_glow(range =, power =, color =)) · set_glow(A, GLOW(r, p, c)) · glow_of(A).range   <span class="c">// the light: a trait, light_on gates it</span></div>
@@ -1899,7 +1899,7 @@ act_done(F)                      <span class="c">// ends it ACT_COMMITTED, publi
   <div class="prose">
     <p><strong>An op takes several bindings</strong>, and every binding runs the same Match, Require, Wait and Do. <code>op(key, inputs(hand(), ui_act()), parts...)</code> declares them together; <code>extend(key, binds(ui_act()))</code> adds one to an inherited op; <code>extend(key, inputs(...))</code> replaces the whole set. A window button and a click on the same op therefore have the same requirements, waits, costs, notice and log, and a test pins that (<a href="#phase1">section 19</a>). A physical binding is also what <code>perform_intent()</code> and a controller's <code>ORIGIN_AI</code> go through, so <code>ai()</code> is written only for an op that has no physical binding and that a controller may call by key (an ability an AI uses, say).</p>
     <p>Select parts change one column. <code>origin(mask)</code>, <code>reach(policy)</code>, <code>by(affordances)</code> and <code>authority(mask)</code> each replace what the binding implies (<code>by(AFF_MANIPULATE | AFF_CONTROL)</code>; <code>reach(REACH_INSIDE)</code>); without them every set comes from the binding. <code>stance(S...)</code> is sugar for <code>when(req_stance(S...))</code> and <code>hostile()</code> for <code>answers(INTENT_ATTACK)</code>. <code>gesture(G)</code> pins a raw gesture and is rare.</p>
-    <p><strong>Reach lives on the provider, in tiles.</strong> <code>at_target()</code> takes no range. A provider says how far it reaches, what it adds, what it can carry and under what authority. <code>provides(..., reach = n)</code> is a number of tiles: a hand 1, a spear 2, <code>TK_RANGE</code>, the design name of today's <code>TK_MAXRANGE</code> (15 tiles), and <code>BORG_INTERFACE_REACH</code> (7 tiles, the view range), which a silicon's interface offers only to a <code>remote()</code> op that narrows itself to <code>reach(REACH_ADJACENT)</code>. A provider with no <code>reach =</code> supplies no tile reach, and serves only ops whose reach policy needs none (<code>REACH_RANGE(n)</code>, which brings its own range, <code>REACH_VIEW</code>, <code>REACH_ANY</code>, <code>REACH_INSIDE</code>): the AI's interface is <code>provides(AFF_CONTROL, authority = AUTH_REMOTE_ACCESS)</code>. <code>REACH_ANY</code> is a policy that an op names, never a value of <code>reach =</code>. <strong>There is no hand provider on <code>/mob/living</code>.</strong> A species with hands grants it, as <code>hands()</code> in its <code>SPECIES_CAPABILITIES</code> (<code>hands()</code> is <code>provides(AFF_MANIPULATE | AFF_ATTACK | AFF_HOLD, reach = 1)</code>, and <code>species_capabilities()</code> grants it while the mob's species names that species), and a mob with no species declares its own providers: a carp's bite (<code>natural_weapon</code>), a borg's modules and interface, the AI's <code>remote</code> control. A borg, an AI or a carp therefore has no hand ops unless something gives it <code>AFF_MANIPULATE</code>, and a gripper or a telekinesis mutation does. A restraint is not the provider's business: the implicit <code>req_capable()</code> refuses with the restraint's reason. A lost limb is: <code>hands()</code> is gated by a condition over the body (<code>when(PROC_REF(has_working_hand), provides(...))</code>), so when the last working hand goes the provider detaches, the actor's provider set generation bumps, and hand ops stop being candidates ("You can't do that without hands."). A borg's selected module counts as its held item, and what a gripper carries is <code>A.held</code>, with the gripper as the provider. A module provides the affordances it declares: an item with <code>tool_quality(Q)</code> provides <code>AFF_TOOL_&lt;Q&gt;</code>, so a borg's welder module does the welder's tool ops and, having declared no <code>AFF_MANIPULATE</code>, none of the hand ops.</p>
+    <p><strong>Reach lives on the provider, in tiles.</strong> <code>at_target()</code> takes no range. A provider says how far it reaches, what it adds, what it can carry and under what authority. <code>provides(..., reach = n)</code> is a number of tiles: a hand 1, a spear 2, <code>TK_RANGE</code>, the design name of today's <code>TK_MAXRANGE</code> (15 tiles), and <code>BORG_INTERFACE_REACH</code> (7 tiles, the view range), which a silicon's interface offers only to a <code>remote()</code> op that narrows itself to <code>reach(REACH_ADJACENT)</code>. A provider with no <code>reach =</code> supplies no tile reach, and serves only ops whose reach policy needs none (<code>REACH_RANGE(n)</code>, which brings its own range, <code>REACH_VIEW</code>, <code>REACH_ANY</code>, <code>REACH_INSIDE</code>): the AI's interface is <code>provides(AFF_CONTROL, authority = AUTH_REMOTE_ACCESS)</code>. <code>REACH_ANY</code> is a policy that an op names, never a value of <code>reach =</code>. <strong>There is no hand provider on <code>/mob/living</code>.</strong> A species with hands grants it, as <code>hands()</code> in its <code>SPECIES_CAPABILITIES</code> (<code>hands()</code> is <code>provides(AFF_MANIPULATE | AFF_ATTACK | AFF_HOLD, reach = 1)</code>, and <code>species_capabilities()</code> grants it while the mob's species names that species), and a mob with no species declares its own providers: a carp's bite (<code>natural_weapon</code>), a borg's modules and interface, the AI's <code>remote</code> control. A borg, an AI or a carp therefore has no hand ops unless something gives it <code>AFF_MANIPULATE</code>, and a gripper or a telekinesis mutation does. A restraint is not the provider's business: the implicit <code>req_capable()</code> refuses with the restraint's reason. A lost limb is: <code>hands()</code> is gated by a condition over the body (<code>when_proc(PROC_REF(has_working_hand), provides(...))</code>), so when the last working hand goes the provider detaches, the actor's provider set generation bumps, and hand ops stop being candidates ("You can't do that without hands."). A borg's selected module counts as its held item, and what a gripper carries is <code>A.held</code>, with the gripper as the provider. A module provides the affordances it declares: an item with <code>tool_quality(Q)</code> provides <code>AFF_TOOL_&lt;Q&gt;</code>, so a borg's welder module does the welder's tool ops and, having declared no <code>AFF_MANIPULATE</code>, none of the hand ops.</p>
     <p><strong>Which provider performs an op.</strong> When several providers give the affordance an op accepts and reach the target, the held item's provider comes first, then the actor's hand (the provider its species grants), then any other provider by the shortest reach that reaches. That is the provider in <code>A.provider</code>. Telekinesis is therefore used only when nothing nearer reaches.</p>
     <p><strong>Telekinesis.</strong> Telekinesis is a provider of <code>AFF_MANIPULATE</code> with a reach of <code>TK_RANGE</code> tiles and <code>line_of_sight = TRUE</code>, so it can do any hand op on a target it can see within range: open a door, press a button, take an item off a table, pull a cell from an open APC. Everything else still applies. It provides no tool or attack affordances, so tool ops and attacks need the real thing. Compartments still gate it (a closed or locked cover keeps the bay unexposed), and every requirement still runs (a locked APC refuses with its reason). An op that means body contact (a grab, CPR, a surgery step) says <code>reach(REACH_RANGE(1))</code>.</p>
   </div>
@@ -2399,10 +2399,10 @@ extend(/datum/act/insert, needs(req(PROC_REF(takes_only_cells), because = MSG(sl
 extend(/datum/act/hit/blob, instead(cuts_all_wires(), sets(PANEL_OPEN, TRUE), order = ORDER_EARLY))
 
 <span class="c">// Take over with a gate and a chance: a mirror reflects some projectiles.</span>
-extend(/datum/act/hit/projectile, instead(when(PROC_REF(mirror_ready)), chance(30), then(PROC_REF(reflect))))
+extend(/datum/act/hit/projectile, instead(when_proc(PROC_REF(mirror_ready)), chance(30), then(PROC_REF(reflect))))
 
 <span class="c">// Modify: ablative armour takes a third off, with no re-entry. field is a typed field of the action.</span>
-extend(/datum/act/hit/projectile, adjusts_with(PROC_REF(soften), when = PROC_REF(shield_up)))   <span class="c">// soften(A) scales A.packet.amount by 0.67</span></code></pre>
+extend(/datum/act/hit/projectile, adjusts_with(PROC_REF(soften), when_proc = PROC_REF(shield_up)))   <span class="c">// soften(A) scales A.packet.amount by 0.67</span></code></pre>
   <div class="prose">
     <ul>
       <li><strong>Candidates.</strong> The hooks and ops that apply to an action are the target's type table plus every activation on it (grants, <code>while_slotted</code>, species, traits), with the same precedence as ops. A mirror worn on the wearer is a granted capability, so its hooks reach hits on the wearer. Where several activations of one capability are present, its stacking policy (<code>STACK</code>, <code>UNIQUE</code> or <code>BEST(param)</code>, <a href="#caps">section 11</a>) decides which of them run.</li>
@@ -3028,7 +3028,7 @@ request(src, /datum/prompt/yes_no/ghost_role, then(PROC_REF(role_answered)), val
     <ol>
       <li><strong>Requirements:</strong> immunities and godmode, as stats.</li>
       <li><strong>Takeovers:</strong> <code>extend(/datum/act/hit/x, instead(parts..., order = ORDER_EARLY | ORDER_NORMAL | ORDER_LATE))</code>: a shield that absorbs the hit whole, a mirror, the APC's blob rip. <code>chance()</code> inside means "takes over with this probability". A taken-over hit stops here and ends <code>ACT_REPLACED</code>: its notice goes only to listeners that asked for replaced hits.</li>
-      <li><strong>Adjustments:</strong> <code>extend(/datum/act/hit/x, adjusts_with(PROC_REF(soften), when = PROC_REF(shield_up)))</code> modifies the packet in flight (the handler writes <code>A.packet.amount</code>) (ablative shields, armour that works as a hook). It never re-enters the action.</li>
+      <li><strong>Adjustments:</strong> <code>extend(/datum/act/hit/x, adjusts_with(PROC_REF(soften), when_proc = PROC_REF(shield_up)))</code> modifies the packet in flight (the handler writes <code>A.packet.amount</code>) (ablative shields, armour that works as a hook). It never re-enters the action.</li>
       <li><strong>Mitigation:</strong> armour stats, materials, resistances.</li>
       <li><strong>The sink:</strong> <code>damage_sink()</code>, which is integrity for objects and <code>injure()</code> for mobs.</li>
       <li><strong>The notice:</strong> <code>/datum/notice/hit/&lt;entry&gt;</code>.</li>
@@ -3115,7 +3115,7 @@ request(src, /datum/prompt/yes_no/ghost_role, then(PROC_REF(role_answered)), val
   </div>
   <h3>The client HUD</h3>
   <div class="prose">
-    <p>A mob's screen elements, its plane masters and what it sees through them are client state, so they live on the mob's <code>/datum/hud</code>, not on <code>/mob</code>. The mob owns one hud while a client is logged in: <code>Login()</code> builds it (<code>new /datum/hud(M)</code>, which runs the mob's <code>create_mob_hud()</code>) and <code>Logout()</code> drops it. An element is declared in the hud's block with <code>hud_element(nameof(x), /atom/movable/screen/type, when = PROC_REF(x), owned = TRUE)</code>: the hud owns it, so it goes with the hud; <code>when =</code> builds it with the hud whenever the condition on the hud holds (otherwise <code>create_mob_hud()</code> builds it); <code>owned = FALSE</code> is an element a hud screen list already owns. Read an element with <code>hud_of(M)?.x</code>: a mob without a client has no hud, so every read is null-safe. Write one with <code>rel_set(hud_of(M), nameof(/datum/hud::x), screen)</code>.</p>
+    <p>A mob's screen elements, its plane masters and what it sees through them are client state, so they live on the mob's <code>/datum/hud</code>, not on <code>/mob</code>. The mob owns one hud while a client is logged in: <code>Login()</code> builds it (<code>new /datum/hud(M)</code>, which runs the mob's <code>create_mob_hud()</code>) and <code>Logout()</code> drops it. An element is declared in the hud's block with <code>hud_element(nameof(x), /atom/movable/screen/type, when_proc = PROC_REF(x), owned = TRUE)</code>: the hud owns it, so it goes with the hud; <code>when =</code> builds it with the hud whenever the condition on the hud holds (otherwise <code>create_mob_hud()</code> builds it); <code>owned = FALSE</code> is an element a hud screen list already owns. Read an element with <code>hud_of(M)?.x</code>: a mob without a client has no hud, so every read is null-safe. Write one with <code>rel_set(hud_of(M), nameof(/datum/hud::x), screen)</code>.</p>
   </div>
   <h3>Sparse slots and cooldown tables</h3>
   <div class="prose">
@@ -3569,7 +3569,7 @@ CAPABILITIES(/mob/living/carbon/human)
 		should_run = PROC_REF(has_reagents_to_process))
 	species_capabilities()   <span class="c">// the species' capabilities (its hands, its immunities, its abilities), granted while it is set</span>
 	owns_one(nameof(vore_prefs), /datum/vore_preferences)
-	when(PROC_REF(spont_vore_on), spontaneous_vore())   <span class="c">// takeovers of fall, stumbled_into and thrown_hit, attached while the prefs allow them</span>
+	when_proc(PROC_REF(spont_vore_on), spontaneous_vore())   <span class="c">// takeovers of fall, stumbled_into and thrown_hit, attached while the prefs allow them</span>
 SPECIES_CAPABILITIES(/datum/species/human, hands())                       <span class="c">// the hand provider: provides(AFF_MANIPULATE | AFF_ATTACK | AFF_HOLD, reach = 1)</span>
 SPECIES_CAPABILITIES(/datum/species/shadekin, hands(), phase_shift())     <span class="c">// the phase shift of 16.9: removed with the species</span>
 
@@ -3644,7 +3644,7 @@ CAPABILITIES(/obj/belly)
 		then(PROC_REF(struggle)))   <span class="c">// the click from inside; the escape is picked from the context menu (ORIGIN_MENU, which inside() accepts)</span>
 	extend(/datum/act/insert, needs(req(PROC_REF(prey_consents), because = MSG(vore/no_consent))))
 	on_notice(/datum/notice/inserted, then(PROC_REF(prey_entered)))
-	every(VORE_TICK, then(PROC_REF(process_prey)), when = PROC_REF(has_prey_to_process))
+	every(VORE_TICK, then(PROC_REF(process_prey)), when_proc = PROC_REF(has_prey_to_process))
 
 /obj/belly/proc/has_prey_to_process(datum/act/A)      <span class="c">// the digestion work parks while this is false</span>
 	return digest_mode != DM_HOLD &amp;&amp; contents_count(src)
@@ -3745,7 +3745,7 @@ CAPABILITY_TYPE(phase_shift, CAP_PHASE_SHIFT, /datum/capability/phase_shift, key
 			costs(RES_DARK_ENERGY, cost),                  <span class="c">// reserved once Require passes (there is no Wait); committed only if the grant succeeds</span>
 			grants(/datum/capability/phased, on = ON_HOLDER)),   <span class="c">// shift has no target binding, so A.target is the holder too; the grant lands on the holder, so its source is this activation: it ends with the capability</span>
 		op("unshift", label("Phase back in"), menu(button = "phase_shift", bind = "shift+f"),   <span class="c">// phasing back in is free</span>
-			when(CAP_PROC(is_phased)),
+			when_proc(CAP_PROC(is_phased)),
 			then(CAP_PROC(shift_back))))
 
 /datum/capability/phase_shift/proc/is_phased(datum/act/A)
@@ -3862,10 +3862,10 @@ CAPABILITIES(/obj/machinery/light)
 /datum/capability/mirror_plating/entries()
 	return list(
 		<span class="c">// Take over: some beams bounce back. The hit ends here (ACT_REPLACED), and only a listener that asked hears it.</span>
-		extend(/datum/act/hit/projectile, instead(when(CAP_PROC(is_beam)), chance(reflect_chance),
+		extend(/datum/act/hit/projectile, instead(when_proc(CAP_PROC(is_beam)), chance(reflect_chance),
 			then(CAP_PROC(reflect)), order = ORDER_EARLY)),
 		<span class="c">// Modify: a beam that gets through loses a third. No re-entry: the same hit goes on to armour and the body.</span>
-		extend(/datum/act/hit/projectile, adjusts_with(CAP_PROC(absorb_beam), when = CAP_PROC(is_beam))))
+		extend(/datum/act/hit/projectile, adjusts_with(CAP_PROC(absorb_beam), when_proc = CAP_PROC(is_beam))))
 
 /datum/capability/mirror_plating/proc/is_beam(datum/act/A)     <span class="c">// A.holder is the wearer; the hit's fields are typed</span>
 	var/datum/act/hit/projectile/H = A
@@ -4983,11 +4983,11 @@ CAPABILITIES(/obj/machinery/librarycomp)
   </table></div>
   <h3>Lint baselines</h3>
   <!-- baselines:begin -->
-  <div class="prose"><p>2 baseline files under <code>tools/ci/</code> (<code>*_baseline.txt</code> and <code>sys_baseline/*.txt</code>), 2 non-empty, 6893 fingerprint lines in all. A baseline is deleted in the commit that makes its lint a hard ban. This paragraph is generated by <code>tools/ci/check_docs_truth.py --write</code>.</p></div>
+  <div class="prose"><p>2 baseline files under <code>tools/ci/</code> (<code>*_baseline.txt</code> and <code>sys_baseline/*.txt</code>), 2 non-empty, 6892 fingerprint lines in all. A baseline is deleted in the commit that makes its lint a hard ban. This paragraph is generated by <code>tools/ci/check_docs_truth.py --write</code>.</p></div>
   <div class="tbl"><table>
     <thead><tr><th>Baseline</th><th class="n">Lines</th></tr></thead>
     <tbody>
-      <tr><td><code>typed_stores_baseline.txt</code></td><td class="n">5626</td></tr>
+      <tr><td><code>typed_stores_baseline.txt</code></td><td class="n">5625</td></tr>
       <tr><td><code>library_layering_baseline.txt</code></td><td class="n">1267</td></tr>
     </tbody>
   </table></div>

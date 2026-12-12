@@ -22,14 +22,15 @@
 // when a verb is added or removed. A verb a gameplay ability starts is an op (menu()) under "Abilities"; a verb entry is for what the client does.
 
 /// verb_entry(path, login =, when =, hidden =, name =, desc =, on =): see the header.
-/proc/verb_entry(verb_path, login = FALSE as num, when = null, hidden = FALSE as num, name = null, desc = null, on = ON_HOLDER)
+/proc/verb_entry(verb_path, login = FALSE as num, when = null, hidden = FALSE as num, name = null, desc = null, on = ON_HOLDER, when_proc = null)
+	PROC_SLOT(when_proc)
 	if(isnull(verb_path) || istext(verb_path))
 		declare_report("verb_entry(): the first argument must be a verb or proc path, got [isnull(verb_path) ? "null" : "[verb_path]"]")
 		return null
 	if(hidden && (login || !isnull(when)))
 		declare_report("verb_entry([verb_path]): a hidden verb has neither login nor when")
 		return null
-	return entry_make(ENTRY_VERB, null, list("path" = verb_path, "login" = login, "when" = when, "hidden" = hidden, "name" = name, "desc" = desc, "on" = on))
+	return entry_make(ENTRY_VERB, null, list("path" = verb_path, "login" = login, "when" = cond_with_proc(when, when_proc), "hidden" = hidden, "name" = name, "desc" = desc, "on" = on))
 
 /// The store key of a verb entry: the path, or the VERB_NAMED key when it renames the verb.
 /proc/verb_entry_key(datum/entry/E)

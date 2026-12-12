@@ -78,7 +78,7 @@ CAPABILITIES(/obj/structure/table)
 	climb(landing = PROC_REF(flipped_landing))
 	extend("construction.dismantle", when(req_graph_at(list(STAGE_TABLE_FRAME))), needs(req(PROC_REF(dismantle_allowed))))
 	click_order(BIND_ITEM, "construction.build:table_reinforced", "place_dragged")
-	op("repair", tool(TOOL_WELDER), wait(2 SECONDS), label("Repair"), when(PROC_REF(is_damaged)),
+	op("repair", tool(TOOL_WELDER), wait(2 SECONDS), label("Repair"), when_proc(PROC_REF(is_damaged)),
 		then(PROC_REF(repaired)), says(MSG(table/repaired)))
 	op("carpet", stack(/obj/item/stack/tile/carpet, 1), wait(0), label("Carpet"), when(req(PROC_REF(can_carpet))),
 		then(PROC_REF(carpet_laid)), says(MSG(table/carpeted)))
@@ -116,12 +116,12 @@ CAPABILITIES(/obj/structure/table)
 /proc/table_frame()
 	return construction(start(STAGE_TABLE_FRAME), \
 		stage(STAGE_TABLE_PLATED, stack(/obj/item/stack/material, 1), wait(2 SECONDS), \
-			when(TYPE_PROC_REF(/obj/structure/table, plating_open)), \
+			when_proc(TYPE_PROC_REF(/obj/structure/table, plating_open)), \
 			undo = list(tool(TOOL_WRENCH), wait(2 SECONDS), \
 				needs(req(TYPE_PROC_REF(/obj/structure/table, carpet_off)), \
 					req(TYPE_PROC_REF(/obj/structure/table, plating_removable))))), \
 		stage(STAGE_TABLE_REINFORCED, stack(/obj/item/stack/material, 1), gesture(GESTURE_DRAG), wait(2 SECONDS), \
-			when(TYPE_PROC_REF(/obj/structure/table, reinforcement_open)), \
+			when_proc(TYPE_PROC_REF(/obj/structure/table, reinforcement_open)), \
 			needs(req(TYPE_PROC_REF(/obj/structure/table, standing_up))), \
 			undo = list(tool(TOOL_SCREWDRIVER), wait(4 SECONDS), \
 				needs(req(TYPE_PROC_REF(/obj/structure/table, reinforcement_removable))))), \

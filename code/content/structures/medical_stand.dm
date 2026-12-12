@@ -32,7 +32,7 @@ CAPABILITIES(/obj/structure/medical_stand)
 		asks(/datum/prompt/choice, fields = list("title" = computed(PROC_REF(stand_title)), "question" = "Amount per transfer from this:", "choices" = computed(PROC_REF(transfer_amount_choices)), "ask_flags" = ASK_NEAR_SUBJECT | ASK_CAPABLE, "timeout" = 0), step = "amount"),
 		then(PROC_REF(set_APTFT_effect)))
 	op("medical_stand_interaction_hand", hand(), ungated(),
-		asks(/datum/prompt/choice, fields = list("title" = "Stand Choice", "question" = "What do you want to do?", "choices" = computed(PROC_REF(hand_options)), "ask_flags" = ASK_NEAR_SUBJECT | ASK_CAPABLE, "timeout" = 0), step = "action", when = PROC_REF(hand_options_many)),
+		asks(/datum/prompt/choice, fields = list("title" = "Stand Choice", "question" = "What do you want to do?", "choices" = computed(PROC_REF(hand_options)), "ask_flags" = ASK_NEAR_SUBJECT | ASK_CAPABLE, "timeout" = 0), step = "action", when_proc = PROC_REF(hand_options_many)),
 		then(PROC_REF(medical_stand_interaction_hand)))
 	op("medical_stand_interaction_item", item(/obj/item), then(PROC_REF(medical_stand_interaction_item)))
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), then(PROC_REF(wrench_used)))

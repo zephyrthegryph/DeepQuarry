@@ -11,7 +11,7 @@ SYSTEM_DEF(player_tips)
 
 /datum/system/player_tips/reactions()
 	. = ..()
-	. += work_every(5 MINUTES, PROC_REF(send_tips), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(5 MINUTES, PROC_REF(send_tips), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/player_tips/proc/send_tips(dt)
 	if(!resuming)

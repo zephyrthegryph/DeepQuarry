@@ -14,7 +14,7 @@
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/monkeycube)
 	configure(item_handling(center_x = 16, center_y = 14))
 	configure(reagents(add = list(REAGENT_ID_PROTEIN = 10)))
-	op("unwrap_cube", in_hand(), priority(OP_PRIORITY_PART), when(PROC_REF(cube_is_wrapped)), label("Unwrap it"), then(PROC_REF(cube_unwrapped)))
+	op("unwrap_cube", in_hand(), priority(OP_PRIORITY_PART), when_proc(PROC_REF(cube_is_wrapped)), label("Unwrap it"), then(PROC_REF(cube_unwrapped)))
 
 /obj/item/reagent_containers/food/snacks/monkeycube/proc/cube_is_wrapped(datum/act/op/A)
 	return !!wrapped

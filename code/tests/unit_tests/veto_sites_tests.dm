@@ -119,7 +119,7 @@
 	TEST_ASSERT(H.life_hud_health_icons(), "the default draws the health icon")
 	TEST_ASSERT(!act_wanted(H, /datum/act/draw_hud), "nobody hooks the HUD")
 	observe(H, /datum/act/draw_health_icon, listener, instead(then(TYPE_PROC_REF(/datum/site_listener, respond))))
-	observe(H, /datum/act/draw_hud, listener, instead(when(TYPE_PROC_REF(/datum/site_listener, blocks))))
+	observe(H, /datum/act/draw_hud, listener, instead(when_proc(TYPE_PROC_REF(/datum/site_listener, blocks))))
 	TEST_ASSERT(act_wanted(H, /datum/act/draw_hud), "a hook on the HUD is asked about")
 	TEST_ASSERT(!H.life_hud_health_icons(), "a hook that takes the health icon over leaves the default undrawn")
 	TEST_ASSERT_EQUAL(listener.asked, 1, "it was asked once")

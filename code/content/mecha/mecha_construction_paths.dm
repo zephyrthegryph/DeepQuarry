@@ -108,7 +108,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 	var/list/bindings = list()
 	for(var/part_type in blueprint.mecha_parts)
 		bindings += item(part_type)
-	return op("attach", inputs(bindings), label("Attach part"), when(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_part_wanted)), consumes(), then(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_part_attached)))
+	return op("attach", inputs(bindings), label("Attach part"), when_proc(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_part_wanted)), consumes(), then(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_part_attached)))
 
 /// The ladder: each row of the blueprint is a stage, built by its key and undone by its backkey. The steps run no wait of their own (the old
 /// steps took none); the sound of a step and its lines are the handlers'.
@@ -137,7 +137,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 		parts += wait(0)
 		parts += then(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_step_built))
 		if(step == 1)
-			parts += when(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_parts_done))
+			parts += when_proc(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_parts_done))
 		else
 			// The tool that undoes the step before also builds this one: building goes first (the old ladder's forward edge outranked the way back).
 			var/list/before = rows[steps - step + 2]

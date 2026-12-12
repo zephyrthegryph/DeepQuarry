@@ -3,8 +3,8 @@
 // Two forms. A BEFORE hook is an extend() of an action: needs (refuse), instead (take over), adjusts_with (modify the action in flight). An AFTER hook is
 // on_notice / on_op (react to a past-tense notice) or on_change (react to a state edge, change.dm). Nothing else is a hook.
 //
-//	extend(/datum/act/hit/projectile, instead(when(PROC_REF(mirror_ready)), chance(30), then(PROC_REF(reflect))))
-//	extend(/datum/act/hit/projectile, adjusts_with(PROC_REF(soften), when = PROC_REF(shield_up)))
+//	extend(/datum/act/hit/projectile, instead(when_proc(PROC_REF(mirror_ready)), chance(30), then(PROC_REF(reflect))))
+//	extend(/datum/act/hit/projectile, adjusts_with(PROC_REF(soften), when_proc = PROC_REF(shield_up)))
 //	on_notice(/datum/notice/fell, then(PROC_REF(on_fell)), outcome = ACT_REPLACED)
 //	on_op("cover.open", then(PROC_REF(cover_opened)))
 //
@@ -69,9 +69,10 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 /// adjusts_with(PROC_REF(x), when =): modifies the action in flight with code, for what a constant by/scale cannot say (a flag a listener ORs in, an amount
 /// a listener splits). x(datum/act/A) runs on the hook's holder (on the listener for an observe()), may write the act's typed fields and does not take the
 /// action over. An accumulator: every adjusts_with of the action runs, in order, so flags from several listeners combine.
-/proc/adjusts_with(handler, when = null)
+/proc/adjusts_with(handler, when = null, when_proc = null)
 	PROC_SLOT(handler)
-	return entry_make(ENTRY_ADJUSTS, null, list("with" = handler, "when" = when))
+	PROC_SLOT(when_proc)
+	return entry_make(ENTRY_ADJUSTS, null, list("with" = handler, "when" = cond_with_proc(when, when_proc)))
 
 /// then(PROC_REF(x), checks = /datum/act/y): calls x(datum/act/A). CAP_PROC(x) names a proc of the capability datum. `checks` is an op effect's declaration of the
 /// world action it starts (the op engine pre-checks it; a hook ignores it).
@@ -160,7 +161,7 @@ GLOBAL_VAR_INIT(hook_caps_reused, 0)
 /// (needs), takes over (instead) or modifies in flight (adjusts, adjusts_with) an action done to `source`. The parts run on the listener
 /// (A.holder is the listener for the hook, A.target the source); the activation ends with unobserve(), with the listener or with the source.
 ///
-///	observe(host, /datum/act/injure, src, instead(when(PROC_REF(stasis_holds))))    // refuses: the injury never lands
+///	observe(host, /datum/act/injure, src, instead(when_proc(PROC_REF(stasis_holds))))    // refuses: the injury never lands
 ///	observe(host, /datum/act/pre_emp, src, adjusts_with(PROC_REF(shield_emp)))      // writes A.protection in flight
 /proc/observe(datum/source, trigger, datum/listener, p1, p2, p3, p4, p5, outcome = ACT_COMMITTED, op = null)
 	if(!ispath(trigger))
@@ -518,9 +519,6 @@ PROC_SUMMARY(/proc/hook_gate) // vars[] / call() dispatcher: the walk cannot ent
 /proc/hook_gate(datum/hook/H, datum/act/A, cond)
 	if(islist(cond) && length(cond) && cond[1] == COND_PROC) // cond_proc() / when_proc =
 		return !!hook_call_plain(A.holder, cond[2], A)
-	if(istext(cond) && !(cond in A.holder.vars))
-		var/datum/run_on = A.holder
-		return !!hook_call_plain(run_on, cond, A)
 	return condition_holds(A.holder, cond)
 
 /proc/hook_call_plain(datum/run_on, handler, datum/act/A)

@@ -10,11 +10,11 @@ CAPABILITIES(/obj/item/holowarrant)
 	ref_one(nameof(active), /datum/data/record/warrant)
 	// hit yourself with it: pick a warrant to load (the loaded one is dropped first)
 	op("load", in_hand(),
-		asks(/datum/prompt/choice, fields = list("title" = "Warrant Selection", "question" = "Which warrant would you like to load?", "choices" = computed(PROC_REF(warrant_names)), "timeout" = 0), when = PROC_REF(warrants_exist)),
+		asks(/datum/prompt/choice, fields = list("title" = "Warrant Selection", "question" = "Which warrant would you like to load?", "choices" = computed(PROC_REF(warrant_names)), "timeout" = 0), when_proc = PROC_REF(warrants_exist)),
 		then(PROC_REF(warrant_chosen)))
 	// an ID with the Head of Security's access authorizes the loaded warrant, after a yes
 	op("authorize", item(/obj/item), when(nameof(active)),
-		asks(/datum/prompt/yes_no, fields = list("title" = "Warrant authorization", "question" = "Would you like to authorize this warrant?", "timeout" = 0), when = PROC_REF(authorizing_card)),
+		asks(/datum/prompt/yes_no, fields = list("title" = "Warrant authorization", "question" = "Would you like to authorize this warrant?", "timeout" = 0), when_proc = PROC_REF(authorizing_card)),
 		then(PROC_REF(authorize_answered)))
 
 /// /obj/item/holowarrant's window data.

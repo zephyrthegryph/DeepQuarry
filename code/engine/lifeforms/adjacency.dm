@@ -25,13 +25,14 @@
 // The index lives in Rust (verdigris/core/src/adjacency.rs, binds in verdigris/ffi/src/adjacency.rs): DM holds a handle per member and asks
 // for the members whose sets changed. adjacency_seen(holder, KIND) is the neighbours a member sees, for code that wants them by name.
 
-/proc/adjacency(kind, dirs = ADJ_CARDINAL, connects = null, into = null, when = null, changed = null)
+/proc/adjacency(kind, dirs = ADJ_CARDINAL, connects = null, into = null, when = null, changed = null, when_proc = null)
 	PROC_SLOT(connects)
 	PROC_SLOT(changed)
+	PROC_SLOT(when_proc)
 	if(!istext(kind) || !length(kind))
 		declare_report("adjacency(): the kind is a text id, got [kind]")
 		return null
-	return entry_make(ENTRY_ADJACENCY, "adjacency:[kind]", list("kind" = kind, "dirs" = dirs, "connects" = connects, "into" = into, "when" = when, "changed" = changed))
+	return entry_make(ENTRY_ADJACENCY, "adjacency:[kind]", list("kind" = kind, "dirs" = dirs, "connects" = connects, "into" = into, "when" = cond_with_proc(when, when_proc), "changed" = changed))
 
 /// kind text -> the number the Rust index knows it by.
 GLOBAL_LIST_EMPTY(adjacency_kind_ids)

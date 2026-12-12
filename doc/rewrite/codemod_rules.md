@@ -61,7 +61,7 @@ listener for the hook, `A.target` the observed entity); the hook ends with `unob
 
 | What the old handler did | The form | The caller |
 |---|---|---|
-| returned a veto flag (`COMPONENT_*` bit 0) | `instead(when(PROC_REF(g)))` for a pure gate, `instead(then(PROC_REF(h)))` when the handler acts; `instead()` for an unconditional takeover | `var/datum/act/x/F = ACT_ATTEMPT(E, x, ...)`; `if(!F) return` (refused or taken over); `act_done(F)` when the action goes on, `act_cancel(F)` for a question that only asks |
+| returned a veto flag (`COMPONENT_*` bit 0) | `instead(when_proc(PROC_REF(g)))` for a pure gate, `instead(then(PROC_REF(h)))` when the handler acts; `instead()` for an unconditional takeover | `var/datum/act/x/F = ACT_ATTEMPT(E, x, ...)`; `if(!F) return` (refused or taken over); `act_done(F)` when the action goes on, `act_cancel(F)` for a question that only asks |
 | returned a veto flag only when it applied | the `then` handler returns `HOOK_DECLINE` when it does not apply; any other value takes the action over and is the reply | the same |
 | returned a value with the veto (an `ITEM_INTERACT_*` result, a name, `TRUE` to say handled) | the handler returns the value; the caller reads `ACT_REPLY(F)` after `if(ACT_REFUSED_BY(F))` and `ACT_TAKEN_OVER(F)` says it was taken over rather than refused | `if(ACT_REFUSED_BY(F)) return ACT_TAKEN_OVER(F) ? ACT_REPLY(F) : ITEM_INTERACT_BLOCKING` |
 | ORed flags into `event.result` or changed a payload list in place (several listeners may) | `adjusts_with(PROC_REF(h))`: `h(datum/act/A)` writes the act's typed fields (`A.protection \|= ...`); it never takes the action over and every one runs, in order | `x = ACT_FINAL(F, field, local)` after the `ACT_ATTEMPT` |
@@ -183,12 +183,12 @@ Tests: `gap/ask_a_refused_answer_asks_again`, `ask_fields_are_literal_var_or_com
 A handler's own falsy returns stay as they are in an op with a question (`OP_DECLINE` is for an op that has not waited), and its `PROC_REF(self)` mentions in the questions no longer make the handler `handler_shared`.
 The question has to be first: the requirements run before it, whatever stood before it would run after. Residue codes: `ask_not_first` (a statement stands before the first question), `ask_later` (another question after the first effect), `ask_guard` (the question is not followed by `if(isnull(x))` and a return), `ask_kind`
 (a prompt kind or subtype this table does not name), `ask_key`, `ask_actor` (the asker is not the actor), `ask_rerun` (the re-run names another proc or other arguments), `ask_fields`, `ask_field_<name>` (a field the new kind has no name for), `name_text_unknown`, `name_clash` (a generated proc's name is taken), `ask_expr`.
-Not converted: `verb_ask` and `client_ask` (an admin verb or a client proc is not an op: its code after the question moves into a `request()` callback by hand), `topic_ask`, `flow_ask`/`prompt_flow`, and a handler whose later question depends on an earlier answer (a hand conversion: `asks(..., when = PROC_REF(x))` skips a step by the earlier answer).
+Not converted: `verb_ask` and `client_ask` (an admin verb or a client proc is not an op: its code after the question moves into a `request()` callback by hand), `topic_ask`, `flow_ask`/`prompt_flow`, and a handler whose later question depends on an earlier answer (a hand conversion: `asks(..., when_proc = PROC_REF(x))` skips a step by the earlier answer).
 The answer is read with `A.step_value("k")` (the prompt's `value`; `A.step_answer("k")` is the prompt itself). A `computed()` field and an `asks(..., when =)`
 condition run in the op's context (`A.args`, `A.held`, the earlier steps' answers); `analyze` checks them as such.
 
 **By hand, the shapes the codemod leaves (`ask_not_first`).** A question asked in one case only (after a guard, inside an `if` or a `switch` case on an
-argument) is the same `asks()` step with `when = PROC_REF(x)`, `x` the condition the old code tested before asking; the guard itself stays in the
+argument) is the same `asks()` step with `when_proc = PROC_REF(x)`, `x` the condition the old code tested before asking; the guard itself stays in the
 handler, which runs after the answer. A handler that branched on the held item's kind becomes one op per kind (`item(T)`, `tool(Q)`), the question on
 the op that asked it. Examples: the bookcase, the paper bin, the gas pumps, the ATM, the shield generator (fw-gaps3, `intended_changes.md`).
 

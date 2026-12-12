@@ -44,7 +44,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_NONE)) // it lies under the floor or on the plating: nothing glows under it to block
 	owns_one(nameof(air_temporary), /datum/gas_mixture)
 	owns_many(nameof(leak_watches), /datum/native_watch/world)
-	op("unwrench", tool(TOOL_WRENCH), wait(1 SECOND), when(PROC_REF(wrenchable)),
+	op("unwrench", tool(TOOL_WRENCH), wait(1 SECOND), when_proc(PROC_REF(wrenchable)),
 		needs(req(PROC_REF(floor_clear)), req(PROC_REF(unwrench_safe), because = MSG(pipe/exerted))),
 		begins(PROC_REF(unwrench_warning)), says(MSG(pipe/unfastened)), then(PROC_REF(pipe_unwrenched)))
 	op("seal", tool(TOOL_WELDER), wait(4 SECONDS), needs(req(PROC_REF(cracked))), says(MSG(pipe/sealed)), then(PROC_REF(crack_sealed)))

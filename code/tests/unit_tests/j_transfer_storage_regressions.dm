@@ -295,7 +295,7 @@ CAPABILITIES(/obj/item/fixture_budget_refs)
 
 CAPABILITIES(/obj/s1_fixture/picky/query_guard)
 	ref_one(nameof(gate), /datum/transfer_guard_gate)
-	when(PROC_REF(guard_enabled), extend(/datum/act/insert, needs(req(PROC_REF(guard_refusal)))))
+	when_proc(PROC_REF(guard_enabled), extend(/datum/act/insert, needs(req(PROC_REF(guard_refusal)))))
 
 /obj/s1_fixture/picky/query_guard/proc/guard_enabled(datum/act/op/A)
 	return gate?.enabled

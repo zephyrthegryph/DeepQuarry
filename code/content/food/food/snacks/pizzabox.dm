@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/pizzabox)
 	op("toggle", in_hand(), label("Open or close it"), needs(req(PROC_REF(not_stacked))), then(PROC_REF(toggled)))
 	op("take_pizza", hand(), priority(OP_PRIORITY_PART + 1), when(req(PROC_REF(open_with_pizza))), label("Take the pizza"), then(PROC_REF(pizza_taken)))
 	op("take_box", hand(), priority(OP_PRIORITY_PART), when(req(PROC_REF(stack_in_off_hand))), label("Take the top box"), then(PROC_REF(box_taken)))
-	op("stack", item(/obj/item/pizzabox), priority(OP_PRIORITY_PART), when(PROC_REF(held_is_another)), label("Put it on top"),
+	op("stack", item(/obj/item/pizzabox), priority(OP_PRIORITY_PART), when_proc(PROC_REF(held_is_another)), label("Put it on top"),
 		needs(req(PROC_REF(both_shut)), req(PROC_REF(stack_has_room))), then(PROC_REF(box_stacked)))
 	op("put_pizza", item(/obj/item/reagent_containers/food/snacks/sliceable/pizza), priority(OP_PRIORITY_PART),
 		needs(req(PROC_REF(is_open))), then(PROC_REF(pizza_put_in)))

@@ -73,7 +73,7 @@ CAPABILITIES(/obj/machinery/door)
 		needs(req_is(nameof(density), because = MSG(door/close_first)), req_at_least(nameof(reinforcing), 2, because = MSG(door/need_more_plasteel))),
 		then(PROC_REF(plasteel_welded)), says(MSG(door/reinforced)))
 	op("unreinforce", tool(TOOL_CROWBAR), when(nameof(reinforcing)), priority(OP_PRIORITY_PART + 2), wait(0), then(PROC_REF(remove_plasteel)))
-	op("repair", tool(TOOL_WELDER), when(PROC_REF(repairable)), priority(OP_PRIORITY_PART), wait(PROC_REF(repair_time)),
+	op("repair", tool(TOOL_WELDER), when_proc(PROC_REF(repairable)), priority(OP_PRIORITY_PART), wait(PROC_REF(repair_time)),
 		needs(req_is(nameof(density), because = MSG(door/close_first))), fixes(), says(MSG(door/repaired)))
 	on_notice(/datum/notice/hit, then(PROC_REF(door_thrown_at)))
 	on_notice(/datum/notice/bumped, then(PROC_REF(door_bumped)))

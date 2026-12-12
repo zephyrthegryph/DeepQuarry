@@ -171,7 +171,7 @@ CAPABILITY_DEF(robot_live, CAP_ROBOT_LIVE, key = NONE)
 		op("mount", label("Robot mount/dismount"), menu(button = "Robot mount/dismount"),
 			when(req_self()), needs(req_conscious(), req(TYPE_PROC_REF(/mob/living/silicon/robot, can_carry_riders), because = MSG(robot_ability/no_riders)),
 				req(TYPE_PROC_REF(/mob/living/silicon/robot, has_riders_or_mount_candidates), because = MSG(robot_ability/nothing_to_mount))),
-			asks(/datum/prompt/choice/ability_pick, fields = list("title" = "Robot Mount", "question" = "Let ride:", "choices" = computed(TYPE_PROC_REF(/mob/living/silicon/robot, mount_candidate_choices))), step = "rider", when = TYPE_PROC_REF(/mob/living/silicon/robot, has_no_riders)),
+			asks(/datum/prompt/choice/ability_pick, fields = list("title" = "Robot Mount", "question" = "Let ride:", "choices" = computed(TYPE_PROC_REF(/mob/living/silicon/robot, mount_candidate_choices))), step = "rider", when_proc = TYPE_PROC_REF(/mob/living/silicon/robot, has_no_riders)),
 			then(TYPE_PROC_REF(/mob/living/silicon/robot, ability_mount))),
 		op("toggle_module_1", label("Module 1"), menu(button = "Module 1", bind = "ability_robot_toggle_module_1"), when(req_self()),
 			then(TYPE_PROC_REF(/mob/living/silicon/robot, ability_toggle_module_1))),

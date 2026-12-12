@@ -28,7 +28,7 @@
 
 /datum/rxw_gate/reactions()
 	. = ..()
-	. += work_every(1 SECONDS, PROC_REF(gate_step), when = PROC_REF(gate_open))
+	. += work_every(1 SECONDS, PROC_REF(gate_step), when_proc = PROC_REF(gate_open))
 
 /datum/rxw_gate/proc/gate_open()
 	return open

@@ -21,13 +21,13 @@ MSG_DEF_SELF(chem_grenade/locked, "the assembly is locked shut")
 
 CAPABILITIES(/obj/item/grenade/chem_grenade)
 	cell_grid(w = 3, h = 2, holds = list(nameof(beakers), nameof(detonator)), access = needs(req(PROC_REF(assembly_open))))
-	op("set_timer", menu(button = "Set Timer"), label("Set Timer"), when(PROC_REF(has_timer_detonator)), needs(carried(), req_capable()), then(PROC_REF(timer_menu_chosen)))
+	op("set_timer", menu(button = "Set Timer"), label("Set Timer"), when_proc(PROC_REF(has_timer_detonator)), needs(carried(), req_capable()), then(PROC_REF(timer_menu_chosen)))
 	configure(movable_motion(unacidable = TRUE))
 	configure(item_combat(force = 2.0))
 	// a hand-built casing: 0 empty, 1 parts in, 2 locked (armed by its self-use); the screwdriver locks and unlocks it, ahead of the timer
 	stages(nameof(stage),
-		stage_step(1, 2, tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_PART + 1), label("Lock the assembly"), when(PROC_REF(hand_built)), wait(0), then(PROC_REF(assembly_locked))),
-		stage_step(2, 1, tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_PART + 1), label("Unlock the assembly"), when(PROC_REF(hand_built)), needs(req(PROC_REF(sealed_refusal))), wait(0), then(PROC_REF(assembly_unlocked))))
+		stage_step(1, 2, tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_PART + 1), label("Lock the assembly"), when_proc(PROC_REF(hand_built)), wait(0), then(PROC_REF(assembly_locked))),
+		stage_step(2, 1, tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_PART + 1), label("Unlock the assembly"), when_proc(PROC_REF(hand_built)), needs(req(PROC_REF(sealed_refusal))), wait(0), then(PROC_REF(assembly_unlocked))))
 	reagents(1000)
 	owns_many(nameof(beakers))
 	owns_one(nameof(detonator), /obj/item/assembly_holder)

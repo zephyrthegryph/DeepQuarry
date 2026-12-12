@@ -311,7 +311,7 @@ Counts on origin/master eac3bc655d: `link(` 51 lines in 26 files, of which 30 pr
 
 ### Proc-gate parking (rewrite/om-fields)
 
-`every(when = PROC_REF(x))` parks on the tracked reads of the gate proc (the generated reads table `stat_generated_reads()`, the same table a requirement or a stat contribution reads) and wakes when any of them publishes. A gate proc that reads untracked state is a `sem/reads unknown_read` / `unannotated_global` error at build time. A gate with a relation hop (`host.stat`) still polls, because the wake does not subscribe through a hop; a gate that throws keeps polling (nothing would wake it). `gap/every_with_a_proc_gate_parks` pins it; contagion's spread lane is the first user (its gate reads only the strain's own tracked state; whether the host is dead now is the step's check).
+`every(when_proc = PROC_REF(x))` parks on the tracked reads of the gate proc (the generated reads table `stat_generated_reads()`, the same table a requirement or a stat contribution reads) and wakes when any of them publishes. A gate proc that reads untracked state is a `sem/reads unknown_read` / `unannotated_global` error at build time. A gate with a relation hop (`host.stat`) still polls, because the wake does not subscribe through a hop; a gate that throws keeps polling (nothing would wake it). `gap/every_with_a_proc_gate_parks` pins it; contagion's spread lane is the first user (its gate reads only the strain's own tracked state; whether the host is dead now is the step's check).
 
 ### K-U: why tgui windows still use the OM wakes
 
@@ -331,11 +331,11 @@ Implemented as written below: `repeats = PROC_REF(x)` on `asks()` (x(datum/act/o
 Written for review (rewrite/om-leftovers). Today `topic_unbane`, `topic_unbanf`, the ban panel, the player-panel buttons, the shuttle time edit and the legacy player notes
 re-run the href with an answer slot ("a4", "a5", "a6", ...) through `ban_topic_ask()` / `topic_rerun_ask()` (115 sites). The branching is plain DM between the asks.
 
-What already exists: an op's `asks()` steps run in order, each can carry `when = PROC_REF(x)` (x(datum/act/op/A) reads the step is reached; a false `when` skips the step with no prompt
+What already exists: an op's `asks()` steps run in order, each can carry `when_proc = PROC_REF(x)` (x(datum/act/op/A) reads the step is reached; a false `when` skips the step with no prompt
 and leaves `A.answer` as it was), and the answers are read with `A.step_value("step")`. That covers the two-level branch of the unban-edit flow:
 
 - step "temp" `asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = "Temporary Ban?", "choices" = list("Yes", "No")), step = "temp")`
-- step "minutes" `asks(/datum/prompt/number/admin_ban_topic, ..., step = "minutes", when = PROC_REF(ban_is_temporary))`, where `ban_is_temporary` is `A.step_value("temp") == "Yes"`
+- step "minutes" `asks(/datum/prompt/number/admin_ban_topic, ..., step = "minutes", when_proc = PROC_REF(ban_is_temporary))`, where `ban_is_temporary` is `A.step_value("temp") == "Yes"`
 - step "reason" `asks(/datum/prompt/text/..., step = "reason")`, and the handler (`then()`) does the write once, with every answer read from the steps.
 
 What is missing, and is the one framework addition H4 needs: a step that repeats. The per-job ban asks one question per banned job until the admin stops, and the

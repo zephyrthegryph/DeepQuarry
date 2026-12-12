@@ -48,7 +48,7 @@ SYSTEM_DEF(lighting)
 /// The light queues drain every tick (it was SSlighting's SS_TICKER fire()).
 /datum/system/lighting/reactions()
 	. = ..()
-	. += work_every(WORK_EVERY_TICK, PROC_REF(light_step), when = PROC_REF(work_ready), phase = KERNEL_PHASE_K, lane = LANE_PRESENTATION)
+	. += work_every(WORK_EVERY_TICK, PROC_REF(light_step), when_proc = PROC_REF(work_ready), phase = KERNEL_PHASE_K, lane = LANE_PRESENTATION)
 
 // Lighting folds in wave F5, after phase 4f makes it a Rust field
 /datum/system/lighting/proc/light_step(dt, init_tick_checks)

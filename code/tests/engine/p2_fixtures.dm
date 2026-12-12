@@ -234,7 +234,7 @@ CAPABILITIES(/obj/p2_dragtarget)
 	var/asked_value = null
 
 CAPABILITIES(/obj/p2_asker)
-	op("ask", ui_act(), asks(/datum/prompt/number, when = PROC_REF(ask_wanted)), then(PROC_REF(asked_done)))
+	op("ask", ui_act(), asks(/datum/prompt/number, when_proc = PROC_REF(ask_wanted)), then(PROC_REF(asked_done)))
 
 /obj/p2_asker/proc/ask_wanted(datum/act/op/A)
 	return want

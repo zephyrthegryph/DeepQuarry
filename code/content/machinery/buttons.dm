@@ -18,7 +18,7 @@ MSG_DEF_SELF(button/needs_item, "needs an item")
 CAPABILITIES(/obj/machinery/button)
 	configure(uses_power(idle = 2, active = 4))
 	op("button_press", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Press"), then(PROC_REF(interaction_press)))
-	op("button_press_item", inputs(item(/obj/item), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Press"), needs(req(/obj/item, because = MSG(button/needs_item)), req_adjacent(), req_capable()), when(PROC_REF(local_item_press)), then(TYPE_PROC_REF(/atom, op_as_touch)))
+	op("button_press_item", inputs(item(/obj/item), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Press"), needs(req(/obj/item, because = MSG(button/needs_item)), req_adjacent(), req_capable()), when_proc(PROC_REF(local_item_press)), then(TYPE_PROC_REF(/atom, op_as_touch)))
 
 /obj/machinery/button/proc/local_item_press(datum/act/op/A)
 	return !istype(src, /obj/machinery/button/remote)

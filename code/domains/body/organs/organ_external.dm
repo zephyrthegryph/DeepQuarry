@@ -206,7 +206,7 @@ CAPABILITIES(/obj/item/organ/external)
 	op("bench_cauterize", item(/obj/item/surgical/cautery), label("Close"), when(req(PROC_REF(at_stage_1))), then(PROC_REF(bench_cauterize)))
 	op("bench_extract", item(/obj/item/surgical/hemostat), label("Extract"), when(req(PROC_REF(at_stage_2))),
 		asks(/datum/prompt/choice, fields = list("question" = "What would you like to remove?", "title" = "Extraction", "choices" = computed(PROC_REF(extraction_names)), "timeout" = 20 SECONDS),
-			step = "extract", when = PROC_REF(has_contents)),
+			step = "extract", when_proc = PROC_REF(has_contents)),
 		then(PROC_REF(bench_extract)))
 	op("bench_fixovein", item(/obj/item/surgical/FixOVein), label("Partially close"), when(req(PROC_REF(at_stage_2))), then(PROC_REF(bench_fixovein)))
 	op("bench_rejuvenate", item(/obj/item/surgical/bioregen), label("Rejuvenate"), when(req(PROC_REF(at_stage_3))), then(PROC_REF(bench_rejuvenate)))

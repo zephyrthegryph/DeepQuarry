@@ -12,7 +12,7 @@ CAPABILITIES(/datum/system/mail)
 
 /datum/system/mail/reactions()
 	. = ..()
-	. += work_every(60 SECONDS, PROC_REF(accrue_mail), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(60 SECONDS, PROC_REF(accrue_mail), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /datum/system/mail/proc/accrue_mail(dt)
 	mail_waiting += mail_per_process

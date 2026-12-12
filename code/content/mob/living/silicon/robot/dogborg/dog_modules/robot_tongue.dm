@@ -28,7 +28,7 @@ CAPABILITIES(/obj/item/robot_tongue)
 	op("tongue_eat_food", at_target(/obj/item/reagent_containers/food), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), needs(req(PROC_REF(tongue_wet))), starts(PROC_REF(tongue_started)), begins(MSG(tongue/nibble)), wait(5 SECONDS), then(PROC_REF(tongue_ate_food)))
 	op("tongue_eat_cell", at_target(/obj/item/cell), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), needs(req(PROC_REF(tongue_wet))), starts(PROC_REF(tongue_started)), begins(MSG(tongue/cram)), wait(5 SECONDS), then(PROC_REF(tongue_ate_cell)))
 	op("tongue_clean_item", at_target(/obj/item), priority(OP_PRIORITY_NORMAL), answers(INTENT_USE, INTENT_ATTACK), needs(req(PROC_REF(tongue_wet))), starts(PROC_REF(tongue_started)), begins(MSG(tongue/lick_clean)), wait(5 SECONDS), then(PROC_REF(tongue_cleaned_item)))
-	op("tongue_clean_other", at_target(), priority(OP_PRIORITY_DEFAULT), answers(INTENT_USE, INTENT_ATTACK), when(PROC_REF(not_a_person)), needs(req(PROC_REF(tongue_wet))), starts(PROC_REF(tongue_started)), begins(MSG(tongue/lick_clean)), wait(5 SECONDS), then(PROC_REF(tongue_cleaned_other)))
+	op("tongue_clean_other", at_target(), priority(OP_PRIORITY_DEFAULT), answers(INTENT_USE, INTENT_ATTACK), when_proc(PROC_REF(not_a_person)), needs(req(PROC_REF(tongue_wet))), starts(PROC_REF(tongue_started)), begins(MSG(tongue/lick_clean)), wait(5 SECONDS), then(PROC_REF(tongue_cleaned_other)))
 
 /// Old attack_self.
 /obj/item/robot_tongue/proc/interaction_self(datum/act/op/A)

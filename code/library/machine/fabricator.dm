@@ -52,7 +52,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 			needs(req(CAP_PROC(beside)), req(CAP_PROC(idle)), req(CAP_PROC(drop_direction))),
 			then(CAP_PROC(drop_pointed))),
 		// an item used on it goes to its store (sheets, a sheet snatcher, a multitool linking an ore silo), through the store's own use gate
-		op("store", item(/obj/item), label("Put it in"), priority(OP_PRIORITY_DEFAULT + 1), when(CAP_PROC(store_reachable)), then(CAP_PROC(store_used))),
+		op("store", item(/obj/item), label("Put it in"), priority(OP_PRIORITY_DEFAULT + 1), when_proc(CAP_PROC(store_reachable)), then(CAP_PROC(store_used))),
 		examine_line(CAP_PROC(cost_text)),
 		examine_line(CAP_PROC(drop_text)))
 	if(resets)

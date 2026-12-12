@@ -37,7 +37,7 @@ CAPABILITIES(/obj/machinery/button/remote)
 	extend("emag.subvert", needs(req(PROC_REF(has_access_lock))))
 	op("press_hand", hand(), label("Toggle"), wait(0),
 		needs(req(PROC_REF(hand_refusal)), req(PROC_REF(can_press)), req(PROC_REF(may_press))), then(PROC_REF(pressed)))
-	op("press_item", item(/obj/item), label("Toggle"), when(PROC_REF(item_presses)), priority(OP_PRIORITY_NORMAL + 1), wait(0),
+	op("press_item", item(/obj/item), label("Toggle"), when_proc(PROC_REF(item_presses)), priority(OP_PRIORITY_NORMAL + 1), wait(0),
 		needs(req(PROC_REF(button_works)), req(PROC_REF(can_press)), req(PROC_REF(may_press))), then(PROC_REF(pressed)))
 	op("press_silicon", ai(), wait(0),
 		needs(req(PROC_REF(has_network)), req(PROC_REF(hand_refusal)), req(PROC_REF(can_press)), req(PROC_REF(may_press))), then(PROC_REF(pressed)))

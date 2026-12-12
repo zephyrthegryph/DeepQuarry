@@ -225,7 +225,7 @@ SYSTEM_DEF(sense)
 
 /datum/system/sense/reactions()
 	. = ..()
-	. += work_every(1, PROC_REF(flush), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1, PROC_REF(flush), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/sense/proc/key_text(key) as text
 	return num2text(key, 12)

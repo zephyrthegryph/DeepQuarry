@@ -136,9 +136,9 @@ CAPABILITIES(/obj/machinery)
 	// delays its loss, drops this entry by its key and says its own.
 	// One contribution per channel, active while the machine draws on that channel and reading only that channel's var: a flip of one channel
 	// marks and re-evaluates the machines on it, not every machine in the area (an APC stepping a channel down is a common event).
-	when(TYPE_PROC_REF(/obj/machinery, draws_equip), contributes(STAT_HAS_POWER, TYPE_PROC_REF(/obj/machinery, area_gives_equip), key = "area_power_equip", reason = MSG(power/unpowered), reads = list(USES_POWER_KEY, "power_area.requires_power", "power_area.power_equip")), reads = list(USES_POWER_KEY))
-	when(TYPE_PROC_REF(/obj/machinery, draws_light), contributes(STAT_HAS_POWER, TYPE_PROC_REF(/obj/machinery, area_gives_light), key = "area_power_light", reason = MSG(power/unpowered), reads = list(USES_POWER_KEY, "power_area.requires_power", "power_area.power_light")), reads = list(USES_POWER_KEY))
-	when(TYPE_PROC_REF(/obj/machinery, draws_environ), contributes(STAT_HAS_POWER, TYPE_PROC_REF(/obj/machinery, area_gives_environ), key = "area_power_environ", reason = MSG(power/unpowered), reads = list(USES_POWER_KEY, "power_area.requires_power", "power_area.power_environ")), reads = list(USES_POWER_KEY))
+	when_proc(TYPE_PROC_REF(/obj/machinery, draws_equip), contributes(STAT_HAS_POWER, TYPE_PROC_REF(/obj/machinery, area_gives_equip), key = "area_power_equip", reason = MSG(power/unpowered), reads = list(USES_POWER_KEY, "power_area.requires_power", "power_area.power_equip")), reads = list(USES_POWER_KEY))
+	when_proc(TYPE_PROC_REF(/obj/machinery, draws_light), contributes(STAT_HAS_POWER, TYPE_PROC_REF(/obj/machinery, area_gives_light), key = "area_power_light", reason = MSG(power/unpowered), reads = list(USES_POWER_KEY, "power_area.requires_power", "power_area.power_light")), reads = list(USES_POWER_KEY))
+	when_proc(TYPE_PROC_REF(/obj/machinery, draws_environ), contributes(STAT_HAS_POWER, TYPE_PROC_REF(/obj/machinery, area_gives_environ), key = "area_power_environ", reason = MSG(power/unpowered), reads = list(USES_POWER_KEY, "power_area.requires_power", "power_area.power_environ")), reads = list(USES_POWER_KEY))
 	contributes(STAT_OPERABLE, STAT_HAS_POWER, key = "power_operable")
 	// A flip of has_power, whatever wrote it (the area's channel, an override's contribution, a hold): the machine acts on it. The stat reads the
 	// area's tracked channel vars, so a channel write reaches every machine on it through this hook at the next drain; nothing walks the area.
@@ -146,9 +146,9 @@ CAPABILITIES(/obj/machinery)
 	// The machine's draw is a contribution to its area's demand on the channel it is on (doc/rewrite/power_grid.md): no tally to keep.
 	links(/obj/machinery::power_area, /area::power_machines, b_many = TRUE)
 	// Keyed so that a machine that never draws (unpowered_machine(), a pipe) drops them and never joins its area's power at all.
-	when(TYPE_PROC_REF(/obj/machinery, draws_equip), contributes_to(nameof(power_area), STAT_DEMAND_EQUIP, TYPE_PROC_REF(/obj/machinery, power_demand), key = MACHINE_DEMAND_EQUIP_KEY, reads = list("use_power", USES_POWER_KEY)), reads = list(USES_POWER_KEY))
-	when(TYPE_PROC_REF(/obj/machinery, draws_light), contributes_to(nameof(power_area), STAT_DEMAND_LIGHT, TYPE_PROC_REF(/obj/machinery, power_demand), key = MACHINE_DEMAND_LIGHT_KEY, reads = list("use_power", USES_POWER_KEY)), reads = list(USES_POWER_KEY))
-	when(TYPE_PROC_REF(/obj/machinery, draws_environ), contributes_to(nameof(power_area), STAT_DEMAND_ENVIRON, TYPE_PROC_REF(/obj/machinery, power_demand), key = MACHINE_DEMAND_ENVIRON_KEY, reads = list("use_power", USES_POWER_KEY)), reads = list(USES_POWER_KEY))
+	when_proc(TYPE_PROC_REF(/obj/machinery, draws_equip), contributes_to(nameof(power_area), STAT_DEMAND_EQUIP, TYPE_PROC_REF(/obj/machinery, power_demand), key = MACHINE_DEMAND_EQUIP_KEY, reads = list("use_power", USES_POWER_KEY)), reads = list(USES_POWER_KEY))
+	when_proc(TYPE_PROC_REF(/obj/machinery, draws_light), contributes_to(nameof(power_area), STAT_DEMAND_LIGHT, TYPE_PROC_REF(/obj/machinery, power_demand), key = MACHINE_DEMAND_LIGHT_KEY, reads = list("use_power", USES_POWER_KEY)), reads = list(USES_POWER_KEY))
+	when_proc(TYPE_PROC_REF(/obj/machinery, draws_environ), contributes_to(nameof(power_area), STAT_DEMAND_ENVIRON, TYPE_PROC_REF(/obj/machinery, power_demand), key = MACHINE_DEMAND_ENVIRON_KEY, reads = list("use_power", USES_POWER_KEY)), reads = list(USES_POWER_KEY))
 	owns_one(nameof(circuit), /obj/item/circuitboard, starts = PROC_REF(start_circuit))
 	owns_many(nameof(component_parts))
 	param(nameof(dir_at_make), pos = 1, keep = FALSE)
@@ -156,19 +156,19 @@ CAPABILITIES(/obj/machinery)
 	setup(PROC_REF(machine_power_start))
 	section(maintenance, "The panel, deconstruct, secure and weld repair that the type's maintenance_flags offer (machinery_maintenance.dm)")
 	op("machine_panel", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Open maintenance panel"),
-		when(PROC_REF(maint_offers_panel)), when(not(nameof(panel_open))), says(MSG(interaction/maintenance_panel/open)), then(PROC_REF(toggle_maintenance_panel)))
+		when_proc(PROC_REF(maint_offers_panel)), when(not(nameof(panel_open))), says(MSG(interaction/maintenance_panel/open)), then(PROC_REF(toggle_maintenance_panel)))
 	op("machine_panel_close", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Close maintenance panel"),
 		// ALLOW(door_gates): tried as at(SPACE_PANEL): it fails the declare check op_clash against machine_panel (one screwdriver, one hand), and a space(SPACE_PANEL) on every machine regates the vendors' wires, wrench and refill on their own panels (p2_vending tests); panel_open stays the door
-		when(PROC_REF(maint_offers_panel)), when(nameof(panel_open)), says(MSG(interaction/maintenance_panel/close)), then(PROC_REF(toggle_maintenance_panel)))
-	op("machine_deconstruct", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Deconstruct"), when(PROC_REF(maint_offers_frame)),
+		when_proc(PROC_REF(maint_offers_panel)), when(nameof(panel_open)), says(MSG(interaction/maintenance_panel/close)), then(PROC_REF(toggle_maintenance_panel)))
+	op("machine_deconstruct", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Deconstruct"), when_proc(PROC_REF(maint_offers_frame)),
 		needs(req(PROC_REF(maintenance_panel_open), because = MSG(interaction/maintenance_panel/closed))), then(PROC_REF(maintenance_deconstruct)))
 	op("machine_anchor", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT - 1), wait(PROC_REF(maintenance_wrench_wait)), label("Secure"),
-		when(PROC_REF(maint_offers_wrench)), when(not(nameof(anchored))), needs(req(PROC_REF(maintenance_panel_shut))),
+		when_proc(PROC_REF(maint_offers_wrench)), when(not(nameof(anchored))), needs(req(PROC_REF(maintenance_panel_shut))),
 		begins(MSG(start/interaction/machine_anchor/secure)), says(MSG(interaction/machine_anchor/secure)), then(PROC_REF(toggle_maintenance_anchor)))
 	op("machine_unanchor", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT - 1), wait(PROC_REF(maintenance_wrench_wait)), label("Unsecure"),
-		when(PROC_REF(maint_offers_wrench)), when(nameof(anchored)), needs(req(PROC_REF(maintenance_panel_shut))),
+		when_proc(PROC_REF(maint_offers_wrench)), when(nameof(anchored)), needs(req(PROC_REF(maintenance_panel_shut))),
 		begins(MSG(start/interaction/machine_anchor/unsecure)), says(MSG(interaction/machine_anchor/unsecure)), then(PROC_REF(toggle_maintenance_anchor)))
-	op("machine_repair", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT - 1), wait(PROC_REF(maintenance_weld_wait)), label("Repair"), when(PROC_REF(maint_offers_repair)),
+	op("machine_repair", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT - 1), wait(PROC_REF(maintenance_weld_wait)), label("Repair"), when_proc(PROC_REF(maint_offers_repair)),
 		needs(req(PROC_REF(maintenance_is_damaged))), says(MSG(interaction/machine_repair)), then(PROC_REF(maintenance_repair)))
 	owns_one(nameof(paicard), on_destroy = ON_DESTROY_CONTAINED)
 

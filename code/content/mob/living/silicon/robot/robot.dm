@@ -677,7 +677,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 		op("robot_tap", hand(), ungated(), when(req_empty_hand()), stance(I_DISARM), label("Tap"), then(TYPE_PROC_REF(/mob/living/silicon/robot, robot_hand_disarm))),
 		op("robot_hold", hand(), ungated(), when(req_empty_hand()), stance(I_GRAB), label("Take hold"), then(TYPE_PROC_REF(/mob/living/silicon/robot, robot_hand_grab))),
 		op("robot_punch", hand(), ungated(), when(req_empty_hand()), stance(I_HURT), label("Punch"), then(TYPE_PROC_REF(/mob/living/silicon/robot, robot_hand_hurt))),
-		op("deploy_shell", remote(), label("Deploy to shell"), priority(OP_PRIORITY_NORMAL - 1), when(TYPE_PROC_REF(/mob/living/silicon/robot, shell_open_to_ai)), then(TYPE_PROC_REF(/mob/living/silicon/robot, robot_ai_deploy_shell))),
+		op("deploy_shell", remote(), label("Deploy to shell"), priority(OP_PRIORITY_NORMAL - 1), when_proc(TYPE_PROC_REF(/mob/living/silicon/robot, shell_open_to_ai)), then(TYPE_PROC_REF(/mob/living/silicon/robot, robot_ai_deploy_shell))),
 		op("robot_pry", tool(TOOL_CROWBAR), stance(I_HELP, I_DISARM, I_GRAB), label("Pry the cover or a part"), wait(0), then(TYPE_PROC_REF(/mob/living/silicon/robot, interaction_crowbar))),
 		op("robot_weld_repair", tool(TOOL_WELDER), stance(I_HELP, I_DISARM, I_GRAB), label("Weld the dents"), costs(RES_FUEL, 0), wait(0),
 			needs(req(TYPE_PROC_REF(/mob/living/silicon/robot, repairing_another), because = MSG(robot_tool/self_repair)), req(TYPE_PROC_REF(/mob/living/silicon/robot, has_dents), because = MSG(robot_tool/no_dents))),
@@ -1744,7 +1744,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 
 CAPABILITIES(/mob/living/silicon/robot)
 	configure(living_rules(life_set = LIFE_SET_ROBOT))
-	op("set_eye_colour", menu(button = "Set Eye Colour", desc = "Select an eye colour to use.", category = ABILITY_CATEGORY_GENERAL), label("Set Eye Colour"), when(PROC_REF(has_platform_module)), needs(req_self()), asks(/datum/prompt/color, fields = list("title" = "Pupil Colour Selection", "question" = "Select a pupil colour.", "ask_flags" = ASK_CAPABLE, "timeout" = 0), step = "colour", optional = TRUE, default = ""), then(PROC_REF(set_eye_colour_op)))
+	op("set_eye_colour", menu(button = "Set Eye Colour", desc = "Select an eye colour to use.", category = ABILITY_CATEGORY_GENERAL), label("Set Eye Colour"), when_proc(PROC_REF(has_platform_module)), needs(req_self()), asks(/datum/prompt/color, fields = list("title" = "Pupil Colour Selection", "question" = "Select a pupil colour.", "ask_flags" = ASK_CAPABLE, "timeout" = 0), step = "colour", optional = TRUE, default = ""), then(PROC_REF(set_eye_colour_op)))
 	op("alt_mode", menu(button = "Robot Activate Held Object", bind = "ability_alt_mode", desc = "Use the module in your active slot.", category = ABILITY_CATEGORY_GENERAL), label("Robot Activate Held Object"), needs(req_self()), then(PROC_REF(alt_mode_op)))
 	op("cmd_show_laws", menu(button = "Show Laws", desc = "Show the laws you follow.", category = ABILITY_CATEGORY_GENERAL), label("Show Laws"), needs(req_self()), then(PROC_REF(cmd_show_laws_op)))
 	configure(living_rules(vore_icon_bellies = list(), vore_capacity_ex = list(), fire_reaction = FIRE_REACTION_IGNITE))
@@ -1761,7 +1761,7 @@ CAPABILITIES(/mob/living/silicon/robot)
 	setup(PROC_REF(setup_cell))
 	setup(PROC_REF(finish_robot_setup))
 	// a robot its player may name has the pick-name ability beside the utility set (a drone does not)
-	when(PROC_REF(may_pick_name), robot_naming())
+	when_proc(PROC_REF(may_pick_name), robot_naming())
 	ref_one(nameof(inv1), /atom/movable/screen)
 	ref_one(nameof(inv2), /atom/movable/screen)
 	ref_one(nameof(inv3), /atom/movable/screen)
@@ -1777,14 +1777,14 @@ CAPABILITIES(/mob/living/silicon/robot)
 	every(0.8 SECONDS, then(PROC_REF(transform_animation_sounds)), when = nameof(transform_sounds_left))
 	robot_interactions() // robot.dm: its item, tool and touch ops
 	// an opened chassis gives up its cell (or the fried remains of its mount) to whatever hand takes it: a person's, another cyborg's gripper
-	op("take_power_part", hand(), when(req_empty_hand()), when(TYPE_PROC_REF(/mob/living/silicon/robot, power_part_exposed)), label("Remove the cell"),
+	op("take_power_part", hand(), when(req_empty_hand()), when_proc(TYPE_PROC_REF(/mob/living/silicon/robot, power_part_exposed)), label("Remove the cell"),
 		priority(OP_PRIORITY_TAKE_OUT), wait(0), then(TYPE_PROC_REF(/mob/living/silicon/robot, power_part_taken)))
 	// a cyborg clicking itself drops its hat; breaking its restraining bolt is the resist verb's work and ignores a stun, so it is not a physical binding
-	op("drop_hat", hand(), label("Drop hat"), priority(OP_PRIORITY_PART), when(PROC_REF(hat_droppable)), starts(PROC_REF(hat_drop_started)), wait(3 SECONDS), then(PROC_REF(hat_dropped)))
+	op("drop_hat", hand(), label("Drop hat"), priority(OP_PRIORITY_PART), when_proc(PROC_REF(hat_droppable)), starts(PROC_REF(hat_drop_started)), wait(3 SECONDS), then(PROC_REF(hat_dropped)))
 	// Levering the brain out of a stripped chassis (robot.dm): the one doing it stays next to the robot for three seconds.
 	op("extract_mmi", ai(), needs(req_capable()), wait(3 SECONDS), then(TYPE_PROC_REF(/mob/living/silicon/robot, extract_mmi_robot_done)))
 	op("refill_extinguisher", menu(button = "Refill Extinguisher", desc = "Refill your extinguishers from your water reserve.", category = ABILITY_CATEGORY_GENERAL), when(req_self()), label("Refill Extinguisher"), when(nameof(water_res)), then(PROC_REF(extinguisher_refilled)))
-	op("break_bolt", menu(button = "Break Restraining Bolt", desc = "Break your restraining bolt. It takes about ninety seconds of standing still."), label("Break Restraining Bolt"), when(req_self()), when(PROC_REF(bolt_breakable)), begins(PROC_REF(bolt_break_text)), wait(1.5 MINUTES), then(PROC_REF(bolt_broken)))
+	op("break_bolt", menu(button = "Break Restraining Bolt", desc = "Break your restraining bolt. It takes about ninety seconds of standing still."), label("Break Restraining Bolt"), when(req_self()), when_proc(PROC_REF(bolt_breakable)), begins(PROC_REF(bolt_break_text)), wait(1.5 MINUTES), then(PROC_REF(bolt_broken)))
 	owns_one(nameof(camera), /obj/machinery/camera)
 	owns_one(nameof(communicator), /obj/item/communicator/integrated)
 	owns_one(nameof(decal_control), /datum/tgui_module/robot_ui_decals, starts = when(not(nameof(decoy)), /datum/tgui_module/robot_ui_decals))

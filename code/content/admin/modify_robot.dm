@@ -56,8 +56,8 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	op("add_compatibility", ui_act("add_compatibility", arg("upgrade", schema_path(/datum))), then(PROC_REF(ui_act_add_compatibility)))
 	op("rem_compatibility", ui_act("rem_compatibility", arg("upgrade", schema_path(/datum))), then(PROC_REF(ui_act_rem_compatibility)))
 	op("add_upgrade", ui_act("add_upgrade", arg("upgrade", schema_path(/datum))),
-		asks(/datum/prompt/yes_no, fields = list("question" = computed(PROC_REF(upgrade_reset_question)), "title" = "Confirm", "timeout" = 0), step = "reset", ends_on_no = TRUE, when = PROC_REF(upgrade_is_reset)),
-		asks(/datum/prompt/text, fields = list("question" = "Enter new robot name", "title" = "Robot Reclassification", "default" = computed(PROC_REF(upgrade_rename_default)), "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "encode" = FALSE, "timeout" = 0), step = "rename", when = PROC_REF(upgrade_is_rename)),
+		asks(/datum/prompt/yes_no, fields = list("question" = computed(PROC_REF(upgrade_reset_question)), "title" = "Confirm", "timeout" = 0), step = "reset", ends_on_no = TRUE, when_proc = PROC_REF(upgrade_is_reset)),
+		asks(/datum/prompt/text, fields = list("question" = "Enter new robot name", "title" = "Robot Reclassification", "default" = computed(PROC_REF(upgrade_rename_default)), "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "encode" = FALSE, "timeout" = 0), step = "rename", when_proc = PROC_REF(upgrade_is_rename)),
 		then(PROC_REF(ui_act_add_upgrade)))
 	op("install_modkit", ui_act("install_modkit", arg("modkit", schema_path(/datum))), then(PROC_REF(ui_act_install_modkit)))
 	op("remove_modkit", ui_act("remove_modkit", arg("modkit", schema_ref(/obj/item))), then(PROC_REF(ui_act_remove_modkit)))
@@ -93,7 +93,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 	op("change_supplied_law", ui_act("change_supplied_law", arg("val", schema_text(4096))), then(PROC_REF(ui_act_change_supplied_law)))
 	op("change_supplied_law_position", ui_act("change_supplied_law_position"), asks(/datum/prompt/number, fields = list("title" = "Law Position", "question" = "Enter new supplied law position between 1 and [MAX_SUPPLIED_LAW_NUMBER], inclusive. Inherent laws at the same index as a supplied law will not be stated.", "default" = computed(PROC_REF(law_position_default)), "max_value" = MAX_SUPPLIED_LAW_NUMBER, "min_value" = 1)), then(PROC_REF(ui_act_change_supplied_law_position)))
 	op("edit_law", ui_act("edit_law", arg("edit_law")),
-		asks(/datum/prompt/text, fields = list("question" = "Enter new law. Leaving the field blank will cancel the edit.", "title" = "Edit Law", "default" = computed(PROC_REF(edited_law_text)), "timeout" = 0), step = "law", when = PROC_REF(edited_law_exists)),
+		asks(/datum/prompt/text, fields = list("question" = "Enter new law. Leaving the field blank will cancel the edit.", "title" = "Edit Law", "default" = computed(PROC_REF(edited_law_text)), "timeout" = 0), step = "law", when_proc = PROC_REF(edited_law_exists)),
 		then(PROC_REF(ui_act_edit_law)))
 	op("delete_law", ui_act("delete_law", arg("delete_law")), then(PROC_REF(ui_act_delete_law)))
 	op("state_laws", ui_act("state_laws"), then(PROC_REF(ui_act_state_laws)))

@@ -46,7 +46,7 @@ SYSTEM_DEF(time_track)
 /// Samples every 10 s.
 /datum/system/time_track/reactions()
 	. = ..()
-	. += work_every(10 SECONDS, PROC_REF(sample_time), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(10 SECONDS, PROC_REF(sample_time), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/time_track/initialize()
 	initialized = TRUE

@@ -14,7 +14,7 @@ CAPABILITIES(/obj/item/paicard/sleevecard)
 	// the old attackby: a sleevemate uploads its stored mind; an emag binds the infomorph
 	op("sleevecard_item", item(/obj/item), label("Use"), then(PROC_REF(sleevecard_interaction_item)))
 	// a sleevemate holding a mind uploads it into an empty card: eight seconds
-	op("upload_mind", item(/obj/item/sleevemate), priority(OP_PRIORITY_PART), when(PROC_REF(upload_ready)), label("Upload mind"), starts(PROC_REF(upload_started)), wait(8 SECONDS), then(PROC_REF(upload_mind_done)))
+	op("upload_mind", item(/obj/item/sleevemate), priority(OP_PRIORITY_PART), when_proc(PROC_REF(upload_ready)), label("Upload mind"), starts(PROC_REF(upload_started)), wait(8 SECONDS), then(PROC_REF(upload_mind_done)))
 
 MSG_DEF_SELF(sleevecard/no_backup, span_notice("Your sleevemate flashes an error, apparently this mind doesn't have a backup."))
 

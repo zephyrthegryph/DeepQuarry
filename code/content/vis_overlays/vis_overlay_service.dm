@@ -14,7 +14,7 @@ CAPABILITIES(/datum/system/vis_overlays)
 
 /datum/system/vis_overlays/reactions()
 	. = ..()
-	. += work_every(1 MINUTE, PROC_REF(expire_overlays), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(1 MINUTE, PROC_REF(expire_overlays), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /datum/system/vis_overlays/proc/expire_overlays(dt)
 	if(!resuming)

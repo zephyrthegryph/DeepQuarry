@@ -14,7 +14,7 @@
 // A chip held to a dip is dipped.
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/dip)
 	configure(item_handling(center_x = 16, center_y = 16))
-	op("dip_chip", item(/obj/item/reagent_containers/food/snacks/chip), priority(OP_PRIORITY_PART + 1), when(PROC_REF(is_dippable)), label("Dip it"), then(PROC_REF(chip_dipped)))
+	op("dip_chip", item(/obj/item/reagent_containers/food/snacks/chip), priority(OP_PRIORITY_PART + 1), when_proc(PROC_REF(is_dippable)), label("Dip it"), then(PROC_REF(chip_dipped)))
 
 /// What a chip dipped here becomes, or null when it is not one that can be.
 /obj/item/reagent_containers/food/snacks/dip/proc/dipped_type(obj/item/reagent_containers/food/snacks/item)

@@ -80,8 +80,8 @@ CAPABILITY_TYPE(breakable, CAP_BREAKABLE, /datum/capability/lib/breakable, key =
 
 /datum/capability/lib/breakable/entries()
 	var/list/entries = list(
-		look_layer(LOOK_BROKEN, when = TYPE_PROC_REF(/obj/machinery, stat_is_broken), reads = list("stat")),
-		examine_line(MSG(breakable/examine), when = TYPE_PROC_REF(/obj/machinery, stat_is_broken), reads = list("stat")))
+		look_layer(LOOK_BROKEN, when_proc = TYPE_PROC_REF(/obj/machinery, stat_is_broken), reads = list("stat")),
+		examine_line(MSG(breakable/examine), when_proc = TYPE_PROC_REF(/obj/machinery, stat_is_broken), reads = list("stat")))
 	if(repair && repair != NONE)
 		entries += op("repair", tool(repair), needs(req(CAP_PROC(is_broken))), fixes(), says(MSG(breakable/repaired)))
 	return entries
@@ -151,7 +151,7 @@ CAPABILITY_DEF(machine_basics, CAP_MACHINE_BASICS, key = NONE, board = null, rep
 	var/list/entries = list(
 		breakable(repair),
 		op("slash", hand(), label("Slash"), priority(OP_PRIORITY_CLAW), \
-			when(TYPE_PROC_REF(/atom, claw_slash_offered)), \
+			when_proc(TYPE_PROC_REF(/atom, claw_slash_offered)), \
 			then(TYPE_PROC_REF(/atom, claw_slash)), says(MSG(machine/slash))),
 		extend(TAG_CONTROL, needs(req_operable())))
 	if(powered)

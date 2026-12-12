@@ -125,7 +125,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary)
 	ref_one(nameof(node))
 	owns_one(nameof(air_contents), on_destroy = ON_DESTROY_PRIVATE_COPY)
 	pipe_device_switch()
-	extend("power_toggle", when(PROC_REF(ctrl_power_offered)))
+	extend("power_toggle", when_proc(PROC_REF(ctrl_power_offered)))
 
 /// A port bound in Rust: a device edge that names it can be published now.
 /obj/machinery/atmospherics/unary/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)

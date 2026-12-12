@@ -55,13 +55,13 @@ CAPABILITIES(/obj/item/storage)
 		special = nameof(/obj/item/storage::special_handling),
 		pocketable = nameof(/obj/item/storage::pocketable),
 		quiet = list(/obj/item/hand_labeler))
-	op("feed_replacer", item(/obj/item/lightreplacer), when(PROC_REF(has_bulbs_for)), label("Refill the light replacer"),
+	op("feed_replacer", item(/obj/item/lightreplacer), when_proc(PROC_REF(has_bulbs_for)), label("Refill the light replacer"),
 		then(PROC_REF(feed_replacer)))
 	cell_grid(w = nameof(/obj/item/storage::grid_w), h = nameof(/obj/item/storage::grid_h), slot = CONTAINER_SLOT_STORAGE, opens = FALSE)
 	drag_onto(PROC_REF(mousedrop_input))
 	// A single click of an empty hand on a carried storage is "hold" (it stays where it is); a right click opens it (toggle_cell_grid()).
 	// gesture(GESTURE_CLICK): the plain click is declared here, so the own-item alt action (input_resolve_click()) does not replace it.
-	op("hold", hand(), gesture(GESTURE_CLICK), when(PROC_REF(clicked_carried)), then(PROC_REF(single_click_carried)))
+	op("hold", hand(), gesture(GESTURE_CLICK), when_proc(PROC_REF(clicked_carried)), then(PROC_REF(single_click_carried)))
 	click_order(BIND_HAND, "hold", "storage.open")
 	setup(PROC_REF(storage_start))
 

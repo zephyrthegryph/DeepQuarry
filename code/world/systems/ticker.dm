@@ -90,7 +90,7 @@ SYSTEM_DEF(ticker)
 /// The round state machine runs every `wait` (phase K).
 /datum/system/ticker/reactions()
 	. = ..()
-	. += work_every(2 SECONDS, PROC_REF(round_step), when = PROC_REF(work_ready), phase = KERNEL_PHASE_K, lane = LANE_SIMULATION)
+	. += work_every(2 SECONDS, PROC_REF(round_step), when_proc = PROC_REF(work_ready), phase = KERNEL_PHASE_K, lane = LANE_SIMULATION)
 
 /datum/system/ticker/proc/round_step(dt)
 	switch(current_state)

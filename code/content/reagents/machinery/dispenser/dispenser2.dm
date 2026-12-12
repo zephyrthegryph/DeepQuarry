@@ -50,7 +50,7 @@ CAPABILITIES(/obj/machinery/chemical_dispenser)
 	// the name, then (only when a recipe has that name) whether to overwrite it
 	op("save_recording", ui_act("save_recording"),
 		asks(/datum/prompt/text, fields = list("question" = "What do you want to name this recipe?", "title" = "Recipe Name?", "default" = "Recipe Name", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0), step = "a2"),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(recipe_overwrite_question)), "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "a3", when = PROC_REF(recipe_name_taken)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(recipe_overwrite_question)), "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "a3", when_proc = PROC_REF(recipe_name_taken)),
 		then(PROC_REF(ui_act_save_recording)))
 	op("dispense_recipe", ui_act("dispense_recipe", arg("recipe", schema_text(4096))), then(PROC_REF(ui_act_dispense_recipe)))
 	op("remove_recipe", ui_act("remove_recipe", arg("recipe", schema_text(4096))), then(PROC_REF(ui_act_remove_recipe)))

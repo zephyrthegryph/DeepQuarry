@@ -37,7 +37,7 @@
 		set_max_integrity(L.get_endurance() + 100)
 		original_int = L.vitality() * L.get_endurance() + 100
 		update_integrity(original_int) //stoning damaged mobs will result in easier to shatter statues
-		observe(L, /datum/act/injure, src, instead(when(PROC_REF(stasis_holds))))
+		observe(L, /datum/act/injure, src, instead(when_proc(PROC_REF(stasis_holds))))
 		if(ishuman(L))
 			name = "statue of [L.name]"
 			if(L.gender == "female")

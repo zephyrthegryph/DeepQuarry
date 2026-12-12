@@ -14,7 +14,7 @@ SMES and lighting requirements, resleever admission, shared storage/buckle/climb
 and occupant-pod requirements, injection and reagent capabilities, mob attacks,
 food/table selectors, fabricator requirements and edible requirements.
 Paired refusal helpers were merged or reused and obsolete wrappers removed.
-Pure Boolean selectors stay Boolean through native `when(PROC_REF(...))`.
+Pure Boolean selectors stay Boolean through native `when_proc(PROC_REF(...))`.
 Edible's mixed selector uses its real requirement condition; fabricator's print
 operation keeps its distinct busy text through the native `because` override.
 

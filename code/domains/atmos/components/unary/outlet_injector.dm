@@ -166,7 +166,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/outlet_injector)
 	// reset_rate. The static clash check cannot see the when(), and reported the two at boot.
 	without("power_toggle")
 	op("toggle", hand(), label("Toggle"), wait(0), says(MSG(outlet_injector/toggled)), then(PROC_REF(toggled)))
-	op("reset_rate", hand(), gesture(GESTURE_CTRL), label("Reset the rate"), wait(0), when(PROC_REF(rate_resettable)), says(MSG(outlet_injector/rate_reset)),
+	op("reset_rate", hand(), gesture(GESTURE_CTRL), label("Reset the rate"), wait(0), when_proc(PROC_REF(rate_resettable)), says(MSG(outlet_injector/rate_reset)),
 		then(PROC_REF(rate_reset)))
 	multitool_settings(list(
 		list("ID Tag", "id", "text", MAX_NAME_LEN),

@@ -134,6 +134,6 @@ CAPABILITIES(/obj/item/godfig)
 	op("resprite_figure_effect", menu(button = "Customize Figure"), label("Customize Figure"), needs(carried()),
 		asks(/datum/prompt/choice, fields = list("title" = "Customize Figure", "question" = "Choose your icon!", "choices" = computed(PROC_REF(figure_options)), "ask_flags" = ASK_NEAR_SUBJECT | ASK_CAPABLE, "timeout" = 0), step = "figure"),
 		then(PROC_REF(resprite_figure_effect)))
-	op("rename_fig_effect", item(/obj/item/pen), label("Name Figure"), needs(carried()), when(PROC_REF(actor_has_mind)),
+	op("rename_fig_effect", item(/obj/item/pen), label("Name Figure"), needs(carried()), when_proc(PROC_REF(actor_has_mind)),
 		asks(/datum/prompt/text, fields = list("question" = "What do you want to name the icon?", "default" = "", "max_len" = MAX_NAME_LEN, "ask_flags" = ASK_NEAR_SUBJECT | ASK_CAPABLE, "name_text" = TRUE, "timeout" = 0), step = "name"),
 		then(PROC_REF(rename_fig_effect)))

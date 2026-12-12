@@ -16,7 +16,7 @@ SYSTEM_DEF(pois)
 
 /datum/system/pois/reactions()
 	. = ..()
-	. += work_every(1 SECOND, PROC_REF(place_pois), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1 SECOND, PROC_REF(place_pois), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 CAPABILITIES(/datum/system/pois)
 	ref_many(nameof(allocated_gamma_items))

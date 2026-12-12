@@ -19,7 +19,7 @@ CAPABILITIES(/datum/system/character_setup)
 
 /datum/system/character_setup/reactions()
 	. = ..()
-	. += work_every(1 SECOND, PROC_REF(save_queued), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(1 SECOND, PROC_REF(save_queued), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /// Writes the queued preference saves; parks the item when the queue is empty.
 /datum/system/character_setup/proc/save_queued(dt)

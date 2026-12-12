@@ -29,13 +29,14 @@
 // Behaviour change (doc/rewrite/intended_changes.md): the distributions are the same, the realisation is seeded (a converted rand() no longer
 // draws from the world RNG).
 
-/proc/rolls(target, generator, when = null, from = null)
+/proc/rolls(target, generator, when = null, from = null, when_proc = null)
+	PROC_SLOT(when_proc)
 	if(isnull(target) || isnull(generator))
 		declare_report("rolls(): needs a target and a generator")
 		return null
 	if(!islist(from) && !isnull(from))
 		from = list(from)
-	return entry_make(ENTRY_ROLLS, "rolls:[target]", list("target" = target, "gen" = generator, "when" = when, "from" = from))
+	return entry_make(ENTRY_ROLLS, "rolls:[target]", list("target" = target, "gen" = generator, "when" = cond_with_proc(when, when_proc), "from" = from))
 
 /// A generator datum entry (PIXEL_JITTER and the named generators below build one).
 /proc/roll_gen(kind, list/gen_args)

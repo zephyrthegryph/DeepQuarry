@@ -29,11 +29,11 @@ MSG_DEF(wiper/wiped, "You finish wiping %T%!", "%U% finishes wiping %T%!")
 	for(var/type in soaks_from)
 		soaks += list(at_target(type))
 	return list(
-		length(soaks) ? op("soak", inputs(arglist(soaks)), when(CAP_PROC(is_dry_of_flame)), priority(OP_PRIORITY_PART + 2), label("Soak it"),
+		length(soaks) ? op("soak", inputs(arglist(soaks)), when_proc(CAP_PROC(is_dry_of_flame)), priority(OP_PRIORITY_PART + 2), label("Soak it"),
 			needs(req_reagent_room(of = ON_HOLDER, because = MSG(wiper/already_soaked))), then(CAP_PROC(soaked)), says(MSG(wiper/soaked))) : null,
-		op("wring_into", at_target(), when(CAP_PROC(target_is_wrung_into)), priority(OP_PRIORITY_PART + 1), label("Wring it out"),
+		op("wring_into", at_target(), when_proc(CAP_PROC(target_is_wrung_into)), priority(OP_PRIORITY_PART + 1), label("Wring it out"),
 			begins(MSG(wiper/begin_wring)), wait(CAP_PROC(wring_time)), then(CAP_PROC(wrung)), says(MSG(wiper/wrung))),
-		op("wipe", at_target(), when(CAP_PROC(target_is_wiped)), priority(OP_PRIORITY_PART), label("Wipe it"),
+		op("wipe", at_target(), when_proc(CAP_PROC(target_is_wiped)), priority(OP_PRIORITY_PART), label("Wipe it"),
 			needs(req_reagents(1, because = MSG(wiper/dry))), begins(MSG(wiper/begin_wipe)), wait(CAP_PROC(wipe_wait)), then(CAP_PROC(wiped)), says(MSG(wiper/wiped))))
 
 /// The cloth is not alight (a burning one wipes and wrings nothing and soaks nothing).

@@ -2142,7 +2142,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 	// Climbing into the hat (hat_warp()): five seconds beside the one going in.
 	op("nikki_hat_warp", ai(), takes("victim", "proximity", "from"), wait(5 SECONDS), then(PROC_REF(hat_warp_done)))
 	owns_one(nameof(translocator), /obj/item/perfect_tele)
-	op("nikki_hat_equip", item(/obj/item/perfect_tele), when(PROC_REF(hat_in_off_hand)), priority(OP_PRIORITY_NORMAL), label("Slip a translocator in"), begins(PROC_REF(equip_text)), wait(2 SECONDS), then(PROC_REF(translocator_equip_done)))
+	op("nikki_hat_equip", item(/obj/item/perfect_tele), when_proc(PROC_REF(hat_in_off_hand)), priority(OP_PRIORITY_NORMAL), label("Slip a translocator in"), begins(PROC_REF(equip_text)), wait(2 SECONDS), then(PROC_REF(translocator_equip_done)))
 	op("nikki_hat_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Nikki hat item"), then(PROC_REF(nikki_hat_item)))
 	op("nikki_hat_unload_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Nikki hat unload hand"), then(PROC_REF(nikki_hat_unload_hand)))
 	op("nikki_hat_unequip_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Remove translocator"), then(PROC_REF(nikki_hat_unequip_alt)))

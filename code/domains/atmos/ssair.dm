@@ -181,7 +181,7 @@ SYSTEM_DEF(air)
 /// The atmospherics pass runs every `wait` (it was SSair's SS_BACKGROUND fire()).
 /datum/system/air/reactions()
 	. = ..()
-	. += work_every(0.5 SECONDS, PROC_REF(atmos_step), when = PROC_REF(work_ready), phase = KERNEL_PHASE_N, lane = LANE_SIMULATION)
+	. += work_every(0.5 SECONDS, PROC_REF(atmos_step), when_proc = PROC_REF(work_ready), phase = KERNEL_PHASE_N, lane = LANE_SIMULATION)
 
 /datum/system/air/proc/atmos_step(dt)
 	var/resumed = resuming

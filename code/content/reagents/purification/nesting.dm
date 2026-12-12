@@ -21,11 +21,11 @@ CAPABILITY_DEF(glass_nesting, CAP_GLASS_NESTING, key = NONE)
 /datum/capability/def/glass_nesting/entries()
 	return list(
 		// Above the pour (the held container's own op at OP_PRIORITY_PART) but only in a grab stance, so a click in any other stance is still a pour.
-		op("nest_container", item(/obj/item/reagent_containers/glass), stance(I_GRAB), priority(OP_PRIORITY_PART + 1), when(TYPE_PROC_REF(/obj/item/reagent_containers/glass, nest_fits)), label("Stand it in the bath"), \
+		op("nest_container", item(/obj/item/reagent_containers/glass), stance(I_GRAB), priority(OP_PRIORITY_PART + 1), when_proc(TYPE_PROC_REF(/obj/item/reagent_containers/glass, nest_fits)), label("Stand it in the bath"), \
 			then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, nest_added))),
 		op("remove_nested", menu(inspect_only = TRUE), when(req_actor_kind(/mob/living)), label("Take the inner container out"), \
 			needs(req_capable(), req(TYPE_PROC_REF(/obj/item/reagent_containers/glass, nest_present), silent = TRUE)), then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, nest_removed))),
-		every(2 SECONDS, then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, phase_ticked)), when = TYPE_PROC_REF(/obj/item/reagent_containers/glass, phase_pending)))
+		every(2 SECONDS, then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, phase_ticked)), when_proc = TYPE_PROC_REF(/obj/item/reagent_containers/glass, phase_pending)))
 
 /// Why `inner` cannot stand in this container, or null when it can: this one is open, holds no inner container and is not in a bath itself, and `inner` is a smaller
 /// container of its own, in no bath and holding none.

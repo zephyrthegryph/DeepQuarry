@@ -69,7 +69,7 @@ SYSTEM_DEF(profiler)
 /// interval at boot and on a config reload).
 /datum/system/profiler/reactions()
 	. = ..()
-	. += work_every(1 MINUTES, PROC_REF(sample), phase = KERNEL_PHASE_K, when = PROC_REF(work_ready), lane = LANE_URGENT)
+	. += work_every(1 MINUTES, PROC_REF(sample), phase = KERNEL_PHASE_K, when_proc = PROC_REF(work_ready), lane = LANE_URGENT)
 
 /// Applies the configured sample interval to the work item.
 /datum/system/profiler/proc/apply_interval()

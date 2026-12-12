@@ -106,9 +106,9 @@
 CAPABILITIES(/turf/space)
 	setup(PROC_REF(space_appearance), early = TRUE) // assigning appearance replaces the whole appearance: before the chain applies the mapper colour
 	// Rods build a lattice (or upgrade the one here to a catwalk), floor tiles plate a lattice, roofing patches the ceiling above.
-	op("space_build_lattice", stack(/obj/item/stack/rods, 1), when(not(PROC_REF(has_lattice))), priority(OP_PRIORITY_DEFAULT - 2), label("Build lattice"),
+	op("space_build_lattice", stack(/obj/item/stack/rods, 1), when(not(cond_proc(PROC_REF(has_lattice)))), priority(OP_PRIORITY_DEFAULT - 2), label("Build lattice"),
 		then(PROC_REF(build_lattice)))
-	op("space_upgrade_lattice", item(/obj/item/stack/rods), when(PROC_REF(has_lattice)), priority(OP_PRIORITY_DEFAULT - 2), label("Build catwalk"),
+	op("space_upgrade_lattice", item(/obj/item/stack/rods), when_proc(PROC_REF(has_lattice)), priority(OP_PRIORITY_DEFAULT - 2), label("Build catwalk"),
 		then(PROC_REF(upgrade_lattice))) // item(), not stack(): the lattice's upgrade() spends the rod itself
 	op("space_plate", stack(/obj/item/stack/tile/floor, 1), priority(OP_PRIORITY_DEFAULT - 2), label("Lay plating"),
 		needs(req(PROC_REF(lattice_support), because = MSG(space/needs_support))), then(PROC_REF(plate)))

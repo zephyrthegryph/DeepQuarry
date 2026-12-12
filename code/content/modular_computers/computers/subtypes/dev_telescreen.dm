@@ -55,5 +55,5 @@
 CAPABILITIES(/obj/item/modular_computer/telescreen)
 	configure(atom_rules(integrity_failure = 0.5))
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0),
-		asks(/datum/prompt/choice, fields = list("question" = "Where do you want to place \the [src]?", "title" = "Offset selection", "choices" = list("North", "South", "West", "East", "This tile", "Cancel")), step = "offset", when = PROC_REF(telescreen_loose)),
+		asks(/datum/prompt/choice, fields = list("question" = "Where do you want to place \the [src]?", "title" = "Offset selection", "choices" = list("North", "South", "West", "East", "This tile", "Cancel")), step = "offset", when_proc = PROC_REF(telescreen_loose)),
 		then(PROC_REF(crowbar_used)))

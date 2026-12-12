@@ -180,23 +180,23 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	click_order(TOOL_WELDER, "weld_shut.toggle", "repair")
 	op("pry", tool(TOOL_CROWBAR), stance(I_HELP, I_DISARM, I_GRAB), wait(0),
 		needs(req(PROC_REF(pry_blocked))), then(PROC_REF(pry_forced)))
-	op("remove_electronics", tool(TOOL_CROWBAR), label("Remove electronics"), when(PROC_REF(can_remove_electronics)),
+	op("remove_electronics", tool(TOOL_CROWBAR), label("Remove electronics"), when_proc(PROC_REF(can_remove_electronics)),
 		wait(4 SECONDS), then(PROC_REF(crowbar_act_tool_done)))
 	op("wires_window", hand(), at(SPACE_PANEL), priority(OP_PRIORITY_PART), wait(0),
 		needs(req(PROC_REF(hand_refusal))), then(PROC_REF(show_wires)))
-	op("tear", hand(), label("Tear"), when(PROC_REF(claws_tear)), priority(OP_PRIORITY_TAKE_OUT), wait(PROC_REF(tear_wait)),
+	op("tear", hand(), label("Tear"), when_proc(PROC_REF(claws_tear)), priority(OP_PRIORITY_TAKE_OUT), wait(PROC_REF(tear_wait)),
 		needs(req(PROC_REF(hand_refusal))), then(PROC_REF(tear_done)))
 	op("tape", item(/obj/item/taperoll), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(touched_by_held)))
 	op("signaler", item(/obj/item/assembly/signaler), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(signaler_touch)))
 	op("signaler_robot", item(/obj/item/assembly/signaler), when(req_actor_kind(/mob/living/silicon/robot)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(signaler_robot_touch)))
 	op("pai_cable", item(/obj/item/pai_cable), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(pai_cable_plugin)))
-	op("pry_weapon", item(/obj/item), when(PROC_REF(prying_weapon)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(pry_weapon_forced)))
+	op("pry_weapon", item(/obj/item), when_proc(PROC_REF(prying_weapon)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(pry_weapon_forced)))
 	op("break_in", ai(), wait(10 SECONDS), then(PROC_REF(break_in_done)))
 	op("deice", item(/obj/item), label("Clear the ice"), when(frozen), priority(OP_PRIORITY_SUBVERT), wait(PROC_REF(deice_wait)), then(PROC_REF(deice_done)))
 	op("deice_tool", any_of_tools(TOOL_CROWBAR, TOOL_SCREWDRIVER, TOOL_WIRECUTTER, TOOL_MULTITOOL, TOOL_WELDER), label("Clear the ice"), when(frozen),
 		priority(OP_PRIORITY_SUBVERT), wait(PROC_REF(deice_wait)), then(PROC_REF(deice_done)))
 	extend("panel.open", wait(0), needs(req(PROC_REF(panel_closable))), then(PROC_REF(panel_toggled)))
-	extend("weld_shut.toggle", when(any_of(not(PROC_REF(damaged)), not(req_stance(I_HELP)))))
+	extend("weld_shut.toggle", when(any_of(not(cond_proc(PROC_REF(damaged))), not(req_stance(I_HELP)))))
 	extend("doors.open", then(PROC_REF(hold_release_touch), early = TRUE), then(PROC_REF(touched_early), early = TRUE))
 	extend("doors.close", then(PROC_REF(hold_release_touch), early = TRUE), then(PROC_REF(touched_early), early = TRUE))
 	// Touching a live door shocks you instead of doing what you meant. Window buttons and a silicon's link are not touches.

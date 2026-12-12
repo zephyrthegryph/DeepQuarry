@@ -165,7 +165,7 @@ placed finished. Code that makes the thing part-built (the frame item) calls `gr
 |---|---|
 | `. += work_every(t, PROC_REF(x), when = nameof(v))` handler `x(dt)` (a system's kernel work item; a holder type's periodic work is the entry form) | `every(t, then(PROC_REF(x)), when = nameof(v))`, handler `x(datum/act/timer/tick)`; `1 TICK` for the per-tick work; `lane =` stays |
 | `. += on_change(list(nameof(v)), PROC_REF(x))` handler `x(list/keys)` | `on_change(nameof(v), ANY, then(PROC_REF(x)))`, handler `x(datum/act/A)` |
-| `. += on_change(list(MOB_KEY_X, nameof(v)), PROC_REF(x), at_most = t, when = PROC_REF(g))` (keys a producer publishes) | `on_change(cond_published(MOB_KEY_X, nameof(v)), ANY, when(PROC_REF(g)), coalesce(t), then(PROC_REF(x)))`; the reads the generator finds for `x` (`reaction_reads()`) join the hook's keys; the gate runs per trigger and a gated-out holder opens no window |
+| `. += on_change(list(MOB_KEY_X, nameof(v)), PROC_REF(x), at_most = t, when_proc = PROC_REF(g))` (keys a producer publishes) | `on_change(cond_published(MOB_KEY_X, nameof(v)), ANY, when_proc(PROC_REF(g)), coalesce(t), then(PROC_REF(x)))`; the reads the generator finds for `x` (`reaction_reads()`) join the hook's keys; the gate runs per trigger and a gated-out holder opens no window |
 | `. += before_op(GUARD_X, GLOBAL_PROC_REF(h))` + `guard(src, GUARD_X, ...)` at the call site | the call site is `ACT_ATTEMPT(src, x, ...)` then `act_done()`; the holder says `extend(/datum/act/x, instead(then(PROC_REF(h))))`, handler `h(datum/act/x/A)` answering `HOOK_DECLINE` to leave the action to the next taker (code/datums/behaviours/spontaneous_vore.dm) |
 
 **Links and the night shift.** The area is a link, `links(/obj/machinery/power/apc::area, /area::apc)`: `rel_set(src, nameof(area), A)` writes both ends.
@@ -426,7 +426,7 @@ old proc and the done proc it names; keep behaviour. (4) `bash tools/focused_tes
 
 **Pitfalls found.**
 
-* Two ops on one input (`hand()`) with `when(PROC_REF(a))` / `when(PROC_REF(b))` are an `op_clash` even when the procs exclude each other: give one a tier,
+* Two ops on one input (`hand()`) with `when_proc(PROC_REF(a))` / `when_proc(PROC_REF(b))` are an `op_clash` even when the procs exclude each other: give one a tier,
   `priority(OP_PRIORITY_TAKE_OUT)`, not `priority(above(key))` (that is counted by the `op_order` ceiling).
 * A `req(PROC_REF(x))` that reads a stack's amount fails the `reads` lint (the amount is untracked): use `stack(T, n)`. An `ALLOW(reads)` that no longer triggers is
   itself an error (`allow_annotations --unused`).

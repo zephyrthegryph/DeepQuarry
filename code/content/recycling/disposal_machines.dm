@@ -63,7 +63,7 @@ CAPABILITIES(/obj/machinery/disposal)
 	param(nameof(built_from_construct), pos = 1, apply = PROC_REF(take_construct), keep = FALSE, overrides = TRUE)
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), needs(req(PROC_REF(multitool_mode_refusal), silent = TRUE), req(PROC_REF(multitool_empty_refusal))), starts(PROC_REF(multitool_started)),
 		asks(/datum/prompt/choice, fields = list("question" = "What do you want to reconfigure the disposal bin to?", "title" = "Multitool-Disposal interface", "choices" = list( "Standard", "Wall", "Resleeving Deposit", "Wall Resleeving Deposit", "Hazard Bin", "Wall Hazard Bin", "Turn-In Bin", "Wall Turn-In Bin", "Mail Destination", "Wall Mail Destination" ), "timeout" = 0), step = "k266"),
-		asks(/datum/prompt/text, fields = list("question" = "Name this mail destination. This name has no effect on the disposal sorting junction, and is only for crew convenience.", "title" = "Mail Destination", "timeout" = 0), step = "k298", when = PROC_REF(naming_mail_destination)),
+		asks(/datum/prompt/text, fields = list("question" = "Name this mail destination. This name has no effect on the disposal sorting junction, and is only for crew convenience.", "title" = "Mail Destination", "timeout" = 0), step = "k298", when_proc = PROC_REF(naming_mail_destination)),
 		then(PROC_REF(alter_bin_type)))
 	op("use_welder", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT), label("Slice the floorweld"), needs(req(PROC_REF(mode_refusal), silent = TRUE), req(PROC_REF(empty_refusal))), starts(PROC_REF(slice_started)), begins(PROC_REF(slice_begins)), wait(2 SECONDS), then(PROC_REF(welder_act_tool_done)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))

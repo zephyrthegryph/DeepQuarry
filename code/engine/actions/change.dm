@@ -1,6 +1,6 @@
 // on_change: an edge trigger on a condition, or a change of a key's value (doc/rewrite/final_api.html, section 10 "After hooks"; section 19 "E4").
 //
-//	on_change(PROC_REF(is_powered), ENTER | EXIT, then(PROC_REF(power_flipped)))   // replaces a power_change() override
+//	on_change(cond_proc(PROC_REF(is_powered)), ENTER | EXIT, then(PROC_REF(power_flipped)))   // replaces a power_change() override
 //	on_change(nameof(charge), ANY, then(PROC_REF(charge_changed)))                 // a key: fires when its value changed
 //	on_change(cond_published(MOB_KEY_STATUS, nameof(stat)), ANY, then(PROC_REF(x))) // an event: fires each time one of its keys is published
 //
@@ -110,6 +110,8 @@ DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_re
 		return TRUE // an event has no value: every drain that reaches it runs it (hook_change_eval)
 	if(edge != ANY)
 		return !!change_condition(E, cond, shared)
+	if(islist(cond) && length(cond) && cond[1] == COND_PROC)
+		return change_condition(E, cond, shared) // a proc's raw answer
 	if(islist(cond))
 		return !!change_condition(E, cond, shared)
 	if(isnum(cond))
@@ -117,8 +119,7 @@ DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_re
 	if(istext(cond))
 		if(findtext(cond, "."))
 			return change_walk(E, cond)
-		if(cond in E.vars)
-			return E.get_var_by_name(cond)
+		return E.get_var_by_name(cond)
 	return change_condition(E, cond, shared)
 
 /// A pooled eval context on holder E for a change condition's proc (the caller releases it).
@@ -130,20 +131,13 @@ DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_re
 /// A condition (a var, an id, a tree, a proc of the holder) evaluated now. A proc gets a pooled eval context.
 PROC_SUMMARY(/proc/change_condition) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/change_condition(datum/E, cond, datum/act/eval/shared = null)
-	if(islist(cond) && length(cond) && cond[1] == COND_PROC) // cond_proc() / when_proc =
+	if(islist(cond) && length(cond) && cond[1] == COND_PROC) // cond_proc() / when_proc =: the holder's proc
 		cond = cond[2]
-		if(shared)
+		if(shared) // the caller's context for this holder (a baseline of every hook it has): one take and release for the run
 			return op_pure_call(E, cond, shared)
 		var/datum/act/eval/proc_context = change_eval_context(E)
 		. = op_pure_call(E, cond, proc_context)
 		proc_context.release()
-		return
-	if(istext(cond) && !(cond in E.vars) && !findtext(cond, "."))
-		if(shared) // the caller's context for this holder (a baseline of every hook it has): one take and release for the run
-			return op_pure_call(E, cond, shared)
-		var/datum/act/eval/A = change_eval_context(E)
-		. = op_pure_call(E, cond, A)
-		A.release()
 		return
 	if(istext(cond) && findtext(cond, "."))
 		return change_walk(E, cond)

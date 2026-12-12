@@ -13,7 +13,7 @@
 		"message2" = message2 ? message2 : "(none)")
 
 CAPABILITIES(/datum/data/pda/app/status_display)
-	op("Status", ui_act("Status", arg("alert"), arg("statdisp", schema_text(4096))), asks(/datum/prompt/text, fields = list("question" = "Line 1", "title" = "Enter Message Text", "default" = computed(PROC_REF(status_line1_default)), "timeout" = 0), step = "k26", when = PROC_REF(status_sets_line1)), asks(/datum/prompt/text, fields = list("question" = "Line 2", "title" = "Enter Message Text", "default" = computed(PROC_REF(status_line2_default)), "timeout" = 0), step = "k28", when = PROC_REF(status_sets_line2)), then(PROC_REF(ui_act_status)))
+	op("Status", ui_act("Status", arg("alert"), arg("statdisp", schema_text(4096))), asks(/datum/prompt/text, fields = list("question" = "Line 1", "title" = "Enter Message Text", "default" = computed(PROC_REF(status_line1_default)), "timeout" = 0), step = "k26", when_proc = PROC_REF(status_sets_line1)), asks(/datum/prompt/text, fields = list("question" = "Line 2", "title" = "Enter Message Text", "default" = computed(PROC_REF(status_line2_default)), "timeout" = 0), step = "k28", when_proc = PROC_REF(status_sets_line2)), then(PROC_REF(ui_act_status)))
 
 /datum/data/pda/app/status_display/proc/ui_act_status(datum/act/op/A, alert, statdisp)
 	switch(statdisp)

@@ -163,10 +163,10 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 	op("regulate_mode", ui_act("regulate_mode", arg("mode", schema_text(16))), then(PROC_REF(ui_set_regulate_mode)))
 	// "set" asks for the value; "min" and "max" set it at once
 	op("set_press", ui_act("set_press", arg("press", schema_text(16))),
-		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_press_question)), "title" = "Pressure Control", "default" = computed(PROC_REF(set_press_default)), "max_value" = nameof(max_pressure_setting), "timeout" = 0), step = "gate_press", when = PROC_REF(press_is_set)),
+		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_press_question)), "title" = "Pressure Control", "default" = computed(PROC_REF(set_press_default)), "max_value" = nameof(max_pressure_setting), "timeout" = 0), step = "gate_press", when_proc = PROC_REF(press_is_set)),
 		then(PROC_REF(ui_set_press)))
 	op("set_flow_rate", ui_act("set_flow_rate", arg("press", schema_text(16))),
-		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_flow_question)), "title" = "Flow Rate Control", "default" = computed(PROC_REF(set_flow_default)), "max_value" = computed(PROC_REF(flow_limit)), "timeout" = 0), step = "gate_flow", when = PROC_REF(press_is_set)),
+		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_flow_question)), "title" = "Flow Rate Control", "default" = computed(PROC_REF(set_flow_default)), "max_value" = computed(PROC_REF(flow_limit)), "timeout" = 0), step = "gate_flow", when_proc = PROC_REF(press_is_set)),
 		then(PROC_REF(ui_set_flow_rate)))
 
 /// A regulator runs while its valve is open: the wrench waits for it to be shut.

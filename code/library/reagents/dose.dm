@@ -36,24 +36,24 @@ MSG_DEF(dose/dissolved, "You put %I% in %T%; it dissolves.", "%U% puts something
 /datum/capability/lib/dose/entries()
 	var/touch = route == CHEM_TOUCH
 	return list(
-		touch ? op("apply", at_target(/mob/living/carbon/human), when(CAP_PROC(targets_self)), priority(OP_PRIORITY_PART), label("Put on"),
+		touch ? op("apply", at_target(/mob/living/carbon/human), when_proc(CAP_PROC(targets_self)), priority(OP_PRIORITY_PART), label("Put on"),
 			needs(req_reagents(1, because = MSG(dose/target_empty)), req(CAP_PROC(limb_there)),
 				req(CAP_PROC(limb_not_robotic)), req(CAP_PROC(limb_open))),
 			costs(RES_REAGENTS, CAP_PROC(whole)), consumes(), then(CAP_PROC(put_on)), says(MSG(dose/applied))) : null,
-		touch ? op("stick", at_target(/mob/living/carbon/human), when(not(CAP_PROC(targets_self))), priority(OP_PRIORITY_PART), label("Apply to"),
+		touch ? op("stick", at_target(/mob/living/carbon/human), when(not(cond_proc(CAP_PROC(targets_self)))), priority(OP_PRIORITY_PART), label("Apply to"),
 			begins(MSG(dose/begin_stick)), wait(CAP_PROC(wait_time)),
 			needs(req_reagents(1, because = MSG(dose/target_empty)), req(CAP_PROC(limb_there)),
 				req(CAP_PROC(limb_not_robotic)), req(CAP_PROC(limb_open))),
 			costs(RES_REAGENTS, CAP_PROC(whole)), consumes(), then(CAP_PROC(put_on_other)), says(MSG(dose/stuck))) : null,
-		touch ? null : op("take", at_target(/mob/living/carbon/human), when(CAP_PROC(targets_self)), priority(OP_PRIORITY_PART), label("Swallow"),
+		touch ? null : op("take", at_target(/mob/living/carbon/human), when_proc(CAP_PROC(targets_self)), priority(OP_PRIORITY_PART), label("Swallow"),
 			needs(req_belly_free(), req_mouth_free()),
 			costs(RES_REAGENTS, CAP_PROC(whole)), consumes(), says(MSG(dose/taken))),
-		touch ? null : op("force", at_target(/mob/living/carbon/human), when(not(CAP_PROC(targets_self))), priority(OP_PRIORITY_PART), label("Force down"),
+		touch ? null : op("force", at_target(/mob/living/carbon/human), when(not(cond_proc(CAP_PROC(targets_self)))), priority(OP_PRIORITY_PART), label("Force down"),
 			begins(MSG(dose/begin_force)), wait(CAP_PROC(wait_time)),
 			needs(req_belly_free(), req_mouth_free()),
 			costs(RES_REAGENTS, CAP_PROC(whole)), consumes(), then(CAP_PROC(forced_down)), says(MSG(dose/forced))),
-		cuts_into ? op("cut", item(/obj/item), when(CAP_PROC(held_cuts)), label("Cut it up"), then(CAP_PROC(cut_up))) : null,
-		op("dissolve", at_target(), when(CAP_PROC(target_is_open_holder)), priority(OP_PRIORITY_PART), label("Dissolve in it"),
+		cuts_into ? op("cut", item(/obj/item), when_proc(CAP_PROC(held_cuts)), label("Cut it up"), then(CAP_PROC(cut_up))) : null,
+		op("dissolve", at_target(), when_proc(CAP_PROC(target_is_open_holder)), priority(OP_PRIORITY_PART), label("Dissolve in it"),
 			needs(req(CAP_PROC(target_has_reagents)), req(CAP_PROC(target_has_room))),
 			costs(RES_REAGENTS, CAP_PROC(whole)), consumes(), then(CAP_PROC(dose_dissolved)), says(MSG(dose/dissolved))))
 

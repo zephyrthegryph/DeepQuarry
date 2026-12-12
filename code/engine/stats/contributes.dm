@@ -147,7 +147,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_type_info)
 	return entry_make("factors", key, list("table" = table, "scale" = scale, "stacks" = stacks, "rel" = rel, "part" = part, "priority" = priority, "reads" = reads))
 
 /// immune_to(STATUS_X, when = cond): a contribution that zeroes the status (TRUE on its companion immunity stat).
-/proc/immune_to(status_id, when = null)
+/proc/immune_to(status_id, when = null, when_proc = null)
+	PROC_SLOT(when_proc)
+	when = cond_with_proc(when, when_proc)
 	if(isnull(when))
 		return entry_make("contributes", null, list("stat" = STAT_IMMUNE(status_id), "value" = TRUE, "priority" = PRIORITY_DEFAULT))
 	return entry_make("contributes", null, list("stat" = STAT_IMMUNE(status_id), "value" = when, "priority" = PRIORITY_DEFAULT))
@@ -286,14 +288,10 @@ PROC_SUMMARY(/proc/stat_type_build) // vars[] / call() dispatcher: the walk cann
 		var/cond = W.args["cond"]
 		if(islist(cond) && length(cond) == 2 && cond[1] == COND_PROC && istext(cond[2]) && copytext(cond[2], 1, 5) != "cap:")
 			kinds += CG_PROC // cond_proc() / when_proc =: the holder's proc (the evaluator calls cond[2])
-		else if(!istext(cond))
-			kinds += CG_OTHER
-		else if(cond in E.vars)
+		else if(istext(cond) && (cond in E.vars))
 			kinds += CG_VAR
-		else if(copytext(cond, 1, 5) == "cap:")
-			kinds += CG_OTHER // a capability's proc: the evaluator resolves the capability
 		else
-			kinds += CG_PROC
+			kinds += CG_OTHER // a tree, an id, a capability's proc (the evaluator resolves the capability)
 	contrib.gate_kinds = kinds
 
 /// The compiled contribution of one contributes() / contributes_to() entry. null (reported) when it is malformed.

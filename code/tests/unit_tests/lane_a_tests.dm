@@ -25,7 +25,7 @@ ACTION(lanea_boom, notice = /datum/notice/lanea_boomed)
 
 CAPABILITIES(/obj/lanea_fixture)
 	extend(/datum/act/lanea_boom, instead(then(PROC_REF(boom))))
-	every(5 SECONDS, then(PROC_REF(tick)), when = PROC_REF(gate))
+	every(5 SECONDS, then(PROC_REF(tick)), when_proc = PROC_REF(gate))
 	every(PROC_REF(next_gap), then(PROC_REF(gap_tick)))
 	on_change(nameof(armed), ANY, then(PROC_REF(armed_changed)))
 	on_notice(/datum/notice/lanea_boomed, then(PROC_REF(heard_boom)))

@@ -84,19 +84,19 @@ CAPABILITIES(/obj/item/paicard)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	// a multitool on an open panel checks the part chosen
 	op("check_part", tool(TOOL_MULTITOOL), wait(0), label("Check part"),
-		asks(/datum/prompt/choice, fields = list("title" = "Check part", "question" = "Which part would you like to check?", "choices" = computed(PROC_REF(removable_parts)), "timeout" = 0), when = PROC_REF(panel_is_open)),
+		asks(/datum/prompt/choice, fields = list("title" = "Check part", "question" = "Which part would you like to check?", "choices" = computed(PROC_REF(removable_parts)), "timeout" = 0), when_proc = PROC_REF(panel_is_open)),
 		then(PROC_REF(check_part)))
 	// an ID adds its access to the pAI's, or clears it (when the pAI accepts changes); otherwise the item goes on to the card's other uses
 	op("id_access", item(/obj/item), label("Use"), priority(OP_PRIORITY_PART + 1),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(id_access_question)), "choices" = list("Add Access", "Remove Access", "Cancel"), "buttons" = TRUE, "timeout" = 0), when = PROC_REF(asks_id_access)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(id_access_question)), "choices" = list("Add Access", "Remove Access", "Cancel"), "buttons" = TRUE, "timeout" = 0), when_proc = PROC_REF(asks_id_access)),
 		then(PROC_REF(id_access_chosen)))
 	// the old attack_self: the card's window, or (panel open) pick a part to take out
 	op("use", in_hand(), label("Use"),
-		asks(/datum/prompt/choice, fields = list("title" = "Remove part", "question" = "Which part would you like to remove?", "choices" = computed(PROC_REF(removable_parts)), "timeout" = 0), when = PROC_REF(panel_is_open)),
+		asks(/datum/prompt/choice, fields = list("title" = "Remove part", "question" = "Which part would you like to remove?", "choices" = computed(PROC_REF(removable_parts)), "timeout" = 0), when_proc = PROC_REF(panel_is_open)),
 		starts(PROC_REF(remove_started)), wait(PROC_REF(remove_time)), then(PROC_REF(interaction_self)))
 	// the old attack_ghost: a ghost loads itself into an empty card, after a yes (an occupied card falls to the ghost's default)
 	op("inhabit", observer(), label("Inhabit"), needs(req(PROC_REF(can_inhabit))),
-		asks(/datum/prompt/choice/pai_inhabit, fields = list("question" = computed(PROC_REF(inhabit_question))), when = PROC_REF(card_is_empty)),
+		asks(/datum/prompt/choice/pai_inhabit, fields = list("question" = computed(PROC_REF(inhabit_question))), when_proc = PROC_REF(card_is_empty)),
 		then(PROC_REF(paicard_observer_inhabit)))
 
 /obj/item/paicard/relaymove(mob/user, direction)

@@ -110,7 +110,7 @@ CAPABILITIES(/obj/item/melee/energy)
 	op("item", item(/obj/item), then(PROC_REF(interaction_item)))
 	op("recolor", hand(), ungated(), gesture(GESTURE_ALT), label("Recolor"), when(nameof(colorable)),
 		asks(/datum/prompt/yes_no, fields = list("title" = "Confirm Recolor", "question" = "Are you sure you want to recolor your blade?", "timeout" = 0), step = "sure"),
-		asks(/datum/prompt/color/blade_recolor, fields = list("title" = "Choose Energy Color", "default" = "lcolor"), step = "colour", when = PROC_REF(recolor_confirmed)),
+		asks(/datum/prompt/color/blade_recolor, fields = list("title" = "Choose Energy Color", "default" = "lcolor"), step = "colour", when_proc = PROC_REF(recolor_confirmed)),
 		then(PROC_REF(blade_recolored)))
 	owns_one(nameof(bcell), /obj/item/cell)
 	op("power", in_hand(), when(not(nameof(special_handling))), label("Toggle energy weapon"), then(PROC_REF(energy_power_requested)))

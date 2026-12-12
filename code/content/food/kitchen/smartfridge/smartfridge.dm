@@ -44,7 +44,7 @@ CAPABILITIES(/obj/machinery/smartfridge)
 	extend("ui_open", priority(OP_PRIORITY_DEFAULT - 3))
 	// Release takes `amount` out of record `index`; with no amount it asks how many (the old act_ask re-run).
 	op("release", ui_act("Release", arg("amount", num(default = 0)), arg("index", num())),
-		asks(/datum/prompt/number, fields = list("question" = "How many items?", "title" = "How many items would you like to take out?", "default" = 1, "timeout" = 0), step = "amount", when = PROC_REF(release_asks_amount)),
+		asks(/datum/prompt/number, fields = list("question" = "How many items?", "title" = "How many items would you like to take out?", "default" = 1, "timeout" = 0), step = "amount", when_proc = PROC_REF(release_asks_amount)),
 		then(PROC_REF(ui_act_release)))
 	space(SPACE_PANEL, door = nameof(panel_open))
 	wires(name = "Smartfridge", count = 3, tools = FALSE, status_lines = PROC_REF(wire_lights))

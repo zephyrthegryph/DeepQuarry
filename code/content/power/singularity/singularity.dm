@@ -44,7 +44,7 @@ CAPABILITIES(/obj/singularity)
 	configure(light_glow(range = 6))
 	// a singularity is not a surface: nothing swung at it lands
 	without("melee_hit")
-	registry(REGISTRY_SINGULARITIES, when = PROC_REF(counts_as_singularity))
+	registry(REGISTRY_SINGULARITIES, when_proc = PROC_REF(counts_as_singularity))
 	every(SINGULARITY_STEP_INTERVAL, then(PROC_REF(singularity_frame)))
 	op("singularity_touch", hand(), when(req_empty_hand()), then(PROC_REF(touched)))
 	on_notice(/datum/notice/bumped, then(PROC_REF(bumped_into)))

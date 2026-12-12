@@ -19,11 +19,12 @@
 // the frequency to the holder's own tuner, x(frequency) (a radio machine's set_frequency(), which keeps its radio_connection and filter), at init
 // when the var holds one and when the var is written; the machine's own teardown leaves the frequency.
 
-/proc/registry(id, key = null, by = REG_GLOBAL, when = null)
+/proc/registry(id, key = null, by = REG_GLOBAL, when = null, when_proc = null)
+	PROC_SLOT(when_proc)
 	if(!istext(id))
 		declare_report("registry(): the first argument is a REGISTRY_* id, got [id]")
 		return null
-	return entry_make(ENTRY_REGISTRY, "registry:[id]", list("id" = id, "key" = key, "by" = by, "when" = when))
+	return entry_make(ENTRY_REGISTRY, "registry:[id]", list("id" = id, "key" = key, "by" = by, "when" = cond_with_proc(when, when_proc)))
 
 /proc/radio_listen(freq, filter = null, via = null)
 	return entry_make(ENTRY_RADIO_LISTEN, "radio_listen", list("freq" = freq, "filter" = filter, "via" = via))

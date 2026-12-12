@@ -29,7 +29,7 @@ CAPABILITIES(/obj/item/storage/lockbox)
 	extend("storage.put_in", when(not(LOCK_LOCKED)))
 	extend("storage.refuse", when(not(LOCK_LOCKED)))
 	on_change(LOCK_LOCKED, ANY, then(PROC_REF(lock_changed)))
-	op("slice", item(/obj/item/melee/energy/blade), when(PROC_REF(blade_can_slice)), label("Slice open"), then(PROC_REF(slice_open)), passes())
+	op("slice", item(/obj/item/melee/energy/blade), when_proc(PROC_REF(blade_can_slice)), label("Slice open"), then(PROC_REF(slice_open)), passes())
 	op("locked_click", item(/obj/item), when(LOCK_LOCKED), label("Put in"), says(MSG(lockbox/locked)), passes())
 
 /// The lock still works: a broken one stays open.

@@ -8,7 +8,7 @@ SYSTEM_DEF(lobby_monitor)
 
 /datum/system/lobby_monitor/reactions()
 	. = ..()
-	. += work_every(2 SECONDS, PROC_REF(watch_lobby), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(2 SECONDS, PROC_REF(watch_lobby), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/lobby_monitor/proc/watch_lobby(dt)
 	var/list/new_players = REGISTRY_MEMBERS(REGISTRY_NEW_PLAYERS)

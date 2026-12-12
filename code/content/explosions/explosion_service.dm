@@ -112,7 +112,7 @@ SYSTEM_DEF(explosions)
 
 /datum/system/explosions/reactions()
 	. = ..()
-	. += work_every(0.5 SECONDS, PROC_REF(explosion_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(0.5 SECONDS, PROC_REF(explosion_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// One kernel run of an epoch: yields when a phase ran over budget (it resumes next tick), parks once the epoch is done.
 /datum/system/explosions/proc/explosion_step(dt)

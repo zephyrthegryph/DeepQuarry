@@ -136,7 +136,7 @@ SYSTEM_DEF(research)
 
 /datum/system/research/reactions()
 	. = ..()
-	. += work_every(1 SECOND, PROC_REF(income_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1 SECOND, PROC_REF(income_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/research/initialize()
 	initialized = TRUE

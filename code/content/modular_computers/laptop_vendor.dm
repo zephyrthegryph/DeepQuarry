@@ -44,7 +44,7 @@ CAPABILITIES(/obj/machinery/lapvend)
 	op("hw_nanoprint", ui_act("hw_nanoprint", arg("print", num())), then(PROC_REF(ui_act_hw_nanoprint)))
 	op("hw_card", ui_act("hw_card", arg("card", num())), then(PROC_REF(ui_act_hw_card)))
 	op("pay", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Pay"),
-		asks(/datum/prompt/number, fields = list("question" = "Enter pin code", "title" = "Vendor transaction", "timeout" = 0), step = "k299", when = PROC_REF(pay_needs_pin)),
+		asks(/datum/prompt/number, fields = list("question" = "Enter pin code", "title" = "Vendor transaction", "timeout" = 0), step = "k299", when_proc = PROC_REF(pay_needs_pin)),
 		then(PROC_REF(interaction_pay)))
 
 // Removes all traces of old order and allows you to begin configuration from scratch.

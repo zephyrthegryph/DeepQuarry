@@ -20,7 +20,7 @@
 /// remote_interface(reach =): a silicon's link to the machines it sees: provides(AFF_CONTROL, authority = AUTH_REMOTE_ACCESS) while remote_link_up().
 /// The condition is read whenever the provider set is (providers_for()), so a bolt, a camera view or a wireless switch counts at once.
 /proc/remote_interface(reach = null)
-	return when(TYPE_PROC_REF(/mob/living/silicon, remote_link_up), provides(AFF_CONTROL, reach = reach, authority = AUTH_REMOTE_ACCESS))
+	return when_proc(TYPE_PROC_REF(/mob/living/silicon, remote_link_up), provides(AFF_CONTROL, reach = reach, authority = AUTH_REMOTE_ACCESS))
 
 /// Does this silicon's remote link work now? A condition: it reads and writes nothing.
 /mob/living/silicon/proc/remote_link_up(datum/act/A)

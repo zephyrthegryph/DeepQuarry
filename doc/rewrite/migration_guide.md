@@ -358,7 +358,7 @@ Current implementation excerpt ([code/game/machinery/machine_service.dm](../../c
 ```dm fragment
 /datum/system/machines/reactions()
 	. = ..()
-	. += work_every(MACHINE_SERVICE_INTERVAL, PROC_REF(machine_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(MACHINE_SERVICE_INTERVAL, PROC_REF(machine_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 ```
 
 Side effects of a change (a Rust device sync, a network rebuild): override `on_state_changed(bits)` [built]. The refresh engine calls it at most once per frame after a change, with the channels raised since the last refresh. Never call it by hand; it must not write the state it reacts to (test builds report a self-mark).
@@ -415,7 +415,7 @@ Prompts use declared asks steps, not synchronous ask_text calls ([code/game/mach
 ```dm fragment
 	op("configure", tool(TOOL_MULTITOOL), wait(0), label("Configure"),
 		asks(/datum/prompt/choice, fields = list("title" = "Options!", "question" = computed(PROC_REF(options_question)), "choices" = computed(PROC_REF(option_names)), "timeout" = 0), step = "option"),
-		asks(/datum/prompt/text, fields = list("title" = "Set ID Tag", "question" = computed(PROC_REF(tag_question)), "default" = computed(PROC_REF(tag_default)), "max_len" = MAX_NAME_LEN, "timeout" = 0), step = "tag", when = PROC_REF(saving_to_buffer)),
+		asks(/datum/prompt/text, fields = list("title" = "Set ID Tag", "question" = computed(PROC_REF(tag_question)), "default" = computed(PROC_REF(tag_default)), "max_len" = MAX_NAME_LEN, "timeout" = 0), step = "tag", when_proc = PROC_REF(saving_to_buffer)),
 ```
 
 [built]:

@@ -317,7 +317,7 @@ CAPABILITIES(/obj/item/melee/robotic/blade)
 	op("use", in_hand(), then(PROC_REF(interaction_self)))
 	op("recolor", hand(), ungated(), gesture(GESTURE_ALT), needs(req_capable()),
 		asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to recolor your blade?", "title" = "Confirm Recolor", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "confirm"),
-		asks(/datum/prompt/color, fields = list("title" = "Choose Energy Color", "default" = nameof(lcolor), "timeout" = 0), step = "color", when = PROC_REF(recolor_confirmed)),
+		asks(/datum/prompt/color, fields = list("title" = "Choose Energy Color", "default" = nameof(lcolor), "timeout" = 0), step = "color", when_proc = PROC_REF(recolor_confirmed)),
 		then(PROC_REF(interaction_alt)))
 
 /// Old attack_self.

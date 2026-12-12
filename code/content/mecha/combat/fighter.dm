@@ -312,9 +312,9 @@ TYPE_TABLE(/obj/mecha/combat/fighter/gunpod/recon, mecha_starting_equipment, lis
 
 CAPABILITIES(/obj/mecha/combat/fighter/gunpod)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/technology/gunpod)))
-	op("gunpod_paint", item(/obj/item), label("Paint stripes"), when(PROC_REF(paintable_by_multitool)),
+	op("gunpod_paint", item(/obj/item), label("Paint stripes"), when_proc(PROC_REF(paintable_by_multitool)),
 		asks(/datum/prompt/choice, fields = list("title" = "Paint Zone", "question" = "Please select a target zone.", "choices" = list("Fore Stripe", "Aft Stripe", "CANCEL"), "subject" = computed(PROC_REF(paint_subject)), "ask_flags" = ASK_HELD | ASK_CAPABLE, "timeout" = 0), step = "zone"),
-		asks(/datum/prompt/color/mech_paint, fields = list("subject" = computed(PROC_REF(paint_subject))), step = "color", when = PROC_REF(paint_zone_chosen)),
+		asks(/datum/prompt/color/mech_paint, fields = list("subject" = computed(PROC_REF(paint_subject))), step = "color", when_proc = PROC_REF(paint_zone_chosen)),
 		then(PROC_REF(interaction_gunpod_paint)))
 
 /// A multitool repaints the stripes while the maintenance state is open.

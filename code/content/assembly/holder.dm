@@ -96,7 +96,7 @@ CAPABILITIES(/obj/item/assembly_holder)
 	configure(item_thrown(force = 5))
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 	op("use", in_hand(), label("Use"),
-		asks(/datum/prompt/choice, fields = list("question" = "Which side would you like to use?", "title" = "Side", "choices" = list("Left", "Right"), "buttons" = TRUE, "timeout" = 0), step = "side", when = PROC_REF(asks_side)),
+		asks(/datum/prompt/choice, fields = list("question" = "Which side would you like to use?", "title" = "Side", "choices" = list("Left", "Right"), "buttons" = TRUE, "timeout" = 0), step = "side", when_proc = PROC_REF(asks_side)),
 		then(PROC_REF(interaction_self)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 	owns_one(nameof(a_left), on_destroy = ON_DESTROY_CONTAINED)

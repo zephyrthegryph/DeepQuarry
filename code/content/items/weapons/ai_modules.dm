@@ -299,7 +299,7 @@ CAPABILITIES(/obj/item/aiModule/oneHuman)
 CAPABILITIES(/obj/item/aiModule/freeform)
 	op("self", in_hand(),
 		asks(/datum/prompt/number, fields = list("title" = "Law Priority (15+)", "question" = "Please enter the priority for your new law. Can only write to law sectors 15 and above.", "default" = nameof(lawpos), "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "position"),
-		asks(/datum/prompt/text/ai_law_freeform, fields = list("question" = "Please enter a new law for the AI."), step = "law", when = PROC_REF(law_position_valid)),
+		asks(/datum/prompt/text/ai_law_freeform, fields = list("question" = "Please enter a new law for the AI."), step = "law", when_proc = PROC_REF(law_position_valid)),
 		then(PROC_REF(interaction_self)))
 
 /// The priority answered can be written to (15 and above); only then is the law text asked.

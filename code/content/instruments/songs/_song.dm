@@ -440,10 +440,10 @@ CAPABILITIES(/datum/song)
 	op("change_instrument", ui_act("change_instrument", arg("new_instrument", schema_text(4096))), then(PROC_REF(ui_act_change_instrument)))
 	op("tempo", ui_act("tempo", arg("tempo_change", schema_text(4096))), then(PROC_REF(ui_act_tempo)))
 	op("import_song", ui_act("import_song"), asks(/datum/prompt/text/song_import, fields = list("title" = computed(PROC_REF(song_title))), step = "song"),
-		asks(/datum/prompt/choice/song_import_continue, step = "too_long", when = PROC_REF(import_too_long)), then(PROC_REF(ui_act_import_song)))
+		asks(/datum/prompt/choice/song_import_continue, step = "too_long", when_proc = PROC_REF(import_too_long)), then(PROC_REF(ui_act_import_song)))
 	op("add_new_line", ui_act("add_new_line"), asks(/datum/prompt/text/song_line/add, fields = list("title" = computed(PROC_REF(instrument_title))), step = "line"), then(PROC_REF(ui_act_add_new_line)))
 	op("delete_line", ui_act("delete_line", arg("line_deleted", num())), then(PROC_REF(ui_act_delete_line)))
-	op("modify_line", ui_act("modify_line", arg("line_editing", num())), asks(/datum/prompt/text/song_line/modify, fields = list("title" = computed(PROC_REF(instrument_title)), "default" = computed(PROC_REF(edited_line))), step = "line", when = PROC_REF(line_exists)),
+	op("modify_line", ui_act("modify_line", arg("line_editing", num())), asks(/datum/prompt/text/song_line/modify, fields = list("title" = computed(PROC_REF(instrument_title)), "default" = computed(PROC_REF(edited_line))), step = "line", when_proc = PROC_REF(line_exists)),
 		then(PROC_REF(ui_act_modify_line)))
 	op("set_sustain_mode", ui_act("set_sustain_mode", arg("new_mode")), then(PROC_REF(ui_act_set_sustain_mode)))
 	op("set_note_shift", ui_act("set_note_shift", arg("amount", num())), then(PROC_REF(ui_act_set_note_shift)))

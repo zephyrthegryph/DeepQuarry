@@ -43,7 +43,7 @@ CAPABILITIES(/obj/item/paper_bin)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_CARDBOARDBOX, pickup = SFX_ITEMS_PICKUP_CARDBOARDBOX))
 	// a hand that cannot move takes nothing; with no custom paper in the bin it asks which paper
 	op("take_paper", hand(), ungated(), needs(req(PROC_REF(hand_usable))),
-		asks(/datum/prompt/choice, fields = list("question" = "Do you take regular paper, or Carbon copy paper?", "title" = "Paper type request", "choices" = list("Regular", "Carbon-Copy", "Cancel"), "buttons" = TRUE, "timeout" = 0), step = "k52", when = PROC_REF(no_custom_paper)),
+		asks(/datum/prompt/choice, fields = list("question" = "Do you take regular paper, or Carbon copy paper?", "title" = "Paper type request", "choices" = list("Regular", "Carbon-Copy", "Cancel"), "buttons" = TRUE, "timeout" = 0), step = "k52", when_proc = PROC_REF(no_custom_paper)),
 		then(PROC_REF(interaction_hand)))
 	op("put_paper", item(/obj/item/paper), then(PROC_REF(interaction_item)))
 	drag_onto(PROC_REF(mousedrop_input))

@@ -74,7 +74,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 		needs(req_closed(SPACE_PANEL), req_operable(), req_is(FABRICATOR_PRINTING, FALSE, because = MSG(fabricator/busy))),
 		wait(1.5 SECONDS), begins(MSG(autolathe/uploading)), then(PROC_REF(disk_loaded)))
 	// a live shock wire shocks the hand that touches the shut lathe, in place of its window
-	op("touch", hand(), label("Touch"), priority(OP_PRIORITY_NORMAL + 1), when(PROC_REF(touch_shocks)), then(PROC_REF(toucher_shocked)))
+	op("touch", hand(), label("Touch"), priority(OP_PRIORITY_NORMAL + 1), when_proc(PROC_REF(touch_shocks)), then(PROC_REF(toucher_shocked)))
 
 	section(window, "The window: its designs, its materials and the print button (fabricator())")
 	interface("Autolathe")

@@ -59,7 +59,7 @@ CAPABILITIES(/datum/system/server_metrics)
 /// One sample every METRICS_SAMPLE_INTERVAL on the background lane.
 /datum/system/server_metrics/reactions()
 	. = ..()
-	. += work_every(METRICS_SAMPLE_INTERVAL, PROC_REF(sample_step), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(METRICS_SAMPLE_INTERVAL, PROC_REF(sample_step), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /datum/system/server_metrics/initialize()
 	initialized = TRUE

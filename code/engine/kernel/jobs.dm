@@ -96,7 +96,7 @@ CAPABILITIES(/datum/system/kernel_jobs)
 
 /datum/system/kernel_jobs/reactions()
 	. = ..()
-	. += work_every(WORK_EVERY_TICK, PROC_REF(run_jobs), when = PROC_REF(has_jobs))
+	. += work_every(WORK_EVERY_TICK, PROC_REF(run_jobs), when_proc = PROC_REF(has_jobs))
 
 /datum/system/kernel_jobs/proc/has_jobs()
 	return length(jobs) > 0

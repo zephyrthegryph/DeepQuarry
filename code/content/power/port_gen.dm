@@ -19,7 +19,7 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 	configure(machine_usage(interact_offline = TRUE))
 	emp_disable(10 MINUTES)
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(port_gen_emp_fault))))
-	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(gen_step)), when = PROC_REF(has_work))
+	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(gen_step)), when_proc = PROC_REF(has_work))
 
 /obj/machinery/power/port_gen/proc/IsBroken()
 	return broken_now() || emp_disabled(src)
@@ -332,7 +332,7 @@ CAPABILITIES(/obj/machinery/power/port_gen/pacman)
 	part_replacement()
 	extend("part_replacement.replace", needs(req_is(nameof(active), FALSE, because = MSG(pacman/running))))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
-	op("add_fuel", item(/obj/item/stack/material), label("Add fuel"), wait(0), when(PROC_REF(sheet_match)),
+	op("add_fuel", item(/obj/item/stack/material), label("Add fuel"), wait(0), when_proc(PROC_REF(sheet_match)),
 		needs(req(PROC_REF(has_room), because = MSG(pacman/full))), then(PROC_REF(sheets_added)))
 	interface("PortableGenerator")
 	ui_shape(anchored = bool(), temperature_current = num(), temperature_max = num(), temperature_overheat = num(), active = bool(), sheet_name = schema_text(), fuel_stored = num(), fuel_capacity = num(), fuel_usage = num(), connected = bool(), ready_to_boot = bool(), power_generated = schema_text(), power_output = schema_text(), unsafe_output = bool(), power_available = schema_text())

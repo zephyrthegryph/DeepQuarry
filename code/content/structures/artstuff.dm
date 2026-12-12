@@ -102,7 +102,7 @@ CAPABILITIES(/obj/item/canvas)
 	op("view", in_hand(), then(PROC_REF(interaction_self)))
 	op("base_color", item(/obj/item/paint_palette), label("Fill"),
 		asks(/datum/prompt/yes_no, fields = list("title" = "Confirm Color Fill", "question" = "Adjusting the base color of this canvas will replace ALL pixels with the selected color. Are you sure?", "timeout" = 0), step = "sure"),
-		asks(/datum/prompt/color, fields = list("title" = "Base Color", "question" = "Select a base color for the canvas:", "default" = "canvas_color", "timeout" = 0), step = "colour", when = PROC_REF(fill_confirmed)),
+		asks(/datum/prompt/color, fields = list("title" = "Base Color", "question" = "Select a base color for the canvas:", "default" = "canvas_color", "timeout" = 0), step = "colour", when_proc = PROC_REF(fill_confirmed)),
 		then(PROC_REF(base_color_chosen)))
 	op("paint_open", item(/obj/item), stance(I_HELP), label("Paint"), then(PROC_REF(interaction_paint)))
 	derives(nameof(desc), PROC_REF(sized_desc))

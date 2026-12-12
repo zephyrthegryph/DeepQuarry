@@ -182,12 +182,14 @@
 	return entry_make(ENTRY_OWNS_ONE, key, list("var" = var_name, "type" = type, "starts" = starts, "starts_args" = starts_args, "on_destroy" = on_destroy, "copy_on_write" = copy_on_write, "only_if" = only_if, "otherwise" = otherwise, "successor" = successor, "successor_var" = successor_var, "starts_set" = starts_set, "on_lost" = on_lost, "starts_after" = starts_after, "early" = !!early, "lazy" = !!lazy))
 
 /// A screen element of the client HUD (/datum/hud): the hud owns it, so it goes when the hud does (the mob drops its hud on logout and builds a
-/// new one on login). `when = PROC_REF(x)` builds the element with the hud whenever x() on the hud is true; without it, the mob's
+/// new one on login). `when_proc = PROC_REF(x)` builds the element with the hud whenever x() on the hud is true; without it, the mob's
 /// create_mob_hud() builds it. `owned = FALSE` for an element that a hud screen list (adding, other, extra_screens) already owns: the var
 /// only points at it. Read an element through hud_of(M)?.x; a mob with no client has no hud.
-/proc/hud_element(var_name, type, when = null, owned = TRUE as num)
+/proc/hud_element(var_name, type, when = null, owned = TRUE as num, when_proc = null)
+	PROC_SLOT(when_proc)
 	if(!owned)
 		return ref_one(var_name, type)
+	when = cond_with_proc(when, when_proc)
 	if(isnull(when))
 		return owns_one(var_name, type)
 	return owns_one(var_name, type, starts = call(/proc/when)(when, type), starts_args = NO_LOC)

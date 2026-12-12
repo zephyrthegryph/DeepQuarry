@@ -31,14 +31,14 @@ CAPABILITIES(/obj/item/capture_crystal)
 	ref_one(nameof(bound_mob), /mob/living)
 	// the old attack_self: an ownerless crystal with a mob in it asks to be claimed first, then the crystal is used
 	op("use", in_hand(), label("Use"),
-		asks(/datum/prompt/choice, fields = list("title" = "Claim ownership", "question" = computed(PROC_REF(claim_question)), "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), when = PROC_REF(asks_claim)),
+		asks(/datum/prompt/choice, fields = list("title" = "Claim ownership", "question" = computed(PROC_REF(claim_question)), "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), when_proc = PROC_REF(asks_claim)),
 		then(PROC_REF(interaction_self)))
 	// the old object verbs
 	op("follow", menu(button = "Toggle Follow"), label("Toggle Follow"), needs(carried()), then(PROC_REF(verb_follow)))
 	op("release", menu(button = "Release Ownership"), label("Release Ownership"), needs(carried()), then(PROC_REF(verb_release)))
 	op("destroy", menu(button = "Destroy Crystal"), label("Destroy Crystal"), needs(carried()), then(PROC_REF(verb_destroy)))
 	op("invite_ghosts", menu(button = "Enhance (Toggle Ghost Join)"), label("Enhance (Toggle Ghost Join)"), needs(carried()),
-		asks(/datum/prompt/choice, fields = list("title" = "Invite ghosts?", "question" = computed(PROC_REF(ghost_invite_question)), "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), when = PROC_REF(asks_ghost_invite)),
+		asks(/datum/prompt/choice, fields = list("title" = "Invite ghosts?", "question" = computed(PROC_REF(ghost_invite_question)), "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), when_proc = PROC_REF(asks_ghost_invite)),
 		then(PROC_REF(invite_ghost_effect)))
 
 /obj/item/capture_crystal/proc/verb_follow(datum/act/op/A)

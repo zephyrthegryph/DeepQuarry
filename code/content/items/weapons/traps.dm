@@ -36,9 +36,9 @@ CAPABILITIES(/obj/item/beartrap)
 	op("deploy", in_hand(), label("Deploy trap"), needs(req(PROC_REF(can_deploy), silent = TRUE)),
 		begins(MSG(beartrap/deploying), blind = "You hear the slow creaking of a spring."), wait(6 SECONDS),
 		then(PROC_REF(deploy_trap)), says(MSG(beartrap/deployed), blind = "You hear a latch click loudly."))
-	op("free", hand(), label("Free the victim"), when(PROC_REF(can_free)), priority(OP_PRIORITY_TAKE_OUT), begins(PROC_REF(freeing_text)), wait(6 SECONDS),
+	op("free", hand(), label("Free the victim"), when_proc(PROC_REF(can_free)), priority(OP_PRIORITY_TAKE_OUT), begins(PROC_REF(freeing_text)), wait(6 SECONDS),
 		then(PROC_REF(free_victim)), says(PROC_REF(freed_text)))
-	op("disarm", hand(), label("Disarm"), when(PROC_REF(can_disarm)),
+	op("disarm", hand(), label("Disarm"), when_proc(PROC_REF(can_disarm)),
 		begins(MSG(beartrap/disarming), blind = "You hear a latch click followed by the slow creaking of a spring."), plays(SFX_MACHINES_CLICK, at_start = TRUE), wait(6 SECONDS),
 		then(PROC_REF(disarm_trap)), says(MSG(beartrap/disarmed)))
 
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/item/material/barbedwire)
 		begins(MSG(barbedwire/deploying), blind = "You hear the rustling of wire."), wait(6 SECONDS),
 		then(PROC_REF(deploy_wire)), says(MSG(barbedwire/deployed), blind = "You hear the rustling of wire."))
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), wait(0), then(PROC_REF(wirecutter_used)))
-	op("collect", hand(), label("Collect"), when(PROC_REF(can_collect)),
+	op("collect", hand(), label("Collect"), when_proc(PROC_REF(can_collect)),
 		begins(MSG(barbedwire/collecting), blind = "You hear the sound of rustling wire."), plays(SFX_MACHINES_CLICK, at_start = TRUE), wait(PROC_REF(collect_time)),
 		then(PROC_REF(collect_wire)), says(MSG(barbedwire/collected)))
 	// a hit wears the coil, then the material's own repair still has its turn

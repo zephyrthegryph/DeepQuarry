@@ -45,7 +45,7 @@ CAPABILITIES(/datum/system/pai)
 
 /datum/system/pai/reactions()
 	. = ..()
-	. += work_every(4 SECONDS, PROC_REF(refresh_candidates), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(4 SECONDS, PROC_REF(refresh_candidates), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/pai/proc/refresh_candidates(dt)
 	if(!refresh_resuming)

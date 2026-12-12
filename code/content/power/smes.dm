@@ -649,7 +649,7 @@ CAPABILITIES(/obj/machinery/power/smes)
 // there is room for it.
 CAPABILITIES(/obj/machinery/power/smes/buildable/hybrid)
 	without("cut_terminal")
-	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(hybrid_charge)), when = PROC_REF(hybrid_has_room))
+	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(hybrid_charge)), when_proc = PROC_REF(hybrid_has_room))
 
 /// A hybrid unit's gate reads its capacity as a level (the unit full), after the buildable unit's 1%.
 /obj/machinery/power/smes/buildable/hybrid/charge_levels()

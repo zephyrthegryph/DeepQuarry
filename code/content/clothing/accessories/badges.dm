@@ -325,7 +325,7 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 	owns_one(nameof(current_film), /obj/item/dosimeter_film, starts = /obj/item/dosimeter_film)
 	op("dosimeter_remove_film_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Dosimeter remove film hand"), then(PROC_REF(dosimeter_remove_film_hand)))
 	op("dosimeter_insert_film", item(/obj/item/dosimeter_film), priority(OP_PRIORITY_DEFAULT - 1), label("Insert film"), then(PROC_REF(dosimeter_insert_film)))
-	every(2 SECONDS, then(PROC_REF(dosimeter_step)), when = PROC_REF(film_live))
+	every(2 SECONDS, then(PROC_REF(dosimeter_step)), when_proc = PROC_REF(film_live))
 
 /// A film that can still darken is loaded: it reads the wearer's radiation.
 /obj/item/clothing/accessory/dosimeter/proc/film_live(datum/act/A)

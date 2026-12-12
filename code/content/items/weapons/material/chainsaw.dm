@@ -27,8 +27,8 @@ MSG_DEF_SELF(chainsaw/refilling, span_notice("You begin filling the tank on the 
 
 CAPABILITIES(/obj/item/chainsaw)
 	configure(item_worn(slots = SLOT_BACK))
-	op("self", in_hand(), when(PROC_REF(stopped)), begins(MSG(chainsaw/pulling)), wait(1.5 SECONDS), then(PROC_REF(started)), on_interrupt(PROC_REF(string_fumbled)))
-	op("off", in_hand(), when(PROC_REF(running)), priority(OP_PRIORITY_TAKE_OUT), then(PROC_REF(switched_off)))
+	op("self", in_hand(), when_proc(PROC_REF(stopped)), begins(MSG(chainsaw/pulling)), wait(1.5 SECONDS), then(PROC_REF(started)), on_interrupt(PROC_REF(string_fumbled)))
+	op("off", in_hand(), when_proc(PROC_REF(running)), priority(OP_PRIORITY_TAKE_OUT), then(PROC_REF(switched_off)))
 	op("refuel", at_target(/obj/structure/reagent_dispensers/fueltank), begins(MSG(chainsaw/refilling)), wait(1.5 SECONDS), then(PROC_REF(refueled)), on_interrupt(PROC_REF(refuel_abandoned)))
 	/// Burns fuel every 2 s while running.
 	every(2 SECONDS, then(PROC_REF(chainsaw_step)), when = nameof(on))

@@ -77,8 +77,8 @@
 CAPABILITIES(/obj/fixture_lookup_grid_fixture)
 	op("lookup_grid", menu(button = "Use grid"), needs(req(PROC_REF(grid_ready))), then(PROC_REF(use_grid)))
 	op("lookup_wait", menu(button = "Wait on grid"), needs(req(PROC_REF(grid_ready))), wait(3 SECONDS), then(PROC_REF(use_grid)))
-	on_change(PROC_REF(grid_has_supply), ENTER, then(PROC_REF(grid_edge)))
-	every(1 SECOND, then(PROC_REF(grid_tick)), when = PROC_REF(grid_has_supply))
+	on_change(cond_proc(PROC_REF(grid_has_supply)), ENTER, then(PROC_REF(grid_edge)))
+	every(1 SECOND, then(PROC_REF(grid_tick)), when_proc = PROC_REF(grid_has_supply))
 	contributes(STAT_DENSITY, PROC_REF(grid_has_supply), priority = PRIORITY_FORCE)
 
 /obj/fixture_lookup_grid_fixture/proc/grid_ready(datum/act/A)

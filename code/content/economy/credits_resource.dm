@@ -1,6 +1,6 @@
 // RES_CREDITS: money a customer pays for an op (doc/rewrite/final_api.html, section 9 "Resource transactions (X2)").
 //
-//   op("vend", ui_act(...), needs(...), asks(/datum/prompt/number, ..., when = PROC_REF(pin_wanted)), costs(RES_CREDITS, PROC_REF(price)), then(...))
+//   op("vend", ui_act(...), needs(...), asks(/datum/prompt/number, ..., when_proc = PROC_REF(pin_wanted)), costs(RES_CREDITS, PROC_REF(price)), then(...))
 //
 // The customer pays with the cash pile in the active hand, else from the account behind the ID they wear (credits_source()). The price is a
 // cost: its Require half asks whether there is enough, it is reserved after the last answer (an account that wants a PIN is opened with the

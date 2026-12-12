@@ -200,7 +200,7 @@ CAPABILITIES(/obj/machinery/atm)
 	op("print_transaction", ui_act("print_transaction"), then(PROC_REF(ui_act_print_transaction)))
 	// lowering the level asks for the PIN again unless the account's own card is in the machine
 	op("change_security_level", ui_act("change_security_level", arg("new_security_level", num(0, 2))),
-		asks(/datum/prompt/number, fields = list("question" = "Re-enter your account PIN to lower the security level", "title" = "Confirm PIN", "timeout" = 0), step = "k325", when = PROC_REF(lowering_needs_pin)),
+		asks(/datum/prompt/number, fields = list("question" = "Re-enter your account PIN to lower the security level", "title" = "Confirm PIN", "timeout" = 0), step = "k325", when_proc = PROC_REF(lowering_needs_pin)),
 		then(PROC_REF(ui_act_change_security_level)))
 	op("attempt_auth", ui_act("attempt_auth", arg("account_num", num()), arg("account_pin", num())), then(PROC_REF(ui_act_attempt_auth)))
 	op("transfer", ui_act("transfer", arg("funds_amount", num()), arg("purpose"), arg("target_acc_number", num())), needs(req(PROC_REF(req_atm_amount_valid)), req(PROC_REF(req_atm_has_funds))), then(PROC_REF(ui_act_transfer)))

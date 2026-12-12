@@ -463,8 +463,9 @@
 /// A.answer_target() is that thing in needs() and then(). Written keeps_answer = PROC_REF(x), x(datum/act/op/A) returns the atom the answer names (a
 /// prompt that lists texts: the limb whose name was picked); TRUE means the answer itself. An answer that names no atom ends the op as failed. Only the
 /// keeps the wait names apply.
-/proc/asks(request_type, list/fields = null, step = null, resume = CAPTURE, keeps = WAIT_KEEPS_DEFAULT, when = null, ends_on_no = FALSE as num, repeats = null, answerer = null, keeps_answer = FALSE as num, answerer_bound = TRUE as num, optional = FALSE as num, default = null)
-	return part_make(/datum/entry/part/asks, list("answerer_bound" = answerer_bound, "optional" = optional, "default" = default, "type" = request_type, "fields" = fields, "step" = step, "resume" = resume, "keeps" = keeps, "when" = when, "ends_on_no" = ends_on_no, "repeats" = repeats, "answerer" = answerer, "keeps_answer" = keeps_answer))
+/proc/asks(request_type, list/fields = null, step = null, resume = CAPTURE, keeps = WAIT_KEEPS_DEFAULT, when = null, ends_on_no = FALSE as num, repeats = null, answerer = null, keeps_answer = FALSE as num, answerer_bound = TRUE as num, optional = FALSE as num, default = null, when_proc = null)
+	PROC_SLOT(when_proc)
+	return part_make(/datum/entry/part/asks, list("answerer_bound" = answerer_bound, "optional" = optional, "default" = default, "type" = request_type, "fields" = fields, "step" = step, "resume" = resume, "keeps" = keeps, "when" = cond_with_proc(when, when_proc), "ends_on_no" = ends_on_no, "repeats" = repeats, "answerer" = answerer, "keeps_answer" = keeps_answer))
 
 /datum/entry/part/asks
 	part_name = "asks"
@@ -545,8 +546,9 @@
 	part_name = "then"
 
 /// toggles(KEY, when =): flips a tracked boolean var (nameof(v)) or a capability state key on the holder; with `when`, the op exists only while it holds.
-/proc/toggles(key, when = null)
-	return part_make(/datum/entry/part/effect/toggles, list("key" = key, "when" = when))
+/proc/toggles(key, when = null, when_proc = null)
+	PROC_SLOT(when_proc)
+	return part_make(/datum/entry/part/effect/toggles, list("key" = key, "when" = cond_with_proc(when, when_proc)))
 
 /datum/entry/part/effect/toggles
 	part_name = "toggles"

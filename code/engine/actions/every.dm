@@ -13,7 +13,8 @@
 /// every(interval, then(...) | parts..., when = cond, phase =, lane =, members =): one entry. `interval` is deciseconds of the holder's clock, or a PROC_REF of a holder proc
 /// x(datum/act/A) answering them, asked again before every run (a flicker that waits a random while). It takes parts only: a system's kernel work
 /// item (handler(dt), STEP_YIELD, budget, `after` edges) is work_every(interval, PROC_REF(x), ...) in its reactions() (reactions.dm), a different engine.
-/proc/every(interval, p1, p2, p3, p4, when = null, members = null, phase = null, lane = null)
+/proc/every(interval, p1, p2, p3, p4, when = null, members = null, phase = null, lane = null, when_proc = null)
+	PROC_SLOT(when_proc)
 	if(!istype(p1, /datum/entry) && !islist(p1))
 		declare_report("every(): give it parts (every(interval, then(PROC_REF(x)))), got [isnull(p1) ? "null" : "[p1]"]; a system's kernel work item is work_every(interval, PROC_REF(x), ...)")
 		return null
@@ -26,7 +27,7 @@
 	if(!isnull(lane) && !(lane in list(LANE_URGENT, LANE_SIMULATION, LANE_DERIVED, LANE_PRESENTATION, LANE_BACKGROUND, LANE_WORLD)))
 		declare_report("every(): lane [lane] is not a kernel lane")
 		return null
-	return entry_make(ENTRY_EVERY, null, list("interval" = interval, "when" = when, "members" = members, "phase" = phase, "lane" = lane), entry_flatten(list(p1, p2, p3, p4)))
+	return entry_make(ENTRY_EVERY, null, list("interval" = interval, "when" = cond_with_proc(when, when_proc), "members" = members, "phase" = phase, "lane" = lane), entry_flatten(list(p1, p2, p3, p4)))
 
 /datum/entry_engine/every
 	kind = ENTRY_EVERY

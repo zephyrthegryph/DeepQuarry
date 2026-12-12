@@ -16,7 +16,7 @@ SYSTEM_DEF(ping)
 
 /datum/system/ping/reactions()
 	. = ..()
-	. += work_every(4 SECONDS, PROC_REF(ping_clients), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(4 SECONDS, PROC_REF(ping_clients), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/ping/proc/ping_clients(dt) as num
 	// Prepare the new batch of clients

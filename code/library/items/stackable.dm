@@ -18,7 +18,7 @@ MSG_DEF(stackable/split, "You split %I% into two stacks.", "%U% splits a stack."
 
 /datum/capability/lib/stackable/entries()
 	return list(
-		op("merge", at_target(/obj/item), when(CAP_PROC(same_kind)), label("Merge stacks"),
+		op("merge", at_target(/obj/item), when_proc(CAP_PROC(same_kind)), label("Merge stacks"),
 			needs(req(CAP_PROC(target_has_room))),
 			costs(RES_STACK, CAP_PROC(merge_amount)), then(CAP_PROC(add_to_target)), says(MSG(stackable/merge))),
 		op("split", menu(inspect_only = TRUE), label("Split stack"),

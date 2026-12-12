@@ -24,15 +24,15 @@ CAPABILITIES(/obj/structure/AIcore)
 	stages(nameof(state),
 		stage_step(0, 1, tool(TOOL_WRENCH), label("Anchor frame"), starts(PROC_REF(construction_tool_started)), wait(PROC_REF(frame_wrench_duration)), then(PROC_REF(frame_anchored)), key = "anchor"),
 		stage_step(1, 0, tool(TOOL_WRENCH), label("Unfasten frame"), starts(PROC_REF(construction_tool_started)), wait(PROC_REF(frame_wrench_duration)), then(PROC_REF(frame_unanchored)), key = "unanchor"),
-		stage_step(1, 2, tool(TOOL_SCREWDRIVER), label("Screw the board in"), when(PROC_REF(has_circuit)), wait(0), then(PROC_REF(board_fastened))),
-		stage_step(2, 1, tool(TOOL_SCREWDRIVER), label("Unfasten the board"), when(PROC_REF(has_circuit)), wait(0), then(PROC_REF(board_unfastened))),
+		stage_step(1, 2, tool(TOOL_SCREWDRIVER), label("Screw the board in"), when_proc(PROC_REF(has_circuit)), wait(0), then(PROC_REF(board_fastened))),
+		stage_step(2, 1, tool(TOOL_SCREWDRIVER), label("Unfasten the board"), when_proc(PROC_REF(has_circuit)), wait(0), then(PROC_REF(board_unfastened))),
 		stage_step(2, 3, stack(/obj/item/stack/cable_coil, 5), begins(MSG(ai_core/wiring_start)), plays(SFX_ITEMS_DECONSTRUCT, at_start = TRUE), wait(2 SECONDS), then(PROC_REF(attackby_timed_done)), key = "add_cables"),
 		stage_step(3, 2, tool(TOOL_WIRECUTTER), label("Remove the cables"), needs(req(PROC_REF(brain_out_refusal))), wait(0), then(PROC_REF(cables_cut))),
 		stage_step(3, 4, stack(/obj/item/stack/material, 2), when(req(PROC_REF(reinforced_panel))), needs(req(PROC_REF(reinforced_panel))), begins(MSG(ai_core/glass_start)), plays(SFX_ITEMS_DECONSTRUCT, at_start = TRUE), wait(2 SECONDS), then(PROC_REF(attackby_timed_done2)), key = "add_panel"),
 		stage_step(4, 3, tool(TOOL_CROWBAR), label("Remove the glass panel"), wait(0), then(PROC_REF(panel_removed))))
 	op("dismantle", lit_welder(fuel = 0), label("Dismantle frame"), starts(PROC_REF(construction_welder_started)), when(req_stage(nameof(state), 0)), wait(PROC_REF(frame_weld_duration)), then(PROC_REF(welder_act_tool_done)))
-	op("remove_board", tool(TOOL_CROWBAR), label("Remove the circuit board"), when(req_stage(nameof(state), 1)), when(PROC_REF(has_circuit)), wait(0), then(PROC_REF(board_removed)))
-	op("remove_brain", tool(TOOL_CROWBAR), label("Remove the brain"), when(req_stage(nameof(state), 3)), when(PROC_REF(has_brain)), wait(0), then(PROC_REF(brain_removed)))
+	op("remove_board", tool(TOOL_CROWBAR), label("Remove the circuit board"), when(req_stage(nameof(state), 1)), when_proc(PROC_REF(has_circuit)), wait(0), then(PROC_REF(board_removed)))
+	op("remove_brain", tool(TOOL_CROWBAR), label("Remove the brain"), when(req_stage(nameof(state), 3)), when_proc(PROC_REF(has_brain)), wait(0), then(PROC_REF(brain_removed)))
 	op("connect_monitor", tool(TOOL_SCREWDRIVER), label("Connect the monitor"), when(req_stage(nameof(state), 4)), wait(0), then(PROC_REF(monitor_connected)))
 	op("ai_core_install", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_item)))
 	owns_one(nameof(laws), /datum/ai_laws, starts = PROC_REF(make_laws))

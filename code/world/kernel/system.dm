@@ -35,7 +35,7 @@
 
 	// ---- periodic work accounting (the kernel keeps it for every memberless every() item the system declares)
 	/// FALSE parks the system's periodic work (an admin toggle, an init that failed): its every() items carry
-	/// `when = PROC_REF(work_ready)`.
+	/// `when_proc = PROC_REF(work_ready)`.
 	var/can_fire = TRUE as num
 	/// Deciseconds between runs of the system's main every() (code that counts time per run reads it).
 	var/wait = 20 as num

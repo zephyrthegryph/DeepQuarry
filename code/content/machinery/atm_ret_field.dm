@@ -114,7 +114,7 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator)
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(crowbar_used)))
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(multitool_used)))
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(wirecutter_used)))
-	op("use_welder", lit_welder(fuel = 5), priority(OP_PRIORITY_DEFAULT), when(PROC_REF(welder_applies)), starts(PROC_REF(welder_started)), begins(PROC_REF(welder_begins)), wait(1.5 SECONDS), then(PROC_REF(welder_act_tool_done)))
+	op("use_welder", lit_welder(fuel = 5), priority(OP_PRIORITY_DEFAULT), when_proc(PROC_REF(welder_applies)), starts(PROC_REF(welder_started)), begins(PROC_REF(welder_begins)), wait(1.5 SECONDS), then(PROC_REF(welder_act_tool_done)))
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/arf_generator)))
 
 /// A pulse took it down (the field drops) or its outage ended (the field comes back if it was on, or is always on).

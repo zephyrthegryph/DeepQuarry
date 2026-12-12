@@ -26,8 +26,8 @@ REGISTRY_MEMBERSHIP(/obj/machinery/transhuman/autoresleever, REGISTRY_AUTORESLEE
 
 CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 	op("autoresleever_interaction_ghost", observer(), label("Respawn"),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(special_question)), "title" = "Creachur", "choices" = list("No","Yes"), "buttons" = TRUE, "timeout" = 0), step = "k54", when = PROC_REF(asks_special)),
-		asks(/datum/prompt/choice, fields = list("question" = "Would you like to be spawned here as your presently loaded character?", "title" = "Spawn here", "choices" = list("No","Yes"), "buttons" = TRUE, "timeout" = 0), step = "k57", when = PROC_REF(asks_spawn_here)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(special_question)), "title" = "Creachur", "choices" = list("No","Yes"), "buttons" = TRUE, "timeout" = 0), step = "k54", when_proc = PROC_REF(asks_special)),
+		asks(/datum/prompt/choice, fields = list("question" = "Would you like to be spawned here as your presently loaded character?", "title" = "Spawn here", "choices" = list("No","Yes"), "buttons" = TRUE, "timeout" = 0), step = "k57", when_proc = PROC_REF(asks_spawn_here)),
 		then(PROC_REF(autoresleever_interaction_ghost)))
 	op("autoresleever_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(autoresleever_interaction_item)))
 

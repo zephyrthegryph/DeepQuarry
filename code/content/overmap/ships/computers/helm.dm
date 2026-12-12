@@ -33,13 +33,13 @@ CAPABILITIES(/obj/machinery/computer/ship/helm)
 	op("update_camera_view", ui_act("update_camera_view"), then(PROC_REF(ui_act_update_camera_view)))
 	op("add", ui_act("add", arg("add", schema_text(4096))),
 		asks(/datum/prompt/text, fields = list("title" = "New navigation entry", "question" = "Input navigation entry name", "default" = computed(PROC_REF(add_name_default)), "max_len" = MAX_NAME_LEN, "timeout" = 0), step = "name"),
-		asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new entry x coordinate", "default" = computed(PROC_REF(add_x_default)), "max_value" = computed(PROC_REF(map_max_x)), "min_value" = 1, "timeout" = 0), step = "x", when = PROC_REF(add_is_new)),
-		asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new entry y coordinate", "default" = computed(PROC_REF(add_y_default)), "max_value" = computed(PROC_REF(map_max_y)), "min_value" = 1, "timeout" = 0), step = "y", when = PROC_REF(add_is_new)),
+		asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new entry x coordinate", "default" = computed(PROC_REF(add_x_default)), "max_value" = computed(PROC_REF(map_max_x)), "min_value" = 1, "timeout" = 0), step = "x", when_proc = PROC_REF(add_is_new)),
+		asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new entry y coordinate", "default" = computed(PROC_REF(add_y_default)), "max_value" = computed(PROC_REF(map_max_y)), "min_value" = 1, "timeout" = 0), step = "y", when_proc = PROC_REF(add_is_new)),
 		then(PROC_REF(ui_act_add)))
 	op("remove", ui_act("remove", arg("remove", schema_text(32))), then(PROC_REF(ui_act_remove)))
 	op("setcoord", ui_act("setcoord", arg("setx", bool()), arg("sety", bool())),
-		asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new destiniation x coordinate", "default" = computed(PROC_REF(setcoord_x_default)), "max_value" = computed(PROC_REF(map_max_x)), "min_value" = 1, "timeout" = 0), step = "x", when = PROC_REF(setcoord_x)),
-		asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new destiniation y coordinate", "default" = computed(PROC_REF(setcoord_y_default)), "max_value" = computed(PROC_REF(map_max_y)), "min_value" = 1, "timeout" = 0), step = "y", when = PROC_REF(setcoord_y)),
+		asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new destiniation x coordinate", "default" = computed(PROC_REF(setcoord_x_default)), "max_value" = computed(PROC_REF(map_max_x)), "min_value" = 1, "timeout" = 0), step = "x", when_proc = PROC_REF(setcoord_x)),
+		asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new destiniation y coordinate", "default" = computed(PROC_REF(setcoord_y_default)), "max_value" = computed(PROC_REF(map_max_y)), "min_value" = 1, "timeout" = 0), step = "y", when_proc = PROC_REF(setcoord_y)),
 		then(PROC_REF(ui_act_setcoord)))
 	op("setds", ui_act("setds", arg("x", num()), arg("y", num())), then(PROC_REF(ui_act_setds)))
 	op("reset", ui_act("reset"), then(PROC_REF(ui_act_reset)))

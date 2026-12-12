@@ -54,10 +54,10 @@
 	var/urgent = FALSE as num
 	/// work_every(): a capability type; the work runs once per member.
 	var/members
-	/// work_every(): the var (text) that must be truthy for it to run.
+	/// work_every() / reaction_on_change(): the gate, a var (`when =`) or a proc (`when_proc =`) of the holder.
 	var/when
-	/// on_change(): TRUE when `when` names a var of the declaring type (decided once, when its table is built): the var
-	/// is an implicit read, and its rising edge delivers one catch-up call.
+	/// TRUE when the gate was declared as a var (`when =`), FALSE for a proc (`when_proc =`): decided by the declaration. A var gate of
+	/// reaction_on_change() is an implicit read, and its rising edge delivers one catch-up call.
 	var/when_var = FALSE as num
 	var/interval
 	var/phase
@@ -154,15 +154,20 @@ PROC_SUMMARY(/proc/rx_call_reaction_band) // vars[] / call() dispatcher: the wal
 /// costs one test. A var gate is also an implicit read: when it is published and holds (its rising edge), one delivery
 /// carrying the gate's key catches the reaction up on what it skipped; a PROC_REF gate must be covered by the reaction's
 /// reads (or generated ones). A static reaction only: observe() delivers every drain whatever its trigger says.
-/proc/reaction_on_change(list/reads, handler, at_most = 0 as num, when = null)
+/proc/reaction_on_change(list/reads, handler, at_most = 0 as num, when = null, when_proc = null)
 	PROC_SLOT(handler)
+	PROC_SLOT(when_proc)
+	if(when && when_proc)
+		declare_report("reaction_on_change([handler]): a var gate (when =) or a proc gate (when_proc =), not both")
+		return null
 	var/datum/reaction/R = rx_make(RXN_CHANGE, null, rx_reads_of(reads), handler)
 	if(at_most > 0)
 		R.at_most = at_most
 		R.sig = "[R.sig]|at_most:[at_most]"
-	if(when)
-		R.when = when
-		R.sig = "[R.sig]|when:[when]"
+	if(when || when_proc)
+		R.when = when || when_proc
+		R.when_var = !!when
+		R.sig = "[R.sig]|when:[R.when]"
 	return R
 
 /// `read` moved to another band of `bands` (ascending thresholds): handler(band, previous_band).
@@ -180,8 +185,12 @@ PROC_SUMMARY(/proc/rx_call_reaction_band) // vars[] / call() dispatcher: the wal
 /// that must answer TRUE); `members` (a capability type) runs it once per member; `phase` (KERNEL_PHASE_*), `after` (owner types or
 /// item keys) and `lane` order and pay for it; `budget` caps its cost per run. The kernel schedules it. A type's own periodic work is
 /// every(interval, then(...)) in its CAPABILITIES block (every.dm): an activation's timer, a different engine.
-/proc/work_every(interval, handler, when, members, phase, after, budget, lane)
+/proc/work_every(interval, handler, when, members, phase, after, budget, lane, when_proc)
 	PROC_SLOT(handler)
+	PROC_SLOT(when_proc)
+	if(when && when_proc)
+		declare_report("work_every([handler]): a var gate (when =) or a proc gate (when_proc =), not both")
+		return null
 	if(!isnum(interval) && !istext(interval))
 		declare_report("work_every(): the interval must be deciseconds, got [isnull(interval) ? "null" : "[interval]"] for [handler]")
 		return null
@@ -193,7 +202,8 @@ PROC_SUMMARY(/proc/rx_call_reaction_band) // vars[] / call() dispatcher: the wal
 	if(from_proc && copytext(from_proc, -10) == "/reactions")
 		R.declared_by = text2type(copytext(from_proc, 1, -9))
 	R.interval = interval
-	R.when = when
+	R.when = when || when_proc
+	R.when_var = !!when
 	R.members = members
 	R.phase = phase
 	R.after_of = after
@@ -295,8 +305,6 @@ PROC_SUMMARY(/proc/rx_table_build) // vars[] / call() dispatcher: the walk canno
 	for(var/datum/reaction/R in own)
 		if(R.kind == RXN_EVERY && last_every[R.handler] != R)
 			continue
-		if(R.kind == RXN_CHANGE && istext(R.when))
-			R.when_var = (R.when in D.vars)
 		rx_table_add(T, R)
 	for(var/datum/derived_entry/E in generated + derived)
 		if(E.kind == DKIND_REACTION)

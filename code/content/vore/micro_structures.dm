@@ -26,17 +26,17 @@ CAPABILITIES(/obj/structure/micro_tunnel)
 	setup(PROC_REF(setup_offset))
 	on_ending(TYPE_PROC_REF(/obj, ending_consequences))
 	// outside: climb in, or reach in (a creature that may squeeze in is asked which); a cyborg uses it from beside the hole
-	op("use", inputs(hand(), remote()), label("Use"), when(PROC_REF(actor_outside)), needs(req_adjacent()),
-		asks(/datum/prompt/choice, fields = list("title" = "Enter or reach", "question" = "Would you like to enter the tunnel, or reach inside it?", "choices" = list("Enter", "Reach"), "buttons" = TRUE, "timeout" = 0), step = "enter_or_reach", when = PROC_REF(asks_enter_or_reach)),
+	op("use", inputs(hand(), remote()), label("Use"), when_proc(PROC_REF(actor_outside)), needs(req_adjacent()),
+		asks(/datum/prompt/choice, fields = list("title" = "Enter or reach", "question" = "Would you like to enter the tunnel, or reach inside it?", "choices" = list("Enter", "Reach"), "buttons" = TRUE, "timeout" = 0), step = "enter_or_reach", when_proc = PROC_REF(asks_enter_or_reach)),
 		then(PROC_REF(interaction_hand)))
 	// inside: the tunnel's menu, then where to go or whom to eat when there is a choice
-	op("inside_use", inside(), label("Use"), when(PROC_REF(actor_inside)),
+	op("inside_use", inside(), label("Use"), when_proc(PROC_REF(actor_inside)),
 		asks(/datum/prompt/choice, fields = list("title" = "Tunnel", "question" = "It's dark and gloomy in here. What would you like to do?", "choices" = computed(PROC_REF(inside_choices)), "buttons" = TRUE, "timeout" = 0), step = "action", keeps = TARGET_PRESENT),
-		asks(/datum/prompt/choice, fields = list("title" = "Pick a tunnel", "question" = "Where would you like to go?", "choices" = computed(PROC_REF(move_choices)), "timeout" = 0), step = "move_to", keeps = TARGET_PRESENT, when = PROC_REF(picks_destination)),
-		asks(/datum/prompt/choice, fields = list("title" = "Pick a target to eat", "question" = "Who would you like to eat?", "choices" = computed(PROC_REF(eat_choices)), "timeout" = 0), step = "eat", keeps = TARGET_PRESENT, when = PROC_REF(picks_meal)),
+		asks(/datum/prompt/choice, fields = list("title" = "Pick a tunnel", "question" = "Where would you like to go?", "choices" = computed(PROC_REF(move_choices)), "timeout" = 0), step = "move_to", keeps = TARGET_PRESENT, when_proc = PROC_REF(picks_destination)),
+		asks(/datum/prompt/choice, fields = list("title" = "Pick a target to eat", "question" = "Who would you like to eat?", "choices" = computed(PROC_REF(eat_choices)), "timeout" = 0), step = "eat", keeps = TARGET_PRESENT, when_proc = PROC_REF(picks_meal)),
 		then(PROC_REF(tunnel_action_chosen)))
 	op("climb_in", item(/mob/living), gesture(GESTURE_DRAG), label("Climb in"), needs(req(PROC_REF(self_drag), silent = TRUE)),
-		asks(/datum/prompt/choice, fields = list("title" = "Enter or reach", "question" = "Would you like to enter the tunnel, or reach inside it?", "choices" = list("Enter", "Reach"), "buttons" = TRUE, "timeout" = 0), step = "enter_or_reach", when = PROC_REF(asks_enter_or_reach)),
+		asks(/datum/prompt/choice, fields = list("title" = "Enter or reach", "question" = "Would you like to enter the tunnel, or reach inside it?", "choices" = list("Enter", "Reach"), "buttons" = TRUE, "timeout" = 0), step = "enter_or_reach", when_proc = PROC_REF(asks_enter_or_reach)),
 		then(PROC_REF(interaction_drag)))
 	// The waits the choices above end in: reaching in, climbing in (by hand or by dragging oneself onto the hole), and moving to another tunnel.
 	op("tunnel_reach_wait", ai(), wait(3 SECONDS), on_interrupt(PROC_REF(micro_reach_failed)), then(PROC_REF(tunnel_reach_done)))

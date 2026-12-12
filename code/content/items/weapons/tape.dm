@@ -22,12 +22,12 @@ CAPABILITIES(/obj/item/tape_roll)
 	configure(item_tooling(speed = 2))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_CARDBOARDBOX, pickup = SFX_ITEMS_PICKUP_CARDBOARDBOX))
 	op("tape_eyes", at_target(/mob/living/carbon/human), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), stance(I_DISARM, I_GRAB, I_HURT), label("Tape over the eyes"),
-		when(PROC_REF(aimed_at_eyes)),
+		when_proc(PROC_REF(aimed_at_eyes)),
 		needs(req_adjacent(), req(PROC_REF(firm_grip)), req(PROC_REF(has_head)), req(PROC_REF(has_eyes)),
 			req(PROC_REF(eyes_free)), req(PROC_REF(face_free))),
 		begins(MSG(tape/eyes_begin)), wait(3 SECONDS), then(PROC_REF(tape_eyes_done)))
 	op("tape_mouth", at_target(/mob/living/carbon/human), priority(OP_PRIORITY_PART + 1), answers(INTENT_USE, INTENT_ATTACK), stance(I_DISARM, I_GRAB, I_HURT), label("Tape up the mouth"),
-		when(PROC_REF(aimed_at_mouth)),
+		when_proc(PROC_REF(aimed_at_mouth)),
 		needs(req_adjacent(), req(PROC_REF(firm_grip)), req(PROC_REF(has_head)), req(PROC_REF(has_mouth)),
 			req(PROC_REF(mask_free)), req(PROC_REF(face_free))),
 		begins(MSG(tape/mouth_begin)), wait(3 SECONDS), then(PROC_REF(tape_mouth_done)))

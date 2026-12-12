@@ -22,7 +22,7 @@ CAPABILITIES(/obj/effect/decal/writing)
 	param(nameof(author), pos = 3)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 	op("engrave_graffiti", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Engrave"),
-		asks(/datum/prompt/text, fields = list("question" = "Enter an additional message to engrave.", "title" = "Graffiti", "max_len" = MAX_MESSAGE_LEN, "name_text" = ((MAX_MESSAGE_LEN) <= MAX_NAME_LEN)), step = "k49", when = PROC_REF(sharp_held)),
+		asks(/datum/prompt/text, fields = list("question" = "Enter an additional message to engrave.", "title" = "Graffiti", "max_len" = MAX_MESSAGE_LEN, "name_text" = ((MAX_MESSAGE_LEN) <= MAX_NAME_LEN)), step = "k49", when_proc = PROC_REF(sharp_held)),
 		begins(PROC_REF(engrave_begins)), wait(PROC_REF(engrave_time)), then(PROC_REF(interaction_engrave_graffiti)))
 	op("clear_graffiti", lit_welder(fuel = 0), wait(0.5 SECONDS), then(PROC_REF(clear_done)))
 

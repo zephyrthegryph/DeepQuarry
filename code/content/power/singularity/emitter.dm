@@ -60,7 +60,7 @@ CAPABILITIES(/obj/machinery/power/emitter)
 	floor_weld(busy = nameof(active), changed = PROC_REF(rung_moved))
 	lock(powered = FALSE, alt = FALSE)
 	emag(then(PROC_REF(on_emag)), say = MSG(emitter/shorted), powered = FALSE)
-	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(emitter_step)), when = PROC_REF(firing))
+	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(emitter_step)), when_proc = PROC_REF(firing))
 	op("toggle", hand(), when(req_empty_hand()), label("Use"), ungated(), wait(0), global.tag(TAG_CONTROL),
 		needs(req(PROC_REF(is_welded))),
 		then(PROC_REF(toggled)))

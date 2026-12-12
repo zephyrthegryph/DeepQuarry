@@ -32,7 +32,7 @@ GLOBAL_LIST_EMPTY(surgery_op_steps)
 		var/datum/surgical_step/S = step_type
 		. += op(surgery_op_key(step_type), item(/obj/item), label(initial(S.name)), stance(I_HELP, I_DISARM, I_GRAB),
 			priority(SURGERY_OP_PRIORITY + initial(S.priority) * 100 - order),
-			when(TYPE_PROC_REF(/mob/living/carbon/human, surgery_offered)),
+			when_proc(TYPE_PROC_REF(/mob/living/carbon/human, surgery_offered)),
 			needs(req(TYPE_PROC_REF(/mob/living/carbon/human, surgery_hands_steady), because = MSG(surgery/unsteady))),
 			surgery_confirms(),
 			claims(),

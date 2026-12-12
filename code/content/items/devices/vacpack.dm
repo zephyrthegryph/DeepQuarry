@@ -36,7 +36,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 	ref_one(nameof(output_dest), /atom/movable)
 	// the old attack_self: with no output yet, set one; otherwise pick a power level or the output
 	op("settings", in_hand(), label("Settings"),
-		asks(/datum/prompt/choice, fields = list("title" = "Vac Settings", "question" = computed(PROC_REF(settings_question)), "choices" = computed(PROC_REF(settings_choices)), "timeout" = 0), when = PROC_REF(has_output)),
+		asks(/datum/prompt/choice, fields = list("title" = "Vac Settings", "question" = computed(PROC_REF(settings_question)), "choices" = computed(PROC_REF(settings_choices)), "timeout" = 0), when_proc = PROC_REF(has_output)),
 		then(PROC_REF(setting_chosen)))
 	// the old object verb
 	op("sprites", menu(button = "Toggle Vac-Pack Sprites"), label("Toggle Vac-Pack Sprites"), needs(carried()),
