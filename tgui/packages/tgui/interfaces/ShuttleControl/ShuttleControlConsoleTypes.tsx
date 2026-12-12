@@ -48,7 +48,7 @@ export const ShuttleControlConsoleDefault = (props) => {
             </Button>
           )}
         </Section>
-      )
+      )}
     </>
   );
 };

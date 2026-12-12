@@ -127,7 +127,9 @@ SYSTEM_DEF(ticker)
 
 			// Do not count down the time, if the game start is delayed
 			if (GLOB.round_progressing)
-				timeLeft -= wait
+				// A negative value explicitly suspends the timer. Keep an expired
+				// countdown at zero so the map readiness gate is retried next tick.
+				timeLeft = max(0, timeLeft - wait)
 
 			if(timeLeft <= 0 && round_start_blocked())
 				return
