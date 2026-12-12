@@ -164,6 +164,9 @@
 		return
 	if(!exists)
 		winclone(client(), "tgui_window_template", id)
+		// Keep the clone transparent while its control-type reply is in flight.
+		winset(client(), id, "is-visible=false;alpha=0")
+		log_tgui_lifecycle(client(), "Cloned hidden shell [id] for [document_id].", window = src)
 	open_probe(id, PROC_REF(open_probe_shell))
 
 /// Probe 2: a cloned skin window is a native shell; hide it before anything paints.

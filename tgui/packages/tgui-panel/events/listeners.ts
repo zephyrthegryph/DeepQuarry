@@ -11,11 +11,8 @@ import {
 } from '../input/handlers';
 import { chatLayout } from '../layout/handlers';
 import { pingReply, pingSoft } from '../ping/handlers';
-import {
-  handleTelemetryData,
-  telemetryRequest,
-  testTelemetryCommand,
-} from '../telemetry/handlers';
+import { handleTelemetryData, telemetryRequest } from '../telemetry/handlers';
+import { panelBootstrap } from './bootstrap';
 import { handleLoadAssets } from './handlers/assets';
 import { connected } from './handlers/connected';
 import { roundrestart } from './handlers/roundrestart';
@@ -25,6 +22,8 @@ const column = (type: string) => (payload: unknown) =>
   columnHost.receive(type, payload);
 
 const listeners = {
+  'panel/ack': (payload: { instance: string }) =>
+    panelBootstrap.ack(payload?.instance),
   'col/open': column('col/open'),
   'col/msg': column('col/msg'),
   'col/close': column('col/close'),
@@ -46,7 +45,6 @@ const listeners = {
   'ping/soft': pingSoft,
   roundrestart,
   'telemetry/request': telemetryRequest,
-  testTelemetryCommand,
   update: handleTelemetryData,
 } as const;
 

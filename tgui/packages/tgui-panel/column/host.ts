@@ -42,15 +42,6 @@ export function sendPage(type: string, payload: Record<string, unknown> = {}) {
   Byond.sendMessage('col/page', { type, payload });
 }
 
-/** Sends a message for one of the column's server windows. */
-export function sendFor(
-  wid: string,
-  type: string,
-  payload: Record<string, unknown> = {},
-) {
-  Byond.sendMessage('col/msg', { wid, type, payload });
-}
-
 /** The list index a point at `y` (page px) falls at among the entries' boxes: before the first entry whose middle is below it, else last. */
 export function dropIndex(
   boxes: { top: number; height: number }[],
@@ -61,6 +52,7 @@ export function dropIndex(
 }
 
 export class ColumnHost {
+  private documents = new Map<string, string>();
   /** Where a dragged window would land (a list index), while the drag's drop hint is up. */
   hint: number | null = null;
   private hintSeq = 0;
@@ -114,7 +106,7 @@ export class ColumnHost {
         const hidden = this.collapsed(group) || id !== group.active;
         if (this.viewHidden.get(id) === hidden) continue;
         this.viewHidden.set(id, hidden);
-        sendFor(id, 'wm/view', { hidden });
+        this.backends.get(id)?.send('wm/view', { hidden });
       }
     }
     for (const id of this.viewHidden.keys()) {
@@ -137,7 +129,8 @@ export class ColumnHost {
         this.message(payload);
         return true;
       case 'col/close':
-        if (typeof payload?.wid === 'string') this.closed(payload.wid);
+        if (typeof payload?.wid === 'string' && this.current(payload))
+          this.closed(payload.wid);
         return true;
       case 'col/geometry':
         if (typeof payload?.iface === 'string') {
@@ -175,11 +168,36 @@ export class ColumnHost {
     this.following?.adopt(id);
   }
 
+  private current(payload: any) {
+    return (
+      payload?.document === undefined ||
+      payload.document === this.documents.get(payload.wid)
+    );
+  }
+
   private open(payload: any) {
     const wid = payload?.wid;
     if (typeof wid !== 'string') return;
-    const backend = createEmbeddedBackend(wid, (type, message) =>
-      sendFor(wid, type, message),
+    const token = payload.document;
+    if (token && this.documents.get(wid) === token) {
+      this.backends.get(wid)?.send('ready');
+      return;
+    }
+    if (token) this.documents.set(wid, token);
+    else this.documents.delete(wid);
+    this.viewHidden.delete(wid);
+    // An event queued by an unmounted child must never borrow its replacement's identity.
+    const backend: EmbeddedBackend = createEmbeddedBackend(
+      wid,
+      (type, message = {}) => {
+        if (this.backends.get(wid) !== backend) return;
+        Byond.sendMessage('col/msg', {
+          wid,
+          ...(token ? { document: token } : {}),
+          type,
+          payload: message,
+        });
+      },
     );
     this.backends.set(wid, backend);
     const at = typeof payload?.at === 'number' ? payload.at : undefined;
@@ -196,7 +214,7 @@ export class ColumnHost {
       'column-mount',
       `${wid} ${payload?.kind ?? ''} ${payload?.document ?? ''}`.trim(),
     );
-    sendFor(wid, 'ready');
+    backend.send('ready');
     reportBreadcrumb(
       'column-ready-sent',
       `${wid} ${payload?.document ?? ''}`.trim(),
@@ -214,11 +232,11 @@ export class ColumnHost {
       typeof payload?.type === 'string'
         ? { type: payload.type as string, payload: payload.payload }
         : null;
-    if (typeof wid !== 'string' || !message) return;
+    if (typeof wid !== 'string' || !message || !this.current(payload)) return;
     const backend = this.backends.get(wid);
     if (!backend) return;
     if (message.type === 'ping') {
-      sendFor(wid, 'ping/reply', message.payload ?? {});
+      backend.send('ping/reply', message.payload ?? {});
       return;
     }
     applyEmbeddedMessage(backend, message.type, message.payload);
@@ -333,6 +351,7 @@ export class ColumnHost {
       `${wid} ${this.state.windows[wid]?.iface ?? ''}`.trim(),
     );
     this.backends.delete(wid);
+    this.documents.delete(wid);
     this.openedAt.delete(wid);
     this.openedHeight.delete(wid);
     this.dispatch({ type: 'close', id: wid });
@@ -383,7 +402,7 @@ export class ColumnHost {
   /** Closes a docked interface (its close button). */
   close(wid: string) {
     if (!this.mayLeave(wid)) return;
-    sendFor(wid, 'close');
+    this.backends.get(wid)?.send('close');
   }
 
   /** The live follow of a drag that floated a window with the button still down (one drag at a time), until its release. */
@@ -405,7 +424,9 @@ export class ColumnHost {
       return false;
     }
     this.trace('float', { wid, at, size });
-    sendFor(wid, 'wm/float', at ? { at, ...(size ? { size } : {}) } : {});
+    this.backends
+      .get(wid)
+      ?.send('wm/float', at ? { at, ...(size ? { size } : {}) } : {});
     return true;
   }
 

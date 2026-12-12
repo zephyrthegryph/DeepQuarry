@@ -7,6 +7,9 @@
 /datum/tgui_window/column_part
 	/// What the column page shows for it: COLUMN_PART_TGUI (a tgui interface).
 	var/kind = COLUMN_PART_TGUI as text
+	/// The host will deliver col/open from its own queue on first ready.
+	var/open_queued = FALSE as num
+	var/acknowledged = FALSE as num
 	/// The column list index a drop asked for (null: wherever the page's saved arrangement puts this interface).
 	var/at as num|null
 	/// The body height (CSS px) the entry opens at, from a native window that docked (null: the page's saved height).
@@ -43,7 +46,10 @@
 	document_id = "[id]-[world.time]-[++document_sequence]"
 	for(var/datum/asset/asset in assets)
 		asset.send(client())
-	host().send_message("col/open", list("wid" = id, "kind" = kind, "document" = document_id, "at" = at, "height" = height))
+	var/datum/tgui_window/page = host()
+	open_queued = !page.is_ready()
+	acknowledged = FALSE
+	page.send_message("col/open", list("wid" = id, "kind" = kind, "document" = document_id, "at" = at, "height" = height))
 	at = null
 	height = null
 	log_tgui_lifecycle(client(), "Column window opened ([kind], [document_id]).", window = src)
@@ -54,7 +60,7 @@
 /// A column window's message is the panel page's `col/msg {wid, type, payload}`: the payload JSON nested in one envelope, url-encoded
 /// once and scanned for admin links once (send_message()), not a native message wrapped and encoded again.
 /datum/tgui_window/column_part/wrap_message(type, encoded_payload)
-	return "[COLUMN_ENVELOPE_HEAD][id]%22%2c%22type%22%3a%22[type]%22%2c%22payload%22%3a[encoded_payload]%7d%7d"
+	return "[COLUMN_ENVELOPE_HEAD][id]%22%2c%22document%22%3a%22[document_id]%22%2c%22type%22%3a%22[type]%22%2c%22payload%22%3a[encoded_payload]%7d%7d"
 
 /// Every message of a column window is an envelope (wrap_message()): it goes to the panel page as it is.
 /datum/tgui_window/column_part/deliver(message)
@@ -69,7 +75,7 @@
 	status = TGUI_WINDOW_CLOSED
 	message_queue = null
 	if(reachable())
-		host().send_message("col/close", list("wid" = id))
+		host().send_message("col/close", list("wid" = id, "document" = document_id))
 	log_tgui_lifecycle(client(), "Column window closed.", window = src)
 
 /// Hook: a message from one of the column page's windows (`col/msg {wid, type, payload}`): to that window (content: window_dock.dm).

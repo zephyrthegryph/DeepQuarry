@@ -18,6 +18,7 @@ import { captureExternalLinks } from 'tgui-core/links';
 import { setupHotReloading } from 'tgui-dev-server/link/client';
 import { App } from './app';
 import { sendPage } from './column/host';
+import { panelBootstrap } from './events/bootstrap';
 import { bus } from './events/listeners';
 import { fitChatBrowser } from './layout/geometry';
 import { setupPanelFocusHacks } from './panelFocus';
@@ -59,6 +60,9 @@ function setupApp() {
   Byond.subscribe((type, payload) =>
     guardedDispatch(type, () => bus.dispatch({ type, payload })),
   );
+
+  // subscribe synchronously drains any ack queued before the bundle arrived.
+  panelBootstrap.watch();
 
   // Unhide the panel
   Byond.winset('outputwindow.legacy_output_selector', {

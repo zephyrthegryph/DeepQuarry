@@ -26,9 +26,36 @@ CAPABILITIES(/datum/tgui_panel)
 	owns_one(nameof(window), /datum/tgui_window)
 	ref_one(nameof(client))
 
+/// The browse document survives a browser refresh. The JS instance changes on every navigation.
+/datum/tgui_window/panel
+	var/instance as text|null
+	var/list/previous_instances
+
+/datum/tgui_window/panel/on_message(type, payload, href_list)
+	if(type != "ready" || (href_list?["document_id"] && href_list["document_id"] != document_id))
+		return ..()
+	var/token = islist(payload) ? payload["instance"] : null
+	if(!istext(token) || !length(token) || length(token) > 80)
+		// A legacy page has only the browse token. A bare retry cannot replace a live page.
+		token = is_ready() && instance ? instance : document_id
+	if(token == instance)
+		send_message("panel/ack", list("instance" = token))
+		log_tgui_lifecycle(client(), "Acknowledged repeated ready for [token].", window = src)
+		return
+	if(previous_instances && (token in previous_instances))
+		log_tgui_lifecycle(client(), "Ignored retired panel instance [token].", window = src)
+		return
+	if(instance)
+		LAZYADD(previous_instances, instance)
+		if(length(previous_instances) > 16)
+			previous_instances.Cut(1, 2)
+	instance = token
+	send_message("panel/ack", list("instance" = token))
+	return ..()
+
 /datum/tgui_panel/New(client/client, id)
 	rel_set(src, nameof(client), client)
-	rel_set(src, nameof(window), new /datum/tgui_window(client, id))
+	rel_set(src, nameof(window), new /datum/tgui_window/panel(client, id))
 	window.subscribe_messages(src, PROC_REF(on_message))
 
 /datum/tgui_panel/Del()
@@ -60,6 +87,7 @@ CAPABILITIES(/datum/tgui_panel)
 	// Perform a clean initialization
 	window.initialize(
 		strict_mode = TRUE,
+		inline_js = "Byond.panelInstance = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);",
 		assets = list(
 			get_asset_datum(/datum/asset/simple/tgui_panel),
 		))
@@ -69,7 +97,6 @@ CAPABILITIES(/datum/tgui_panel)
 	// Other setup
 	request_telemetry()
 	after(src, 5 SECONDS, PROC_REF(on_initialize_timed_out))
-	window.send_message("testTelemetryCommand")
 
 /datum/tgui_panel/proc/send_chat_spritesheet()
 	window.send_asset(get_asset_datum(/datum/asset/spritesheet_batched/chat))

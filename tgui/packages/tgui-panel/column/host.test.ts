@@ -25,6 +25,38 @@ const forWindow = (wid: string) =>
   sent.filter((m) => m.type === 'col/msg' && m.payload.wid === wid);
 
 describe('the column page', () => {
+  it('reuses the queued open and suppresses actions and messages from retired documents', () => {
+    const host = new ColumnHost();
+    const wid = 'col-7';
+    const open = { wid, document: 'first' };
+    host.receive('col/open', open);
+    const old = host.backends.get(wid)!;
+    host.receive('col/init', { saved: '' });
+    host.receive('col/open', open);
+    expect(host.backends.get(wid)).toBe(old);
+    expect(
+      forWindow(wid)
+        .filter((m) => m.payload.type === 'ready')
+        .map((m) => m.payload.document),
+    ).toEqual(['first', 'first']);
+    host.receive('col/open', { wid, document: 'second' });
+    const fresh = host.backends.get(wid)!;
+    expect(fresh).not.toBe(old);
+    sent = [];
+    old.send('act/stale');
+    host.receive('col/msg', { ...open, type: 'ping' });
+    host.receive('col/close', open);
+    expect(sent).toHaveLength(0);
+    expect(host.backends.get(wid)).toBe(fresh);
+    fresh.send('act/live');
+    expect(forWindow(wid)[0].payload).toEqual({
+      wid,
+      type: 'act/live',
+      document: 'second',
+      payload: {},
+    });
+  });
+
   it('reports each column window it mounts and the ready it sends for it', () => {
     const crumbs: any[] = [];
     const before = byond.crumb;
