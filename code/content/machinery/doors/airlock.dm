@@ -16,6 +16,8 @@
 
 /obj/machinery/door/airlock
 	name = "Airlock"
+	// Full-tile hatches seal their own faces even while a closed dock has no movement neighbour.
+	can_atmos_pass = ATMOS_PASS_DENSITY
 	icon = 'icons/obj/doors/doorint.dmi'
 	icon_state = "door_closed"
 

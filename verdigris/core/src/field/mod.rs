@@ -367,6 +367,8 @@ pub struct FieldState<K: FieldKind> {
     times: FieldTimes,
     /// The grid layer revision as of the last step.
     grid_seen: u64,
+    port_seen: u64,
+    port_chunks: Vec<usize>,
     /// Steps per advance while everything awake is slow (see [`FieldKind::MAX_STRIDE`]).
     stride: u32,
     /// The cap on `stride` ([`FieldKind::MAX_STRIDE`] unless the host lowered it; 1 is the exact scheme).
@@ -437,15 +439,34 @@ struct ChunkFlux<F> {
     east: Strip<F>,
     north: Strip<F>,
     up: Strip<F>,
+    // A remote planar edge may start inside a chunk. A strip indexed by
+    // column or row would alias a different edge on the actual boundary.
+    remote: Vec<(usize, usize, F)>,
     ledger: Vec<f64>,
     wake: Vec<usize>,
     live: u32,
 }
 
 impl<F: Copy + Default + std::ops::Add<Output = F>> ChunkFlux<F> {
+    fn interior_crossing(axis: usize, source: usize) -> bool {
+        let edge = CHUNK_EDGE as usize;
+        match axis {
+            0 => source % edge != edge - 1,
+            1 => source / edge != edge - 1,
+            _ => false,
+        }
+    }
+
     /// What the edges leaving this chunk along `axis` from its local cell
     /// `source` carry into the neighbouring chunk.
     fn crossing(&self, axis: usize, source: usize) -> Option<F> {
+        if Self::interior_crossing(axis, source) {
+            return self
+                .remote
+                .iter()
+                .find(|&&(a, i, _)| (a, i) == (axis, source))
+                .map(|entry| entry.2);
+        }
         match axis {
             0 => self.east.get(source / CHUNK_EDGE as usize),
             1 => self.north.get(source % CHUNK_EDGE as usize),
@@ -477,6 +498,8 @@ impl<K: FieldKind> FieldState<K> {
             stats: FieldStats::default(),
             times: FieldTimes::default(),
             grid_seen: 0,
+            port_seen: 0,
+            port_chunks: Vec::new(),
             stride: 1,
             stride_cap: K::MAX_STRIDE,
             owed: 0,
@@ -637,6 +660,24 @@ impl<K: FieldKind> FieldState<K> {
         self.stats.woke_geom = 0;
         self.stats.woke_grid = 0;
         if let Some(g) = grid {
+            if self.port_seen != g.port_revision {
+                // Wake both the removed and the newly paired faces, even if
+                // the ports changed several times between worker snapshots.
+                let mut current: Vec<_> = g
+                    .port_faces()
+                    .filter_map(|(cell, _, _)| self.layout.locate(cell).map(|p| p.0))
+                    .collect();
+                current.sort_unstable();
+                current.dedup();
+                for &chunk in self.port_chunks.iter().chain(&current) {
+                    if !self.active[chunk] {
+                        self.active[chunk] = true;
+                    }
+                }
+                self.stats.woke_grid += 1;
+                self.port_chunks = current;
+                self.port_seen = g.port_revision;
+            }
             let revision = g.layer(K::BLOCK).revision();
             if revision != self.grid_seen {
                 for chunk in 0..self.layout.chunk_count() {
@@ -767,6 +808,27 @@ impl<K: FieldKind> FieldState<K> {
                     if matches!(face, Face::West | Face::South | Face::Down) {
                         owner[nb] = true;
                     }
+                }
+            }
+        }
+        // Distant paired faces are also chunk neighbours. The positive
+        // side owns the flux, even if only the negative side was awake.
+        let mut port_targets = Vec::new();
+        if let Some(grid) = geom.grid {
+            for (source, face, peer) in grid.port_faces() {
+                let (Face::East | Face::North, Some(dest)) = (face, peer) else {
+                    continue;
+                };
+                let (Some((a, _)), Some((b, _))) =
+                    (self.layout.locate(source), self.layout.locate(dest))
+                else {
+                    continue;
+                };
+                if a != b && (self.active[a] || self.active[b]) {
+                    owner[a] = true;
+                    target[a] = true;
+                    target[b] = true;
+                    port_targets.push(b);
                 }
             }
         }
@@ -903,6 +965,9 @@ impl<K: FieldKind> FieldState<K> {
             // visits every cell of a chunk and its six neighbours, so a chunk with nothing to take is not visited (at idle most
             // sub-steps only move the few edges on their turn).
             let mut dirty = vec![false; chunks];
+            for &c in &port_targets {
+                dirty[c] = true;
+            }
             for (&c, f) in owners.iter().zip(&fluxes) {
                 let (own, east, north, up) = (
                     !f.net.sum.is_empty(),
@@ -1392,6 +1457,7 @@ impl<K: FieldKind> FieldState<K> {
             east: Strip::new(),
             north: Strip::new(),
             up: Strip::new(),
+            remote: Vec::new(),
             ledger: vec![0.0; K::QUANTITIES],
             wake: Vec::new(),
             live: 0,
@@ -1460,6 +1526,8 @@ impl<K: FieldKind> FieldState<K> {
             out.net.add(len, i, -flux);
             if nc == chunk {
                 out.net.add(len, usize::from(ni), flux);
+            } else if ChunkFlux::<K::Flux>::interior_crossing(usize::from(axis), i) {
+                out.remote.push((usize::from(axis), i, flux));
             } else {
                 match axis {
                     0 => out.east.add(edge, i / edge, flux),

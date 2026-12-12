@@ -445,6 +445,16 @@ impl BlockKind {
     ];
 }
 
+/// A face can be sealed or paired with exactly one remote face. The two
+/// displaced neighbours are sealed as part of the same update.
+#[derive(Clone, Copy, Debug)]
+struct PortFace {
+    owner: u32,
+    cell: u32,
+    face: Face,
+    other: Option<u32>,
+}
+
 /// Grid addressing plus one blocked-direction layer per [`BlockKind`].
 /// Every neighbour access goes through [`GridDims::neighbor`], so nothing
 /// wraps across a row or z-level edge.
@@ -456,6 +466,8 @@ pub struct Grid {
     /// every level links to its numeric neighbours.
     z_links: Vec<(Option<u32>, Option<u32>)>,
     links_revision: u64,
+    ports: Vec<PortFace>,
+    pub(crate) port_revision: u64,
 }
 
 /// A grid cell: BYOND's zero-based turf index ([`GridDims::index`]).
@@ -469,7 +481,79 @@ impl Grid {
             blocks: std::array::from_fn(|_| ChunkedLayer::new(dims)),
             z_links: Vec::new(),
             links_revision: 0,
+            ports: Vec::new(),
+            port_revision: 0,
         }
+    }
+
+    /// Replace a single owner's planar connections atomically. None seals
+    /// the face in transit. An empty slice restores the original topology.
+    /// Door masks remain independent of the physical docking connection.
+    pub fn set_ports(&mut self, owner: u32, edges: &[(u32, Face, Option<u32>)]) -> bool {
+        let mut next: Vec<_> = self
+            .ports
+            .iter()
+            .copied()
+            .filter(|p| p.owner != owner)
+            .collect();
+        for &(cell, face, other) in edges {
+            if matches!(face, Face::Up | Face::Down) || self.dims.coords(cell).is_none() {
+                return false;
+            }
+            let back = face.opposite();
+            let old = self.dims.neighbor(cell, face);
+            if other.is_some() && other == old {
+                continue;
+            }
+            next.push(PortFace {
+                owner,
+                cell,
+                face,
+                other,
+            });
+            if let Some(prev) = old {
+                next.push(PortFace {
+                    owner,
+                    cell: prev,
+                    face: back,
+                    other: None,
+                });
+            }
+            if let Some(peer) = other {
+                if cell == peer || self.dims.coords(peer).is_none() {
+                    return false;
+                }
+                next.push(PortFace {
+                    owner,
+                    cell: peer,
+                    face: back,
+                    other: Some(cell),
+                });
+                if let Some(prev) = self.dims.neighbor(peer, back) {
+                    next.push(PortFace {
+                        owner,
+                        cell: prev,
+                        face,
+                        other: None,
+                    });
+                }
+            }
+        }
+        next.sort_unstable_by_key(|p| (p.cell, p.face as u8));
+        if next
+            .windows(2)
+            .any(|p| p[0].cell == p[1].cell && p[0].face == p[1].face)
+        {
+            return false;
+        }
+        self.ports = next;
+        self.port_revision += 1;
+        self.links_revision += 1;
+        true
+    }
+
+    pub(crate) fn port_faces(&self) -> impl Iterator<Item = (u32, Face, Option<u32>)> + '_ {
+        self.ports.iter().map(|p| (p.cell, p.face, p.other))
     }
 
     /// Links zero-based level `z` to the levels `UP` and `DOWN` reach (a
@@ -493,7 +577,7 @@ impl Grid {
     pub fn step(&self, cell: CellId, dir: Dir) -> Option<CellId> {
         let mut at = cell;
         for face in dir.planar().faces() {
-            at = self.dims.neighbor(at, face)?;
+            at = self.neighbor(at, face)?;
         }
         let vertical = [(Face::Up, true), (Face::Down, false)];
         for (face, up) in vertical {
@@ -529,6 +613,17 @@ impl Grid {
     /// one z-level respects the map's z-links automatically.
     #[must_use]
     pub fn neighbor(&self, index: u32, face: Face) -> Option<u32> {
+        if !self.ports.is_empty()
+            && index >= self.ports[0].cell
+            && index <= self.ports[self.ports.len() - 1].cell
+        {
+            if let Ok(i) = self
+                .ports
+                .binary_search_by_key(&(index, face as u8), |p| (p.cell, p.face as u8))
+            {
+                return self.ports[i].other;
+            }
+        }
         if !matches!(face, Face::Up | Face::Down) || self.z_links.is_empty() {
             return self.dims.neighbor(index, face);
         }

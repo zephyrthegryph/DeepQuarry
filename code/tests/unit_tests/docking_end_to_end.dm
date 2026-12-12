@@ -249,6 +249,8 @@
 				var/turf/port = locate(destination.x, destination.y + 2, destination.z)
 				TEST_ASSERT_EQUAL(get_step(hatch, NORTH), port, "Ship hatch leads to this berth")
 				TEST_ASSERT_EQUAL(get_step(port, SOUTH), hatch, "Berth leads to ship hatch")
+				TEST_ASSERT(port in vg_atmos_adjacent_turfs(hatch), "Open hatch shares air with berth")
+				TEST_ASSERT(hatch in vg_atmos_adjacent_turfs(port), "Open berth shares air with hatch")
 				actor.forceMove(hatch)
 				actor.Move(get_step(hatch, NORTH), NORTH)
 				TEST_ASSERT_EQUAL(actor.loc, port, "Passenger stepped onto berth")

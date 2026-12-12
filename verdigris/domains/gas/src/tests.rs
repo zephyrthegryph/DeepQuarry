@@ -163,6 +163,52 @@ fn close(a: &[f64; Q], b: &[f64; Q], rel: f64) -> Result<(), String> {
 }
 
 #[test]
+fn ship_port_moves_gas_between_remote_chunks_and_seals_on_departure() {
+	use vg_core::grid::Face;
+	let mut r = Rig::new(64, 64);
+	let hatch = 2 + 64 * 3;
+	let bay = hatch + 64;
+	let dock = 54 + 64 * 55;
+	let vacuum = dock - 64;
+	let side = 2 + 64 * 15;
+	// Same column, different edge: a strip collision must not deliver either flux twice.
+	for cell in [hatch, side] {
+		r.register(cell, air(1.0, 300.0), false, 0);
+	}
+	for cell in [bay, vacuum, dock, side + 64] {
+		r.register(cell, air(0.1, 200.0), false, 0);
+	}
+	let link = |r: &mut Rig, peer| {
+		assert!(r.w.edit_grid(|g| g.set_ports(7, &[(hatch, Face::North, peer)])).unwrap());
+	};
+	link(&mut r, None);
+	r.run(3);
+	let before = r.totals();
+	let moles = |r: &Rig, i| r.read(i).unwrap().total_moles();
+	let original = moles(&r, hatch);
+	let ambient = moles(&r, bay);
+	assert!(moles(&r, side) < original);
+	link(&mut r, Some(dock));
+	r.w.edit_grid(|g| g.set_blocked(BlockKind::Air, dock, Dir::SOUTH)).unwrap();
+	r.run(3);
+	assert_eq!(moles(&r, hatch), original);
+	r.w.edit_grid(|g| g.set_blocked(BlockKind::Air, dock, Dir::NONE)).unwrap();
+	r.run(3);
+	assert!(moles(&r, hatch) < original);
+	assert!(moles(&r, dock) > ambient);
+	assert_eq!(moles(&r, bay), ambient);
+	assert_eq!(moles(&r, vacuum), ambient);
+	link(&mut r, None);
+	let stopped = moles(&r, hatch);
+	r.run(3);
+	assert_eq!(moles(&r, hatch), stopped);
+	assert!(r.w.edit_grid(|g| g.set_ports(7, &[])).unwrap());
+	r.run(3);
+	assert!(moles(&r, bay) > ambient);
+	close(&before, &r.totals(), 1e-4).unwrap();
+}
+
+#[test]
 fn the_field_conserves_gas_and_energy_including_space() {
 	let mut r = Rig::new(X, Y);
 	build(&mut r, 99, true);
