@@ -4881,6 +4881,38 @@ request's workers (1.6 M inserts into each of three maps: about 0.3 s on 4 worke
 under the 5 s that would defeat it. The per-contributor rows are not stored: a dirty contributor's old rows are its
 stored lowering record's (by `disk_id`, decoded on demand); a record no longer on disk declines that restore to a rebuild.
 
+Stored link session, first part (dm-link, f63c9548e88, built with the next cargo batch): `LinkSession::to_parts` and
+`from_parts` (`session_store.rs`), the flat parts above with content as canonical bytes (stored whole after all: content
+equality is canonical, so a restored key compares with a current contributor's content exactly as a live key does, and
+every consumer that reads content gets bytes), contributors as row positions plus `ContributorSource::stored_digest`.
+A restored contributor is a `StoredSource` (`row_slices`, so a dirty one is diffed past its equal ends); `apply` compares
+a current source with a stored one by digest (`same_source`). `from_parts` checks every position, blob length, spelling
+and that the rows' counts equal the stored counts. Tests: `a_session_read_back_from_its_parts_numbers_like_the_session_
+never_stored` (random worlds, the session stored and read back every fifth request, tables equal to the never-stored
+session's; with digests some contributors are clean, without them none) and `parts_that_disagree_with_their_rows_are_
+refused`.
+
+The dmbc wiring, in order (not written yet):
+1. `UnitLinkSource::stored_digest`: xxh3-128 of the record's `disk_id` (threaded from the lowering record to the
+   contribution: a record's id names its key and every read with its answer, so the artifact is determined by it), the
+   owner and name symbols, `declared`, the ABI's canonical bytes (`procedure_canonical::encode`), and the debug paths of
+   the unit and of each helper. `None` when the unit has no `disk_id` (lowered and not written): that contributor is diffed.
+   The base sections state no digest at first (their rows are diffed against the stored rows, the cost a live session's
+   base diff has); measure, then give them digests of the inputs they are built from if they show in the table.
+2. A store file beside the variant spill (`variant_spill::directory`), keyed by the variant key: a header (format
+   version, variant, compiler identity, written time), the parts through one `dm_wire` frame, then the two byte blobs raw
+   (a `Vec<u8>` through serde costs a varint per byte). Written where the patch base is written today
+   (`spill_patch_base_after_whole_compile`, `spill_patch_bases` at exit and idle tiers), on the spill thread, from a
+   `LinkSession` clone (shard handles only): off the request path. Bounded by the spill directory's budget and age.
+3. Read when a host creates its `RetainedBindings` (`runner_host.rs` 633-640) and the disk tier is on:
+   `RetainedBindings::restored(session)` puts the session in the slot and its bindings in `current`, so the first
+   request applies a delta (`LinkPath::Delta`) and a full build (verify mode, decline) numbers against the restored
+   bindings. Any parts are a sound previous state for any request (the delta accounts for every contributor), so no
+   identity check gates the session itself; the identity only says whether it is worth reading.
+4. Measure: new daemon's first body edit, stage table before and after (cap stated), the file's size, read time and the
+   peak; a hot body edit before and after (the write is off the request path). `DMB_LINK_VERIFY=1` on the restored session
+   (it compares with the full build against the restored bindings) and the proofs, test and production.
+
 #### Handover (lane 21, 2026-12-10, context limit)
 
 Branches:
@@ -4925,3 +4957,181 @@ Tools, all in `data/`:
 - `c23restart.sh` (with one-shot)
 - `proof22.sh LABEL EXE test|prod SHAPES`
 - `tools/dmb/scripts/incremental_bench/stages.py DIR`
+
+#### Handover (lane 21 successor, 2026-12-10)
+
+State of `tools/dmb-incremental-21` (pool-c1), on top of the handover above (nothing landed by this agent yet):
+- b721a01aee4: the flaky `declaration_switch` test, explained (pre-existing: noted open on 2026-12-06 at line 1323). The
+  test runs "two processes" in one: the first daemon's request publishes its cache batch on a background flush after
+  the reply, flights are per process (`cache_flush`), and the stored predecessor tree is read without waiting for a
+  flight (`LazyDisk::snapshot_without_waiting`, `frontend_tree_disk::load_by_identity`). Under machine load the second
+  "daemon" started while the first flush ran, found no predecessor tree and compiled whole (the one-shot half already
+  joins its flushes, `build_keeping_patch_base`). A real new process never sees another's flight, and a daemon's exit
+  joins its flushes (`SpillOnExit`). Fix: the test joins the flushes where the previous process ends
+  (`previous_process_ended`, both tests of the file). Not yet run: loop it 30 times with the batch, and once with a
+  deliberately held flush to see the failure reproduce.
+- 4052a8fc59c, f2243fc50be: the inventory, the size and read estimate, the wiring plan (sections above).
+- f63c9548e88, f2243fc50be: dm-link stored parts (`session_store.rs`), `RetainedBindings::restored`, `session_snapshot`.
+- c4664fb804a: dmbc `link_session_store.rs` (file format, test), `BuildHost::restore_link_session` (called before
+  `procedure_memo`), the write in `spill_patch_bases` (exit and idle tiers), `.link` files under the spill eviction.
+  When it is written (coordinator ruling, 2026-12-10, replacing "on drop only": a daemon killed, rebooted or replaced by
+  a compiler publish never drops its session cleanly): (a) on drop (exit, retire, idle session release), synchronously;
+  (b) after 30 s idle (the housekeeping pass's first idle tier, `EXECUTOR_IDLE`), on a `THREAD_PRIORITY_LOWEST` thread
+  from a snapshot (`BuildHost::store_link_session_in_background`). (b) gives up as soon as a request starts
+  (`restore_link_session` moves `LinkWriter::requests`; `to_parts_until` checks every 4096 keys and 1024 contributors, and
+  the writer checks again before the rename), leaving the previous file: the temp file is renamed over it only when whole,
+  and the header's version, counts and blob digests reject anything torn. Neither writes a state this host already
+  stored or restored (`LinkWriter::stored`: variant key and session generation). Not after every request: `to_parts`
+  canonical-encodes every key's content. To measure with the first build: the write's cost (wall, CPU, MB), and a hot
+  edit arriving mid-write (it must not be slower than one with no write). If the write is cheap enough once only the
+  changed contributors' rows are rewritten in place, prefer that and record it here.
+- 3d1c4be86a4: the idle-time background write (coordinator ruling, above).
+- None of these commits is compiled yet (cargo hold). The next cargo batch: `cargo check -p dmbc`, `cargo test -p
+  dm-link`, `cargo test -p dmbc --lib -- link_session_store declaration_switch` (the loop), then the full lib tests.
+
+Next, in order:
+1. Build the batch above; fix what it finds; loop `declaration_switch` (30 runs) and run the full `cargo test -p dmbc
+   --lib`; land b721a01aee4 with dbf91a4e704 (their proofs: e24d, e24d-p). Re-measure dbf91a4e704's `edit#3`: in q24d-2 it
+   was a cold rebuild (51.8 s; its log shows `memory admission: admitting ... cold build with 6.3 GB available`, the
+   session dropped under the loaded machine's memory pressure, not by the change). q25a (same 24d build, 4 workers,
+   affinity 0xF, below normal, heavily loaded machine: the first edit took 202.7 s wall for 112.9 CPU-s) confirms it:
+   `edit#3` 11.3 s wall / 5.8 CPU-s, every stage incremental (lowering 0.3, link 2.7 wall / 0.5 CPU).
+2. `UnitLinkSource::stored_digest` (plan item 1): thread the record's `disk_id` (`dep_index::record_id`: the full key and
+   every read with its answer, so it determines the lowered artifact under one compiler) from the record that produced
+   the contribution (`lowering/symbolic_input.rs`, `RecordValue::Executable` at 312, 366, 410, 683) into the contribution
+   and its link source. Without it every restored unit is diffed, which is correct but not faster.
+3. Measure (plan item 4) and land the stored link session on its own with the stage tables. Then lazy unit admission,
+   compose state, init products, one-shot, as in "The restore that closes the gap".
+
+#### Stored link session: digests of current sources (lane 21, third agent, 2026-12-10)
+
+- `UnitLinkSource::stored_digest` (plan item 1): xxh3-128 of the unit's stored record id (`PreparedContribution::record_id`,
+  set in `CompletedInput::prepare` from the record just written or the one the unit was admitted from), `declared`, the
+  whole ABI (`PreparedAbi::canonical_bytes`, stricter than the layout the rows read: a difference there only diffs), and
+  the debug paths of the unit and each helper. A unit lowered and not stored states none and is diffed.
+- The other contributors state `dm_link::session::rows_digest` (xxh3-128 of their rows in replay order, content as
+  canonical bytes): string lists, classes (about 53 k), the side lists, base sections and initializers. Their rows are
+  cheap to read, and a digest avoids the multiset diff a restored session would otherwise run on every one of them. It is
+  computed only when compared with a stored source (`same_source`) or when the session is stored.
+- Both digests are compared only between processes of one compiler: the stored file is keyed by `variant_spill::key`,
+  which carries the compiler policy, so `Hash` of a key is a stable encoding there.
+- Review notes on the uncompiled commits (f63c9548e88..3d1c4be86a4): `cargo check -p dmbc` passes on the whole stack
+  (c25a). A restored key's content is `EntryContent::Bytes` where the live session held `Symbolic`: equality is canonical,
+  and no consumer of the session's content matches on `Symbolic` (only `procedure_artifact/disk.rs`, which encodes
+  artifacts, not session content). Clean contributors keep their `StoredSource` in `contributors` while `order` takes the
+  current sources, so the next request passes them by position and a later dirty one diffs against its stored rows.
+
+#### Stored link session: first measurements (lane 21, third agent, 2026-12-10)
+
+Test dme, 4 workers, affinity 0xF, below-normal priority, machine shared with other lanes (wall times are noisy;
+compare stages). `DMB_INCREMENTAL_OUTPUT=0`. Part 1 (warm, edit#1) then retire; part 2 is a new daemon's first body
+edit (edit#2) and a hot one (edit#3).
+
+| stage (s, wall) | before (dbf91a4) | stored session (synchronous restore) |
+|---|---|---|
+| inputs | 4.28 | 11.06 (includes the 8.00 s restore) |
+| frontend | 10.33 | 11.61 |
+| abi | 8.06 | 5.52 |
+| init | 12.16 | 11.72 |
+| lowering | 19.83 | 11.28 |
+| link | 11.69 | 2.29 |
+| compose | 6.85 | 6.77 |
+| total edit#2 | 87.15 | 72.85 |
+| edit#3 (hot) | 5.78 | 5.05 |
+| peak | 9.28 GB | 9.66 GB |
+
+- Stored at retire: 1,590,721 keys, 198,519 contributors, 377.9 MB, written in 8.20 s (synchronous, at drop). Content is
+  stored whole (canonical bytes), which is why the file is five times the 75 MB estimate.
+- The restored link is a delta: 194,389 contributors clean, 4,130 dirty (4,127 procs whose units were lowered, not
+  admitted, so they state no record id), 1 key content changed, previous bindings kept.
+- The 8.00 s restore sat on the request path, in the inputs stage. It now runs on a thread of its own
+  (`RetainedBindings::restoring`), joined by the link's first use of the session; the front end, ABI, init and lowering
+  run meanwhile. Measured (d83ee89fb77): restore 6.16 s off the path, `link.session.restore_wait` 0.000 s, inputs 2.96-4.66
+  s, link 1.74-1.82 s (delta, the same 194,389 clean / 4,130 dirty). New daemon's first body edit: 44.17 s wall (frontend
+  7.18, abi 3.89, init 7.66, lowering 7.56, link 1.74, compose 4.17, publish 1.44, final 3.41), peak 9.99 GB. A second
+  sample, 62.63 s, lost 8.4 s in `publication.pair_stored` at 0.1 CPU-s (disk contention from other lanes; not seen in any
+  other run).
+- Idle write: after the first idle tier (30 s), 377.8 MB in 6.70 s on a below-normal thread. A hot body edit arriving 3 s
+  into it: the write gave up ("not stored after idle: given up: a request arrived") and the edit took 5.11 s against 6.25
+  s for the hot edit before it and 3.86 s after; not delayed. The next idle pass stored the session.
+- The `.link` file counts against the variant-spill directory's budget: its first write evicted 0.49 GB of older spill
+  files (least recently used first, the directory's existing policy).
+- Proof on restored sessions (dmbc at d83ee89fb77, test dme, every verify mode on, 2 workers): a session warmed and
+  edited, retired (stores); a new daemon restores and runs `body noop newtype addvar rmvar addstr dropstr header`, retires
+  (stores); another new daemon restores and runs `rmproc reparent midtype dmeadd rmtype dmerm revert`. 0 MISMATCH lines,
+  link verify 0 mismatches over 1,590,715 keys on the restored delta; after `header` and after `revert` equivalent with
+  order ignored; var-name order differs (and, after `header`, the appended `order.proc_table` of decision 6: the two
+  procs of the type `newtype` added, numbered at the table's end).
+- The production dme stored nothing, twice (retired at once, and after 45 s idle). Its session is always above the
+  daemon's soft private limit (5.3 GB), so the idle pass degrades it under pressure: the compiler-artifacts tier
+  (`release_idle_compiler_artifacts`) drops `link_bindings` unstored, the background write started just before it was a
+  plain thread that the process exit killed mid-write (a below-normal thread on a loaded machine), and the exit's own
+  store found no session. A retire right after a request also skips the store when the housekeeping pass holds the host
+  (`SpillOnExit` and `release_for_retire` use `try_lock`). Fix: the idle write is a deferred flush
+  (`cache_flush::defer`, keyed by the variant-spill directory): the exit and the budget pass wait for it (`wait_all`), no
+  request does, and it still gives up when a request arrives. One write at a time (`cache_flush::in_flight`).
+
+#### Handover (lane 21, third agent, 2026-12-10, held by the coordinator)
+
+State: branch `tools/dmb-incremental-21`, head after this section. Not landed yet: the stored link session
+(f63c9548e88..3d1c4be86a4, the digests 9c5440a8f06's parents, d83ee89fb77 off-path restore, 32ab3e99947 deferred idle
+write). Held at the coordinator's order (native-code work first): no cargo builds, proof runs or dmbc sessions until
+released.
+
+Proven so far: `cargo check -p dmbc` on 32ab3e99947; `cargo test -p dm-link` 48/0 and `cargo test -p dmbc --lib`
+1173/0 on d83ee89fb77 (not yet rerun on 32ab3e99947); test-dme restored-session proof (all shapes, every verify mode) 0
+MISMATCH on d83ee89fb77. Missing before landing: the lib run on 32ab3e99947, a release (or dev-fast) binary of it, and the
+production-dme proof (two attempts stored nothing; that is the defect 32ab3e99947 fixes). Two release builds were killed
+by the 30-minute shell limit on the loaded machine (17m44s when quiet); the dev-fast build was stopped by the hold. Data
+scripts: `data/proof25.sh` (`PART=1|2`, `P1EXTRA=sleep:45`), `data/rq2.sh LABEL EXE 1|2|3`, `data/c25s.sh
+check|rel|fast|lib|dml`.
+
+Before/after, new daemon's first body edit, test dme (loaded machine; stages are the comparison):
+
+| | before (dbf91a4) | stored, restore on request path | stored, restore off path (d83ee89fb77) |
+|---|---|---|---|
+| total wall | 87.15 s | 72.85 s | 44.17 s |
+| inputs | 4.28 | 11.06 | 2.96 |
+| link | 11.69 | 2.29 | 1.74 |
+| lowering | 19.83 | 11.28 | 7.56 |
+| restore | - | 8.00 (blocking) | 6.16 (overlapped; wait 0.000) |
+| peak | 9.28 GB | 9.66 GB | 9.99 GB |
+
+Target ≤23.9 s is not met: the remaining stages after the front end are init 7.7, lowering 7.6, compose 4.2, abi 3.9,
+final 3.4 (plan items d: lazy unit admission, compose state, init products).
+
+#### The stored file is 377.9 MB, not 75 MB: a smaller stored form (design, held)
+
+Finding: 1,590,721 keys and 198,519 contributors store as 377.9 MB (written in 4.8-8.2 s, read in 6.2-8.0 s), five times
+the estimate. The estimate counted keys, numbering and contributor digests; the writer also stores every key's content
+whole (`SessionParts::content`, the canonical bytes of each `EntryContent`), and procedure bodies are most of it. The
+first write also evicted 0.49 GB of other spill files from the shared variant-spill budget. No per-column size is logged;
+the first build after the hold should add one line (bytes per column) to the store's message before anything is changed.
+
+What the content is for after a restore: (1) deciding whether a key of a dirty contributor changed (the delta's
+`content_changed`); (2) `LinkTables::content`, which the composition reads (all of it while compose state is not restored).
+Neither needs the stored bytes:
+
+- A clean contributor is clean because its stored digest equals its current source's (`same_source`): the unit digest
+  covers the record id (which determines the lowered artifact), the ABI and debug paths; `rows_digest` covers the other
+  sources' rows, content included. Its content is therefore exactly its current source's rows' content, which the request
+  holds anyway (for units, `EntryContent::Symbolic` shared with the admitted artifact: an Arc, not a copy). The restored
+  session takes each key's content from the clean contributor that owns it, instead of from the file. This also removes the
+  restored copy of every body from memory (today `Bytes` beside the request's own `Symbolic`).
+- A dirty contributor diffs its old rows against its new ones. Keys and numbering are stored as now; for content the file
+  keeps a 64-bit xxh3 of each key's canonical bytes (12.7 MB for 1.59 M keys) so the diff stays exact: a key whose digest
+  equals the new content's is unchanged. Exactness is required by the ruling (a restored part is checked against
+  digests), and a conservative "every key of a dirty contributor changed" would widen the composition's work on later
+  requests.
+- Under `DMB_LINK_VERIFY` the adopted content is hashed and checked against the stored per-key digest; a mismatch marks
+  that contributor dirty (rebuild of that part), as for any other stored part.
+
+What stays in the file: sorted keys, indexes, refs, the spelling table, slots, tables, orders, fixed keys, class order,
+generation, and per contributor its kind, key rows (as positions into the sorted keys) and its 128-bit digest. Estimate
+before the per-column line exists: keys about 30 MB, indexes and refs 13 MB, per-key digests 13 MB, tables and orders
+about 15 MB, contributors' rows 7 MB, spellings a few MB: 75-85 MB, read in about 1.5 s by the current reader's rate.
+
+Order of work when released: the per-column size line; the content adoption on restore (one place:
+`LinkSession::from_parts` takes the request's clean sources' rows; `StoredSource` keeps only digests); the header version
+goes to 2 so version-1 files are refused and rebuilt; then the production proof and the landing of the whole stored link
+session as one piece, with the deferred-write fix.

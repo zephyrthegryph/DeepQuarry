@@ -39,13 +39,17 @@ fn fresh(roots: &Roots) -> (crate::publish::OutputPair, Vec<u8>, Vec<u8>) {
 }
 
 fn spill_files(roots: &Roots) -> Vec<PathBuf> {
+    stored_files(roots, "spill")
+}
+
+fn stored_files(roots: &Roots, kind: &str) -> Vec<PathBuf> {
     let directory = crate::variant_spill::directory(&roots.0.join("cache-0"));
     std::fs::read_dir(directory)
         .map(|entries| {
             entries
                 .flatten()
                 .map(|entry| entry.path())
-                .filter(|path| path.extension().is_some_and(|extension| extension == "spill"))
+                .filter(|path| path.extension().is_some_and(|extension| extension == kind))
                 .collect()
         })
         .unwrap_or_default()
@@ -74,6 +78,11 @@ fn an_edit_after_the_session_is_released_patches_the_restored_base() {
 
     release_session(&shared, &roots);
     assert_eq!(spill_files(&roots).len(), 1, "the released session stored its patch base");
+    assert_eq!(
+        stored_files(&roots, crate::link_session_store::EXTENSION).len(),
+        1,
+        "the released session stored its link session"
+    );
 
     let again = TREE.replace("return a + 1", "return a + 3");
     roots.edit(0, &again);

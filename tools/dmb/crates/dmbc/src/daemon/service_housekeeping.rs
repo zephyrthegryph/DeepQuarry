@@ -273,6 +273,8 @@ impl Shared {
                 allocations::dump_sites("after_queued_session_release");
                 continue;
             }
+            // Idle since the last request: store the link session in the background (gives up when a request arrives).
+            host.store_link_session_in_background();
             host.release_idle_executor();
             if next >= 2 {
                 let before = transport::private_bytes();

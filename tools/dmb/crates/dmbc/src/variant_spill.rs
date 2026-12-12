@@ -449,7 +449,9 @@ pub(crate) fn evict_with(
         }
         let Ok(modified) = metadata.modified() else { continue };
         let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
-        let aside = name.contains(&format!(".{EXTENSION}.tmp"));
+        // The stored link sessions (`link_session_store`) live here too, under the same budget and age.
+        let stored_kinds = [EXTENSION, crate::link_session_store::EXTENSION];
+        let aside = stored_kinds.iter().any(|kind| name.contains(&format!(".{kind}.tmp")));
         if aside {
             if now.duration_since(modified).is_ok_and(|old| old > Duration::from_secs(86_400)) {
                 removed_bytes += metadata.len();
@@ -457,7 +459,7 @@ pub(crate) fn evict_with(
             }
             continue;
         }
-        if path.extension().is_some_and(|extension| extension == EXTENSION) {
+        if path.extension().is_some_and(|extension| stored_kinds.iter().any(|kind| extension == *kind)) {
             files.push((modified, metadata.len(), path));
         }
     }

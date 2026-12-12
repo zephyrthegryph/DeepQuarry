@@ -297,6 +297,9 @@ impl CompletedInput {
                     admission.world,
                 )
             });
+            // The stored record this artifact is (just written, or the one it was admitted from): its link source states a
+            // digest from it, so a restored link session takes the unit as clean (`UnitLinkSource::stored_digest`).
+            value.set_record_id(written.or(admission.disk_id));
             if let Some(store) = admission.store {
                 if value.is_reusable() {
                     let record = Record {

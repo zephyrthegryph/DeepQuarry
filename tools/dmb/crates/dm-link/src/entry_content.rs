@@ -65,6 +65,21 @@ impl EntryContent {
             Self::Symbolic(content) => content.materialized_bytes(),
         }
     }
+    /// Append the canonical bytes (what equality compares) to `out`, without keeping an encoding of symbolic content: a
+    /// stored session reads every key's content once and must not double the live session's memory.
+    pub fn append_canonical(&self, out: &mut Vec<u8>) {
+        match self {
+            Self::Bytes(bytes) => out.extend_from_slice(bytes),
+            Self::Symbolic(content) => match content.materialized_bytes() {
+                Some(bytes) => out.extend_from_slice(bytes),
+                None => {
+                    out.extend_from_slice(&content.prefix);
+                    out.extend(content.code.canonical_bytes());
+                    out.extend_from_slice(&content.suffix);
+                }
+            },
+        }
+    }
     /// Share existing canonical storage; only symbolic compatibility consumers
     /// trigger its one-time encoding.
     pub fn shared_bytes(&self) -> Arc<[u8]> {

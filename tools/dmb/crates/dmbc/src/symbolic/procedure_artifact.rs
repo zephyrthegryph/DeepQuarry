@@ -335,8 +335,12 @@ impl Contribution {
         symbols: &SymbolTable,
         spellings: &mut super::link_sources::Spellings,
         declared: Option<bool>,
+        record_id: Option<u128>,
     ) -> Arc<UnitLinkSource> {
         let identity = self.artifact.identity;
+        let digest = record_id.map(|record| {
+            unit_rows_digest(record, declared, self.binding.abi.as_deref(), &self.binding.debug, &self.binding.helpers)
+        });
         Arc::new(UnitLinkSource {
             artifact: Arc::clone(&self.artifact),
             spellings: [
@@ -347,6 +351,7 @@ impl Contribution {
             helpers: self.binding.helpers.clone(),
             declared,
             abi: self.binding.abi.clone(),
+            digest,
         })
     }
     /// Whether `previous` (a unit's link source) adds exactly the rows `link_source` would build for this contribution:
@@ -490,6 +495,52 @@ pub(crate) struct UnitLinkSource {
     /// The frame's path, display, description and category strings depend on these (`frame_string_demands`).
     declared: Option<bool>,
     abi: Option<Arc<crate::procedure_policy::PreparedAbi>>,
+    /// `unit_rows_digest` of the stored record this unit's artifact is, when it has one (`ContributorSource::stored_digest`).
+    digest: Option<u128>,
+}
+/// A digest of exactly what a unit's link rows are made of (what `UnitLinkSource::same_as` compares), with the artifact
+/// named by its stored record's id (`dep_index::record_id`): the record's full key and every read with its answer, which
+/// under one compiler determine the artifact (its inventory, frame, helpers, metadata recipe and the identity the
+/// spellings name). The stored link session is keyed by the compiler policy (`variant_spill::key`), so two digests are only
+/// compared under one compiler. The ABI is taken whole (`PreparedAbi::canonical_bytes`, more than the layout the rows read:
+/// a difference there only diffs the rows).
+fn unit_rows_digest(
+    record: u128,
+    declared: Option<bool>,
+    abi: Option<&crate::procedure_policy::PreparedAbi>,
+    debug: &crate::debug_sources::FrozenDebugOrigins,
+    helpers: &[crate::debug_sources::FrozenDebugOrigins],
+) -> u128 {
+    fn paths(hash: &mut xxhash_rust::xxh3::Xxh3, origins: &crate::debug_sources::FrozenDebugOrigins) {
+        hash.update(&(origins.paths().len() as u64).to_le_bytes());
+        for path in origins.paths() {
+            hash.update(&(path.len() as u64).to_le_bytes());
+            hash.update(path.as_bytes());
+        }
+    }
+    let mut hash = xxhash_rust::xxh3::Xxh3::new();
+    hash.update(b"dm-unit-link-rows-v1\0");
+    hash.update(&record.to_le_bytes());
+    hash.update(&[match declared {
+        None => 0,
+        Some(false) => 1,
+        Some(true) => 2,
+    }]);
+    match abi {
+        Some(abi) => {
+            let bytes = abi.canonical_bytes();
+            hash.update(&[1]);
+            hash.update(&(bytes.len() as u64).to_le_bytes());
+            hash.update(&bytes);
+        }
+        None => hash.update(&[0]),
+    }
+    paths(&mut hash, debug);
+    hash.update(&(helpers.len() as u64).to_le_bytes());
+    for helper in helpers {
+        paths(&mut hash, helper);
+    }
+    hash.digest128()
 }
 impl UnitLinkSource {
     /// The strings composition asks for when it emits this unit's frame and its helpers' frames.
@@ -582,6 +633,9 @@ impl dm_link::session::ContributorSource for UnitLinkSource {
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+    fn stored_digest(&self) -> Option<u128> {
+        self.digest
     }
 }
 

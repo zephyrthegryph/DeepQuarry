@@ -1,4 +1,6 @@
 use super::*;
+use crate::sharded::FxHasher;
+use std::hash::{Hash, Hasher};
 
 /// A test contributor: fixed rows, the same when its rows are equal (sources are rebuilt every request).
 struct Rows {
@@ -34,6 +36,29 @@ impl ContributorSource for Rows {
             slots: &self.inventory.slots,
         })
     }
+    fn stored_digest(&self) -> Option<u128> {
+        STATE_DIGESTS.with(|on| on.get()).then(|| {
+            let half = |seed: u64| {
+                let mut hasher = FxHasher::default();
+                seed.hash(&mut hasher);
+                for entry in &self.inventory.entries {
+                    entry.key.hash(&mut hasher);
+                    entry.content.as_ref().hash(&mut hasher);
+                }
+                self.inventory.spellings.hash(&mut hasher);
+                for slot in &self.inventory.slots {
+                    (slot.symbol, slot.owner, slot.name).hash(&mut hasher);
+                }
+                hasher.finish()
+            };
+            (u128::from(half(1)) << 64) | u128::from(half(2))
+        })
+    }
+}
+
+thread_local! {
+    /// Whether the test contributors state a digest of their rows (`ContributorSource::stored_digest`).
+    static STATE_DIGESTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// xorshift: deterministic, no dependency.
@@ -703,4 +728,159 @@ fn rows_added_on_several_threads_number_like_rows_added_in_turn() {
             mutate(&mut world, &mut random, &mut next_name);
         }
     }
+}
+
+/// A new process reads back the session the previous one stored (`to_parts`, `from_parts`), and its requests number exactly
+/// like the session that was never stored: contributors that state a digest are clean without a row walk, the others are
+/// diffed against their stored rows.
+#[test]
+fn a_session_read_back_from_its_parts_numbers_like_the_session_never_stored() {
+    for (seed, digests) in [(3u64, true), (5, false), (8, true), (13, false)] {
+        STATE_DIGESTS.with(|on| on.set(digests));
+        let mut random = Random(0x9e37_79b9_7f4a_7c15 ^ seed.wrapping_mul(0x2545_f491_4f6c_dd1d));
+        let mut next_name = 0;
+        let mut world = World {
+            base: Base { types: (0..8).collect(), variables: (0..6).collect(), engine_strings: 5, fields: vec![1, 2, 3] },
+            units: Vec::new(),
+        };
+        for _ in 0..12 {
+            next_name += 1;
+            world.units.push(Unit {
+                owner: next_name % 4,
+                name: next_name,
+                body: 0,
+                strings: vec![next_name % 40, (next_name * 7) % 40],
+                helper: next_name % 3 == 0,
+                static_var: next_name % 5 == 0,
+            });
+        }
+        let mut live = LinkSession::seeded(None);
+        let mut restored = LinkSession::seeded(None);
+        let mut restores = 0;
+        for step in 0..40 {
+            let input = world.input();
+            let (expected, _) = session_step(&mut live, &input);
+            let restore = step % 5 == 2;
+            if restore {
+                let parts = restored.to_parts().expect("a state a request left whole");
+                restored = LinkSession::from_parts(parts.clone()).expect("its own parts read back");
+                assert_eq!(restored.to_parts().as_ref(), Some(&parts), "seed {seed} step {step}: parts differ after a read");
+                restores += 1;
+            }
+            let (tables, rebuilt) = session_step(&mut restored, &input);
+            let mismatches = compare(&tables, &expected, 20);
+            assert!(mismatches.is_empty(), "seed {seed} step {step}: {mismatches:#?}");
+            if restore && !rebuilt {
+                let delta = tables.delta().expect("a delta");
+                if digests {
+                    assert!(delta.clean > 0, "seed {seed} step {step}: no stored contributor was clean by its digest");
+                } else {
+                    assert_eq!(delta.clean, 0, "seed {seed} step {step}: a contributor without a digest was clean");
+                }
+            }
+            mutate(&mut world, &mut random, &mut next_name);
+        }
+        assert_eq!(restores, 8);
+    }
+    STATE_DIGESTS.with(|on| on.set(false));
+}
+
+/// Damaged parts are refused, never installed.
+#[test]
+fn parts_that_disagree_with_their_rows_are_refused() {
+    let mut world = World {
+        base: Base { types: (0..3).collect(), variables: (0..3).collect(), engine_strings: 2, fields: vec![1] },
+        units: Vec::new(),
+    };
+    for name in 1..6 {
+        world.units.push(Unit { owner: name % 2, name, body: 0, strings: vec![name], helper: false, static_var: true });
+    }
+    let mut session = LinkSession::seeded(None);
+    session_step(&mut session, &world.input());
+    let parts = session.to_parts().unwrap();
+    assert_eq!(LinkSession::from_parts(parts.clone()).unwrap().to_parts().unwrap(), parts);
+    let mut unused = parts.clone();
+    unused.spelling_refs[0] = 0;
+    for contributor in &mut unused.contributors {
+        contributor.spellings.retain(|at| *at != 0);
+    }
+    assert!(LinkSession::from_parts(unused).is_err(), "unused spelling");
+    let mut orphan = parts.clone();
+    for contributor in &mut orphan.contributors {
+        contributor.slots.clear();
+    }
+    assert!(LinkSession::from_parts(orphan).is_err(), "slot without contributor rows");
+    let mut wrong = parts.clone();
+    let slot = wrong.contributors.iter_mut().flat_map(|c| &mut c.slots).next().unwrap();
+    slot.2 = slot.1;
+    assert!(LinkSession::from_parts(wrong).is_err(), "slot with a different target");
+    let mut duplicate = parts.clone();
+    duplicate.slots.push(duplicate.slots[0]);
+    assert!(LinkSession::from_parts(duplicate).is_err(), "duplicate slot");
+    let mut targets = parts.clone();
+    targets.slot_targets[0].1 += 1;
+    assert!(LinkSession::from_parts(targets).is_err(), "incorrect slot target count");
+    let mut lingering = parts.clone();
+    lingering.slot_targets.push(((parts.slots[0].0, parts.slots[0].0), 0));
+    assert!(LinkSession::from_parts(lingering).is_ok(), "unused targets may linger at zero");
+    let mut counted = parts.clone();
+    let at = counted.refs.iter().position(|refs| *refs != u32::MAX).unwrap();
+    counted.refs[at] += 1;
+    assert!(LinkSession::from_parts(counted).is_err(), "a count the rows do not make");
+    let mut low = parts.clone();
+    low.refs[at] = 0;
+    assert!(LinkSession::from_parts(low).is_err(), "zero count on a held key");
+    let mut extra = parts.clone();
+    extra.contributors[0].entries.push(at as u32);
+    assert!(LinkSession::from_parts(extra).is_err(), "an extra row underflows its count");
+    let mut bad_spelling = parts.clone();
+    bad_spelling.spelling_refs[0] += 1;
+    assert!(LinkSession::from_parts(bad_spelling).is_err(), "a missing spelling reference");
+    let mut short = parts.clone();
+    short.content.pop();
+    assert!(LinkSession::from_parts(short).is_err(), "a truncated content blob");
+    let mut spelled = parts.clone();
+    if let Some(byte) = spelled.spelling_bytes.first_mut() {
+        *byte ^= 1;
+    }
+    assert!(LinkSession::from_parts(spelled).is_err(), "a spelling that does not spell its id");
+    let mut unsorted = parts;
+    unsorted.keys.swap(0, 1);
+    assert!(LinkSession::from_parts(unsorted).is_err(), "keys out of order");
+}
+
+#[test]
+fn borrowed_and_replayed_contributors_store_and_digest_identically() {
+    let mut world = World {
+        base: Base { types: (0..3).collect(), variables: (0..3).collect(), engine_strings: 2, fields: vec![1] },
+        units: vec![],
+    };
+    for name in 1..64 {
+        world.units.push(Unit { owner: name % 2, name, body: name, strings: vec![1, name, 1], helper: true, static_var: true });
+    }
+    let mut input = world.input();
+    let mut session = LinkSession::seeded(None);
+    session_step(&mut session, &input);
+    let expected = session.to_parts().unwrap();
+    for contributor in &mut input.contributors {
+        let mut inventory = LinkInventory::default();
+        contributor.source.rows(&mut inventory);
+        let reversed = Rows { inventory, sliced: contributor.source.row_slices().is_none() };
+        assert_eq!(rows_digest(contributor.source.as_ref()), rows_digest(&reversed));
+        contributor.source = Arc::new(reversed);
+    }
+    let mut other = LinkSession::seeded(None);
+    session_step(&mut other, &input);
+    assert_eq!(other.to_parts().unwrap(), expected);
+    let restored = LinkSession::from_parts(expected.clone()).unwrap();
+    assert_eq!(restored.to_parts().unwrap(), expected);
+    assert_eq!(restored.refs, session.refs);
+    assert_eq!(restored.indexes, session.indexes);
+    assert_eq!(restored.content, session.content);
+}
+
+#[test]
+fn an_idle_save_can_yield_even_with_an_empty_session() {
+    let session = LinkSession::seeded(None);
+    assert!(session.to_parts_until(&|| true).is_none());
 }
