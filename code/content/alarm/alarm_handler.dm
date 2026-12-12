@@ -5,7 +5,7 @@
 	var/category = "" as text
 	/// Every active alarm (owned), kept sorted. alarm_for() finds one by origin.
 	var/list/datum/alarm/alarms
-	var/list/listeners				// A list of all objects interested in alarm changes.
+	var/list/listeners				// Each object interested in alarm changes -> its /datum/alarm_listener.
 
 CAPABILITIES(/datum/alarm_handler)
 	owns_many(nameof(alarms))
@@ -129,14 +129,24 @@ CAPABILITIES(/datum/alarm_handler)
 	return get_area(src)
 
 /datum/alarm_handler/proc/register_alarm(object, procName)
-	LAZYSET(listeners, object, procName)
+	PROC_SLOT(procName)
+	LAZYSET(listeners, object, new /datum/alarm_listener(procName))
 
 /datum/alarm_handler/proc/unregister_alarm(object)
 	LAZYREMOVE(listeners, object)
 
 /datum/alarm_handler/proc/notify_listeners(alarm, was_raised)
 	for(var/listener in listeners)
-		call_named(listener, LAZYACCESS(listeners, listener), src, alarm, was_raised)
+		var/datum/alarm_listener/row = listeners[listener]
+		PLANNED_CALL(listener, row.proc_name)(src, alarm, was_raised)
+
+/// What an alarm listener is called with (register_alarm()): its proc (`proc_name`, a proc-ref slot field).
+/datum/alarm_listener
+	var/proc_name
+
+/datum/alarm_listener/New(proc_name)
+	PROC_SLOT(proc_name)
+	src.proc_name = proc_name
 
 /datum/alarm_handler/proc/visible_alarms(z)
 	if(!LAZYLEN(alarms))
