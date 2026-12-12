@@ -7,6 +7,11 @@
 	var/tmp/obj/effect/shuttle_landmark/landmark_offsite	// the landmark (set the _tag var, New() resolves it)
 	var/landmark_offsite_tag as text|null	// the tag it starts as; resolved into landmark_offsite at init
 
+	/// An armed helm belongs to the pilot at the launch console, never to a remote viewer.
+	var/tmp/mob/helm_pilot
+	var/manual_flight = FALSE as num
+	COOLDOWN_DECLARE(assist_arrival)
+
 	category = /datum/shuttle/autodock/ferry
 
 /datum/shuttle/autodock/ferry/New(_name)
@@ -61,7 +66,57 @@
 /datum/shuttle/autodock/ferry/proc/landmark_offsite() as /obj/effect/shuttle_landmark
 	return landmark_offsite
 
+/// Only ferries with a native persistent frame can offer flight controls.
+/datum/shuttle/autodock/ferry/proc/grid_enabled()
+	return FALSE
+
+/datum/shuttle/autodock/ferry/proc/release_helm()
+	rel_clear(src, nameof(helm_pilot))
+	manual_flight = FALSE
+
+/datum/shuttle/autodock/ferry/cancel_launch(user, mob/actor)
+	if(can_cancel() && manual_flight)
+		release_helm()
+	return ..()
+
+/// A finite pulse. An overlapping command replaces the pending cutoff. Taking the helm
+/// brakes the automatic leg once, then preserves momentum between subsequent impulses.
+/datum/shuttle/autodock/ferry/proc/helm_command(mob/pilot, command)
+	var/flight = load_ext("rustydream", "flight")
+	if(helm_pilot != pilot)
+		rel_set(src, nameof(helm_pilot), pilot)
+	if(!manual_flight)
+		manual_flight = TRUE
+		call_ext(flight)("brake", src)
+	if(command == "dock")
+		return engage_docking_assist()
+	if(command == "brake")
+		call_ext(flight)("brake", src)
+		return TRUE
+	var/turn = command == "right" ? 3 : (command == "left" ? -3 : 0)
+	call_ext(flight)("thrust", src, 0, command == "thrust" ? 5 : 0, turn)
+	after(src, 0.2 SECONDS, PROC_REF(end_helm_burn), key = "helm_burn")
+	return TRUE
+
+/datum/shuttle/autodock/ferry/proc/end_helm_burn()
+	if(manual_flight && moving_status == SHUTTLE_INTRANSIT)
+		var/flight = load_ext("rustydream", "flight")
+		call_ext(flight)("thrust", src, 0, 0, 0)
+
+/datum/shuttle/autodock/ferry/proc/engage_docking_assist()
+	var/flight = load_ext("rustydream", "flight")
+	var/duration = MERCHANT_APPROACH_TIME
+	while(duration <= 10 MINUTES)
+		if(call_ext(flight)("grid_assist", src, duration))
+			COOLDOWN_START(src, assist_arrival, duration)
+			release_helm()
+			log_world("[name] docking assist engaged for [duration / (1 SECOND)] seconds")
+			return TRUE
+		duration *= 2
+	return FALSE
+
 CAPABILITIES(/datum/shuttle/autodock/ferry)
+	ref_one(nameof(helm_pilot))
 	ref_one(nameof(landmark_offsite))
 	ref_one(nameof(landmark_station))
 

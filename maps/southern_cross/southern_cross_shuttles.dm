@@ -98,6 +98,9 @@
 	landmark_offsite_tag = "merchant_offsite"
 	docking_controller_tag = "trade_shuttle"
 
+/datum/shuttle/autodock/ferry/merchant/grid_enabled()
+	return world.params[MERCHANT_GRID_PARAMETER] == "1"
+
 /// Trade Station owns the original mapped interior. A flight changes its exterior frame only.
 /datum/shuttle/autodock/ferry/merchant/interior_origin()
 	if(world.params[MERCHANT_GRID_PARAMETER] == "1")
@@ -141,6 +144,9 @@
 		if(!call_ext(flight)("grid_approach", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME, list(west, NORTH, east, NORTH)))
 			abort_approach()
 			return
+		COOLDOWN_RESET(src, assist_arrival)
+		if(manual_flight)
+			call_ext(flight)("brake", src)
 	else if(!call_ext(flight)("approach", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME))
 		abort_approach()
 		return
@@ -157,7 +163,7 @@
 			call_ext(flight)("rotate", section_sprite, TRUE)
 	create_warning_effect(destination)
 	log_world("Merchant flight approaching [destination.name] with [length(hull)] turfs, [length(proxies)] exterior sections")
-	after(src, MERCHANT_APPROACH_TIME, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+	after(src, manual_flight ? (1 SECOND) : MERCHANT_APPROACH_TIME, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
 
 /// Use the standard cancellation path to redock at the source. WAIT_ARRIVE
 /// would otherwise attempt a handshake with the unreachable remote port.
@@ -171,6 +177,19 @@
 	if(moving_status != SHUTTLE_INTRANSIT)
 		return
 	var/flight = load_ext("rustydream", "flight")
+	if(grid_enabled() && !QDELETED(destination) && !QDELETED(start_location))
+		if(manual_flight)
+			var/obj/machinery/computer/shuttle_control/console = in_use
+			if(istype(console) && console.helm_access(helm_pilot))
+				after(src, 1 SECOND, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+				return
+			// Lost the console, access or client. Resume the reserved approach without a pilot.
+			if(!engage_docking_assist())
+				log_world("Merchant lost helm outside docking assist range")
+		if(COOLDOWN_RUNNING(src, assist_arrival))
+			after(src, COOLDOWN_TIMELEFT(src, assist_arrival), PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+			return
+	release_helm()
 	var/aligned = !QDELETED(destination) && call_ext(flight)("aligned", src, get_turf(destination), NORTH)
 	var/valid = aligned && !QDELETED(start_location) && current_location() == start_location && destination == next_location()
 	var/committed = FALSE

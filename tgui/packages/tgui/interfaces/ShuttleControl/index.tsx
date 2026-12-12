@@ -15,7 +15,7 @@ export const ShuttleControl = (props) => {
   return (
     <Window
       width={470}
-      height={subtemplate === 'ShuttleControlConsoleWeb' ? 560 : 370}
+      height={subtemplate === 'ShuttleControlConsoleWeb' || data.helm ? 560 : 370}
     >
       <Window.Content>
         {(subtemplate === 'ShuttleControlConsoleDefault' && (

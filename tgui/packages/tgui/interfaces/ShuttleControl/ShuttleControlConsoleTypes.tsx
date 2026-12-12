@@ -6,10 +6,49 @@ import { ShuttleControlSharedShuttleStatus } from './ShuttleControlSharedShuttle
 import type { Data } from './types';
 
 export const ShuttleControlConsoleDefault = (props) => {
+  const { act, data } = useBackend<Data, ShuttleControlActions>();
+  const { helm } = data;
   return (
     <>
       <ShuttleControlSharedShuttleStatus />
       <ShuttleControlSharedShuttleControls />
+      {helm && (
+        <Section title={helm.manual ? 'Manual flight' : 'Flight controls'}>
+          <div>{helm.telemetry}</div>
+          {data.shuttle_state === 'in_transit' ? (
+            <>
+              {helm.occupied && <div>Another pilot has the helm.</div>}
+              {(['left', 'thrust', 'right', 'brake', 'dock'] as const).map(
+                (command) => (
+                  <Button
+                    key={command}
+                    disabled={!!helm.occupied}
+                    onClick={() => act('helm_control', { command })}
+                  >
+                    {
+                      {
+                        left: 'Turn left',
+                        thrust: 'Thrust',
+                        right: 'Turn right',
+                        brake: 'Brake',
+                        dock: 'Dock assist',
+                      }[command]
+                    }
+                  </Button>
+                ),
+              )}
+              <div>Turn and thrust coast. Brake stops both.</div>
+            </>
+          ) : (
+            <Button
+              disabled={!data.can_launch}
+              onClick={() => act('helm_launch')}
+            >
+              Launch manually
+            </Button>
+          )}
+        </Section>
+      )
     </>
   );
 };
