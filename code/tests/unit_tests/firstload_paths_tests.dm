@@ -5,7 +5,8 @@
 /// A fresh expedition z-level and the number of loads and ChangeTurf calls so far, for the test to compare.
 /proc/firstload_paths_z()
 	var/datum/map_template/expedition_site/template = new
-	return template.load_new_z()
+	. = template.load_new_z()
+	qdel(template)
 
 /// A 3x3 asteroid with a wall rim and a floor core is placed as one load; the ore pass sees the placed vacuum rock.
 /datum/unit_test/firstload_asteroid_one_load
