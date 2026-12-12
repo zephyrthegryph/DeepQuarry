@@ -2088,6 +2088,28 @@ GLOBAL_VAR(boot_unclean)
 	GLOB.destroy_collect_depth = 1
 	destroy_collect_end()
 
+/// The initial dock handshake runs on the live kernel. A focused suite can start between the
+/// prepare and finish steps, when the chamber pumps are temporarily on. Observe those cycles
+/// before capturing any baseline. Never command a pump or change the machine guard's coverage.
+/proc/unit_test_settle_docking(list/failures)
+	var/list/pending = list()
+	for(var/obj/machinery/embedded_controller/radio/airlock/C in world)
+		if(C.dock_locked() && !C.done_cycling())
+			pending[C] = C.id_tag
+	if(!length(pending))
+		return
+	log_test("DOCK SETTLE: waiting for [length(pending)] initial airlock cycle(s) before the machine snapshot")
+	var/start = world.time
+	while(length(pending) && world.time - start < 30 SECONDS)
+		sleep(0.25 SECONDS)
+		for(var/obj/machinery/embedded_controller/radio/airlock/C as anything in pending.Copy())
+			if(!QDELETED(C) && C.done_cycling() && !C.pumps_running() && C.docked_port?.docked())
+				log_test("DOCK SETTLE: [pending[C]] docked with pumps stopped after [world.time - start] ds")
+				pending -= C
+	for(var/obj/machinery/embedded_controller/radio/airlock/C as anything in pending)
+		var/report = QDELETED(C) ? "deleted" : "cycle [C.cycle_state] target [C.target_state], pumps running [C.pumps_running()], port [C.docked_port?.get_docking_status()]"
+		failures += "DOCK SETTLE: initial airlock [pending[C]] did not settle before the machine snapshot: [report]"
+
 /proc/RunUnitTests()
 	#ifdef BENCHMARK
 	RunBenchmarks()
@@ -2197,6 +2219,8 @@ GLOBAL_VAR(boot_unclean)
 		WRITE_FILE(file("[GLOB.log_directory]/boot_profile.json"), boot_profile_json)
 		world.Profile(PROFILE_STOP)
 		log_test("Boot profile written to [GLOB.log_directory]/boot_profile.json")
+	var/list/framework_failures = list()
+	unit_test_settle_docking(framework_failures)
 	staleness_suite_begin()
 	unit_test_boot_gate()
 
@@ -2204,7 +2228,6 @@ GLOBAL_VAR(boot_unclean)
 	// definition and start the periodic owner-stamp audit before the first test. A finding is
 	// reported as a runtime, which would otherwise unwind this proc and stop the suite silently
 	// (the world then idles until the DreamDaemon watchdog): fail the run and carry on.
-	var/list/framework_failures = list()
 	try
 		def_freeze_snapshot()
 		own_audit_periodic()
