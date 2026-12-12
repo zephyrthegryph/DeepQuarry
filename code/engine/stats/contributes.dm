@@ -769,7 +769,7 @@ PROC_SUMMARY(/proc/stat_formula_types) // vars[] / call() dispatcher: the walk c
 			var/list/row = D.spec()
 			if(length(row) < 2)
 				continue
-			var/list/made = call(row[2])()
+			var/list/made = row[2]
 			if(length(made) >= 2 && made[2] == STAT_RULE_FORMULA)
 				types |= row[1]
 	return types
