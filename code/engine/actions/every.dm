@@ -11,9 +11,12 @@
 // it wins. The system forms of every() (a /datum/system's work items, code/engine/actions/reactions.dm) keep their own shape.
 
 /// every(interval, then(...) | parts..., when = cond, phase =, lane =, members =): one entry. `interval` is deciseconds of the holder's clock, or a PROC_REF of a holder proc
-/// x(datum/act/A) answering them, asked again before every run (a flicker that waits a random while). The system form every(interval, PROC_REF(x), ...)
-/// is reactions.dm's and never reaches here.
-/proc/every_entry(interval, p1, p2, p3, p4, when = null, members = null, phase = null, lane = null)
+/// x(datum/act/A) answering them, asked again before every run (a flicker that waits a random while). It takes parts only: a system's kernel work
+/// item (handler(dt), STEP_YIELD, budget, `after` edges) is work_every(interval, PROC_REF(x), ...) in its reactions() (reactions.dm), a different engine.
+/proc/every(interval, p1, p2, p3, p4, when = null, members = null, phase = null, lane = null)
+	if(!istype(p1, /datum/entry) && !islist(p1))
+		declare_report("every(): give it parts (every(interval, then(PROC_REF(x)))), got [isnull(p1) ? "null" : "[p1]"]; a system's kernel work item is work_every(interval, PROC_REF(x), ...)")
+		return null
 	if(!(istext(interval) && length(interval)) && (!isnum(interval) || interval <= 0))
 		declare_report("every(): the interval must be a positive number of deciseconds or a PROC_REF, got [isnull(interval) ? "null" : "[interval]"]")
 		return null

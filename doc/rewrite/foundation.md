@@ -90,8 +90,8 @@ The excerpt is the real code, trimmed to the declarations:
 
 /obj/machinery/power/apc/reactions()                       // only what it hears
     . = ..()
-    . += on_notice(/datum/notice/hit, PROC_REF(on_hit))
-    . += on_notice(/datum/notice/slashed, PROC_REF(on_slashed))   // the claw op of machine_basics() publishes it
+    . += reaction_on_notice(/datum/notice/hit, PROC_REF(on_hit))
+    . += reaction_on_notice(/datum/notice/slashed, PROC_REF(on_slashed))   // the claw op of machine_basics() publishes it
     . += on_change(list(nameof(cell)), PROC_REF(cell_changed))      // a seated cell's charge becomes Rust's
 
 /obj/machinery/power/apc/draw(datum/look/look)             // reads, redraws, UI refreshes and Rust pushes are generated

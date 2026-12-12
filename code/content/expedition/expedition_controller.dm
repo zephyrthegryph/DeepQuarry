@@ -160,7 +160,7 @@ CAPABILITIES(/datum/system/expedition)
 
 /datum/system/expedition/reactions()
 	. = ..()
-	. += every(2 SECONDS, PROC_REF(poll_sites), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(2 SECONDS, PROC_REF(poll_sites), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// Wakes the poll after a site is registered.
 /datum/system/expedition/proc/demand()

@@ -17,7 +17,7 @@ SYSTEM_DEF(asset_loading)
 
 /datum/system/asset_loading/reactions()
 	. = ..()
-	. += every(2, PROC_REF(generate_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(2, PROC_REF(generate_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// Builds queued assets until the tick budget runs out; parks the item when the queue (and its cleanup) is done.
 /datum/system/asset_loading/proc/generate_step(dt)

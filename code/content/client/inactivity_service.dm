@@ -10,7 +10,7 @@ SYSTEM_DEF(inactivity)
 
 /datum/system/inactivity/reactions()
 	. = ..()
-	. += every(1 MINUTE, PROC_REF(kick_step), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(1 MINUTE, PROC_REF(kick_step), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /datum/system/inactivity/proc/kick_step(dt)
 	if (!CONFIG_GET(number/kick_inactive))

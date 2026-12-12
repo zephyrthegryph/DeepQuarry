@@ -4,30 +4,32 @@
 //	/datum/system/pump/reactions()
 //		. = ..()
 //		. += before_op(OP_KEY_SET_PRESSURE, PROC_REF(check_pressure_change))
-//		. += on_change(list(nameof(target_pressure), nameof(on)), PROC_REF(retune))
-//		. += on_notice(/datum/notice/pipe_burst, PROC_REF(burst_seen))
+//		. += reaction_on_change(list(nameof(target_pressure), nameof(on)), PROC_REF(retune))
+//		. += reaction_on_notice(/datum/notice/pipe_burst, PROC_REF(burst_seen))
 //		. += on_cross(nameof(pressure), list(50, 100), PROC_REF(pressure_band), urgent = TRUE)
-//		. += every(1 SECONDS, PROC_REF(pump_step), when = nameof(on))
+//		. += work_every(1 SECONDS, PROC_REF(pump_step), when = nameof(on))
 //		. += drawn_from(nameof(on))            // the existing derived() sugar works here too
 //
 // The composed table of a type is its own reactions() + the generated
 // reads (code/_generated/reads.dm, written by tools/ci/derived_reads_lint.py --fix-generated) + its derived()
 // entries, built once per type. It answers READERS(): a key nothing reads publishes nothing.
 //
-// Delivery contracts (handler is a PROC_REF on the holder, or a GLOBAL_PROC_REF; a global handler is called with the
-// holder as its first argument, then the arguments listed here: x(holder, keys), x(holder, ctx), x(holder, dt)):
-//   on_change(reads, handler)   handler(list/keys): once per drain (rx_drain) however many reads changed.
+// Delivery contracts (handler is a proc-ref slot: a PROC_REF on the holder, or a GLOBAL_PROC_REF; a global handler is called
+// with the holder as its first argument, then the arguments listed here: x(holder, keys), x(holder, ctx), x(holder, dt)).
+// These are the reaction forms; the short names every(), on_change() and on_notice() are the CAPABILITIES entry forms
+// (parts, an activation's context), a different engine: neither takes the other's arguments.
+//   reaction_on_change(reads, handler) handler(list/keys): once per drain (rx_drain) however many reads changed.
 //               at_most = N     ... and at most once per N deciseconds per holder: changes inside the window are held
 //                               and delivered once, with every key they named, when it ends (rx_at_most_admit()).
 //               when = X        a var name truthy on the holder or a PROC_REF answering TRUE, asked when a read is
 //                               published: a holder it excludes (a mob without a client) queues nothing.
-//   on_notice(type, handler)    handler(datum/notice/N): every occurrence, in publish order, never coalesced.
+//   reaction_on_notice(type, handler) handler(datum/notice/N): every occurrence, in publish order, never coalesced.
 //   before_op(key|type, handler) handler(ctx): synchronous before commit; a non-null return vetoes (a reason).
 //   after_op(key|type, handler)  handler(ctx): synchronous after commit; the return is ignored.
 //   on_cross(read, bands, handler, urgent) handler(band, previous_band): when the read moves to another band
 //                               (band 0 is below the first threshold). urgent: a kernel_urgent() work item (the
 //                               kernel's U phase, deduped per holder, carrying the latest band); else at the drain.
-//   every(interval, handler, ...) declared work: a /datum/work_item/reaction on the kernel (work.dm). The handler runs on
+//   work_every(interval, handler, ...) declared work: a /datum/work_item/reaction on the kernel (work.dm). The handler runs on
 //                               each live instance of the declaring type as handler(dt), on each member of `members`
 //                               (a capability) as handler(dt), or, when the declaring type is a /datum/system, on the
 //                               system as handler(dt) / handler(member, dt). `when` (a var name or a proc) gates it.
@@ -50,25 +52,25 @@
 	/// on_cross: ascending thresholds.
 	var/list/bands
 	var/urgent = FALSE as num
-	/// every(): a capability type; the work runs once per member.
+	/// work_every(): a capability type; the work runs once per member.
 	var/members
-	/// every(): the var (text) that must be truthy for it to run.
+	/// work_every(): the var (text) that must be truthy for it to run.
 	var/when
 	/// on_change(): TRUE when `when` names a var of the declaring type (decided once, when its table is built): the var
 	/// is an implicit read, and its rising edge delivers one catch-up call.
 	var/when_var = FALSE as num
 	var/interval
 	var/phase
-	/// every(): the reaction key or name it must follow in its phase.
+	/// work_every(): the reaction key or name it must follow in its phase.
 	var/after_of
 	var/budget
-	/// every(): the LANE_* whose share pays for it (null: LANE_SIMULATION).
+	/// work_every(): the LANE_* whose share pays for it (null: LANE_SIMULATION).
 	var/lane
 	/// on_change(): deciseconds; deliveries to one holder are at least this far apart (0: every drain).
 	var/at_most = 0 as num
 	/// The shared work item this reaction registered (every / urgent on_cross / on_notice, from a type table), or null.
 	var/datum/work_item/reaction/work
-	/// every(): the type whose reactions() declared it (the work item is keyed by it and the handler), or null.
+	/// work_every(): the type whose reactions() declared it (the work item is keyed by it and the handler), or null.
 	var/declared_by //: path|null
 	/// Identity for observe()/unobserve() matching.
 	var/sig as text|null
@@ -86,14 +88,24 @@
 	return R
 
 /// Calls reaction R's handler on holder E with the contract's args: on the capability for a cap_rx() reaction.
+/// R.handler is rx_make()'s proc-ref slot (a PROC_REF() or GLOBAL_PROC_REF() literal, the proc_slots lint). Every contract but
+/// on_cross() passes one argument (keys, ctx, notice); on_cross() passes two (rx_call_reaction_band()).
 PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/rx_call_reaction(datum/E, datum/reaction/R, ...)
-	var/list/rest = length(args) > 2 ? args.Copy(3) : list()
+/proc/rx_call_reaction(datum/E, datum/reaction/R, a)
 	if(R.cap)
-		return call_named_list(R.cap, R.handler, list(E) + rest)
+		return PLANNED_CALL(R.cap, R.handler)(E, a)
 	if(R.global_handler)
-		return call_global_named(R.handler, list(E) + rest) // a global handler gets the holder first, like every other handler form
-	return call_named_list(E, R.handler, rest)
+		return PLANNED_CALL_GLOBAL(R.handler)(E, a) // a global handler gets the holder first, like every other handler form
+	return PLANNED_CALL(E, R.handler)(a)
+
+/// rx_call_reaction() for on_cross(): handler(band, previous_band).
+PROC_SUMMARY(/proc/rx_call_reaction_band) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
+/proc/rx_call_reaction_band(datum/E, datum/reaction/R, band, previous)
+	if(R.cap)
+		return PLANNED_CALL(R.cap, R.handler)(E, band, previous)
+	if(R.global_handler)
+		return PLANNED_CALL_GLOBAL(R.handler)(E, band, previous)
+	return PLANNED_CALL(E, R.handler)(band, previous)
 
 /proc/rx_reads_of(reads)
 	var/list/out = list()
@@ -108,6 +120,7 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 	return out
 
 /proc/rx_make(kind, key, list/reads, handler)
+	PROC_SLOT(handler)
 	var/datum/reaction/R = new
 	R.kind = kind
 	R.key = key
@@ -120,14 +133,18 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 /// Before the operation commits: handler(ctx) may return a reason to veto it. `key_or_type` is an op key
 /// (text) or a capability type (every op of that capability).
 /proc/before_op(key_or_type, handler)
+	PROC_SLOT(handler)
 	return rx_make(RXN_BEFORE_OP, key_or_type, null, handler)
 
 /// After the operation committed: handler(ctx).
 /proc/after_op(key_or_type, handler)
+	PROC_SLOT(handler)
 	return rx_make(RXN_AFTER_OP, key_or_type, null, handler)
 
-/// Every occurrence of a /datum/notice of `type` (or a subtype) published by the holder: handler(notice).
+/// Every occurrence of a /datum/notice of `type` (or a subtype) published by the holder: handler(notice). A system's reactions() form;
+/// a type's CAPABILITIES block reacts with on_notice(type, then(...)) (hooks.dm).
 /proc/reaction_on_notice(type, handler)
+	PROC_SLOT(handler)
 	return rx_make(RXN_NOTICE, type, null, handler)
 
 /// One of `reads` (var names, change keys, or native() specs) changed: handler(list/keys), once per drain. `at_most`
@@ -138,6 +155,7 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 /// carrying the gate's key catches the reaction up on what it skipped; a PROC_REF gate must be covered by the reaction's
 /// reads (or generated ones). A static reaction only: observe() delivers every drain whatever its trigger says.
 /proc/reaction_on_change(list/reads, handler, at_most = 0 as num, when = null)
+	PROC_SLOT(handler)
 	var/datum/reaction/R = rx_make(RXN_CHANGE, null, rx_reads_of(reads), handler)
 	if(at_most > 0)
 		R.at_most = at_most
@@ -149,6 +167,7 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 
 /// `read` moved to another band of `bands` (ascending thresholds): handler(band, previous_band).
 /proc/on_cross(read, list/bands, handler, urgent = FALSE as num)
+	PROC_SLOT(handler)
 	var/list/reads = rx_reads_of(read)
 	var/datum/reaction/R = rx_make(RXN_CROSS, reads[1], reads, handler)
 	R.bands = bands
@@ -156,15 +175,15 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 	R.sig = "[R.sig]|[jointext(bands, ",")]"
 	return R
 
-/// Declared periodic work. `when` names a var that must hold (or a proc that must answer TRUE); `members` (a
-/// capability type) runs it once per member; `phase` (KERNEL_PHASE_*), `after` (owner types or item keys) and
-/// `lane` order and pay for it; `budget` caps its cost per run. The kernel schedules it (work.dm).
-/proc/every(interval, handler, when, members, phase, after, budget, lane)
-	// A capability's every(interval, then(...)): periodic work an activation owns (code/engine/actions/every.dm).
-	if(istype(handler, /datum/entry) || islist(handler))
-		return every_entry(interval, handler, when = when, members = members, phase = phase, lane = lane)
-	if(isnull(handler) || isnum(handler) || !isnum(interval) && !istext(interval))
-		declare_report("every(): arguments are every(interval, handler, ...), got interval [isnull(interval) ? "null" : "[interval]"], handler [isnull(handler) ? "null" : "[handler]"]")
+/// Declared periodic work on the kernel, in a system's reactions(): a /datum/work_item/reaction (work.dm) whose handler (a proc-ref
+/// slot) runs as handler(dt) or handler(member, dt) and returns STEP_DONE or STEP_YIELD. `when` names a var that must hold (or a proc
+/// that must answer TRUE); `members` (a capability type) runs it once per member; `phase` (KERNEL_PHASE_*), `after` (owner types or
+/// item keys) and `lane` order and pay for it; `budget` caps its cost per run. The kernel schedules it. A type's own periodic work is
+/// every(interval, then(...)) in its CAPABILITIES block (every.dm): an activation's timer, a different engine.
+/proc/work_every(interval, handler, when, members, phase, after, budget, lane)
+	PROC_SLOT(handler)
+	if(!isnum(interval) && !istext(interval))
+		declare_report("work_every(): the interval must be deciseconds, got [isnull(interval) ? "null" : "[interval]"] for [handler]")
 		return null
 	var/datum/reaction/R = rx_make(RXN_EVERY, null, null, handler)
 	// The declaring type is the one whose reactions() calls this: a subtype that re-declares a handler replaces the
@@ -239,7 +258,7 @@ PROC_SUMMARY(/proc/rx_call_reaction) // vars[] / call() dispatcher: the walk can
 	var/list/crosses = list()
 	// ALLOW(instance_list): singleton or per-registration table, one instance per system; not a per-entity list
 	var/list/everys = list()
-	/// The membership keys a holder of this type joins at init for its per-instance every() work (rx_enrol()).
+	/// The membership keys a holder of this type joins at init for its per-instance work_every() work (rx_enrol()).
 	var/list/holder_keys
 	/// sig -> on_change reaction with at_most (a held delivery finds its reaction when its window ends).
 	var/list/at_most_by_sig
@@ -267,7 +286,7 @@ PROC_SUMMARY(/proc/rx_table_build) // vars[] / call() dispatcher: the walk canno
 		return null
 	var/datum/rx_table/T = new
 	T.owner_type = D.type
-	// A subtype that re-declares an every() handler replaces the inherited declaration: the last one of a handler
+	// A subtype that re-declares an work_every() handler replaces the inherited declaration: the last one of a handler
 	// (the subtype's, reactions() chains parent first) is the table's, so a holder never runs one handler twice.
 	var/list/last_every = list()
 	for(var/datum/reaction/R in own)

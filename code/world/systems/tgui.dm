@@ -247,7 +247,7 @@ CAPABILITIES(/datum/system/tgui)
 /// when no window is autoupdating (set_autoupdate(TRUE) wakes it).
 /datum/system/tgui/reactions()
 	. = ..()
-	. += every(9, PROC_REF(refresh_autoupdating), phase = KERNEL_PHASE_K, when = PROC_REF(work_ready), lane = LANE_URGENT)
+	. += work_every(9, PROC_REF(refresh_autoupdating), phase = KERNEL_PHASE_K, when = PROC_REF(work_ready), lane = LANE_URGENT)
 
 /datum/system/tgui/proc/refresh_autoupdating(dt) as num
 	if(!length(autoupdating))

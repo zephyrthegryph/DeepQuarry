@@ -271,7 +271,7 @@ gives; every seed is made with `make()`). Tests: `after_init/plain_datum*`, `see
 | Site | Behaviour | Foundation form |
 |---|---|---|
 | `clothing/suits/utility.dm` radiation hood and suit | `radiation_protected_clothing`: a trait while attached, an examine line | `cap_trait(TRAIT_RADIATION_PROTECTED_CLOTHING, examine = RADIATION_CLOTHING_EXAMINE)` **(converted; the behaviour is deleted)** |
-| `clothing/shoes/miscellaneous.dm` dry galoshes | `dry`: on `before/shoes_step_action`, dries the floor and blood underfoot (never vetoes) | an after-fact: `on_notice(/datum/notice/<step>, PROC_REF(dry_floor))` once G3 generates the step notice (batch A1) |
+| `clothing/shoes/miscellaneous.dm` dry galoshes | `dry`: on `before/shoes_step_action`, dries the floor and blood underfoot (never vetoes) | an after-fact: `on_notice(/datum/notice/<step>, then(PROC_REF(dry_floor)))` once G3 generates the step notice (batch A1) |
 | `mob/living/living.dm` `/mob/living` | `spontaneous_vore`: vetoes `before/stumbled_into`, `falling_down`, `hit_by_thrown`, `cross` | `before_op` on the G3 guard keys (stumble, falling, thrown hit, cross; batch A1) |
 | the lifecycle test probe | test fixture | none needed |
 

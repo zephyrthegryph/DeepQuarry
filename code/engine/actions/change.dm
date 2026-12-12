@@ -29,13 +29,12 @@ GLOBAL_LIST_EMPTY(change_hop_keys) // far var name -> (hop path text -> number o
 	/// hook serial -> the value its last evaluation saw (a boolean for an edge, the raw value for ANY).
 	var/list/change_last
 
-/// on_change(cond, ENTER | EXIT | ANY, parts...). The legacy form takes a list of reads and a handler.
+/// on_change(cond, ENTER | EXIT | ANY, parts...). It takes an edge and parts only: a system's reaction to a list of reads, handler(list/keys) once
+/// per drain, is reaction_on_change(reads, PROC_REF(x)) in its reactions() (reactions.dm), a different engine.
 /proc/on_change(cond, edge, ENTRY_SLOTS, at_most = 0 as num, when = null)
 	if(!isnum(edge))
-		if(isnull(edge))
-			declare_report("on_change([cond]): no edge and no handler: it would never do anything")
-			return null
-		return reaction_on_change(cond, edge, at_most, when)
+		declare_report("on_change([cond]): the second argument is the edge (ENTER, EXIT or ANY), got [isnull(edge) ? "null" : "[edge]"]; a reaction with a handler is reaction_on_change(reads, PROC_REF(x))")
+		return null
 	if(change_is_published(cond) && edge != ANY)
 		declare_report("on_change(cond_published(...)): a published key has no value to compare, so its edge is ANY")
 		return null

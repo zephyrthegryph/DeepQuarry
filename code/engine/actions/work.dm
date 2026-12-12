@@ -1,16 +1,16 @@
 // Reactions on the kernel (doc/rewrite/reactions.md "Work"; the kernel side is controllers/kernel/work_item.dm).
 //
-// An every() / urgent on_cross() / on_notice() declaration becomes a /datum/work_item/reaction, registered with
+// An work_every() / urgent on_cross() / reaction_on_notice() declaration becomes a /datum/work_item/reaction, registered with
 // kernel_register_work() under the type whose reaction table declared it, when that table is built. One item per
 // reaction signature: the tables of a type and of its subtypes each build their own /datum/reaction, and they all
 // point at the one item (`reaction.work`).
 //
-//   every()                 a scheduled item: interval, phase, `after` edges, budget and lane are the kernel's. It runs
+//   work_every()                 a scheduled item: interval, phase, `after` edges, budget and lane are the kernel's. It runs
 //                           - per member of `members = <capability>` (handler(dt) on the member, or handler(member, dt)
 //                             on the system when the declaring type is a /datum/system),
 //                           - once per live instance of the declaring type (instances join the membership store under
 //                             "rx:<declaring type>:<handler>" at init, rx_enrol(), and leave when they are destroyed),
-//                           - or once, on the system, for a memberless every() declared on a /datum/system.
+//                           - or once, on the system, for a memberless work_every() declared on a /datum/system.
 //   on_cross(urgent = TRUE) an urgent item: the crossing is requested with kernel_urgent(holder, item, deadline)
 //                           (deduped per holder, run from the kernel's reserved slice, carrying the latest band in the
 //                           holder's rx state); the item's perform() calls handler(band, previous_band).
@@ -20,7 +20,7 @@
 // The boot pass: tools/ci/derived_reads_lint.py --fix-generated writes rx_boot_types() and rx_boot_members() into
 // code/_generated/reads.dm. The kernel reads the members at creation (its holders join at init through
 // cap_wanted), and caps_init() enrols an atom only when its type (or one of its capabilities) is listed, so no
-// reaction table is built for a type that declares no every().
+// reaction table is built for a type that declares no work_every().
 
 /// The shared work item of a reaction signature.
 GLOBAL_LIST_EMPTY(rx_work_by_sig)
@@ -31,14 +31,14 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 	var/datum/reaction/reaction
 	/// TRUE when the handler runs on the member (a holder); FALSE when it runs on the owner (a /datum/system).
 	var/holder_run = FALSE as num
-	/// The membership key a holder of the declaring type joins (per-instance every()), or null.
+	/// The membership key a holder of the declaring type joins (per-instance work_every()), or null.
 	var/enrol_key as text|null
 	/// Whether `run_when` names a var on the subject (TRUE), a proc (FALSE), or is not known yet (null). Decided on the
 	/// first ask: every subject is the declaring type or a subtype (or the one system), so the answer does not change,
 	/// and the `in vars` scan (linear in the type's var count) runs once per item instead of once per member per run.
 	var/when_is_var as num|null
 
-/// Builds the item for `R`, declared by `owner_type` (for an every() on a holder, the type whose reactions() declared it).
+/// Builds the item for `R`, declared by `owner_type` (for an work_every() on a holder, the type whose reactions() declared it).
 /datum/work_item/reaction/New(datum/reaction/R, owner_type)
 	// Flyweight or pooled framework bookkeeping: the framework is the accessor, not a holder of a relation
 	reaction = R
@@ -52,7 +52,7 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 		if(RXN_EVERY)
 			run_every = R.interval
 			if(!isnum(run_every) || run_every < 0)
-				CRASH("every() on [owner_type]: interval [run_every] is not a number of deciseconds")
+				CRASH("work_every() on [owner_type]: interval [run_every] is not a number of deciseconds")
 			if(R.after_of)
 				run_after = islist(R.after_of) ? R.after_of : list(R.after_of)
 			if(!member_key && holder_run)
@@ -68,7 +68,7 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 				event = TRUE
 		if(RXN_NOTICE)
 			event = TRUE
-	// A system's every() that names no phase runs in the system's own (a host system's K or N).
+	// A system's work_every() that names no phase runs in the system's own (a host system's K or N).
 	var/default_phase = KERNEL_PHASE_P
 	if(!holder_run)
 		var/datum/system/system_proto = owner_type
@@ -88,7 +88,7 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 		return src
 	return ..()
 
-/// An urgent crossing runs when one is pending on the member; an every() when its `when` holds: a var name (the
+/// An urgent crossing runs when one is pending on the member; an work_every() when its `when` holds: a var name (the
 /// member's, or the system's for a system item) that is truthy, or a proc answering TRUE.
 /datum/work_item/reaction/runnable(datum/owner, datum/member)
 	if(reaction.kind == RXN_CROSS)
@@ -109,14 +109,19 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 /datum/work_item/reaction/perform(datum/owner, datum/member, dt)
 	if(reaction.kind == RXN_CROSS)
 		return perform_cross(member)
-	// rx_call() without its argument copy and arglist (the arity is fixed here); same calls: a global handler gets
-	// the holder first, as rx_call() passes it.
-	var/is_global = deferred_proc_is_global(handler)
+	// handler is the reaction's: rx_make()'s proc-ref slot (work_every(), on_cross(), reaction_on_notice()). A global handler gets the
+	// holder first, as rx_call_reaction() passes it.
+	if(reaction.global_handler)
+		if(holder_run)
+			return PLANNED_CALL_GLOBAL(handler)(member, dt)
+		if(members)
+			return PLANNED_CALL_GLOBAL(handler)(owner, member, dt)
+		return PLANNED_CALL_GLOBAL(handler)(owner, dt)
 	if(holder_run)
-		return is_global ? call(handler)(member, dt) : call_named(member, handler, dt)
+		return PLANNED_CALL(member, handler)(dt)
 	if(members)
-		return is_global ? call(handler)(owner, member, dt) : call_named(owner, handler, member, dt)
-	return is_global ? call(handler)(owner, dt) : call_named(owner, handler, dt)
+		return PLANNED_CALL(owner, handler)(member, dt)
+	return PLANNED_CALL(owner, handler)(dt)
 
 /// Delivers the crossing pending on `member`: handler(band, previous_band). A crossing that returned to where it
 /// started (its band equals the previous one) delivers nothing.
@@ -129,7 +134,7 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 	if(!length(S.cross_pending))
 		S.cross_pending = null
 	if(pending[1] != pending[2])
-		rx_call(member, handler, pending[1], pending[2])
+		rx_call_reaction_band(member, reaction, pending[1], pending[2])
 	return STEP_DONE
 
 /// A crossing is a discrete event, not an interval of time: it carries no execution token (last_at) and always
@@ -149,7 +154,7 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 /// Registers the work item of `R` for the table `T` (a type's composed reactions) and links the reaction to it. The
 /// first table to declare a signature registers the item under its owner type; the rest share it.
 /proc/rx_register_work(datum/rx_table/T, datum/reaction/R)
-	// An every() is keyed by (owner type, handler): the declaring type for a holder (a subtype that does not
+	// An work_every() is keyed by (owner type, handler): the declaring type for a holder (a subtype that does not
 	// re-declare it shares the item, one that does owns another), the system's own type for a system. The other kinds
 	// are one item per signature.
 	var/owner = T.owner_type
@@ -169,7 +174,7 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 		LAZYOR(T.holder_keys, W.enrol_key)
 	return W
 
-/// `D` (a holder that declares per-instance every()) joins the membership key of each such reaction, held by
+/// `D` (a holder that declares per-instance work_every()) joins the membership key of each such reaction, held by
 /// RX_ENROL_SOURCE. It leaves them when it is destroyed (member_teardown). Builds D's reaction table.
 /proc/rx_enrol(datum/D)
 	var/datum/rx_table/T = rx_table_of(D)
@@ -199,7 +204,7 @@ GLOBAL_REAL_VAR(list/rx_enrol_cache)
 	flags[type] = (flags[type] || 0) | kinds
 	rx_enrol_cache?.Cut()
 
-/// TRUE when `D` declares per-instance every() work, by its type or (an atom) by one of its capabilities. Worked out once per type: the type's
+/// TRUE when `D` declares per-instance work_every() work, by its type or (an atom) by one of its capabilities. Worked out once per type: the type's
 /// ancestors are looked up in the boot list (a few list reads), where every listed row used to be tested with ispath() (56 rows, 13 k types).
 /proc/rx_type_enrols(datum/D)
 	var/cached = rx_enrol_cache?[D.type]
@@ -225,7 +230,7 @@ GLOBAL_REAL_VAR(list/rx_enrol_cache)
 	rx_enrol_cache[D.type] = cached
 	return cached
 
-/// Whether the boot list names any capability with every() work (an atom's capabilities need asking only then).
+/// Whether the boot list names any capability with work_every() work (an atom's capabilities need asking only then).
 /proc/rx_boot_lists_capability(list/flags)
 	for(var/listed in flags)
 		if((flags[listed] & RXB_EVERY) && ispath(listed, /datum/capability))

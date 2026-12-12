@@ -1,11 +1,11 @@
 /// Work items: the kernel's one unit of scheduled work (doc/rewrite/kernel.md sec 1.2, "The unit of work").
 ///
 /// A work item is "call `handler` on the owner every `interval`, while `run_when` holds, for each member of
-/// `members`". The `every()` / `on_cross()` / `on_notice()` reaction constructors (owner: the state/change
+/// `members`". The `work_every()` / `on_cross()` / `reaction_on_notice()` reaction constructors (owner: the state/change
 /// framework) produce these and hand them to kernel_register_work(); the kernel owns everything after that:
 /// phase, ordering, budget, lane, clock, urgent requests, cost accounting and fault isolation.
 ///
-/// Field names follow every(interval, handler, when=, members=, phase=, after=, budget=): `while` is a
+/// Field names follow work_every(interval, handler, when=, members=, phase=, after=, budget=): `while` is a
 /// reserved word in DM, so the constructor argument is `when` and the field is `run_when`.
 ///
 /// Handler convention (procs on the owner, named with PROC_REF):
@@ -28,7 +28,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 	var/owner_type
 	/// Deciseconds between runs (WORK_EVERY_TICK: every tick). Re-armed from the end of the run.
 	var/interval = WORK_EVERY_TICK as num
-	/// The proc, on the owner, that does the work (PROC_REF).
+	/// What the item runs: the proc (PROC_REF) its type's perform() calls (a reaction's handler, a test fixture's), or the name of the work its
+	/// type does itself (a sequence's "run_member", a scheduler piece). The item's key and profiler name.
 	var/handler
 	/// Optional proc on the owner: the item runs only while it returns TRUE. A FALSE answer costs one call.
 	var/run_when
@@ -236,11 +237,11 @@ CAPABILITIES(/datum/work_item)
 		return !!call_named(owner, run_when, member)
 	return !!call_named(owner, run_when)
 
-/// Does the work for one invocation (`member` null for a memberless item). Returns the step protocol.
+/// Does the work for one invocation (`member` null for a memberless item). Returns the step protocol. Every item type does its own work: a
+/// reaction calls its handler (work.dm), a sequence runs its frames, a stage its pipeline, a scheduler piece its pass (sweep()); nothing is
+/// called by name here.
 /datum/work_item/proc/perform(datum/owner, datum/member, dt)
-	if(members)
-		return call_named(owner, handler, member, dt)
-	return call_named(owner, handler, dt)
+	return STEP_DONE
 
 /// Deciseconds since this item last ran for `member` (or on its own), on the item's clock, and stamps now as
 /// the last run. Returns 0 when it already ran at this instant (a urgent run and the cadence in one tick):
@@ -320,7 +321,7 @@ CAPABILITIES(/datum/work_item)
 
 // ---- registration
 
-/// Registers `W` for `owner_type` and returns it. Called by the reaction constructors (every() and friends) and by
+/// Registers `W` for `owner_type` and returns it. Called by the reaction constructors (work_every() and friends) and by
 /// adapters. Registering the same key again replaces the earlier item (a type re-declared through a refinement).
 /// A capability type named in `members` is remembered so its holders join the membership store when they
 /// initialize (caps_init); register before atoms initialize, or call kernel_backfill_members().

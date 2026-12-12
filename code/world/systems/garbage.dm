@@ -179,7 +179,7 @@ SYSTEM_DEF(garbage)
 /// resuming where it left off) on purpose.
 /datum/system/garbage/reactions()
 	. = ..()
-	. += every(2 SECONDS, PROC_REF(collect), phase = KERNEL_PHASE_G, when = PROC_REF(work_ready), lane = LANE_URGENT)
+	. += work_every(2 SECONDS, PROC_REF(collect), phase = KERNEL_PHASE_G, when = PROC_REF(work_ready), lane = LANE_URGENT)
 
 /datum/system/garbage/proc/collect(dt)
 	HandleQueue(GC_QUEUE_FILTER)

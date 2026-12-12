@@ -691,7 +691,7 @@ SEQ_TEST_STEP(cy)
 
 /datum/seq_rx_fixture/reactions()
 	. = ..()
-	. += on_change(list(nameof(level), nameof(mode)), PROC_REF(on_level), at_most = 1 SECONDS)
+	. += reaction_on_change(list(nameof(level), nameof(mode)), PROC_REF(on_level), at_most = 1 SECONDS)
 
 /datum/seq_rx_fixture/proc/on_level(list/keys)
 	heard += list(keys.Copy())

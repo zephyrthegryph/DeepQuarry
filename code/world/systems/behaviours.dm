@@ -46,7 +46,7 @@ ADMIN_VERB(toggle_pipeline_audit, R_DEBUG, "Toggle Pipeline Audit", "Turns the m
 /// The pipeline and sequence missed-wake audits, on their interval while the audit is enabled.
 /datum/system/behaviours/reactions()
 	. = ..()
-	. += every(PIPE_AUDIT_INTERVAL, PROC_REF(audit_step), when = PROC_REF(audit_ready), phase = KERNEL_PHASE_G, lane = LANE_BACKGROUND)
+	. += work_every(PIPE_AUDIT_INTERVAL, PROC_REF(audit_step), when = PROC_REF(audit_ready), phase = KERNEL_PHASE_G, lane = LANE_BACKGROUND)
 
 /datum/system/behaviours/proc/audit_ready()
 	return initialized && audit_enabled()

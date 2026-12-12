@@ -25,7 +25,7 @@ SYSTEM_DEF(ui_push)
 
 /datum/system/ui_push/reactions()
 	. = ..()
-	. += every(WORK_EVERY_TICK, PROC_REF(push_step), when = nameof(pending), phase = KERNEL_PHASE_R, lane = LANE_PRESENTATION)
+	. += work_every(WORK_EVERY_TICK, PROC_REF(push_step), when = nameof(pending), phase = KERNEL_PHASE_R, lane = LANE_PRESENTATION)
 
 /// The phase R step: one push per pending window.
 /datum/system/ui_push/proc/push_step(dt)

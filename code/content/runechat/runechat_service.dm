@@ -10,7 +10,7 @@ SYSTEM_DEF(runechat)
 
 /datum/system/runechat/reactions()
 	. = ..()
-	. += every(1, PROC_REF(deliver_messages), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1, PROC_REF(deliver_messages), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// Delivers the queued messages oldest first (a bubble queued first appears first), through an index cursor: the delivered prefix is cut once per pass,
 /// not one element at a time.

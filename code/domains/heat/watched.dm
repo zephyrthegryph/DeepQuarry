@@ -78,7 +78,7 @@ SYSTEM_DEF(watched)
 
 /datum/system/watched/reactions()
 	. = ..()
-	. += every(1, PROC_REF(arm_pending), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1, PROC_REF(arm_pending), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// Queues a heat sensing on `A`'s `source` over `levels`.
 /datum/system/watched/proc/request(atom/A, source, list/levels)

@@ -16,7 +16,7 @@
 
 /datum/a1_fx/reactions()
 	. = ..()
-	. += on_change(list("a1_fact"), PROC_REF(on_fact), when = nameof(gate))
+	. += reaction_on_change(list("a1_fact"), PROC_REF(on_fact), when = nameof(gate))
 	. += before_op(GUARD_STUMBLED_INTO, PROC_REF(on_stumble))
 
 /datum/a1_fx/proc/on_fact(list/keys)

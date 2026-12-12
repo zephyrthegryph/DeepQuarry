@@ -46,7 +46,7 @@ SYSTEM_DEF(chat)
 
 /datum/system/chat/reactions()
 	. = ..()
-	. += every(WORK_EVERY_TICK, PROC_REF(send_queued), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(WORK_EVERY_TICK, PROC_REF(send_queued), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// Sends the queued payloads; parks the item when nothing is queued.
 /datum/system/chat/proc/send_queued(dt)

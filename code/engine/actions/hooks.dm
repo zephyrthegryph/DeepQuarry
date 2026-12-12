@@ -97,18 +97,19 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 /proc/chance(percent, list/otherwise = null)
 	return entry_make(ENTRY_CHANCE, null, list("percent" = percent), entry_flatten(otherwise))
 
-/// on_notice(/datum/notice/x, parts..., outcome = ACT_COMMITTED): reacts when the notice is delivered. The legacy form takes a handler:
-/// on_notice(/datum/notice/x, PROC_REF(y)).
+/// on_notice(/datum/notice/x, parts..., outcome = ACT_COMMITTED): reacts when the notice is delivered. It takes parts only: a system's
+/// reaction with a handler, handler(notice), is reaction_on_notice(/datum/notice/x, PROC_REF(y)) in its reactions() (reactions.dm).
 /proc/on_notice(type, ENTRY_SLOTS, outcome = ACT_COMMITTED, op = null)
 	if(!ispath(type, /datum/notice))
 		// Nothing is ever delivered under anything else, so the hook would just never run.
 		declare_report("on_notice(): [isnull(type) ? "null" : "[type]"] is not a /datum/notice type")
 		return null
 	if(isnull(p1))
-		declare_report("on_notice([type]): no parts and no handler: it would never do anything")
+		declare_report("on_notice([type]): no parts: it would never do anything")
 		return null
 	if(!istype(p1, /datum/entry) && !islist(p1))
-		return reaction_on_notice(type, p1)
+		declare_report("on_notice([type]): give it parts (then(PROC_REF(x))), got [p1]; a reaction with a handler is reaction_on_notice([type], PROC_REF(x))")
+		return null
 	return entry_make(ENTRY_ON_NOTICE, null, list("notice" = type, "outcome" = outcome, "op" = op), entry_flatten(ENTRY_SLOT_LIST))
 
 /// on_op("cover.open", parts..., outcome =): sugar for on_notice(/datum/notice/op_done, parts..., op = key).

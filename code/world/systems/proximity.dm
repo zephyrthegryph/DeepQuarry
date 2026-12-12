@@ -68,7 +68,7 @@ CAPABILITIES(/datum/system/proximity)
 
 /datum/system/proximity/reactions()
 	. = ..()
-	. += every(1 SECOND, PROC_REF(sweep), lane = LANE_BACKGROUND)
+	. += work_every(1 SECOND, PROC_REF(sweep), lane = LANE_BACKGROUND)
 
 /// The once-a-second pass: moves every counted eye whose cell changed without a mob step (a camera, a remote view, an eye swap).
 /datum/system/proximity/proc/sweep(dt)

@@ -340,7 +340,7 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 			rx_call(L.listener(), L.handler, E, band, previous)
 		return
 	var/started = TICK_USAGE
-	rx_call_reaction(E, R, band, previous)
+	rx_call_reaction_band(E, R, band, previous)
 	R.work?.account(TICK_USAGE_TO_MS(started))
 
 // ---------------------------------------------------------------- operations

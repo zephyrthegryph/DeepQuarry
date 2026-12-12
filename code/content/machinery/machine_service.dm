@@ -54,7 +54,7 @@ SYSTEM_DEF(machines)
 /// APC/SMES poll may yield (a resumed step carries on with the poll).
 /datum/system/machines/reactions()
 	. = ..()
-	. += every(MACHINE_SERVICE_INTERVAL, PROC_REF(machine_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(MACHINE_SERVICE_INTERVAL, PROC_REF(machine_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// One kernel run of the machine step: yields over budget (resumes next tick).
 /datum/system/machines/proc/machine_step(dt)

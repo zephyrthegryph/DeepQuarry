@@ -32,7 +32,7 @@ CAPABILITIES(/datum/tgs_flow)
 
 /datum/system/server_maint/reactions()
 	. = ..()
-	. += every(SERVER_MAINT_INTERVAL, PROC_REF(maintain), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(SERVER_MAINT_INTERVAL, PROC_REF(maintain), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/server_maint/initialize()
 	initialized = TRUE

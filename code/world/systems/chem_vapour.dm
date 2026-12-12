@@ -41,7 +41,7 @@ CAPABILITIES(/datum/system/chem_vapour)
 
 /datum/system/chem_vapour/reactions()
 	. = ..()
-	. += every(VAPOUR_STEP_SECONDS SECONDS, PROC_REF(vapour_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(VAPOUR_STEP_SECONDS SECONDS, PROC_REF(vapour_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/chem_vapour/stat_entry(msg)
 	return "[..()]Tiles: [length(cells)]/[max_tiles] peak:[peak_tiles] refused:[round(units_refused, 0.1)]u condensed:[round(units_condensed, 0.1)]u burnt:[round(units_burnt, 0.1)]u"

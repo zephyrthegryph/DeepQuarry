@@ -26,7 +26,7 @@ SYSTEM_DEF(turf_cascade)
 
 /datum/system/turf_cascade/reactions()
 	. = ..()
-	. += every(2, PROC_REF(grow_cascade), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(2, PROC_REF(grow_cascade), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/turf_cascade/stat_entry(msg)
 	return "[msg]C: [length(currentrun) - run_at] | R: [length(remaining_turf)] | R: [conversion_rate] | P: [turf_replace_type]"

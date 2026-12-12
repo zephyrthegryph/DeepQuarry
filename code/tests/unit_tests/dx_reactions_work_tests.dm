@@ -12,8 +12,8 @@
 
 /datum/rxw_pump/reactions()
 	. = ..()
-	. += every(1 SECONDS, PROC_REF(pump_step), when = nameof(on))
-	. += every(2 SECONDS, PROC_REF(pump_late), after = /datum/rxw_pump, budget = 3)
+	. += work_every(1 SECONDS, PROC_REF(pump_step), when = nameof(on))
+	. += work_every(2 SECONDS, PROC_REF(pump_late), after = /datum/rxw_pump, budget = 3)
 
 /datum/rxw_pump/proc/pump_step(dt)
 	steps += dt
@@ -28,7 +28,7 @@
 
 /datum/rxw_gate/reactions()
 	. = ..()
-	. += every(1 SECONDS, PROC_REF(gate_step), when = PROC_REF(gate_open))
+	. += work_every(1 SECONDS, PROC_REF(gate_step), when = PROC_REF(gate_open))
 
 /datum/rxw_gate/proc/gate_open()
 	return open
@@ -49,7 +49,7 @@
 
 /obj/cap_fixture/rxw_holder/reactions()
 	. = ..()
-	. += every(1 SECONDS, PROC_REF(holder_tick), members = /datum/capability/dx_test/rxw)
+	. += work_every(1 SECONDS, PROC_REF(holder_tick), members = /datum/capability/dx_test/rxw)
 
 /obj/cap_fixture/rxw_holder/proc/holder_tick(dt)
 	ticks += dt
@@ -142,7 +142,7 @@
 
 /datum/rxw_pump/quick/reactions()
 	. = ..()
-	. += every(0.5 SECONDS, PROC_REF(pump_step), when = nameof(on))
+	. += work_every(0.5 SECONDS, PROC_REF(pump_step), when = nameof(on))
 
 /datum/unit_test/dx_work_every_redeclared
 

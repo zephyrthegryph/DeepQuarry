@@ -69,9 +69,16 @@
 /datum/work_item/test_fixture/owner()
 	return fixture
 
-/// Makes a fixture item; `handler` defaults to record().
-/proc/test_work_item(datum/test_work_owner/O, handler = null, interval = 10, when = null, members = null, phase = KERNEL_PHASE_P, list/after = null, lane = LANE_SIMULATION, urgent = FALSE)
-	var/datum/work_item/test_fixture/W = new(handler || TYPE_PROC_REF(/datum/test_work_owner, record), interval, when, members, phase, after, 0, lane, urgent)
+/// handler is test_work_item()'s proc-ref slot, on the fixture owner.
+/datum/work_item/test_fixture/perform(datum/owner, datum/member, dt)
+	if(members)
+		return PLANNED_CALL(owner, handler)(member, dt)
+	return PLANNED_CALL(owner, handler)(dt)
+
+/// Makes a fixture item; `handler` (a proc-ref slot) defaults to record().
+/proc/test_work_item(datum/test_work_owner/O, handler = TYPE_PROC_REF(/datum/test_work_owner, record), interval = 10, when = null, members = null, phase = KERNEL_PHASE_P, list/after = null, lane = LANE_SIMULATION, urgent = FALSE)
+	PROC_SLOT(handler)
+	var/datum/work_item/test_fixture/W = new(handler, interval, when, members, phase, after, 0, lane, urgent)
 	W.fixture = O
 	return W
 

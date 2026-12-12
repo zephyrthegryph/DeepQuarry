@@ -37,7 +37,7 @@ and which lane removes each). Before you write a new helper, system, cache, lazy
 2. **Extend the existing system** instead of adding a sibling. A missing option on `after()`, a new `STAT`, a new part for `op()`, a new `/datum/metrics_source`,
    a new serial kind, a new `HEAT_SOURCE_*`, a new registry: these are all extensions. Say in the commit which form you extended.
 3. If the need is genuinely new and **world-level** (state or periodic work that belongs to no one object), it is a `/datum/system` declared with `SYSTEM_DEF(x)`
-   (section 10). Give it `needs`, a `phase`, `every()` items in `reactions()`, and an `api.dm` that other folders call. Do not add a global list, a `process()`, a
+   (section 10). Give it `needs`, a `phase`, `work_every()` items in `reactions()`, and an `api.dm` that other folders call. Do not add a global list, a `process()`, a
    hand-rolled loop, a second scheduler or a second queue.
 4. A new per-object mechanism (a cache, a lazy record, a copy-on-write scheme, a time table, a reference token) is a **design change**: write it up in `doc/rewrite/`,
    name which entry in section 18 it replaces, and get it agreed. Section 18 exists to make the number of these go down.
@@ -574,12 +574,16 @@ Replaces / bans: `om_after`, `addtimer`, `spawn` / `sleep` in effects.
 Notes: the same `key` on the same owner replaces the pending timer; never store the returned id, use a key. Helpers: `cancel_after` (`code/engine/time/after.dm:73`), `after_pending` (`code/engine/time/after.dm:85`), `after_left`, `after_unique`, `after_if_alive`.
 `CLOCK_OWN` pauses with stasis, `CLOCK_WORLD` is real time. Datum arguments in `with =` are captured as tokens; a gone argument arrives as null and the call is dropped and logged unless `keeps_dead = TRUE`.
 
-#### `every(interval, then(...), when =, members =, phase =, lane =, budget =)`
+#### `every(interval, then(...), when =, members =, phase =, lane =)`
 Need: declared periodic work, gated by a condition.
-Defined: `code/engine/actions/reactions.dm:164`
+Defined: `code/engine/actions/every.dm:16`
 Example: `every(2 SECONDS, then(PROC_REF(mode_step)), when = nameof(mode_running))`, `code/content/admin/game_mode_panel.dm:133`
 Replaces / bans: `DECLARE_PERIODIC_WHILE`, `DECLARE_REPEAT`, `PERIODIC_*`, `START_PROCESSING`, the `process()` model.
-Notes: `when` takes a var name, a `PROC_REF`, or `all_of()` / `any_of()` / `not()`. A system's version is `. += every(1 SECOND, PROC_REF(sweep), lane = LANE_BACKGROUND)` in `reactions()`.
+Notes: `when` takes a var name, a `PROC_REF`, or `all_of()` / `any_of()` / `not()`. It takes parts only and runs on the holder's clock as an activation's timer, the handler `x(datum/act/timer/A)`.
+A system's kernel work item is a different engine with its own name: `. += work_every(1 MINUTE, PROC_REF(kick_step), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)` in `reactions()`
+(`code/engine/actions/reactions.dm:183`, example `code/content/client/inactivity_service.dm:13`): the handler is a proc-ref slot run as `x(dt)` (or `x(member, dt)` with `members =`),
+ordered by `phase`, `after` and `lane`, capped by `budget`, and may return `STEP_YIELD`. The other reaction forms of a system's `reactions()` are `reaction_on_change(reads, PROC_REF(x))`,
+`reaction_on_notice(/datum/notice/x, PROC_REF(x))`, `before_op()`, `after_op()` and `on_cross()` (all proc-ref slots); `on_change()` and `on_notice()` are the CAPABILITIES entry forms and take parts only.
 
 #### `wait(t, keeps =, repeats =, after_step =)` and `then(handler, checks =, early =)` (op parts)
 Need: an op's timed delay, and the effect that runs when it ends.
@@ -627,7 +631,7 @@ Notes: an `instead()` with no `then` takes nothing. `adjusts_with(PROC_REF(x))` 
 
 #### `on_notice(/datum/notice/x, then(...))` and `observe(source, trigger, listener, parts...)`
 Need: react after an event, on the type (`on_notice`) or on one source (`observe`).
-Defined: `on_notice` at `code/engine/actions/hooks.dm:105`, `observe` at `code/engine/actions/hooks.dm:168`, `observe_notices` at `code/engine/actions/hooks.dm:212`
+Defined: `on_notice` at `code/engine/actions/hooks.dm:102`, `observe` at `code/engine/actions/hooks.dm:165`, `observe_notices` at `code/engine/actions/hooks.dm:209`
 Example: `on_notice(/datum/notice/bumped, then(PROC_REF(bumped_into)))`, `code/content/artifice/telecube.dm:221`
 Replaces / bans: `om_hook`.
 Notes: `on_op("key", ...)` is sugar for an op-done notice. `observe_notices(source, listener, list(/datum/notice/a = then(...), ...))` follows several notices of one source through one grant (one activation, ended by `unobserve()` of any of them): for a listener that always takes and drops the same notices together, such as a light following its holder (`code/content/lighting/overlay_lighting.dm`).
@@ -641,7 +645,7 @@ Notes: pure fact; do not use it to ask permission.
 
 #### `on_change(cond, ENTER|EXIT|ANY, then(...), at_most =, when =)`
 Need: react to a state key or condition changing, batched per drain.
-Defined: `code/engine/actions/change.dm:33`
+Defined: `code/engine/actions/change.dm:34`
 Example: `on_change(nameof(density), ANY, then(PROC_REF(reset_path_repeat)))`, `code/content/admin/magnetic_console_panel.dm:16`
 Replaces / bans: `om_changed`, `changed()` channels, `power_change()`-style overrides.
 Notes: runs once per drain however many reads changed. A hop path like `nameof(terminal.charge)` watches the relation var and the far var.
@@ -704,7 +708,7 @@ Need: world-level state and periodic work; one global `SSx` per system. This is 
 Defined: `SYSTEM_DEF` at `code/defines/engine/kernel_timing.dm:52`; `/datum/system` at `code/world/kernel/system.dm:5`
 Example: `SYSTEM_DEF(proximity)` with `periodic_runlevels`, `init_stage` and `VAR_PRIVATE/list/cells`, `code/world/systems/proximity.dm:30`
 Replaces / bans: `SUBSYSTEM_DEF`, `fire()`, `SS_*` flags, `Recover()`, `world_service`, the Master Controller.
-Notes: `needs` is the boot DAG; `phase` is `KERNEL_PHASE_K/S/N/U/D/P/R/G` (`code/defines/engine/kernel.dm:71`, default P); a periodic item is `every()` in `reactions()` with a `lane` (`code/defines/engine/scheduler.dm:5`); `roles` limits `join()`.
+Notes: `needs` is the boot DAG; `phase` is `KERNEL_PHASE_K/S/N/U/D/P/R/G` (`code/defines/engine/kernel.dm:71`, default P); a periodic item is `work_every()` in `reactions()` with a `lane` (`code/defines/engine/scheduler.dm:5`); `roles` limits `join()`.
 A system's `preinit()` runs from `New()`. Other folders call only the system's `api.dm` (the `system_boundary` lint). A system that walks a list saves its cursor and returns `STEP_YIELD` when `KERNEL_OVER_BUDGET`. The loop is `code/world/kernel/loop.dm`.
 
 #### `safe_call(proc_ref, args...)`

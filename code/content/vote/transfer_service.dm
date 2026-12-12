@@ -12,7 +12,7 @@ SYSTEM_DEF(transfer)
 
 /datum/system/transfer/reactions()
 	. = ..()
-	. += every(1 SECOND, PROC_REF(check_transfer), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1 SECOND, PROC_REF(check_transfer), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/transfer/initialize()
 	initialized = TRUE

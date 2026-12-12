@@ -37,7 +37,7 @@ SYSTEM_DEF(transcore)
 
 /datum/system/transcore/reactions()
 	. = ..()
-	. += every(3 MINUTES, PROC_REF(scan_step), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(3 MINUTES, PROC_REF(scan_step), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /datum/system/transcore/initialize()
 	initialized = TRUE
