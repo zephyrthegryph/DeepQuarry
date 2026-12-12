@@ -14,9 +14,9 @@
 /datum/kernel_job
 	/// The owner whose proc the step is. A plain reference: a deleted owner is QDELETED and the job is dropped at its next run.
 	var/datum/owner
-	/// A PROC_REF on the owner, or a GLOBAL_PROC_REF called with the owner first.
+	/// A PROC_REF on the owner: job()'s proc-ref slot `step`.
 	var/step
-	/// A PROC_REF on the owner run once when the job is done, or null.
+	/// A PROC_REF on the owner run once when the job is done, or null: job()'s proc-ref slot `then`.
 	var/then
 	/// Percent of a tick one run of this job may use.
 	var/budget = 10 as num
@@ -30,6 +30,8 @@ CAPABILITIES(/datum/kernel_job)
 
 /// Starts a chunked job. Returns the job, or null when the owner is already gone. The first step runs on the next kernel pass.
 /proc/job(datum/owner, step, budget = 10 as num, then = null) as /datum/kernel_job
+	PROC_SLOT(step)
+	PROC_SLOT(then)
 	if(!owner || QDELETED(owner))
 		return null
 	var/datum/kernel_job/J = new
@@ -52,13 +54,16 @@ CAPABILITIES(/datum/kernel_job)
 	var/list/done_with
 
 /proc/job_cursor(datum/owner, slice, cursor, on_done = null, now = FALSE as num, list/done_with = null)
+	PROC_SLOT(slice)
+	PROC_SLOT(on_done)
 	if(!owner || QDELETED(owner))
 		return null
 	if(now || !Kernel?.processing)
 		while(!isnull(cursor) && !QDELETED(owner))
-			cursor = call_named(owner, slice, cursor)
-		if(!QDELETED(owner))
-			job_cursor_done(owner, on_done, done_with)
+			cursor = PLANNED_CALL(owner, slice)(cursor)
+		if(on_done && !QDELETED(owner))
+			done_with ||= list()
+			PLANNED_CALL(owner, on_done)(arglist(done_with))
 		return null
 	var/datum/kernel_job/cursor/J = new
 	rel_set(J, nameof(owner), owner)
@@ -69,11 +74,6 @@ CAPABILITIES(/datum/kernel_job)
 	J.last_step = world.time // ALLOW(sys_world_time_write): the job's own step stamp, read for dt, not an entity expiry
 	SSkernel_jobs.start(J)
 	return J
-
-/// A cursor job's work is done: `on_done` is a proc on the owner, called with `done_with`.
-/proc/job_cursor_done(datum/owner, on_done, list/done_with = null)
-	if(on_done)
-		call_named_list(owner, on_done, done_with || list())
 
 SYSTEM_DEF(kernel_jobs)
 	name = "Jobs"
@@ -146,12 +146,10 @@ CAPABILITIES(/datum/system/kernel_jobs)
 		try
 			if(istype(J, /datum/kernel_job/cursor))
 				var/datum/kernel_job/cursor/C = J
-				C.cursor = call_named(owner, C.slice, C.cursor)
+				C.cursor = PLANNED_CALL(owner, C.slice)(C.cursor) // job_cursor()'s proc-ref slot `slice`
 				result = isnull(C.cursor) ? JOB_DONE : JOB_MORE
-			else if(istext(J.step))
-				result = call_named(owner, J.step, A)
 			else
-				result = call(J.step)(owner, A)
+				result = PLANNED_CALL(owner, J.step)(A) // job()'s proc-ref slot `step`
 		catch(var/exception/e)
 			// A step that throws would throw again at the head of every pass and starve the jobs behind it: it is
 			// dropped (a half-done job is not retried), its act goes back to the pool, and the pass goes on.
@@ -176,10 +174,10 @@ CAPABILITIES(/datum/system/kernel_jobs)
 		if(istype(J, /datum/kernel_job/cursor))
 			var/datum/kernel_job/cursor/C = J
 			var/on_done = C.on_done
-			var/done_with = C.done_with
+			var/list/done_with = C.done_with || list()
 			job_remove(J)
-			if(!QDELETED(owner))
-				job_cursor_done(owner, on_done, done_with)
+			if(on_done && !QDELETED(owner))
+				PLANNED_CALL(owner, on_done)(arglist(done_with)) // job_cursor()'s proc-ref slot `on_done`
 			return
 		var/then = J.then
 		job_remove(J)
@@ -187,7 +185,7 @@ CAPABILITIES(/datum/system/kernel_jobs)
 			var/datum/act/timer/D = take(/datum/act/timer)
 			D.holder = owner // ALLOW(ownership): a transient reference: the job is dropped when its owner is deleted, and the act is pooled and reset on release
 			try
-				call_named(owner, then, D)
+				PLANNED_CALL(owner, then)(D) // job()'s proc-ref slot `then`
 			catch(var/exception/e)
 				report_caught_exception(e, "job: then() [then] on [owner.type] threw; the job had finished")
 				faulted++
