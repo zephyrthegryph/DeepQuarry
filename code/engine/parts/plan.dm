@@ -260,12 +260,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 
 /// The compiled ops of a type table.
 /// `parent`, while table_compile() validates a table, is the table it was compiled from (its index is reused where op_inherited_base() allows).
-/// A table read from the declaration bake builds its index on first use, on its parent table's index when that one is built already.
+/// A table read from the declaration bake builds its index on first use, on its parent table's index when that table was read and its index
+/// built already (only the caches are looked at: a handler's reads never reach the table builder).
 /proc/op_index_of_table(datum/type_table/T, datum/type_table/parent = null) as /datum/op_index
 	if(T.op_index)
 		return T.op_index
 	if(!parent && T.parent_owner_type && !declare_tables_baking())
-		var/datum/type_table/read_parent = table_of_type(T.parent_owner_type)
+		var/datum/type_table/read_parent = type_blocks_cache()[T.parent_owner_type] || type_table_cache()[T.parent_owner_type]
 		if(read_parent?.owner_type == T.parent_owner_type)
 			parent = read_parent
 	var/list/extends = list()
