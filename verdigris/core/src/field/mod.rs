@@ -360,6 +360,8 @@ pub struct FieldState<K: FieldKind> {
     active: Vec<bool>,
     last_cells: Option<CowStore<K::Value>>,
     last_geom: Option<CowStore<Geom>>,
+    /// Geometry-only target eligibility. Reservoir-only chunks still own edges.
+    writable: Vec<bool>,
     ledger: Vec<f64>,
     stats: FieldStats,
     times: FieldTimes,
@@ -470,6 +472,7 @@ impl<K: FieldKind> FieldState<K> {
             active: vec![false; layout.chunk_count()],
             last_cells: None,
             last_geom: None,
+            writable: vec![false; layout.chunk_count()],
             ledger: vec![0.0; K::QUANTITIES],
             stats: FieldStats::default(),
             times: FieldTimes::default(),
@@ -652,6 +655,12 @@ impl<K: FieldKind> FieldState<K> {
         // The largest relative size of a write from outside since the last advance (only measured when the field may stride: a
         // coupling that nudges a few cells every step is not an event, a big write is).
         let mut outside = 0.0f32;
+        // An unchanged geometry chunk cannot gain or lose a writable cell.
+        // Keep this alongside last_geom, independent of activity and grid blocks.
+        let writable = |chunk| {
+            geom.chunk(chunk)
+                .is_some_and(|g| g.iter().any(|cell| cell.is_node() && !cell.reservoir))
+        };
         match &self.last_cells {
             Some(last) => {
                 for chunk in cells.chunks_differing_from(last) {
@@ -671,11 +680,13 @@ impl<K: FieldKind> FieldState<K> {
             None => {
                 for (chunk, active) in self.active.iter_mut().enumerate() {
                     *active = geom.chunk(chunk).is_some();
+                    self.writable[chunk] = *active && writable(chunk);
                 }
             }
         }
         if let Some(last) = &self.last_geom {
             for chunk in geom.chunks_differing_from(last) {
+                self.writable[chunk] = writable(chunk);
                 self.active[chunk] = true;
                 self.stats.woke_geom += 1;
             }
@@ -768,13 +779,7 @@ impl<K: FieldKind> FieldState<K> {
             .filter(|&c| owner[c] && geom.store.chunk(c).is_some())
             .collect();
         let targets: Vec<usize> = (0..chunks)
-            .filter(|&c| {
-                target[c]
-                    && geom
-                        .store
-                        .chunk(c)
-                        .is_some_and(|g| g.iter().any(|g| g.is_node() && !g.reservoir))
-            })
+            .filter(|&c| target[c] && self.writable[c])
             .collect();
         let mut slot = vec![u32::MAX; chunks];
         for (i, &c) in owners.iter().enumerate() {
@@ -1298,15 +1303,21 @@ impl<K: FieldKind> FieldState<K> {
         geom: &Geo<'_>,
         mut f: impl FnMut(usize, usize, u32, Geom, u32, Geom, usize, usize),
     ) {
-        for i in 0..self.layout.chunk_len() {
-            let Some(index) = self.layout.index_of(chunk, i) else {
-                continue;
-            };
-            let ga = geom.store.get(index).unwrap_or_default();
+        let Some(local) = geom.store.chunk(chunk) else {
+            return;
+        };
+        for (i, &ga) in local.iter().enumerate() {
             if !ga.is_node() {
                 continue;
             }
+            let Some(index) = self.layout.index_of(chunk, i) else {
+                continue;
+            };
+            let blocked = geom.blocked(index, &ga);
             for (axis, (plus, minus)) in AXES.iter().enumerate() {
+                if blocked.contains(*plus) {
+                    continue;
+                }
                 let Some(nb) = geom.neighbor(self.dims, index, *plus) else {
                     continue;
                 };
@@ -1316,10 +1327,13 @@ impl<K: FieldKind> FieldState<K> {
                 if !(self.active[chunk] || self.active[nc]) {
                     continue;
                 }
-                let gb = geom.store.get(nb).unwrap_or_default();
+                let gb = if nc == chunk {
+                    *local.get(ni)
+                } else {
+                    geom.store.get(nb).unwrap_or_default()
+                };
                 if !gb.is_node()
                     || (ga.reservoir && gb.reservoir)
-                    || geom.blocked(index, &ga).contains(*plus)
                     || geom.blocked(nb, &gb).contains(*minus)
                 {
                     continue;
@@ -1340,15 +1354,18 @@ impl<K: FieldKind> FieldState<K> {
     ) -> (f32, Vec<LiveEdge>) {
         let mut max = 0.0f32;
         let mut edges = Vec::new();
+        let local = cells.chunk(chunk);
         self.for_live_edges(chunk, geom, |i, axis, a, ga, b, gb, nc, ni| {
-            let s = cells
-                .with(a, |va| {
-                    cells.with(b, |vb| {
-                        K::stiffness(side(va, ga, self.faces), side(vb, gb, self.faces))
-                    })
-                })
-                .flatten()
-                .unwrap_or(0.0);
+            let stiffness = |va: &K::Value, vb: &K::Value| {
+                K::stiffness(side(va, ga, self.faces), side(vb, gb, self.faces))
+            };
+            let s = match local {
+                Some(view) if nc == chunk => stiffness(view.get(i), view.get(ni)),
+                _ => cells
+                    .with(a, |va| cells.with(b, |vb| stiffness(va, vb)))
+                    .flatten()
+                    .unwrap_or(0.0),
+            };
             let s = if s.is_finite() { s.max(0.0) } else { 0.0 };
             max = max.max(s);
             edges.push(LiveEdge {

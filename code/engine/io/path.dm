@@ -100,7 +100,19 @@ CAPABILITIES(/datum/system/pathing)
 			break
 	--pathfinding_blocked
 
-/datum/system/pathing/proc/run_pathfinding(datum/pathfinding/instance)
+/// Takes ownership of one search. Requests need a turf path before the search releases its actor and endpoint relations.
+/// Direct callers such as path_jps() take the original nodes instead.
+/datum/system/pathing/proc/run_pathfinding(datum/pathfinding/instance, expand_path = FALSE as num)
+	try
+		. = search_nodes(instance)
+		if(expand_path)
+			. = instance.turf_path(.)
+	catch(var/exception/fault)
+		qdel(instance)
+		throw fault
+	qdel(instance)
+
+/datum/system/pathing/proc/search_nodes(datum/pathfinding/instance)
 	STAMP(instance, started_at, CLOCK_WORLD)
 	if(!wait_for_mutex(instance))
 		stack_trace("pathfinder timeout; check debug logs.")
@@ -170,8 +182,7 @@ CAPABILITIES(/datum/system/pathing)
 	if(R.access)
 		instance.ss13_with_access = R.access.Copy()
 	LAZYSET(searched_by_algorithm, "[R.algorithm]", LAZYACCESS(searched_by_algorithm, "[R.algorithm]") + 1)
-	var/list/found_nodes = run_pathfinding(instance)
-	return instance.turf_path(found_nodes)
+	return run_pathfinding(instance, expand_path = TRUE)
 
 /datum/system/pathing/metrics()
 	. = ..()

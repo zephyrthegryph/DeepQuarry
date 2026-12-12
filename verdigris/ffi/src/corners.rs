@@ -157,44 +157,32 @@ fn glow_corner_queue(turfs: HostValue) -> Result<HostValue> {
 #[auxmacros::bind("/proc/glow_corner_draw")]
 fn glow_corner_draw(max: HostValue) -> Result<HostValue> {
     let max = crate::arg::whole(&max, "max")? as usize;
-    let (taken, rows) = with_layer(|layer, grid| {
-        let mut rows = Vec::new();
-        let mut taken = 0usize;
-        while taken < max {
-            let Some(cell) = layer.next_redraw() else {
-                break;
-            };
-            taken += 1;
-            match layer.redraw_tile(grid, cell) {
-                Redraw::Kept => {}
-                Redraw::Undraw => rows.push((cell, None)),
-                Redraw::Draw(levels, m) => rows.push((cell, Some((levels, m)))),
+    let (taken, rows) = with_layer(|layer, grid| Ok(layer.redraw_batch(grid, max)))?;
+    let mut out = Vec::with_capacity(1 + rows.len() * 15);
+    out.push(HostValue::new_num(taken as f32));
+    // Each distinct string stays owned until hand_list takes its references.
+    // Turf IDs and numeric channels are immediate values, so a second full
+    // buffer of Held wrappers would only copy the same fifteen values per row.
+    let mut strings = rustc_hash::FxHashMap::default();
+    for (cell, redraw) in rows {
+        let (op, levels, channels) = match redraw {
+            Redraw::Undraw => (1.0, String::new(), [0.0; 12]),
+            Redraw::Draw(levels, channels) => (2.0, levels, channels),
+            Redraw::Kept => unreachable!("unchanged rows are filtered by redraw_batch"),
+        };
+        let text = match strings.entry(levels) {
+            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::hash_map::Entry::Vacant(e) => {
+                let value = Held::new_str(e.key().as_bytes())?;
+                e.insert(value)
             }
-        }
-        Ok((taken, rows))
-    })?;
-    let mut out: Vec<Held> = Vec::with_capacity(1 + rows.len() * 15);
-    out.push(Held::adopt(HostValue::new_num(taken as f32)));
-    for (cell, drawn) in rows {
-        out.push(Held::adopt(HostValue::new_ref(HostType::Turf, cell)));
-        match drawn {
-            None => {
-                out.push(Held::adopt(HostValue::new_num(1.0)));
-                out.push(Held::new_str("")?);
-                for _ in 0..12 {
-                    out.push(Held::adopt(HostValue::new_num(0.0)));
-                }
-            }
-            Some((levels, m)) => {
-                out.push(Held::adopt(HostValue::new_num(2.0)));
-                out.push(Held::new_str(levels)?);
-                for v in m {
-                    out.push(Held::adopt(HostValue::new_num(v)));
-                }
-            }
-        }
+        };
+        out.push(HostValue::new_ref(HostType::Turf, cell));
+        out.push(HostValue::new_num(op));
+        out.push(text.raw());
+        out.extend(channels.map(HostValue::new_num));
     }
-    Ok(crate::held::hand_owned_list(out)?)
+    Ok(crate::held::hand_list(&out)?)
 }
 
 /// What the layer holds for `turf` (tests, debugging): `list(sample, levels, queued)`: the sample as `list(red, green, blue)` or null, the

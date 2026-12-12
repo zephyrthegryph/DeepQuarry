@@ -25,12 +25,14 @@
 	catch
 		threw = TRUE
 	TEST_ASSERT(threw, "a runtime in search() reaches the caller")
+	TEST_ASSERT(QDELETED(crasher), "a throwing search releases its instance")
 	TEST_ASSERT(!service.pathfinding_mutex, "the mutex is released after search() runtimed")
 	TEST_ASSERT_EQUAL(service.pathfinding_blocked, 0, "no waiter is counted after a search that runtimed")
 	// The next request must not wait on a mutex nobody holds.
 	var/datum/pathfinding/test_found/finder = new(null, null, null, 1, 8)
 	var/list/path = service.run_pathfinding(finder)
 	TEST_ASSERT(islist(path) && length(path) == 1, "a request after a runtime still runs its search")
+	TEST_ASSERT(QDELETED(finder), "a successful search releases its instance without losing the path")
 	TEST_ASSERT(!service.pathfinding_mutex, "and releases the mutex too")
 
 /datum/unit_test/pathfinder_timeout_releases_waiter

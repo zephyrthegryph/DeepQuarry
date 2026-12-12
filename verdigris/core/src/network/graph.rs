@@ -113,6 +113,12 @@ pub trait NetworkKind:
         vec![cell]
     }
 
+    /// Visits reach cells in candidate order. Kinds with a stored reach
+    /// list can stream it directly without allocating on every node bind.
+    fn visit_reach(node: &Self::Node, cell: CellId, visit: impl FnMut(CellId)) {
+        Self::reach(node, cell).into_iter().for_each(visit);
+    }
+
     /// A non-geometric connection group (`rust_architecture.md` §4.5: this
     /// is what replaces power's `links` map): nodes that share a non-`None`
     /// group id connect wherever they are, in addition to whatever
@@ -805,7 +811,7 @@ impl<K: NetworkKind> Network<K> {
         splits.clear();
         self.pending_splits = splits;
 
-        let merges = std::mem::take(&mut self.pending_merges);
+        let mut merges = std::mem::take(&mut self.pending_merges);
         for &(e, a, b) in &merges {
             let live = self
                 .edges
@@ -820,6 +826,8 @@ impl<K: NetworkKind> Network<K> {
                 self.merge_regions(ra, rb);
             }
         }
+        merges.clear();
+        self.pending_merges = merges;
         self.revision += 1;
         std::mem::take(&mut self.events)
     }

@@ -82,6 +82,9 @@ impl NetworkKind for Cables {
     fn connects((a, ca): (&PowerNode, CellId), (b, cb): (&PowerNode, CellId)) -> bool {
         match (a, b) {
             (PowerNode::Cable(a), PowerNode::Cable(b)) => {
+                if a.link != 0 && a.link == b.link {
+                    return true;
+                }
                 let has = |c: &crate::Cable, d: u8| c.d1 == d || c.d2 == d;
                 // Same turf: a shared end (two knots share 0); else a reach.
                 if ca == cb { has(b, a.d1) || has(b, a.d2) } else { a.reach.iter().any(|&(t, need)| t == cb && has(b, need)) }
@@ -98,6 +101,15 @@ impl NetworkKind for Cables {
         std::iter::once(cell).chain(cable.reach.iter().map(|&(t, _)| t)).collect()
     }
 
+    fn visit_reach(node: &PowerNode, cell: CellId, mut visit: impl FnMut(CellId)) {
+        visit(cell);
+        if let PowerNode::Cable(cable) = node {
+            for &(target, _) in &cable.reach {
+                visit(target);
+            }
+        }
+    }
+
     fn link_group(node: &PowerNode) -> Option<u32> {
         match node {
             PowerNode::Cable(c) if c.link != 0 => Some(c.link),
@@ -112,6 +124,31 @@ mod tests {
 
     fn wire(d1: u8, d2: u8, reach: &[(CellId, u8)]) -> Cable {
         Cable { d1, d2, link: 0, reach: reach.to_vec() }
+    }
+
+    #[test]
+    fn remote_cables_follow_their_link_through_batched_rebinding() {
+        use vg_core::{entity::EntityId, network::NetworkHost};
+
+        let mut host = NetworkHost::<Cables>::new();
+        let [a, b, c, machine] = [0, 1, 2, 3].map(|i| EntityId::from_bits(i).unwrap());
+        let cable = |link| PowerNode::Cable(Cable { link, ..wire(0, 4, &[]) });
+        host.bind_node(a, 1, 0, cable(7)).unwrap();
+        host.bind_node(b, 9000, 0, cable(7)).unwrap();
+        host.bind_node(c, 20, 0, cable(8)).unwrap();
+        host.bind_node(machine, 9000, 1, PowerNode::Machine).unwrap();
+        host.commit();
+        assert_eq!(host.region_of(a), host.region_of(machine));
+        assert_ne!(host.region_of(b), host.region_of(c));
+        host.bind_node(b, 9000, 0, cable(8)).unwrap();
+        host.commit();
+        assert_ne!(host.region_of(a), host.region_of(machine));
+        assert_eq!(host.region_of(c), host.region_of(machine));
+        host.bind_node(a, 1, 0, cable(0)).unwrap();
+        host.bind_node(b, 9000, 0, cable(0)).unwrap();
+        host.commit();
+        assert_ne!(host.region_of(a), host.region_of(b));
+        assert_eq!(host.region_of(b), host.region_of(machine));
     }
 
     #[test]

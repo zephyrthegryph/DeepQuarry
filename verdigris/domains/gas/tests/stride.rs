@@ -229,3 +229,28 @@ fn open_pressure_benchmark() {
 		}
 	});
 }
+
+#[test]
+fn only_changed_geometry_reclassifies_a_reservoir_chunk() {
+	let mut r = room(1);
+	for i in 16..LEN {
+		r.geom.set(i, Geom::reservoir(CAPACITY));
+	}
+	r.step();
+	assert_eq!(r.field.stats().touched_chunks, 1);
+	let fixed = r.moles(16);
+	r.step();
+	assert_eq!(r.field.stats().woke_geom, 0);
+	assert_eq!(r.moles(16), fixed);
+	r.geom.set(16, Geom::cell(CAPACITY));
+	r.cells.set(16, GasCell::new([0.0; N], 293.0));
+	r.step();
+	assert_eq!(r.field.stats().woke_geom, 1);
+	assert_eq!(r.field.stats().touched_chunks, 2);
+	assert!(r.moles(16) > 0.0);
+	r.geom.set(16, Geom::reservoir(CAPACITY));
+	let fixed = r.moles(16);
+	r.step();
+	assert_eq!(r.field.stats().touched_chunks, 1);
+	assert_eq!(r.moles(16), fixed);
+}
