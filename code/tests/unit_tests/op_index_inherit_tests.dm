@@ -18,9 +18,15 @@
 	for(var/type in procs)
 		if(!ispath(type, /obj/machinery) || compiled[type])
 			continue
+		// The chain table_of_type() collects in the bake world: each ancestor's own block proc, parents first.
+		var/list/block_procs = list()
+		for(var/at = type; at; at = type_parent_of(at))
+			if(procs[at])
+				block_procs.Insert(1, procs[at])
 		var/list/chain = list()
 		try
-			call(procs[type])(chain)
+			for(var/block_proc in block_procs)
+				call(block_proc)(chain)
 		catch
 			continue // a block that reads its instance: the bake world builds it from a throwaway one
 		var/datum/type_table/T = null
