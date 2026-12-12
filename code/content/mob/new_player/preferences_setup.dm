@@ -201,7 +201,7 @@
 	// equip job FIRST, then loadout. Previously the order was loadout-then-job,
 	// but `mob_can_equip` rejects equipping into an occupied slot AND `equip_to_slot_or_del`
 	// silently qdels the rejected item, so a job whose outfit overlapped a loadout slot was
-	// trying to (correctly) refuse to equip — but in practice some items still bled through
+	// trying to (correctly) refuse to equip â€” but in practice some items still bled through
 	// due to subtle equip ordering bugs. Equipping the job first and then the loadout means
 	// the loadout layer is unambiguously "on top" and the player's customisations always win.
 	if(_preview_job && previewJob)
@@ -254,6 +254,11 @@
 
 /datum/preferences/proc/update_preview_icon_lazy()
 	preview_requests++
+	// Keep the first request's place in the queue during a slow login. The callback reads
+	// the current preferences and assigns its generation when it starts. The timer clears
+	// its key before running, so later edits still schedule a new generation.
+	if(after_pending(src, "preferences_preview_render"))
+		return
 	after(src, 0, TYPE_PROC_REF(/datum/preferences, render_requested_preview), key = "preferences_preview_render")
 
 /// The deferred render of the preview requests of the last tick.
