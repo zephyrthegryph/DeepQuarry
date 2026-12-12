@@ -365,7 +365,7 @@ CAPABILITIES(/obj/structure/reagent_dispensers/acid)
 
 CAPABILITIES(/obj/structure/reagent_dispensers/water_cooler)
 	rotatable()
-	configure(reagents(add = list(REAGENT_ID_WATER = PROC_REF(bottle_water))))
+	configure(reagents(add = list(REAGENT_ID_WATER = proc_value(PROC_REF(bottle_water)))))
 	climb()
 	op("interaction_hand", hand(), ungated(), then(PROC_REF(interaction_hand)))
 	op("unfasten_jug", tool(TOOL_WRENCH), when(nameof(bottle)), starts(PROC_REF(jug_started)), wait(2 SECONDS), then(PROC_REF(unfasten_jug_done)))
@@ -566,7 +566,7 @@ CAPABILITIES(/obj/structure/reagent_dispensers/cookingoil)
 
 CAPABILITIES(/obj/structure/reagent_dispensers/bloodbarrel)
 	climb()
-	configure(reagents(add = list(REAGENT_ID_BLOOD = 1000), data = list(REAGENT_ID_BLOOD = PROC_REF(stock_blood_data))))
+	configure(reagents(add = list(REAGENT_ID_BLOOD = 1000), data = list(REAGENT_ID_BLOOD = proc_value(PROC_REF(stock_blood_data)))))
 
 TYPE_TABLE_DECLARE(/obj/structure/reagent_dispensers/bloodbarrel, bloodbarrel_stock_data, list("donor"=null,"viruses"=null,"blood_DNA"=null,"blood_type"="O-","resistances"=null,"trace_chem"=null,"changeling"=FALSE))
 

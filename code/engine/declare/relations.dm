@@ -261,11 +261,20 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 /proc/cond_config(entry_type)
 	return list("config", entry_type)
 
-/// proc_value(PROC_REF(x)): a condition a proc of the holder answers (x(datum/act/A) returns TRUE or FALSE; CAP_PROC(x) runs on the capability). It is
-/// the proc leaf of not()/all_of()/any_of() and what a constructor's `when_proc =` carries; a text condition is always a var or a hop path.
+/// proc_value(PROC_REF(x)): a value a proc of the holder answers, where text would be read as a var. As a condition (x(datum/act/A) returns TRUE
+/// or FALSE; CAP_PROC(x) runs on the capability) it is the proc leaf of not()/all_of()/any_of()/on_change() and what a constructor's
+/// `when_proc =` carries; in a value table (reagents(add = list(ID = proc_value(PROC_REF(x))))) x() answers the value. Text is always a var.
 /proc/proc_value(handler)
 	PROC_SLOT(handler)
 	return list(COND_PROC, handler)
+
+/// The handler of a proc_value() leaf, or null for any other value.
+/proc/proc_value_handler(value)
+	if(islist(value))
+		var/list/L = value
+		if(length(L) == 2 && L[1] == COND_PROC)
+			return L[2]
+	return null
 
 /// A constructor's `when` (a var, an id, a tree) and `when_proc` (a proc) as the one condition it keeps: either alone, or all_of() both.
 /proc/cond_with_proc(cond, handler)

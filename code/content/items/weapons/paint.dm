@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/reagent_containers/glass/paint)
 	click_order(BIND_AT_TARGET, "paint", "reagent_container.splash")
 	op("paint", at_target(/turf/simulated), answers(INTENT_ATTACK, INTENT_USE), priority(OP_PRIORITY_ATTACK), when(req_reagents(5, more = TRUE)),
 		label("Paint"), then(PROC_REF(painted)))
-	configure(reagents(contents_from = PROC_REF(paint_contents), data = list(REAGENT_ID_PAINT = nameof(paint_type))))
+	configure(reagents(contents_proc = PROC_REF(paint_contents), data = list(REAGENT_ID_PAINT = nameof(paint_type))))
 
 /obj/item/reagent_containers/glass/paint/proc/painted(datum/act/op/A)
 	act_message(A.actor, A.target, others = span_warning("%T% has been splashed with something by %U%!"))

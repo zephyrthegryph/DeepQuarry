@@ -160,7 +160,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks)
 	extend(/datum/act/hit/generic, instead(then(PROC_REF(smashed_by))))
 	configure(item_handling(center_x = 16, center_y = 16))
 	configure(item_combat(force = 0))
-	configure(reagents(last = list(REAGENT_ID_NUTRIMENT = PROC_REF(nutriment_units)), data = list(REAGENT_ID_NUTRIMENT = nameof(nutriment_desc))))
+	configure(reagents(last = list(REAGENT_ID_NUTRIMENT = proc_value(PROC_REF(nutriment_units))), data = list(REAGENT_ID_NUTRIMENT = nameof(nutriment_desc))))
 	edible( 
 		bite = nameof(bitesize),
 		taken = nameof(bitecount),
@@ -3699,7 +3699,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/truffle)
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/truffle/random)
 	rolls(nameof(truffle_filling), pick_one(list(REAGENT_ID_CREAM, REAGENT_ID_CHERRYJELLY, REAGENT_ID_MINT, REAGENT_ID_FROSTOIL, REAGENT_ID_CAPSAICIN, REAGENT_ID_CREAM, REAGENT_ID_COFFEE, REAGENT_ID_MILKSHAKE)))
-	configure(reagents(contents_from = PROC_REF(truffle_contents)))
+	configure(reagents(contents_proc = PROC_REF(truffle_contents)))
 
 /obj/item/reagent_containers/food/snacks/truffle/random/proc/truffle_contents()
 	return truffle_filling ? list("[truffle_filling]" = 4) : null

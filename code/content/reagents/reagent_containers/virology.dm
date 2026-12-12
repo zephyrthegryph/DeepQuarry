@@ -9,7 +9,7 @@
 
 CAPABILITIES(/obj/item/reagent_containers/glass/beaker/vial/culture)
 	owns_many(nameof(diseases))
-	configure(reagents(add = list(REAGENT_ID_BLOOD = PROC_REF(culture_blood_units)), data = list(REAGENT_ID_BLOOD = PROC_REF(culture_blood_data))))
+	configure(reagents(add = list(REAGENT_ID_BLOOD = proc_value(PROC_REF(culture_blood_units))), data = list(REAGENT_ID_BLOOD = proc_value(PROC_REF(culture_blood_data)))))
 
 /// 10 units of blood when the culture names a disease, none otherwise.
 /obj/item/reagent_containers/glass/beaker/vial/culture/proc/culture_blood_units()

@@ -263,7 +263,7 @@ CAPABILITIES(/obj/item/storage/fancy/cigarettes)
 	setup(PROC_REF(brand_initial_cigarettes))
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_thrown(force = 2))
-	reagents(PROC_REF(pack_volume)) // so people can inject the whole packet without opening it
+	reagents(volume_proc = PROC_REF(pack_volume)) // so people can inject the whole packet without opening it
 	configure(storage(accepts = list(
 		/obj/item/clothing/mask/smokable/cigarette,
 		/obj/item/flame/lighter,
@@ -420,7 +420,7 @@ CAPABILITIES(/obj/item/storage/fancy/cigar)
 	produce them for that purpose galaxy-wide. The standard is however very high."))
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_thrown(force = 2))
-	reagents(PROC_REF(pack_volume)) // so people can inject the cigars without opening the case
+	reagents(volume_proc = PROC_REF(pack_volume)) // so people can inject the cigars without opening the case
 	configure(storage(accepts = list(
 		/obj/item/clothing/mask/smokable/cigarette/cigar,
 		/obj/item/trash/cigbutt/cigarbutt)))
