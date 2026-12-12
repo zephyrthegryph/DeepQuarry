@@ -122,7 +122,7 @@ CAPABILITIES(/obj/machinery/door/airlock/external)
 	after_init(0, then(PROC_REF(note_freeze_exposure)))
 	on_notice(/datum/notice/moved, then(PROC_REF(note_freeze_exposure)))
 	on_change(nameof(frozen), ANY, then(PROC_REF(freeze_rearm)))
-	every(15 SECONDS, then(PROC_REF(check_for_freeze)), when = PROC_REF(can_freeze))
+	every(15 SECONDS, then(PROC_REF(check_for_freeze)), when_proc = PROC_REF(can_freeze))
 
 /obj/machinery/door/airlock/external/bolted
 	icon_state = "door_locked" // So it looks visibly bolted in map editor
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/machinery/door/airlock/glass_external)
 	after_init(0, then(PROC_REF(note_freeze_exposure)))
 	on_notice(/datum/notice/moved, then(PROC_REF(note_freeze_exposure)))
 	on_change(nameof(frozen), ANY, then(PROC_REF(freeze_rearm)))
-	every(15 SECONDS, then(PROC_REF(check_for_freeze)), when = PROC_REF(can_freeze))
+	every(15 SECONDS, then(PROC_REF(check_for_freeze)), when_proc = PROC_REF(can_freeze))
 
 /obj/machinery/door/airlock/glass
 	name = "Glass Airlock"

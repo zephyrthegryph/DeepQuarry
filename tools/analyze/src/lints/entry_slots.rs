@@ -15,6 +15,7 @@ const HINT: &str = "a helper has six entry slots (eight field slots for captures
 const LIMITS: &[(&str, usize)] = &[
     ("stage", 7),
     ("when", 7),
+    ("when_proc", 7),
     ("extend", 7),
     ("on_change", 8),
     ("on_notice", 7),

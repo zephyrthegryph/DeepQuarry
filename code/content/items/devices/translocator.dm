@@ -52,7 +52,7 @@ CAPABILITIES(/obj/item/perfect_tele)
 	// the old attack_self: pick a beacon on the radial, or make a new one and name it
 	op("choose_beacon", in_hand(), label("Choose beacon"),
 		asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(beacon_choices)), "radial" = TRUE, "tooltips" = TRUE, "autopick_single_option" = TRUE, "timeout" = 0), step = "beacon"),
-		asks(/datum/prompt/text, fields = list("title" = "name", "question" = computed(PROC_REF(beacon_name_question)), "max_len" = 20, "name_text" = TRUE, "timeout" = 0), step = "name", when = PROC_REF(asks_beacon_name)),
+		asks(/datum/prompt/text, fields = list("title" = "name", "question" = computed(PROC_REF(beacon_name_question)), "max_len" = 20, "name_text" = TRUE, "timeout" = 0), step = "name", when_proc = PROC_REF(asks_beacon_name)),
 		then(PROC_REF(beacon_chosen)))
 	// a cell goes in; one of our own beacons goes back in
 	op("load", inputs(item(/obj/item/cell), item(/obj/item/perfect_tele_beacon)), label("Insert"), then(PROC_REF(interaction_item)))
@@ -418,11 +418,11 @@ This device records all warnings given and teleport events for admin review in c
 
 CAPABILITIES(/obj/item/perfect_tele_beacon)
 	// the first pick-up of someone else's beacon warns first (otherwise the click declines to pick up)
-	op("warn", hand(), label("Pick up"), asks(/datum/prompt/choice, fields = list("title" = "OOC Warning", "question" = computed(PROC_REF(warning_text)), "choices" = list("Take It", "Leave It"), "buttons" = TRUE, "timeout" = 0), when = PROC_REF(needs_warning)), then(PROC_REF(warning_answered)))
+	op("warn", hand(), label("Pick up"), asks(/datum/prompt/choice, fields = list("title" = "OOC Warning", "question" = computed(PROC_REF(warning_text)), "choices" = list("Take It", "Leave It"), "buttons" = TRUE, "timeout" = 0), when_proc = PROC_REF(needs_warning)), then(PROC_REF(warning_answered)))
 	// the old attack_self: eat the beacon, into a chosen belly, after a moment
 	op("eat", in_hand(), label("Eat"), needs(req_actor_kind(/mob/living, because = /datum/msg/req_silent)),
 		asks(/datum/prompt/choice, fields = list("title" = "Eat beacon?", "question" = "You COULD eat the beacon...", "choices" = list("Eat it!", "No, thanks."), "buttons" = TRUE, "timeout" = 0), step = "eat"),
-		asks(/datum/prompt/choice, fields = list("title" = "Select A Belly", "question" = "Which belly?", "choices" = computed(PROC_REF(belly_choices)), "timeout" = 0), step = "belly", when = PROC_REF(asks_belly)),
+		asks(/datum/prompt/choice, fields = list("title" = "Select A Belly", "question" = "Which belly?", "choices" = computed(PROC_REF(belly_choices)), "timeout" = 0), step = "belly", when_proc = PROC_REF(asks_belly)),
 		then(PROC_REF(belly_chosen)))
 	// the five seconds of getting it down, started by belly_chosen() with the belly
 	op("eat_wait", ai(), takes("belly"), wait(5 SECONDS), then(PROC_REF(attack_self_timed_done)))
@@ -533,7 +533,7 @@ REGISTRY_MEMBERSHIP(/obj/item/perfect_tele_beacon/stationary, REGISTRY_TELE_BEAC
 
 CAPABILITIES(/obj/item/perfect_tele/frontier)
 	configure(movable_motion(unacidable = TRUE))
-	op("pump", ai(), wait(1 SECOND, repeats = PROC_REF(pump_more), after_step = PROC_REF(pump_stroke)), on_interrupt(PROC_REF(pump_done)), then(PROC_REF(pump_done)))
+	op("pump", ai(), wait(1 SECOND, repeats = proc_value(PROC_REF(pump_more)), after_step = PROC_REF(pump_stroke)), on_interrupt(PROC_REF(pump_done)), then(PROC_REF(pump_done)))
 
 /obj/item/perfect_tele/frontier/unload_ammo(mob/user, ignore_inactive_hand_check = 0)
 	if(recharging)

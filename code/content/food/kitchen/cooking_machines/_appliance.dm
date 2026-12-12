@@ -56,7 +56,7 @@ CAPABILITIES(/obj/machinery/appliance)
 	op("change_output", ui_act("change_output", arg("value")), then(PROC_REF(ui_act_change_output)))
 	op("slot", ui_act("slot", arg("slot", num())), then(PROC_REF(ui_act_slot)))
 	op("remove_menu", ui_act("remove_menu"),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(removal_question)), "title" = "Remove ingredients", "choices" = computed(PROC_REF(removal_options)), "timeout" = 0), step = "selection", when = PROC_REF(removal_asks)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(removal_question)), "title" = "Remove ingredients", "choices" = computed(PROC_REF(removal_options)), "timeout" = 0), step = "selection", when_proc = PROC_REF(removal_asks)),
 		then(PROC_REF(ui_act_remove_menu)))
 	op("appliance_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(can_take_item_holds))), then(PROC_REF(appliance_interaction_item)))
 	op("appliance_interaction_hand", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(appliance_interaction_hand)))
@@ -858,7 +858,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 		STATE_SET(src, living_misc, composition_reagent_quantity, size_reagent)
 
 //This function creates a food item which represents a dead mob
-/obj/machinery/appliance/proc/create_mob_food(obj/item/holder/H, datum/cooking_item/CI)
+/obj/machinery/appliance/proc/create_mob_food(obj/item/holder/H, datum/cooking_item/CI) as /obj/item/reagent_containers/food/snacks/variable/mob
 	if (!istype(H) || !H.held_mob)
 		spent(H)
 		return null

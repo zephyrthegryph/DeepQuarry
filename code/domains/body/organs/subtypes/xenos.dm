@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/organ/internal/xenos/eggsac/grey/colormatch)
 
 	adjust_plasma(passive_plasma)
 
-/obj/item/organ/internal/xenos/plasmavessel/proc/adjust_plasma(amount = 0)
+/obj/item/organ/internal/xenos/plasmavessel/proc/adjust_plasma(amount = 0 as num)
 	stored_plasma = CLAMP(stored_plasma + amount, 0, max_plasma)
 
 /obj/item/organ/internal/xenos/plasmavessel/grey

@@ -66,8 +66,7 @@
 	return TRUE
 
 /// Returns a list of fingerprint strings that have touched an object. Always returns a list.
-/datum/forensics_crime/proc/get_prints()
-	RETURN_TYPE(/list)
+/datum/forensics_crime/proc/get_prints() as /list
 	if(!fingerprints)
 		return list()
 	return fingerprints
@@ -129,8 +128,7 @@
 	return TRUE
 
 /// Returns a list of hidden admin fingerprint strings that describe how a mob interacted with an object, for debugging forensics, or investigating player behavior. Always returns a list.
-/datum/forensics_crime/proc/get_hiddenprints()
-	RETURN_TYPE(/list)
+/datum/forensics_crime/proc/get_hiddenprints() as /list
 	if(!fingerprintshidden)
 		return list()
 	return fingerprintshidden
@@ -181,8 +179,7 @@
 	suit_fibres.Add(fibertext)
 
 /// Gets a list of fibres contaminating this object
-/datum/forensics_crime/proc/get_fibres()
-	RETURN_TYPE(/list)
+/datum/forensics_crime/proc/get_fibres() as /list
 	if(!suit_fibres)
 		return list()
 	return suit_fibres
@@ -242,8 +239,7 @@
 	return fresh
 
 /// Returns a list of UE keys with bloodtype values that have contaminated this object. Always returns a list.
-/datum/forensics_crime/proc/get_blooddna()
-	RETURN_TYPE(/list)
+/datum/forensics_crime/proc/get_blooddna() as /list
 	if(!blood_DNA)
 		return list()
 	return blood_DNA

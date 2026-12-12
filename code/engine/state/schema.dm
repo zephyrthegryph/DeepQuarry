@@ -136,7 +136,7 @@ GLOBAL_LIST_INIT(state_legacy_component_vars, list(
 
 /// Serializes `D` (and, with STATE_CONTENTS, its contents) into a blob.
 /// Returns null if anything refuses; the reasons are appended to `errors` if given.
-/proc/state_serialize(datum/D, flags = NONE, list/errors)
+/proc/state_serialize(datum/D, flags = NONE as num, list/errors)
 	var/datum/state_context/ctx = new(flags)
 	. = ctx.serialize_root(D)
 	if(ctx.errors && errors)
@@ -200,8 +200,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_metadata_registry)
 
 GLOBAL_DATUM(type_metadata_registry, /datum/type_metadata_registry)
 
-/proc/type_metadata_registry()
-	RETURN_TYPE(/datum/type_metadata_registry)
+/proc/type_metadata_registry() as /datum/type_metadata_registry
 	if(!GLOB.type_metadata_registry)
 		GLOB.type_metadata_registry = new /datum/type_metadata_registry
 		GLOB.type_metadata_registry.register_defaults()

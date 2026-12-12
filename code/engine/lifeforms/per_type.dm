@@ -25,7 +25,8 @@
 //
 // The copy is one level deep: a list of lists shares its inner lists, so a nested table is not a starting list.
 
-/proc/per_type(var_name, build, copy_on_write = FALSE)
+/proc/per_type(var_name, build, copy_on_write = FALSE as num)
+	PROC_SLOT(build)
 	if(!istext(var_name) || !istext(build))
 		declare_report("per_type(): needs nameof(var) and PROC_REF(build)")
 		return null
@@ -56,7 +57,7 @@
 		if(E.args["cow"] && !isnull(holder.get_var_by_name(var_name)))
 			continue // a map edit or a param gave this instance its own list
 		if(!(var_name in mine))
-			mine[var_name] = call(holder, E.args["build"])(var_name) // build(var_name): one build proc may serve several vars
+			mine[var_name] = PLANNED_CALL(holder, E.args["build"])(var_name) // build(var_name): one build proc may serve several vars
 		if(E.args["cow"] && COW_LISTS_EAGER)
 			var/list/own = mine[var_name]
 			if(!holder.set_var_by_name(var_name, own.Copy()))
@@ -77,8 +78,7 @@
 
 /// The starting table of `holder`'s type for `var_name`: what a copy_on_write list holds until its first write. Every generated mutator of such a
 /// list compares its var with this before it writes, once (while the list's `v_version` is still 0), and copies the list if it is the same one.
-/proc/cow_table(datum/holder, var_name)
-	RETURN_TYPE(/list)
+/proc/cow_table(datum/holder, var_name) as /list
 	return per_type_tables()[holder.type]?[var_name]
 
 // ---- A shared per-type datum, copied on its holder's first write -----------------------------------------------------------------------------

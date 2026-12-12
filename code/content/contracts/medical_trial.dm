@@ -415,7 +415,7 @@ CAPABILITIES(/datum/contract/medical_trial)
 	var/consent_evidence_id
 	var/consent_withdrawn = FALSE as num
 	var/clinician_account
-	var/subject_account
+	var/subject_account as num|null
 	var/coverup_contract_offered = FALSE as num
 	var/corpse_contract_offered = FALSE as num
 	var/dose = 0 as num
@@ -578,7 +578,7 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 			"name" = condition.name,
 			"type" = condition.type,
 			"severity" = round(condition.severity, 0.1),
-			"organ" = condition.location?.name || "systemic",
+			"organ" = condition.location_name() || "systemic",
 			"symptoms" = symptoms,
 		)))
 	var/list/bp = subject.get_bp_reading()

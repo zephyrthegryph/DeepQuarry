@@ -30,7 +30,7 @@
 	var/datum/range_probe/probe = new
 	var/before = GLOB.total_runtimes
 	var/watching_before = GLOB.range_watch_count
-	var/datum/connect_range/watcher = new(probe, range_host, list(RANGE_ENTERED = TYPE_PROC_REF(/datum/range_probe, on_enter)), 3)
+	var/datum/connect_range/watcher = new(probe, range_host, TYPE_PROC_REF(/datum/range_probe, on_enter), null, null, 3)
 	var/datum/proximity_monitor/monitor = new(prox_host, 1)
 	qdel(range_host)
 	TEST_ASSERT(QDELETED(watcher), "the range watcher goes with what it tracks")

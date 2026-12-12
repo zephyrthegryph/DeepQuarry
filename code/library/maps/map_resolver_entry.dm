@@ -21,8 +21,8 @@
 
 STATIC_ENTRY(map_resolver)
 
-/proc/map_resolver(resolver = null, reads = null)
-	RETURN_TYPE(/datum/entry)
+/proc/map_resolver(resolver = null, reads = null) as /datum/entry
+	PROC_SLOT(resolver)
 	return entry_make(ENTRY_MAP_RESOLVER, null, list("resolver" = resolver, "reads" = reads))
 
 /// What the cache holds for a resolvable type: the resolver proc and the vars its family reads.

@@ -83,7 +83,7 @@
 	var/check_all = FALSE as num		//If active, will fire on anything, including synthetics.
 	var/ailock = FALSE as num 			// AI cannot use this
 	var/check_down = FALSE as num		//If active, will shoot to kill when lethals are also on
-	var/faction = null			//if set, will not fire at people in the same faction for any reason.
+	var/faction = null as text|null			//if set, will not fire at people in the same faction for any reason.
 
 	var/attacked = FALSE as num		//if set to TRUE, the turret gets pissed off and shoots at people nearby (unless they have sec access!)
 
@@ -137,7 +137,7 @@ CAPABILITIES(/obj/machinery/porta_turret)
 	emp_disable(list(6 SECONDS, 60 SECONDS))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(scramble_settings)))
 	emag(then(PROC_REF(go_haywire)), say = MSG(porta_turret/haywire), disables_for = 6 SECONDS)
-	popup_cover(raised_while = PROC_REF(cover_wanted), on_move = PROC_REF(cover_moves))
+	popup_cover(raised_while = proc_value(PROC_REF(cover_wanted)), on_move = PROC_REF(cover_moves))
 	every(PROC_REF(scan_interval), then(PROC_REF(scan)), when = all_of(STAT_ARMED, nameof(mob_near)))
 	setup(PROC_REF(watch_for_mobs))
 	on_change(STAT_ARMED, ENTER, then(PROC_REF(rearmed)))
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/machinery/porta_turret)
 		req(PROC_REF(intact), because = MSG(porta_turret/wrecked)),
 		req(PROC_REF(idle_for_the_wrench)),
 		req(PROC_REF(not_anchoring_in_space), because = MSG(porta_turret/in_space))))
-	op("salvage", tool(TOOL_CROWBAR), when(TYPE_PROC_REF(/obj/machinery, stat_is_broken)), wait(2 SECONDS), then(PROC_REF(salvaged)))
+	op("salvage", tool(TOOL_CROWBAR), when_proc(TYPE_PROC_REF(/obj/machinery, stat_is_broken)), wait(2 SECONDS), then(PROC_REF(salvaged)))
 	op("strike", item(/obj/item), hostile(), when(req_on_origin(ORIGIN_CLICK | ORIGIN_MENU, req_stance(I_HURT))), then(PROC_REF(struck)))
 
 	section(window, "The turret's window, its buttons, and who may use them")

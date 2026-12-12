@@ -15,9 +15,9 @@ SYSTEM_DEF(sight)
 
 /datum/system/sight/reactions()
 	. = ..()
-	. += every(WORK_EVERY_TICK, PROC_REF(sight_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(WORK_EVERY_TICK, PROC_REF(sight_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/sight/proc/sight_step(dt)
+/datum/system/sight/proc/sight_step(dt) as num
 	if(length(dirty_turfs))
 		flush()
 	return STEP_DONE

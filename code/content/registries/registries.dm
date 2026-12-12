@@ -41,8 +41,7 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 
 /// The registry with this id. Crashes on an unknown id: a typo would otherwise
 /// read as an always-empty list.
-/proc/get_registry(id)
-	RETURN_TYPE(/datum/registry)
+/proc/get_registry(id) as /datum/registry
 	var/datum/registry/registry = build_registries()[id]
 	if(!registry)
 		CRASH("unknown registry [id]")

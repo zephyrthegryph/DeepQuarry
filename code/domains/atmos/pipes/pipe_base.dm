@@ -44,7 +44,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_NONE)) // it lies under the floor or on the plating: nothing glows under it to block
 	owns_one(nameof(air_temporary), /datum/gas_mixture)
 	owns_many(nameof(leak_watches), /datum/native_watch/world)
-	op("unwrench", tool(TOOL_WRENCH), wait(1 SECOND), when(PROC_REF(wrenchable)),
+	op("unwrench", tool(TOOL_WRENCH), wait(1 SECOND), when_proc(PROC_REF(wrenchable)),
 		needs(req(PROC_REF(floor_clear)), req(PROC_REF(unwrench_safe), because = MSG(pipe/exerted))),
 		begins(PROC_REF(unwrench_warning)), says(MSG(pipe/unfastened)), then(PROC_REF(pipe_unwrenched)))
 	op("seal", tool(TOOL_WELDER), wait(4 SECONDS), needs(req(PROC_REF(cracked))), says(MSG(pipe/sealed)), then(PROC_REF(crack_sealed)))
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 /obj/machinery/atmospherics/pipe/hides_under_flooring()
 	return level != 2
 
-/obj/machinery/atmospherics/pipe/proc/set_leaking(new_leaking)
+/obj/machinery/atmospherics/pipe/proc/set_leaking(new_leaking as num)
 	new_leaking = !!new_leaking
 	if(leaking == new_leaking)
 		return
@@ -254,7 +254,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 	return overpressure() > 2 * ONE_ATMOSPHERE ? /datum/msg/pipe/gush : null
 
 /// The wrench took it off: a pipe still far above the room throws its worker; it becomes its fitting.
-/obj/machinery/atmospherics/pipe/proc/pipe_unwrenched(datum/act/op/A)
+/obj/machinery/atmospherics/pipe/proc/pipe_unwrenched(datum/act/op/A) as num
 	var/pressure = overpressure()
 	if(pressure > 2 * ONE_ATMOSPHERE)
 		unsafe_pressure_release(A.actor, pressure)
@@ -264,7 +264,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 /obj/machinery/atmospherics/pipe/proc/cracked(datum/act/A)
 	return (damaged_leak) ? null : MSG(pipe/not_cracked)
 
-/obj/machinery/atmospherics/pipe/proc/crack_sealed(datum/act/op/A)
+/obj/machinery/atmospherics/pipe/proc/crack_sealed(datum/act/op/A) as num
 	set_damaged_leak(FALSE)
 	handle_leaking()
 	return OP_OK

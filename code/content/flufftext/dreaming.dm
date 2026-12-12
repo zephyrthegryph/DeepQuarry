@@ -59,7 +59,7 @@
 STAT(/mob/living/carbon, dreaming, ANY)
 /// The dream fragments still to show, in order: lazy state field dream_fragments (a list), set while the dream runs.
 /// Dreams are GLOB.dreams singletons: a mob's current_dream (a lazy state field, code/datums/sparse_vars/mob_state.dm) is shared, never owned.
-REGISTRY_TYPE(/datum/dream, GLOBAL_PROC_REF(registry_dream))
+REGISTRY_TYPE(/datum/dream, registry_dream)
 
 /proc/registry_dream(datum/D)
 	return (D in GLOB.dreams) ? D : null

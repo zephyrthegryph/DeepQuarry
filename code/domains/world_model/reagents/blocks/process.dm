@@ -30,8 +30,7 @@
 	var/list/fallout
 
 /// A variant of these substrates.
-/proc/chem_variant(list/from, list/products, list/agents = null, list/byproducts = null, residue = null, list/kinds = null, list/blocked = null, list/band = null, list/fallout = null)
-	RETURN_TYPE(/datum/chem_variant)
+/proc/chem_variant(list/from, list/products, list/agents = null, list/byproducts = null, residue = null, list/kinds = null, list/blocked = null, list/band = null, list/fallout = null) as /datum/chem_variant
 	var/datum/chem_variant/V = new /datum/chem_variant
 	V.from = from
 	V.products = products
@@ -136,8 +135,7 @@ GLOBAL_LIST_EMPTY(chem_processes)
 		GLOB.chem_processes[split[2]] = made[split[2]]
 
 /// The process with this id, or null.
-/proc/chem_process_of(process_id)
-	RETURN_TYPE(/datum/chem_process)
+/proc/chem_process_of(process_id) as /datum/chem_process
 	return GLOB.chem_processes[process_id]
 
 /// Does the structure have a core of a ring kind (the ones a substitution acts on)?

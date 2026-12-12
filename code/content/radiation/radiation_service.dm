@@ -37,7 +37,7 @@ CAPABILITIES(/datum/system/radiation)
 
 /datum/system/radiation/reactions()
 	. = ..()
-	. += every(0.5 SECONDS, PROC_REF(radiation_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(0.5 SECONDS, PROC_REF(radiation_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/radiation/proc/radiation_step(dt)
 	// The first flush after a map load carries every insulating turf; it goes over several ticks.

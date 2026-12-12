@@ -35,7 +35,7 @@ the old ones and does not migrate callers.
 | Old form [built] | New form | Branch | Chapter |
 |---|---|---|---|
 | `om_after(E, delay, proc, args...)`, `after_slot(E, "name", ...)`, `rx_after(...)`, `OWN_TIMER` | `after(owner, delay, handler, key =, clock =, with = list(args...))` (no varargs); `after_pending` / `cancel_after` / `after_left`; `OWN_TIMER` is deleted (timers are TIMER relations). The old procs are wrappers **[built on master, A1]** | a1 | [reactions.md](reactions.md) §4 |
-| `om_hook(source, event, listener, proc)` / `om_hooked()` | `observe(source, on_notice(/datum/notice/x), listener, handler)` / `unobserve()` (dynamic), or `on_notice` in `reactions()` (static); a `before/*` veto becomes `before_op(GUARD_X, h)` + `guard(E, GUARD_X, ...)`. Per-event targets: F5 **[built on master, A1]** | a1 | [reactions.md](reactions.md) §3, §3a |
+| `om_hook(source, event, listener, proc)` / `om_hooked()` | `observe(source, /datum/notice/x, listener, then(PROC_REF(h)))` / `unobserve()` (dynamic), or `on_notice` in `reactions()` (static); a `before/*` veto becomes `before_op(GUARD_X, h)` + `guard(E, GUARD_X, ...)`. Per-event targets: F5 **[built on master, A1]** | a1 | [reactions.md](reactions.md) §3, §3a |
 | `DAMAGE_REACTION(type, kind, proc)` / `DAMAGE_REACTION_AFTER`, `REFLECTS`, `EMP_DISABLE` | `before_op(damage(kind), h)` (may block) / `after_op(damage(kind), h)` in `reactions()`; `CAPABILITY(T, reflects(kinds, chance))`, `CAPABILITY(T, emp_disable(duration))`. The macros are thin wrappers **[built on master, A1]** | a1 | [reactions.md](reactions.md) §1b |
 | `derived()` with `runs_while`, `drawn_from`, `ui_from`, `derive`, `rust_push` | `reactions()`: the same sugar over `on_change`, plus generated reads. Old `derived()` entries are folded in | f-reactions | [reactions.md](reactions.md) |
 | `ownership()` / `OWN(type, var, policy)` | `relations()` with `rel_one`/`rel_many` and `kind = OWNED` | f-reactions | [state_and_relations.md](state_and_relations.md) |
@@ -116,7 +116,7 @@ Events with no listener are deleted with their emit sites (A1 deleted 7; `handle
 and the two `ai_target_*` are expression emits left for A4).
 
 Worked examples: dry galoshes (`/datum/om/behaviour/dry` + `before/shoes_step_action` -> `on_notice(/datum/notice/shoes_step)`
-in the galoshes' `reactions()`), squeaky shoes (`om_hook` -> `observe(owner, on_notice(...), src, PROC_REF(on_step))`),
+in the galoshes' `reactions()`), squeaky shoes (`om_hook` -> `observe(owner, /datum/notice/x, src, then(PROC_REF(on_step)))`),
 spontaneous vore (an om behaviour attached with `DECLARE_BEHAVIOUR` and `om_attach` -> four `before_op(GUARD_*)` on
 `/mob/living`; call sites `guard(src, GUARD_X, ...)`).
 
@@ -130,7 +130,7 @@ spontaneous vore (an om behaviour attached with `DECLARE_BEHAVIOUR` and `om_atta
 | `om_grant(T, GRANT_ABILITY / GRANT_TRAIT / GRANT_LANGUAGE, ...)` | unchanged until their stores move (A4 review) |
 | `om_attach(E, /datum/om/behaviour/x)` (static, per type) | the behaviour's handlers as `reactions()` / a capability on the type (example: spontaneous vore) |
 | `om_attach` holding per-instance state | a relation to an owned datum (`rel_one(..., kind = RELK_OWNED)`) whose type has the reactions |
-| `om_watch(owner, target, CHANNEL, behaviour)` | `observe(target, on_change(list(keys)), owner, PROC_REF(h))`; needs the target's key published (TRACKED / PUBLISH_CHANGE). The 7 channel watches wake OM sleepers, so they move with S3 (stage engine); gas watches (`om_watch_arm_*`) stay on the gas watch facility |
+| `om_watch(owner, target, CHANNEL, behaviour)` | `observe_reaction(target, reaction_on_change(list(keys), PROC_REF(h)), owner, PROC_REF(h))`; needs the target's key published (TRACKED / PUBLISH_CHANGE). The 7 channel watches wake OM sleepers, so they move with S3 (stage engine); gas watches (`om_watch_arm_*`) stay on the gas watch facility |
 
 ## F2. Choosing the form
 
@@ -229,7 +229,7 @@ timer is `after(owner, delay, handler, key =, clock =, with =)` (A1 removed the 
 | `after_slot(E, slot, d, proc, args...)` | `after(E, d, proc, key = slot, with = list(args...))`; after_slot is a wrapper over the keyed timer |
 | a hand `changed()` plus polling a var | `on_change(list(nameof(v)), PROC_REF(h))` in `reactions()` |
 | `om_emit(E, new /datum/om/event/x)` for an occurrence | `PUBLISH(E, /datum/notice/x, args...)` + `on_notice()` |
-| `om_hook(source, event, ...)` | `observe(source, on_notice(type, h), listener, PROC_REF(h))` |
+| `om_hook(source, event, ...)` | `observe(source, type, listener, then(PROC_REF(h)))` |
 | hand-kept grant counters and source lists | `grant(target, what, source, duration)` / `revoke()` |
 | `system.members` / `cap_system` rosters | `join(system, E, source)` / `members_of(system)` [rosters not yet deleted] |
 | `rel_one(nameof(v), back = ...)` | still valid; `rel_one(nameof(v), type, kind = RELK_PAIRED, back = ...)` |
@@ -358,7 +358,7 @@ Current implementation excerpt ([code/game/machinery/machine_service.dm](../../c
 ```dm fragment
 /datum/system/machines/reactions()
 	. = ..()
-	. += every(MACHINE_SERVICE_INTERVAL, PROC_REF(machine_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(MACHINE_SERVICE_INTERVAL, PROC_REF(machine_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 ```
 
 Side effects of a change (a Rust device sync, a network rebuild): override `on_state_changed(bits)` [built]. The refresh engine calls it at most once per frame after a change, with the channels raised since the last refresh. Never call it by hand; it must not write the state it reacts to (test builds report a self-mark).
@@ -415,7 +415,7 @@ Prompts use declared asks steps, not synchronous ask_text calls ([code/game/mach
 ```dm fragment
 	op("configure", tool(TOOL_MULTITOOL), wait(0), label("Configure"),
 		asks(/datum/prompt/choice, fields = list("title" = "Options!", "question" = computed(PROC_REF(options_question)), "choices" = computed(PROC_REF(option_names)), "timeout" = 0), step = "option"),
-		asks(/datum/prompt/text, fields = list("title" = "Set ID Tag", "question" = computed(PROC_REF(tag_question)), "default" = computed(PROC_REF(tag_default)), "max_len" = MAX_NAME_LEN, "timeout" = 0), step = "tag", when = PROC_REF(saving_to_buffer)),
+		asks(/datum/prompt/text, fields = list("title" = "Set ID Tag", "question" = computed(PROC_REF(tag_question)), "default" = computed(PROC_REF(tag_default)), "max_len" = MAX_NAME_LEN, "timeout" = 0), step = "tag", when_proc = PROC_REF(saving_to_buffer)),
 ```
 
 [built]:

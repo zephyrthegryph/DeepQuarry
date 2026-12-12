@@ -38,6 +38,8 @@
 #define ANY (ENTER | EXIT)
 /// The first item of a cond_published() condition (relations.dm): an on_change that runs when one of its keys is published, comparing no value.
 #define COND_PUBLISHED "published"
+/// The tag of a proc leaf of a condition tree (proc_value(), when_proc =): list(COND_PROC, proc ref). A text leaf is always a var or a hop path.
+#define COND_PROC "proc"
 
 // ---- hook order (instead and adjusts): the first taker in order wins ----
 #define ORDER_EARLY 1

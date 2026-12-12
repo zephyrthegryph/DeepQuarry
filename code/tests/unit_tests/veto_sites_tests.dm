@@ -119,7 +119,7 @@
 	TEST_ASSERT(H.life_hud_health_icons(), "the default draws the health icon")
 	TEST_ASSERT(!act_wanted(H, /datum/act/draw_hud), "nobody hooks the HUD")
 	observe(H, /datum/act/draw_health_icon, listener, instead(then(TYPE_PROC_REF(/datum/site_listener, respond))))
-	observe(H, /datum/act/draw_hud, listener, instead(when(TYPE_PROC_REF(/datum/site_listener, blocks))))
+	observe(H, /datum/act/draw_hud, listener, instead(when_proc(TYPE_PROC_REF(/datum/site_listener, blocks))))
 	TEST_ASSERT(act_wanted(H, /datum/act/draw_hud), "a hook on the HUD is asked about")
 	TEST_ASSERT(!H.life_hud_health_icons(), "a hook that takes the health icon over leaves the default undrawn")
 	TEST_ASSERT_EQUAL(listener.asked, 1, "it was asked once")
@@ -248,7 +248,7 @@
 	var/obj/fixture_hook_hand_receiver/host = allocate(/obj/fixture_hook_hand_receiver, start)
 	var/datum/range_probe/probe = new
 	var/watching_before = GLOB.range_watch_count
-	var/datum/connect_range/watcher = new(probe, host, list(RANGE_ENTERED = TYPE_PROC_REF(/datum/range_probe, on_enter), RANGE_EXITED = TYPE_PROC_REF(/datum/range_probe, on_exit), RANGE_INITIALIZED = TYPE_PROC_REF(/datum/range_probe, on_create)), 10)
+	var/datum/connect_range/watcher = new(probe, host, TYPE_PROC_REF(/datum/range_probe, on_enter), TYPE_PROC_REF(/datum/range_probe, on_exit), TYPE_PROC_REF(/datum/range_probe, on_create), 10)
 	TEST_ASSERT_EQUAL(GLOB.range_watch_count, watching_before + 1, "one watcher in the grid")
 	TEST_ASSERT(length(watcher.buckets) <= 9, "a range-10 watcher is in at most nine buckets, not 441 turfs ([length(watcher.buckets)])")
 	var/obj/item/pen/mover = allocate(/obj/item/pen, far)

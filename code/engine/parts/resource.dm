@@ -17,7 +17,7 @@
 
 /// A reservation: what one op set aside from one holder.
 /datum/reservation
-	var/res_id
+	var/res_id as num|null
 	var/datum/holder
 	var/amount = 0 as num
 	/// The op's key: a record row names it. (The act itself is pooled and is not kept.)
@@ -39,8 +39,7 @@
 /// The registry of adapters: "[RES_X]" -> the singleton.
 GLOBAL_LIST_EMPTY(resource_adapters)
 
-/proc/resource_of(res_id)
-	RETURN_TYPE(/datum/resource)
+/proc/resource_of(res_id) as /datum/resource
 	if(!length(GLOB.resource_adapters))
 		for(var/adapter_type in subtypesof(/datum/resource))
 			var/datum/resource/RS = new adapter_type
@@ -64,7 +63,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/resource)
 	return 0
 
 /// Sets `n` aside: a reservation, or null when there is not enough.
-/datum/resource/proc/reserve(datum/act/op/A, n)
+/datum/resource/proc/reserve(datum/act/op/A, n as num)
 	var/datum/holder = holder_of(A)
 	if(!holder || QDELETED(holder))
 		return null

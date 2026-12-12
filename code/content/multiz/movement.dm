@@ -158,7 +158,7 @@
 		to_chat(src, span_notice(direction == UP ? "You move upwards." : "You move down."))
 
 /// The end of a z-move: blockers at the destination, then the move and whatever is pulled along.
-/mob/proc/zmove_finish(direction, turf/start, turf/destination)
+/mob/proc/zmove_finish(direction, turf/start, turf/destination) as num
 	for(var/atom/A in turf_contents_of_type(destination, /atom))
 		if(!A.CanPass(src, start, 1.5, 0))
 			to_chat(src, span_warning("\The [A] blocks you."))

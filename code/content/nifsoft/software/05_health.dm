@@ -198,7 +198,7 @@
 			else if(nif().use_charge(0.1) && ++filled == 100)
 				nif().notify("Respirocytes now fully saturated.")
 
-/datum/nifsoft/spare_breath/proc/resp_breath()
+/datum/nifsoft/spare_breath/proc/resp_breath() as /datum/gas_mixture
 	if(!active) return null
 	var/datum/gas_mixture/breath = new(BREATH_VOLUME)
 	breath.adjust_gas(GAS_O2, BREATH_MOLES)

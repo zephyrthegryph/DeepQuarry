@@ -695,7 +695,7 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 	op("select_category", ui_act("select_category", arg("category", schema_text(4096)), arg("force_catalogs", bool())), then(PROC_REF(ui_act_select_category)))
 	op("prefetch_categories", ui_act("prefetch_categories", arg("category", schema_text(4096))), then(PROC_REF(ui_act_prefetch_categories)))
 	op("update_preference", ui_act("update_preference", arg("key", schema_text(4096)), arg("value")), then(PROC_REF(ui_act_update_preference)))
-	op("pick_color", ui_act("pick_color", arg("key", schema_text(4096))), asks(/datum/prompt/color/prefs/entry, fields = list("title" = "Color", "question" = "Pick a color", "default" = computed(PROC_REF(pick_color_default)), "preferences" = computed(PROC_REF(prefs_of_setup)), "pref_key" = computed(PROC_REF(pick_color_key))), step = "color", when = PROC_REF(pick_color_writable)), then(PROC_REF(ui_act_pick_color)))
+	op("pick_color", ui_act("pick_color", arg("key", schema_text(4096))), asks(/datum/prompt/color/prefs/entry, fields = list("title" = "Color", "question" = "Pick a color", "default" = computed(PROC_REF(pick_color_default)), "preferences" = computed(PROC_REF(prefs_of_setup)), "pref_key" = computed(PROC_REF(pick_color_key))), step = "color", when_proc = PROC_REF(pick_color_writable)), then(PROC_REF(ui_act_pick_color)))
 	op("inspect_flavor", ui_act("inspect_flavor"), then(PROC_REF(ui_act_inspect_flavor)))
 	op("inspect_ooc_notes", ui_act("inspect_ooc_notes"), then(PROC_REF(ui_act_inspect_ooc_notes)))
 	op("editor_action", ui_act("editor_action", arg("action", schema_text(128)), arg("editor", schema_text(128)), arg("params")), then(PROC_REF(ui_act_editor_action)))
@@ -843,7 +843,7 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 		return "not accessible"
 
 /// The preview mannequin as this character is now: the settings applied and dressed as the preview shows it.
-/datum/preferences/proc/inspection_mannequin()
+/datum/preferences/proc/inspection_mannequin() as /mob/living/carbon/human/dummy/mannequin
 	var/mob/living/carbon/human/dummy/mannequin/mannequin = get_mannequin(client_ckey)
 	mannequin.delete_inventory(TRUE)
 	dress_preview_mob(mannequin, open_category == "loadout")

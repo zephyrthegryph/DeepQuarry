@@ -33,7 +33,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics)
 	owns_one(nameof(holding), /obj/item/tank)
 	ref_one(nameof(connected_port), /obj/machinery/atmospherics/portables_connector)
 	tank_bay(nameof(holding), when = req(PROC_REF(not_destroyed)))
-	op("port", tool(TOOL_WRENCH), label("Connect to the port"), wait(0), when(PROC_REF(port_wrench_offered)),
+	op("port", tool(TOOL_WRENCH), label("Connect to the port"), wait(0), when_proc(PROC_REF(port_wrench_offered)),
 		needs(req(PROC_REF(not_destroyed), because = MSG(portable/wrecked)), req(PROC_REF(port_reachable), because = MSG(portable/no_port)), req(PROC_REF(port_free), because = MSG(portable/port_taken))),
 		says(PROC_REF(port_message)), then(PROC_REF(port_wrenched)))
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(blob_bursts))))

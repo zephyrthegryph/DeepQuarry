@@ -140,7 +140,7 @@ CAPABILITIES(/obj/item/rig)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(rig_emp_malfunction)))
 	op("rig_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Rig item"), then(PROC_REF(rig_item)))
 	// Sealing or unsealing the suit: one wait for the overall check, then one per piece (boots, gloves, helmet, chest), each lap sealing the piece it waited for.
-	op("seal_suit", ai(), takes("seal_target", "booting_L", "booting_R"), wait(PROC_REF(seal_wait), keeps = STAY | ALIVE, repeats = PROC_REF(seal_more), after_step = PROC_REF(seal_lap)), on_interrupt(PROC_REF(seal_interrupted)), then(PROC_REF(seal_finished)))
+	op("seal_suit", ai(), takes("seal_target", "booting_L", "booting_R"), wait(PROC_REF(seal_wait), keeps = STAY | ALIVE, repeats = proc_value(PROC_REF(seal_more)), after_step = PROC_REF(seal_lap)), on_interrupt(PROC_REF(seal_interrupted)), then(PROC_REF(seal_finished)))
 	op("put_on", ai(), wait(PROC_REF(seal_wait), keeps = STAY | ALIVE), on_interrupt(PROC_REF(put_on_cancelled)), then(PROC_REF(put_on_finished)))
 	op("install_module", ai(), wait(4 SECONDS, keeps = HELD | STAY | TARGET_PRESENT), then(PROC_REF(install_module_done)))
 	op("rig_shock_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Rig shock hand"), then(PROC_REF(rig_shock_hand)))
@@ -455,7 +455,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	piece.worn_protection_changed()
 	play_sfx(src, SFX_MACHINES_RIG_RIGSERVO)
 
-/obj/item/rig/proc/seal_finish(mob/living/carbon/human/M, seal_target, atom/movable/screen/rig_booting/booting_L, atom/movable/screen/rig_booting/booting_R, failed_to_seal)
+/obj/item/rig/proc/seal_finish(mob/living/carbon/human/M, seal_target, atom/movable/screen/rig_booting/booting_L, atom/movable/screen/rig_booting/booting_R, failed_to_seal) as num
 	if(!failed_to_seal)
 		if(!M || (!(istype(M) && (M.get_equipped_item(SLOT_ID_BACK) == src || M.get_equipped_item(SLOT_ID_BELT) == src)) && !istype(M,/mob/living/silicon)) || (!seal_target && !suit_is_deployed()))
 			failed_to_seal = 1

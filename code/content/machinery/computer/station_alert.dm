@@ -31,7 +31,7 @@ CAPABILITIES(/obj/machinery/computer/station_alert/all)
 	monitor_type = /datum/tgui_module/alarm_monitor/all
 
 /obj/machinery/computer/station_alert/proc/subscribe_alarm_monitor()
-	alarm_monitor.register_alarm(src, "update_console_icon")
+	alarm_monitor.register_alarm(src, PROC_REF(update_console_icon))
 
 /// Phase 2: leaves its alarm monitor's listeners.
 /obj/machinery/computer/station_alert/lifecycle_dematerialize()

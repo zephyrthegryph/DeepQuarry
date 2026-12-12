@@ -12,8 +12,8 @@
 
 /datum/rxw_pump/reactions()
 	. = ..()
-	. += every(1 SECONDS, PROC_REF(pump_step), when = nameof(on))
-	. += every(2 SECONDS, PROC_REF(pump_late), after = /datum/rxw_pump, budget = 3)
+	. += work_every(1 SECONDS, PROC_REF(pump_step), when = nameof(on))
+	. += work_every(2 SECONDS, PROC_REF(pump_late), after = /datum/rxw_pump, budget = 3)
 
 /datum/rxw_pump/proc/pump_step(dt)
 	steps += dt
@@ -28,7 +28,7 @@
 
 /datum/rxw_gate/reactions()
 	. = ..()
-	. += every(1 SECONDS, PROC_REF(gate_step), when = PROC_REF(gate_open))
+	. += work_every(1 SECONDS, PROC_REF(gate_step), when_proc = PROC_REF(gate_open))
 
 /datum/rxw_gate/proc/gate_open()
 	return open
@@ -49,7 +49,7 @@
 
 /obj/cap_fixture/rxw_holder/reactions()
 	. = ..()
-	. += every(1 SECONDS, PROC_REF(holder_tick), members = /datum/capability/dx_test/rxw)
+	. += work_every(1 SECONDS, PROC_REF(holder_tick), members = /datum/capability/dx_test/rxw)
 
 /obj/cap_fixture/rxw_holder/proc/holder_tick(dt)
 	ticks += dt
@@ -101,7 +101,7 @@
 	TEST_ASSERT(W && late, "both every() reactions registered work items")
 	TEST_ASSERT_EQUAL(K.work_by_key[W.key], W, "the item is on the kernel under its key")
 	TEST_ASSERT_EQUAL(W.interval, 1 SECONDS, "the interval is the item's")
-	TEST_ASSERT_EQUAL(W.run_when, "on", "`when` is the item's run_when")
+	TEST_ASSERT_EQUAL(W.reaction.when, "on", "`when` is the item's var gate")
 	TEST_ASSERT_EQUAL(late.budget, 3, "the budget is the item's")
 	TEST_ASSERT(late.after && (/datum/rxw_pump in late.after), "the after edge is the item's")
 	var/list/phase_items = K.items_of_phase(KERNEL_PHASE_P)
@@ -142,7 +142,7 @@
 
 /datum/rxw_pump/quick/reactions()
 	. = ..()
-	. += every(0.5 SECONDS, PROC_REF(pump_step), when = nameof(on))
+	. += work_every(0.5 SECONDS, PROC_REF(pump_step), when = nameof(on))
 
 /datum/unit_test/dx_work_every_redeclared
 

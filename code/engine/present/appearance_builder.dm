@@ -99,7 +99,7 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 
 /// An overlay icon_state (or an image / mutable_appearance), added only `when` is true. `icon`
 /// draws the state from another icon file than the holder's (one shared image per icon and state).
-/datum/look/proc/overlay(name, when = TRUE, icon)
+/datum/look/proc/overlay(name, when = TRUE as num, icon)
 	touched = TRUE
 	if(!when || isnull(name))
 		return
@@ -107,7 +107,7 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 
 /// An underlay icon_state (or an image / mutable_appearance), drawn beneath the base sprite, added only `when` is true. `icon` draws the
 /// state from another icon file than the holder's. Like overlay(), the builder is the only writer of the holder's underlays.
-/datum/look/proc/underlay(name, when = TRUE, icon)
+/datum/look/proc/underlay(name, when = TRUE as num, icon)
 	touched = TRUE
 	if(!when || isnull(name))
 		return
@@ -136,7 +136,7 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
  * lit or open sprite of the same thing). Variants apply in the order given; a variant the icon has no
  * state for changes nothing. Only `when` is true.
  */
-/datum/look/proc/variant(name, when = TRUE)
+/datum/look/proc/variant(name, when = TRUE as num)
 	touched = TRUE
 	if(!when || isnull(name))
 		return
@@ -147,7 +147,7 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
  * number) for "panel-open"; null / FALSE / "" draws nothing. It resolves when the look is applied to the
  * first state the holder's icon has of "<base>-name[-value]" then "name[-value]". A part with no state draws nothing.
  */
-/datum/look/proc/part(name, value = TRUE)
+/datum/look/proc/part(name, value = TRUE as num)
 	touched = TRUE
 	if(isnull(name) || isnull(value) || value == 0 || value == "")
 		return
@@ -158,7 +158,7 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 	LAZYADD(parts, list(list("[name]", shown, FALSE)))
 
 /// A gauge overlay: "[name][step]" for level (0..1) quantised to 0..levels. Null level: nothing.
-/datum/look/proc/gauge(name, level, levels = 4)
+/datum/look/proc/gauge(name, level, levels = 4 as num)
 	touched = TRUE
 	if(isnull(level))
 		return
@@ -176,7 +176,7 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
  * of that name already added (look.part()) is upgraded, so a glow never needs the part beside it. `value` is TRUE (or any value) to do it,
  * FALSE or null not to; only `when` is true.
  */
-/datum/look/proc/glow(name, value = TRUE, when = TRUE, power = null, color = null)
+/datum/look/proc/glow(name, value = TRUE as num, when = TRUE as num, power = null, color = null)
 	touched = TRUE
 	if(islist(name) || isnum(name))
 		var/list/spec = islist(name) ? name : list(name, isnull(power) ? (value == TRUE ? 1 : value) : power, isnull(color) ? (when == TRUE ? null : when) : color)
@@ -292,7 +292,7 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 
 /// A mob's glowing eyes: the "<state>-eyes" sprite of its icon, above the lighting plane (so it glows in the dark), tinted `color` when given.
 /// What add_eyes()/remove_eyes() hung on the mob; the draw only says whether they show.
-/datum/look/proc/eyes(atom/holder, state, color, when = TRUE)
+/datum/look/proc/eyes(atom/holder, state, color, when = TRUE as num)
 	touched = TRUE
 	if(!when || isnull(state))
 		return
@@ -304,8 +304,7 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
  *	for(var/kind in look.contents_of(src, CONTAINER_SLOT_INTERIOR, /obj/item/gun))
  *		if(ispath(kind, /obj/item/gun/energy))
  */
-/datum/look/proc/contents_of(atom/holder, slot, type = /atom/movable)
-	RETURN_TYPE(/list)
+/datum/look/proc/contents_of(atom/holder, slot, type = /atom/movable) as /list
 	touched = TRUE
 	return holder.slot_kinds(slot, type)
 
@@ -315,8 +314,7 @@ READS_AS(/datum/look/proc/contents_of, SLOT_OCCUPANCY_KEY)
  * The real things of `type` in `holder`'s `slot` (null: its default slot), for a draw that shows them (a caged vehicle). Each is watched: a change
  * published on it redraws the holder. The draw hears the slot's occupancy as it does for contents_of().
  */
-/datum/look/proc/things_in(atom/holder, slot, type = /atom/movable)
-	RETURN_TYPE(/list)
+/datum/look/proc/things_in(atom/holder, slot, type = /atom/movable) as /list
 	touched = TRUE
 	. = list()
 	for(var/atom/movable/thing as anything in holder.slot_contents(slot))
@@ -330,8 +328,7 @@ READS_AS(/datum/look/proc/things_in, SLOT_OCCUPANCY_KEY)
  * The picture another atom shows now, as list(icon, icon_state, dir), for a draw that builds part of its look out of it (a cliff cuts the ground above it out
  * of the turf's own picture). The draw hears of the atom's changes (watch()).
  */
-/datum/look/proc/picture_of(atom/thing)
-	RETURN_TYPE(/list)
+/datum/look/proc/picture_of(atom/thing) as /list
 	touched = TRUE
 	if(!istype(thing))
 		return list(null, null, null)
@@ -360,7 +357,7 @@ READS_AS(/datum/look/proc/things_in, SLOT_OCCUPANCY_KEY)
  *	for(var/image/hud as anything in hud_list)
  *		look.live_image(hud)
  */
-/datum/look/proc/live_image(image/source, when = TRUE)
+/datum/look/proc/live_image(image/source, when = TRUE as num)
 	touched = TRUE
 	if(!when || !source)
 		return
@@ -396,8 +393,7 @@ GLOBAL_LIST_EMPTY(look_icon_states)
 GLOBAL_LIST_EMPTY(look_missing_parts)
 
 /// The set of state names `icon` (a file) has.
-/proc/look_states_of(icon)
-	RETURN_TYPE(/list)
+/proc/look_states_of(icon) as /list
 	var/key = isfile(icon) ? "[icon]" : null
 	var/list/found = key ? GLOB.look_icon_states[key] : null
 	if(found)
@@ -470,8 +466,7 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 
 /// A fresh overlay image for look.overlay() with its placement and tint set in one call (a draw() writes nothing, so an overlay raised, tinted, put on
 /// another plane or turned is built here): `icon_state` of `icon`, or the appearance of `of` (an atom drawn into the look, a scanner's patient).
-/proc/look_overlay_image(icon, icon_state, layer = FLOAT_LAYER, plane = FLOAT_PLANE, alpha = 255, pixel_x = 0, pixel_y = 0, pixel_w = 0, pixel_z = 0, color = null, dir = null, matrix/transform = null, list/filters = null, atom/of = null, appearance_flags = null, invisibility = null, blend_mode = null)
-	RETURN_TYPE(/image)
+/proc/look_overlay_image(icon, icon_state, layer = FLOAT_LAYER, plane = FLOAT_PLANE, alpha = 255 as num, pixel_x = 0 as num, pixel_y = 0 as num, pixel_w = 0 as num, pixel_z = 0 as num, color = null, dir = null, matrix/transform = null, list/filters = null, atom/of = null, appearance_flags = null, invisibility = null, blend_mode = null) as /image
 	// A dir given to the constructor is kept when the image is shown as an overlay; one assigned afterwards (to an image, a mutable_appearance, or the
 	// .appearance of either) is dropped, whatever its value (the shuttle corners drew the lighting "diagonals" state in a cardinal dir, a pink X).
 	// So a turned image is built with its dir, from an icon or from `of`. Never write `.dir =` on an image or appearance bound for an overlay
@@ -503,7 +498,7 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 	return I
 
 /// A text overlay for look.overlay() (a timer's countdown, a display's lines): `text` as maptext over a box `width` by `height` pixels, built in one call.
-/proc/look_maptext_image(text, width = 32, height = 32, maptext_x = 0, maptext_y = 0)
+/proc/look_maptext_image(text, width = 32 as num, height = 32 as num, maptext_x = 0 as num, maptext_y = 0 as num)
 	var/image/I = image(icon = null)
 	I.maptext = text
 	I.maptext_width = width
@@ -543,20 +538,20 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 
 /// The holder's pixel offset (a wall bin sits in the wall it faces, a mob stands a little low): x and y together, part of the key. A draw that stops
 /// naming it gives the holder its mapped offset back.
-/datum/look/proc/offset(x = 0, y = 0)
+/datum/look/proc/offset(x = 0 as num, y = 0 as num)
 	offset_x = x
 	offset_y = y
 	touched = TRUE
 
 /// A named filter (filter(type = ..., ...) params), only `when` is true.
-/datum/look/proc/add_look_filter(name, list/params, when = TRUE)
+/datum/look/proc/add_look_filter(name, list/params, when = TRUE as num)
 	touched = TRUE
 	if(!when || isnull(name))
 		return
 	LAZYSET(filters, name, params)
 
 /// An atom shown in vis_contents (movables only), only `when` is true.
-/datum/look/proc/show(atom/movable/thing, when = TRUE)
+/datum/look/proc/show(atom/movable/thing, when = TRUE as num)
 	touched = TRUE
 	if(!when || !thing)
 		return
@@ -583,7 +578,7 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 	touched = TRUE
 
 /// The change key: equal keys draw equally (the flick is part of it, so a new flick re-applies).
-/datum/look/proc/change_key()
+/datum/look/proc/change_key() as text
 	var/list/parts = list(icon_state, look_icon_key(icon), color, alpha, invisibility, transform ? jointext(list(transform.a, transform.b, transform.c, transform.d, transform.e, transform.f), ",") : null, dir, plane, layer, isnull(offset_x) ? null : "[offset_x],[offset_y]", flick_state, light_spec ? jointext(light_spec, ",") : null, held_state, identity_name, identity_desc)
 	var/list/overlay_keys = list()
 	for(var/entry in overlays)
@@ -819,7 +814,7 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
  * state restarts its time.
  *	look_flash(src, "pointer_flash", 0.5 SECONDS)
  */
-/proc/look_flash(atom/A, state, duration, as_state = FALSE)
+/proc/look_flash(atom/A, state, duration, as_state = FALSE as num)
 	if(QDELETED(A) || !state || duration <= 0)
 		return
 	var/datum/cap_engine_state/engine = cap_engine_state_make(A)
@@ -858,7 +853,7 @@ GLOBAL_VAR_INIT(look_flash_seq, 0)
 
 /// A layer built in one call: a draw writes nothing, not even the members of an image it made, so a tinted, faded or re-planed
 /// layer is made here and handed to look.overlay(). (mutable_appearance() takes the layer, plane, alpha and flags; this adds the colour.)
-/proc/look_appearance(icon, icon_state = "", color = null, alpha = 255, layer = FLOAT_LAYER, plane = FLOAT_PLANE, appearance_flags = NONE)
+/proc/look_appearance(icon, icon_state = "" as text, color = null, alpha = 255 as num, layer = FLOAT_LAYER, plane = FLOAT_PLANE, appearance_flags = NONE as num)
 	var/mutable_appearance/MA = mutable_appearance(icon, icon_state, layer, plane, alpha, appearance_flags)
 	if(!isnull(color))
 		MA.color = color

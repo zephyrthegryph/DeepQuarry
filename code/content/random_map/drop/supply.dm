@@ -104,13 +104,13 @@ ADMIN_VERB(call_supply_drop, R_FUN, "Call Supply Drop", "Call an immediate suppl
 	if(QDELETED(admin()))
 		return
 	if(A.answer)
-		var/datum/result/result = safe_call(answer.answer_callback, A)
+		var/datum/result/result = safe_call_named(src, answer.answer_callback, A)
 		if(!result.ok)
 			stack_trace("supply drop answer [answer.answer_callback]: [result.error]")
 		return result.value
 	if(answer.outcome == REQ_CANCELLED && isnull(answer.value))
 		if(answer.cancel_callback)
-			var/datum/result/result = safe_call(answer.cancel_callback)
+			var/datum/result/result = safe_call_named(src, answer.cancel_callback)
 			if(!result.ok)
 				stack_trace("supply drop close [answer.cancel_callback]: [result.error]")
 			return result.value

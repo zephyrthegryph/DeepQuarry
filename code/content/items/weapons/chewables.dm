@@ -228,7 +228,7 @@ CAPABILITIES(/obj/item/clothing/mask/chewable/candy)
 CAPABILITIES(/obj/item/clothing/mask/chewable/candy/gum)
 	configure(item_worn(slots = TRAIT_NONE))
 	rolls(nameof(flavour), pick_one(list(REAGENT_ID_BANANA, REAGENT_ID_BERRYJUICE, REAGENT_ID_GRAPEJUICE, REAGENT_ID_LEMONJUICE, REAGENT_ID_LIMEJUICE, REAGENT_ID_ORANGEJUICE, REAGENT_ID_WATERMELONJUICE)))
-	configure(reagents(contents_from = PROC_REF(flavour_contents), tint = TRUE))
+	configure(reagents(contents_proc = PROC_REF(flavour_contents), tint = TRUE))
 
 
 /obj/item/storage/box/gum
@@ -307,7 +307,7 @@ CAPABILITIES(/obj/item/storage/box/gum)
 CAPABILITIES(/obj/item/clothing/mask/chewable/candy/lolli)
 	configure(item_worn(slots = TRAIT_NONE))
 	rolls(nameof(flavour), pick_one(list(REAGENT_ID_BANANA, REAGENT_ID_BERRYJUICE, REAGENT_ID_GRAPEJUICE, REAGENT_ID_LEMONJUICE, REAGENT_ID_LIMEJUICE, REAGENT_ID_ORANGEJUICE, REAGENT_ID_WATERMELONJUICE)))
-	configure(reagents(contents_from = PROC_REF(flavour_contents), tint = TRUE))
+	configure(reagents(contents_proc = PROC_REF(flavour_contents), tint = TRUE))
 	op("stick_on", item(/obj/item/holder), passes(), then(PROC_REF(stuck_on)))
 	owns_many(nameof(victims), on_destroy = ON_DESTROY_SPILL)
 

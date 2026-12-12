@@ -5,21 +5,40 @@
  * built once per (type, proc) by calling it on the first instance that asks, and shared: never
  * write into it. Nested lists stay as the proc returned them; a null result is an empty list.
  */
-/proc/type_list(datum/D, proc_ref, post)
-	RETURN_TYPE(/list)
-	var/list/result = CACHED_KEY(type_lists, "[D.type]|[proc_ref]", D, proc_ref, post)
+/proc/type_list(datum/D, proc_ref, post) as /list
+	PROC_SLOT(post)
+	PROC_SLOT(proc_ref)
+	var/key = "[D.type]|[proc_ref]"
+	// The cache's store read directly (CACHED_KEY()'s fast path); a miss builds here, not through the cache's builder, so proc_ref and
+	// post reach build_type_list() as slots (a miss's arglist() would hide them from the analysis).
+	var/list/result = _scs_type_lists[key]
+	if(!result)
+		var/list/known = SHARED_CACHE(type_lists).recall(key)
+		result = known ? known[1] : SHARED_CACHE(type_lists).keep(key, build_type_list(D, proc_ref, post))
+#if (defined(UNIT_TESTS) && !defined(BENCHMARK)) || defined(SPACEMAN_DMM)
+	else
+		SHARED_CACHE(type_lists).guard_lookups++
+		SHARED_CACHE(type_lists).verify(key, result) // a test build checks every hit against the snapshot, as CACHED_KEY() does
+#endif
 #if defined(UNIT_TESTS) && !defined(BENCHMARK)
 	type_list_purity_check(D, proc_ref, result, post)
 #endif
 	return result
 
-/// Builder for type_lists. `post` (a global proc ref, optional) maps the built list once, before it
-/// is cached (capabilities are interned through it).
+/// Builds a type_lists entry (type_list() calls it on a miss). `post` (a global proc ref, optional) maps the built list once, before it
+/// is cached (capabilities are interned through it). Both are proc-ref slots: no guard.
+PROC_SUMMARY(/proc/build_type_list) // per-type declaration data, the same for every instance (type_list_purity_check() holds it): no entity state
 /proc/build_type_list(datum/D, proc_ref, post)
+	PROC_SLOT(post)
+	PROC_SLOT(proc_ref)
 	var/result
 	try
-		// A global builder takes the instance (caps_build(A)); a type proc is called on it.
-		result = IS_GLOBAL_PROC_REF(proc_ref) ? call(proc_ref)(D) : call(D, proc_ref)()
+		// A type proc is called on the instance; a global builder takes it (caps_build(A)). The receiver branch comes first: the slot row
+		// is made from it, and the global branch's argument joins it (gens/callable_procs.rs).
+		if(!IS_GLOBAL_PROC_REF(proc_ref))
+			result = PLANNED_CALL(D, proc_ref)()
+		else
+			result = PLANNED_CALL_GLOBAL(proc_ref)(D)
 	catch(var/exception/e)
 		// Surface it and don't cache an empty list: the next instance tries again (and fails loudly).
 		throw EXCEPTION("type_list: [D.type].[proc_ref] failed while building: [e] ([e.file]:[e.line])")
@@ -29,13 +48,12 @@
 		stack_trace("type_list: [D.type].[proc_ref] returned [result], not a list")
 		result = list(result)
 	if(post)
-		result = call(post)(result)
+		result = PLANNED_CALL_GLOBAL(post)(result)
 	return result
 
 /// The names of the vars of D's type that count toward its signature (saved vars, not "vars" or "tag"), built once per type: whether a
 /// var is saved depends on the type alone, so the per-var issaved() test need not run again for every datum signed.
-/proc/signature_vars_of(datum/D)
-	RETURN_TYPE(/list)
+/proc/signature_vars_of(datum/D) as /list
 	var/static/list/by_type = list()
 	var/list/names = by_type[D.type]
 	if(names)
@@ -53,7 +71,7 @@
  * lists (keys and values) and non-atom datums (their type and every saved var that differs from its
  * initial value; tmp vars are caches and don't count). Atoms are keyed by a never-reused uid.
  */
-/proc/datum_signature(value, depth = 0)
+/proc/datum_signature(value, depth = 0 as num)
 	if(isnull(value))
 		return "~"
 	if(isnum(value))
@@ -89,7 +107,7 @@
 		return "d[D.type]{[jointext(parts, ";")]}"
 	return "x[value]"
 
-DECLARE_SHARED_CACHE(type_lists, GLOBAL_PROC_REF(build_type_list), SC_NEVER)
+DECLARE_SHARED_CACHE(type_lists, null, SC_NEVER) // no builder: type_list() builds its own misses (build_type_list())
 
 /// "[type]|[proc]" -> the first instance's ref, until a second instance has been compared (then TRUE).
 GLOBAL_LIST_EMPTY(type_list_purity)

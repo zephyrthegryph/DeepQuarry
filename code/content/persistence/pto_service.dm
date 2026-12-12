@@ -16,7 +16,7 @@ SYSTEM_DEF(persist)
 
 /datum/system/persist/reactions()
 	. = ..()
-	. += every(15 MINUTES, PROC_REF(accrue_pto), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(15 MINUTES, PROC_REF(accrue_pto), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /datum/system/persist/proc/accrue_pto(dt)
 	var/done = update_department_hours(accrual_resuming)

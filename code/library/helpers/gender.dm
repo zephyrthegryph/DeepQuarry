@@ -1,4 +1,4 @@
-#define GET_TARGET_PRONOUN(target, pronoun, gender) call(target, ALL_PRONOUNS[pronoun])(gender)
+#define GET_TARGET_PRONOUN(target, pronoun, gender) call_named(target, ALL_PRONOUNS[pronoun], gender)
 
 // ATOM GENDER DEFAULTS
 // Only atoms (and clients, below) have pronouns. They are not /datum procs: BYOND keeps a proc-table slot for every inherited proc of every type,

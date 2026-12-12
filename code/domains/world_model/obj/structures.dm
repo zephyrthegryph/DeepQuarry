@@ -75,11 +75,11 @@ CAPABILITIES(/obj/structure)
 	return istype(S) && can_visually_connect_to(S) && S.can_visually_connect()
 
 /// adjacency() changed: the neighbours around it changed; it redraws against them.
-/obj/structure/proc/smooth_changed(mask)
+/obj/structure/proc/smooth_changed(mask as num)
 	smooth_mask = mask
 	update_connections()
 
-/obj/structure/proc/update_connections(propagate = 0)
+/obj/structure/proc/update_connections(propagate = 0 as num)
 	if(propagate)
 		adjacency_refresh(src, TRUE) // a change the index cannot see (a flip, a material): this structure and its neighbours look again
 	var/list/dirs = adjacency_mask_dirs(smooth_mask)

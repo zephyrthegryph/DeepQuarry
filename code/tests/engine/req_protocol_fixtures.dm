@@ -9,7 +9,7 @@ MSG_DEF_SELF(req_protocol/override, "The override wins.")
 
 
 CAPABILITIES(/obj/req_protocol_fixture)
-	op("boolean_when", menu(), label("Boolean condition"), when(PROC_REF(boolean_ready)), then(PROC_REF(commit)))
+	op("boolean_when", menu(), label("Boolean condition"), when_proc(PROC_REF(boolean_ready)), then(PROC_REF(commit)))
 	op("protocol", menu(), label("Protocol"), needs(req(PROC_REF(check_ready))), then(PROC_REF(commit)))
 	op("override", menu(), label("Override"), needs(req(PROC_REF(check_ready), because = MSG(req_protocol/override))), then(PROC_REF(commit)))
 	op("silent", menu(), label("Silent"), needs(req(PROC_REF(check_ready), because = "")), then(PROC_REF(commit)))

@@ -20,12 +20,14 @@
 	park_after = LIFE_PARK_AFTER
 	min_relevance = RELEVANCE_NEAR
 	wake_keys = LIFE_WAKE_KEYS
-	table_proc = TYPE_PROC_REF(/mob/living, life_steps)
 	frame_type = /datum/seq_frame/life
 	profile_stride = LIFE_PROFILE_STRIDE
 	admit_guard = TRUE
-	// Steps are called through the generated switch in life_dispatch.dm, not by name.
-	typed_dispatch = TRUE
+	// Steps are called through the switch analyze gen writes (code/engine/_generated/life_dispatch.dm), not by name.
+
+/// The mob's own Life table: its type's life_steps().
+/datum/sequence/life/entity_steps(mob/living/L)
+	return L.life_steps()
 
 /// A suspended mob (absorbed prey, a body kept for reforming) runs no frame until it is resumed.
 /datum/sequence/life/admit(mob/living/L)
@@ -52,9 +54,8 @@
 	)
 
 /// The Life steps of this mob type: seq_step()s (life_steps.dm). Built once per type, body plan and contributors.
-/mob/living/proc/life_steps()
+/mob/living/proc/life_steps() as /list
 	SHOULD_CALL_PARENT(TRUE)
-	RETURN_TYPE(/list)
 	return list()
 
 /// Life tables read the body plan (physiology), which set_species() can swap: recompose_life() after a swap.

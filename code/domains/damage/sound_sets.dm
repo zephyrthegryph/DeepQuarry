@@ -11,7 +11,7 @@
 	var/extrarange = 0 as num
 	var/falloff = null
 
-/datum/sound_set/New(id, list/files, volume = 50, vary = FALSE, extrarange = 0, falloff = null)
+/datum/sound_set/New(id, list/files, volume = 50 as num, vary = FALSE as num, extrarange = 0 as num, falloff = null)
 	src.id = id
 	src.files = files
 	src.volume = volume
@@ -39,7 +39,7 @@
  * vary / extrarange / falloff default to the set's values when left null.
  * The remaining arguments pass straight to playsound().
  */
-/proc/play_sfx(atom/source, id, volume_mult = 1, volume = null, vary = null, extrarange = null, falloff = null, is_global = FALSE, frequency = null, channel = 0, pressure_affected = TRUE, ignore_walls = TRUE, preference = null, volume_channel = null)
+/proc/play_sfx(atom/source, id, volume_mult = 1 as num, volume = null, vary = null, extrarange = null, falloff = null, is_global = FALSE as num, frequency = null, channel = 0 as num, pressure_affected = TRUE as num, ignore_walls = TRUE as num, preference = null, volume_channel = null)
 	var/datum/sound_set/set_row = sound_set(id)
 	if(!set_row)
 		CRASH("play_sfx: unknown sound set '[id]'")

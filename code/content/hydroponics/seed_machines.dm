@@ -11,7 +11,7 @@
 CAPABILITIES(/obj/item/disk/botany)
 	owns_many(nameof(genes))
 	rolls(ROLL_PIXEL, PIXEL_JITTER(5))
-	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to wipe the disk?", "title" = "Xenobotany Data", "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "wipe", when = PROC_REF(has_genes)), then(PROC_REF(interaction_self)))
+	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to wipe the disk?", "title" = "Xenobotany Data", "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "wipe", when_proc = PROC_REF(has_genes)), then(PROC_REF(interaction_self)))
 
 /// A disk with gene data asks before it is wiped.
 /obj/item/disk/botany/proc/has_genes(datum/act/op/A)

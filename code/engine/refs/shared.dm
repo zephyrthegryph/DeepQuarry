@@ -1,22 +1,21 @@
 // Shared (doc/rewrite/ownership.md §2): immortal registry singletons and DEFs.
 //
-// REGISTRY_TYPE(path, getter) replaces the fiat the static type list list: membership is proven at
+// REGISTRY_TYPE(path, getter) (getter: a global proc's bare name) replaces the fiat the static type list list: membership is proven at
 // runtime by the getter, which returns the registered instance D stands for. The registry
 // declarations themselves live next to each registry (grep REGISTRY_TYPE); the ones for types
 // with no better home are in registry_types.dm.
 
-/// REGISTRY_TYPE(PATH, GETTER): the getter proc path for this type's registry, or null.
-/datum/proc/registry_getter()
+/// REGISTRY_TYPE(PATH, GETTER): the registered instance this datum stands for (its registry's getter, called directly), or null for a
+/// type that is no registry's.
+/datum/proc/registry_instance()
 	return null
 
 /// TRUE when `D` is the registered instance of its registry: shared, immortal, never tracked.
 /proc/is_registered(datum/D)
 	if(!isdatum(D))
 		return FALSE
-	var/getter = D.registry_getter()
-	if(isnull(getter))
-		return FALSE
-	return call(getter)(D) == D
+	var/datum/registered = D.registry_instance()
+	return !isnull(registered) && registered == D
 
 /// Points holder.var_name at a registered instance (or null). Asserts registration.
 /proc/shared_set(datum/holder, var_name, datum/value)
@@ -56,12 +55,15 @@
 		return "[V.type]@[ref(V)]"
 	return "[value]"
 
-/// Every registered instance of every enumerable registry (GLOB.registry_enum_procs,
-/// registry_types.dm).
+/// The enumerable registries' instance lists, for the DEF freeze: each a list (or assoc) of registered instances whose vars must not change
+/// after boot. The engine knows none; the library's registries answer (code/library/ownership/registry_types.dm).
+/datum/controller/global_vars/proc/registry_enumerations()
+	return list()
+
+/// Every registered instance of every enumerable registry (GLOB.registry_enumerations()).
 /proc/def_freeze_instances()
 	. = list()
-	for(var/enum_proc in GLOB.registry_enum_procs)
-		var/list/instances = call(enum_proc)()
+	for(var/list/instances as anything in GLOB.registry_enumerations())
 		for(var/key in instances)
 			var/datum/D = isdatum(key) ? key : instances[key]
 			if(isdatum(D))

@@ -21,7 +21,7 @@
 /// Regrows spikes every 2 s while short of them; full, the gate keeps it idle.
 CAPABILITIES(/obj/item/gun/launcher/spikethrower)
 	setup(PROC_REF(start_regeneration_cooldown))
-	every(2 SECONDS, then(PROC_REF(spikethrower_step)), when = PROC_REF(spikes_short))
+	every(2 SECONDS, then(PROC_REF(spikethrower_step)), when_proc = PROC_REF(spikes_short))
 
 /// Short of spikes.
 /obj/item/gun/launcher/spikethrower/proc/spikes_short(datum/act/A)

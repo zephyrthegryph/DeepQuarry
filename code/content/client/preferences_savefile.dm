@@ -1,7 +1,7 @@
 // savefile is single-version on this fork. No legacy migrations carried over.
 #define SAVEFILE_VERSION_MAX	1
 
-/datum/preferences/proc/save_data_needs_update(list/save_data)
+/datum/preferences/proc/save_data_needs_update(list/save_data) as num
 	// null OR empty tree = fresh savefile / new char; anything else with the current
 	// version = fine; anything else = stale, wipe it.
 	// A brand-new /datum/json_savefile has a non-null but EMPTY tree, and an empty list is

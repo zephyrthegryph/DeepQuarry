@@ -52,7 +52,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 			needs(req(CAP_PROC(beside)), req(CAP_PROC(idle)), req(CAP_PROC(drop_direction))),
 			then(CAP_PROC(drop_pointed))),
 		// an item used on it goes to its store (sheets, a sheet snatcher, a multitool linking an ore silo), through the store's own use gate
-		op("store", item(/obj/item), label("Put it in"), priority(OP_PRIORITY_DEFAULT + 1), when(CAP_PROC(store_reachable)), then(CAP_PROC(store_used))),
+		op("store", item(/obj/item), label("Put it in"), priority(OP_PRIORITY_DEFAULT + 1), when_proc(CAP_PROC(store_reachable)), then(CAP_PROC(store_used))),
 		examine_line(CAP_PROC(cost_text)),
 		examine_line(CAP_PROC(drop_text)))
 	if(resets)
@@ -87,7 +87,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 /// The machine knows the design (its holder proc says so).
 /datum/capability/lib/fabricator/proc/design_known(datum/act/op/A)
 	var/datum/design_techweb/D = asked_design(A)
-	return (D && (!knows || call(A.holder, knows)(D))) ? null : /datum/msg/fabricator/unknown_design
+	return (D && (!knows || call_named(A.holder, knows, D))) ? null : /datum/msg/fabricator/unknown_design
 
 /// It has the manipulators for it: a design of a build type the machine has (one that names none fits anything).
 /datum/capability/lib/fabricator/proc/design_fits(datum/act/op/A)
@@ -139,7 +139,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	return isnum(value) ? max(value, 0) : 1
 
 /// The run begins: the first item comes after one build time.
-/datum/capability/lib/fabricator/proc/run_started(datum/act/op/A, design_id, count, slots)
+/datum/capability/lib/fabricator/proc/run_started(datum/act/op/A, design_id, count, slots) as num
 	var/obj/machinery/M = A.holder
 	var/datum/design_techweb/D = asked_design(A)
 	var/datum/fab_run/run = new
@@ -148,7 +148,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	run.chosen = chosen_of(A)
 	run.needed = needed_of(D, run.chosen)
 	run.coefficient = coefficient_of(M, D)
-	run.build_time = build_time ? call(M, build_time)(D) : D.construction_time
+	run.build_time = build_time ? call_named(M, build_time, D) : D.construction_time
 	var/charge = 0
 	for(var/datum/material/mat as anything in run.needed)
 		charge += run.needed[mat]
@@ -291,7 +291,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	var/atom/movable/M = A.holder
 	return get_dir(M, get_turf(A.target)) ? null : /datum/msg/fabricator/drop_here_only
 
-/datum/capability/lib/fabricator/proc/drop_pointed(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/drop_pointed(datum/act/op/A) as num
 	var/atom/movable/M = A.holder
 	var/direction = get_dir(M, get_turf(A.target))
 	if(!direction)
@@ -301,7 +301,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	return OP_OK
 
 /// Alt-click: it drops on its own tile again.
-/datum/capability/lib/fabricator/proc/drop_forgotten(datum/act/op/A)
+/datum/capability/lib/fabricator/proc/drop_forgotten(datum/act/op/A) as num
 	var/atom/movable/M = A.holder
 	op_write_key(M, drop, 0)
 	M.balloon_alert(A.actor, "drop direction reset")
@@ -342,7 +342,7 @@ cap_keys(CAP_FABRICATOR, PRINTING = MSG(fabricator/idle))
 	return ROUND_UP((amount / MAX_STACK_SIZE) * 0.4 * active_power_draw_of_type(M.type))
 
 /// Sheets of the material come out onto the machine's tile.
-/datum/capability/lib/fabricator/proc/sheets_ejected(datum/act/op/A, id, amount)
+/datum/capability/lib/fabricator/proc/sheets_ejected(datum/act/op/A, id, amount) as num
 	var/obj/machinery/M = A.holder
 	var/datum/material/mat = fabricator_material(id)
 	// insertion takes 40% of the base power per full stack, and so does taking sheets back out (the base power: better parts draw more for nothing)
@@ -418,6 +418,6 @@ MSG_DEF_SELF(stage/board_machine/built, "It is assembled.")
 		dismantle(tool(TOOL_CROWBAR), wait(0), then(TYPE_PROC_REF(/obj/machinery, dismantled_into_frame))))
 
 /// The crowbar's work: the frame, the board and the parts stand where the machine stood (it is gone after this).
-/obj/machinery/proc/dismantled_into_frame(datum/act/op/A)
+/obj/machinery/proc/dismantled_into_frame(datum/act/op/A) as num
 	dismantle()
 	return OP_OK

@@ -88,7 +88,7 @@ CAPABILITIES(/datum/system/pathing)
 
 /// Waits for the search mutex. Returns FALSE if it is still held after `timeout`. pathfinding_blocked
 /// counts the callers waiting here; the only exit from this proc is the bottom, so it is always put back.
-/datum/system/pathing/proc/wait_for_mutex(datum/pathfinding/waiter, timeout = PATHFINDER_TIMEOUT)
+/datum/system/pathing/proc/wait_for_mutex(datum/pathfinding/waiter, timeout = PATHFINDER_TIMEOUT) as num
 	++pathfinding_blocked
 	// Many waiters back off further, so a pile-up does not turn into a stoplag storm.
 	var/backoff = pathfinding_blocked < 10 ? 1 : 3

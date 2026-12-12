@@ -71,7 +71,7 @@ CAPABILITIES(/datum/event/ray_migration)
 		i++
 
 // Spawn a single ray at given location.
-/datum/event/ray_migration/proc/spawn_one_ray(loc)
+/datum/event/ray_migration/proc/spawn_one_ray(loc) as /mob/living/simple_mob/animal
 	var/mob/living/simple_mob/animal/M = new /mob/living/simple_mob/animal/space/ray(loc)
 	observe(M, /datum/notice/qdeleting, src, then(PROC_REF(on_ray_destruction)))
 	rel_add(src, nameof(spawned_ray), M)

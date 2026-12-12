@@ -11,9 +11,13 @@
 // it wins. The system forms of every() (a /datum/system's work items, code/engine/actions/reactions.dm) keep their own shape.
 
 /// every(interval, then(...) | parts..., when = cond, phase =, lane =, members =): one entry. `interval` is deciseconds of the holder's clock, or a PROC_REF of a holder proc
-/// x(datum/act/A) answering them, asked again before every run (a flicker that waits a random while). The system form every(interval, PROC_REF(x), ...)
-/// is reactions.dm's and never reaches here.
-/proc/every_entry(interval, p1, p2, p3, p4, when = null, members = null, phase = null, lane = null)
+/// x(datum/act/A) answering them, asked again before every run (a flicker that waits a random while). It takes parts only: a system's kernel work
+/// item (handler(dt), STEP_YIELD, budget, `after` edges) is work_every(interval, PROC_REF(x), ...) in its reactions() (reactions.dm), a different engine.
+/proc/every(interval, p1, p2, p3, p4, when = null, members = null, phase = null, lane = null, when_proc = null)
+	PROC_SLOT(when_proc)
+	if(!istype(p1, /datum/entry) && !islist(p1))
+		declare_report("every(): give it parts (every(interval, then(PROC_REF(x)))), got [isnull(p1) ? "null" : "[p1]"]; a system's kernel work item is work_every(interval, PROC_REF(x), ...)")
+		return null
 	if(!(istext(interval) && length(interval)) && (!isnum(interval) || interval <= 0))
 		declare_report("every(): the interval must be a positive number of deciseconds or a PROC_REF, got [isnull(interval) ? "null" : "[interval]"]")
 		return null
@@ -23,7 +27,7 @@
 	if(!isnull(lane) && !(lane in list(LANE_URGENT, LANE_SIMULATION, LANE_DERIVED, LANE_PRESENTATION, LANE_BACKGROUND, LANE_WORLD)))
 		declare_report("every(): lane [lane] is not a kernel lane")
 		return null
-	return entry_make(ENTRY_EVERY, null, list("interval" = interval, "when" = when, "members" = members, "phase" = phase, "lane" = lane), entry_flatten(list(p1, p2, p3, p4)))
+	return entry_make(ENTRY_EVERY, null, list("interval" = interval, "when" = cond_with_proc(when, when_proc), "members" = members, "phase" = phase, "lane" = lane), entry_flatten(list(p1, p2, p3, p4)))
 
 /datum/entry_engine/every
 	kind = ENTRY_EVERY
@@ -66,7 +70,7 @@ PROC_SUMMARY(/proc/every_interval) // vars[] / call() dispatcher: the walk canno
 	var/datum/act/timer/T = every_context(holder, A, A ? A.source : holder, 0)
 	var/answer = 1 SECOND
 	try
-		answer = call(holder, interval)(T)
+		answer = call_named(holder, interval, T)
 	catch(var/exception/fault)
 		report_caught_exception(fault, "every() interval [interval] on [holder.type]; re-armed on the fallback")
 		answer = 1 SECOND
@@ -106,7 +110,7 @@ GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
 	after(holder, every_interval(holder, E, A), GLOBAL_PROC_REF(activation_every_fire), key = activation_every_key(A, E), with = list(A, E), keeps_dead = TRUE)
 
 /// One run of an every(): the handler (unless the activation is shadowed or its when fails), then the next arming unless the handler ended the activation.
-/proc/activation_every_fire(datum/activation/A, datum/entry/E, dispatched = FALSE)
+/proc/activation_every_fire(datum/activation/A, datum/entry/E, dispatched = FALSE as num)
 	if(!A || !E || A.dead)
 		return
 	var/datum/holder = A.holder()
@@ -258,7 +262,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	phase -= round(phase)
 	return max(1 TICKS, round(interval * (TYPE_EVERY_PHASE_FLOOR + (1 - TYPE_EVERY_PHASE_FLOOR) * phase), 1 TICKS))
 
-/proc/type_every_schedule(datum/holder, datum/centry/C, index, phased = FALSE)
+/proc/type_every_schedule(datum/holder, datum/centry/C, index, phased = FALSE as num)
 	var/datum/entry/E = C.item
 	var/delay = every_interval(holder, E)
 	if(phased)
@@ -370,7 +374,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	return known
 
 /// One run of a type-level every(): the handler unless the gate fails, then the next arming. A parkable every() whose gate fails parks instead of re-arming.
-/proc/type_every_fire(datum/holder, datum/centry/C, index, dispatched = FALSE)
+/proc/type_every_fire(datum/holder, datum/centry/C, index, dispatched = FALSE as num)
 	if(!holder || QDELETED(holder) || !C)
 		return
 	var/datum/entry/E = C.item

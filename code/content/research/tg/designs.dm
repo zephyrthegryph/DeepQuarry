@@ -271,7 +271,7 @@ other types of metals and chemistry for reagents).
 // The techweb nodes that unlock this design: frozen definitions.
 
 /// Designs are immutable round definitions in SSresearch.techweb_designs: shared.
-REGISTRY_TYPE(/datum/design_techweb, GLOBAL_PROC_REF(registry_design_techweb))
+REGISTRY_TYPE(/datum/design_techweb, registry_design_techweb)
 
 /// The registered design D stands for (D itself when it is the table's entry for its id).
 /proc/registry_design_techweb(datum/design_techweb/D)

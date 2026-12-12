@@ -26,8 +26,7 @@
 
 /// The entry of `kind` with these arguments: the one shared instance for the signature. `args` is an assoc list; entries that
 /// appear among its values or in `children` count by their own signature.
-/proc/entry_make(kind, key, list/args, list/children)
-	RETURN_TYPE(/datum/entry)
+/proc/entry_make(kind, key, list/args, list/children) as /datum/entry
 	var/static/list/interned = list()
 	var/sig = entry_signature(kind, key, args, children)
 	var/datum/entry/known = interned[sig]
@@ -146,7 +145,7 @@
 /// `unindexed = TRUE`: the write skips the target's reverse index, so the target cannot find this holder: rel_sources() and hops do not see it, and nothing clears
 /// the var when the target dies. Only for a link whose target clears it itself (rel_clear() in its on_destroy) and that no reactive read hops over; rel_names() still answers.
 /// The constructor arguments and early/starts_after phases are the same as owns_one().
-/proc/ref_one(var_name, type = null, on_other_deleted = OTHER_CLEAR, on_unlink = null, by = null, key = null, target_key = null, starts = null, starts_args = null, early = FALSE, starts_after = null, weak = FALSE, unindexed = FALSE)
+/proc/ref_one(var_name, type = null, on_other_deleted = OTHER_CLEAR, on_unlink = null, by = null, key = null, target_key = null, starts = null, starts_args = null, early = FALSE as num, starts_after = null, weak = FALSE as num, unindexed = FALSE as num)
 	ref_weak_check("ref_one", var_name, weak, on_other_deleted, on_unlink, by)
 	if(unindexed && (weak || on_other_deleted != OTHER_CLEAR || on_unlink || by))
 		declare_report("ref_one(\"[var_name]\", unindexed = TRUE): nothing finds the holder from the target, so weak, on_other_deleted, on_unlink and by cannot go with it")
@@ -155,7 +154,7 @@
 		return null
 	return entry_make(ENTRY_REF_ONE, key, list("var" = var_name, "type" = type, "on_other_deleted" = on_other_deleted, "on_unlink" = on_unlink, "by" = by, "target_key" = target_key, "starts" = starts, "starts_args" = starts_args, "early" = !!early, "starts_after" = starts_after, "weak" = !!weak, "unindexed" = !!unindexed))
 
-/proc/ref_many(var_name, type = null, on_other_deleted = OTHER_CLEAR, on_unlink = null, by = null, key = null, target_key = null, weak = FALSE)
+/proc/ref_many(var_name, type = null, on_other_deleted = OTHER_CLEAR, on_unlink = null, by = null, key = null, target_key = null, weak = FALSE as num)
 	ref_weak_check("ref_many", var_name, weak, on_other_deleted, on_unlink, by)
 	return entry_make(ENTRY_REF_MANY, key, list("var" = var_name, "type" = type, "on_other_deleted" = on_other_deleted, "on_unlink" = on_unlink, "by" = by, "target_key" = target_key, "weak" = !!weak))
 
@@ -177,24 +176,26 @@
 /// call: `burn_of(A).set_fuel(5)`. It is owned, so it dies with its holder. Needs the type (`owns_one(nameof(burn), /datum/burn_state, lazy = TRUE)`) and no starts.
 /// early = TRUE builds the occupant before the holder's Initialize() chain runs (phase 0 of the init contract, final_api.html section 6): a body
 /// part the type's own code before `..()` reads (an AI's radio). It cannot read rolls(), which run at the root of the chain.
-/proc/owns_one(var_name, type = null, starts = null, starts_args = null, on_destroy = ON_DESTROY_DELETE, copy_on_write = FALSE, key = null, only_if = null, otherwise = ON_DESTROY_DELETE, successor = null, successor_var = null, starts_set = null, on_lost = null, starts_after = null, early = FALSE, lazy = FALSE)
+/proc/owns_one(var_name, type = null, starts = null, starts_args = null, on_destroy = ON_DESTROY_DELETE, copy_on_write = FALSE as num, key = null, only_if = null, otherwise = ON_DESTROY_DELETE, successor = null, successor_var = null, starts_set = null, on_lost = null, starts_after = null, early = FALSE as num, lazy = FALSE as num)
 	if(lazy && (isnull(type) || !isnull(starts) || copy_on_write))
 		declare_report("owns_one(\"[var_name]\", lazy = TRUE): needs the state type and takes no starts and no copy_on_write")
 	return entry_make(ENTRY_OWNS_ONE, key, list("var" = var_name, "type" = type, "starts" = starts, "starts_args" = starts_args, "on_destroy" = on_destroy, "copy_on_write" = copy_on_write, "only_if" = only_if, "otherwise" = otherwise, "successor" = successor, "successor_var" = successor_var, "starts_set" = starts_set, "on_lost" = on_lost, "starts_after" = starts_after, "early" = !!early, "lazy" = !!lazy))
 
 /// A screen element of the client HUD (/datum/hud): the hud owns it, so it goes when the hud does (the mob drops its hud on logout and builds a
-/// new one on login). `when = PROC_REF(x)` builds the element with the hud whenever x() on the hud is true; without it, the mob's
+/// new one on login). `when_proc = PROC_REF(x)` builds the element with the hud whenever x() on the hud is true; without it, the mob's
 /// create_mob_hud() builds it. `owned = FALSE` for an element that a hud screen list (adding, other, extra_screens) already owns: the var
 /// only points at it. Read an element through hud_of(M)?.x; a mob with no client has no hud.
-/proc/hud_element(var_name, type, when = null, owned = TRUE)
+/proc/hud_element(var_name, type, when = null, owned = TRUE as num, when_proc = null)
+	PROC_SLOT(when_proc)
 	if(!owned)
 		return ref_one(var_name, type)
+	when = cond_with_proc(when, when_proc)
 	if(isnull(when))
 		return owns_one(var_name, type)
 	return owns_one(var_name, type, starts = call(/proc/when)(when, type), starts_args = NO_LOC)
 
 /// `count =` makes that many of `starts` (or of `type` when starts is left out): owns_many(nameof(cells), /obj/item/cell, count = 2).
-/proc/owns_many(var_name, type = null, starts = null, starts_args = null, on_destroy = ON_DESTROY_DELETE, copy_on_write = FALSE, key = null, count = null, only_if = null, otherwise = ON_DESTROY_DELETE, successor = null, successor_var = null, starts_set = null, on_lost = null, starts_after = null, early = FALSE)
+/proc/owns_many(var_name, type = null, starts = null, starts_args = null, on_destroy = ON_DESTROY_DELETE, copy_on_write = FALSE as num, key = null, count = null, only_if = null, otherwise = ON_DESTROY_DELETE, successor = null, successor_var = null, starts_set = null, on_lost = null, starts_after = null, early = FALSE as num)
 	if(!isnull(count))
 		var/made = isnull(starts) ? type : starts
 		if(ispath(made))
@@ -206,7 +207,7 @@
 
 /// link_pair(/type::var, /type::var): the macro of code/defines/engine/declare/declare.dm passes each end as the text it was written as.
 /// `a_many` / `b_many` say an end is a list var (DM has no way to read a var's declared type; the generator will derive it).
-/proc/entry_link(a_text, b_text, hot = FALSE, a_many = FALSE, b_many = FALSE, key = null, a_on_other_deleted = OTHER_CLEAR, b_on_other_deleted = OTHER_CLEAR, a_on_unlink = null, b_on_unlink = null, sparse = FALSE, holds_while = null, a_contributes = null, b_contributes = null, conflict = REPLACE)
+/proc/entry_link(a_text, b_text, hot = FALSE as num, a_many = FALSE as num, b_many = FALSE as num, key = null, a_on_other_deleted = OTHER_CLEAR, b_on_other_deleted = OTHER_CLEAR, a_on_unlink = null, b_on_unlink = null, sparse = FALSE as num, holds_while = null, a_contributes = null, b_contributes = null, conflict = REPLACE)
 	var/list/a = link_end(a_text)
 	var/list/b = link_end(b_text)
 	if(!sparse && (holds_while || a_contributes || b_contributes))
@@ -226,7 +227,7 @@
 /// BYOND reserved word). Only a declaration: `analyze gen declare` rewrites it to entry_link() with each end as text, so this proc is never
 /// called; it exists so the compiler and DreamChecker check the entry's name and named arguments inside a CAPABILITIES block.
 /// A sparse pair (code/engine/declare/link_state.dm) writes its ends as LINK_END(/type, KEY): the ends live in the holders' engine records, not in vars.
-/proc/links(a_end, b_end, hot = FALSE, a_many = FALSE, b_many = FALSE, key = null, a_on_other_deleted = OTHER_CLEAR, b_on_other_deleted = OTHER_CLEAR, a_on_unlink = null, b_on_unlink = null, sparse = FALSE, holds_while = null, a_contributes = null, b_contributes = null, conflict = REPLACE)
+/proc/links(a_end, b_end, hot = FALSE as num, a_many = FALSE as num, b_many = FALSE as num, key = null, a_on_other_deleted = OTHER_CLEAR, b_on_other_deleted = OTHER_CLEAR, a_on_unlink = null, b_on_unlink = null, sparse = FALSE as num, holds_while = null, a_contributes = null, b_contributes = null, conflict = REPLACE)
 	CRASH("links() is a declaration entry read by analyze gen declare; it is never called")
 
 /// "/obj/machinery/power/apc::hacker" -> list(path, "hacker"). The one place a type path is parsed from text: the macro cannot
@@ -240,7 +241,7 @@
 
 /// A slot: an object that lives inside the holder (section 6). Backed by the containment ledger; the entry is the declaration the
 /// ledger, the reach gate and the state-graph's SLOT_CONSTRUCTION read.
-/proc/slot(slot_id, accepts = null, capacity = null, exposure = null, at = null, on_destroy = null, starts = null, starts_args = null, key = null, unit = null, quantity = FALSE, fits = null, replace = null, replace_by = null)
+/proc/slot(slot_id, accepts = null, capacity = null, exposure = null, at = null, on_destroy = null, starts = null, starts_args = null, key = null, unit = null, quantity = FALSE as num, fits = null, replace = null, replace_by = null)
 	return entry_make(ENTRY_SLOT, key, list("id" = slot_id, "accepts" = accepts, "capacity" = capacity, "exposure" = exposure, "at" = at, "on_destroy" = on_destroy, "starts" = starts, "starts_args" = starts_args, "unit" = unit, "quantity" = quantity, "fits" = fits, "replace" = replace, "replace_by" = replace_by))
 
 // DM gives a proc named arguments only when it declares them, so a constructor that takes entries and then options (`when(cond, a, b, reads =
@@ -250,10 +251,16 @@
 #define ENTRY_SLOT_LIST list(p1, p2, p3, p4, p5, p6)
 
 /// Entries that exist while a condition holds (an activation whose scope is the condition and whose source is the holder's type).
-/// `cond` is a condition as section 5 lists them: nameof(v), a stat or cap key id, not()/all_of()/any_of() of those, or a PROC_REF.
-/// `reads` is the var names a PROC_REF condition reads, written by hand until E5's generated reads replace it.
+/// `cond` is a condition as section 5 lists them: nameof(v), a stat or cap key id, not()/all_of()/any_of() of those, or a proc leaf proc_value(PROC_REF(x)) (a lone proc is when_proc() below).
+/// `reads` is the var names a proc condition reads, written by hand until E5's generated reads replace it.
 /proc/when(cond, ENTRY_SLOTS, list/reads = null)
 	return entry_make(ENTRY_WHEN, null, list("cond" = cond, "reads" = reads), entry_flatten(ENTRY_SLOT_LIST))
+
+/// when() whose condition is a proc of the holder: when_proc(PROC_REF(x), ...) (x(datum/act/A) returns TRUE or FALSE; CAP_PROC(x) runs on the
+/// capability). The condition is kept as proc_value(x), so a text condition of when() is always a var.
+/proc/when_proc(handler, ENTRY_SLOTS, list/reads = null)
+	PROC_SLOT(handler)
+	return entry_make(ENTRY_WHEN, null, list("cond" = proc_value(handler), "reads" = reads), entry_flatten(ENTRY_SLOT_LIST))
 
 /// extend(key | CAP_X | TAG_X | /datum/act/x, parts...): changes what the type inherits. `parts` are opaque to E1: the engine that owns
 /// the addressed thing reads them (E2 for an op key, E4 for an act). drop = "id" relaxes a named requirement.

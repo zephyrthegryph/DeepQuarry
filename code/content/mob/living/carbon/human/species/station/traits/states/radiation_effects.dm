@@ -345,8 +345,7 @@ CAPABILITIES(/datum/trait_state/radiation_effects)
 		return TRUE
 	return HOOK_DECLINE
 
-/mob/living/proc/get_radiation_state()
-	RETURN_TYPE(/datum/trait_state/radiation_effects)
+/mob/living/proc/get_radiation_state() as /datum/trait_state/radiation_effects
 	return get_trait_state(/datum/trait_state/radiation_effects)
 
 //Subtypes
@@ -391,5 +390,7 @@ CAPABILITIES(/datum/trait_state/radiation_effects)
 
 /// Trait system: radiation glow.
 /// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
-/datum/trait_state/radiation_effects/life_steps()
+/datum/trait_state/radiation_effects/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_radiation_glow"))

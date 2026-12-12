@@ -141,15 +141,23 @@
 /// Tunnels toward destination a tile per tunnel_tile_speed, then calls
 /// then_proc(result, extra...): FALSE if stopped, null if the run ended.
 /mob/living/simple_mob/animal/giant_spider/tunneler/proc/handle_tunnel(turf/destination, then_proc, list/extra)
+	PROC_SLOT(then_proc)
 	tunnel_step(destination, get_dist(src, destination), then_proc, extra)
 
 /mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_finish(result, then_proc, list/extra)
+	PROC_SLOT(then_proc)
 	var/list/call_args = list(result)
 	if(extra)
 		call_args += extra
-	call(src, then_proc)(arglist(call_args))
+	tunnel_call(then_proc, call_args)
+
+/// Runs the tunnel's continuation `then_proc` (a proc of src) with `call_args`.
+/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_call(then_proc, list/call_args)
+	PROC_SLOT(then_proc)
+	PLANNED_CALL(src, then_proc)(arglist(call_args))
 
 /mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_step(turf/destination, steps_left, then_proc, list/extra)
+	PROC_SLOT(then_proc)
 	if(steps_left <= 0)
 		tunnel_finish(null, then_proc, extra)
 		return
@@ -188,6 +196,7 @@
 	after(src, tunnel_tile_speed, PROC_REF(tunnel_step_check), with = list(destination, steps_left - 1, last_loc, then_proc, extra))
 
 /mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_step_check(turf/destination, steps_left, last_loc, then_proc, list/extra)
+	PROC_SLOT(then_proc)
 	if(!destination)
 		tunnel_finish(FALSE, then_proc, extra)
 		return

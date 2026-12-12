@@ -61,7 +61,7 @@ CAPABILITIES(/obj/item/reagent_containers/blood)
 	setup(PROC_REF(remember_base_text))
 	setup(PROC_REF(label_stock_blood))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_FOOD, pickup = SFX_ITEMS_PICKUP_FOOD))
-	configure(reagents(starts_from = list(nameof(reag_id) = PROC_REF(stock_blood_units)), data = list(nameof(reag_id) = PROC_REF(stock_blood_data))))
+	configure(reagents(starts_from = list(nameof(reag_id) = proc_value(PROC_REF(stock_blood_units))), data = list(nameof(reag_id) = proc_value(PROC_REF(stock_blood_data)))))
 	reagent_container(
 		volume = nameof(volume),
 		needle = TRUE,

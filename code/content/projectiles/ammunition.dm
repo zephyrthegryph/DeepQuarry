@@ -176,7 +176,7 @@ CAPABILITIES(/obj/item/ammo_magazine)
 	op("empty", in_hand(), label("Empty"), then(PROC_REF(magazine_interaction_self)))
 	op("hand", hand(), ungated(), label("Use"), then(PROC_REF(magazine_interaction_hand)))
 	// Mass reloading: one matching shell from the floor into the box every half second.
-	op("collect_shells", ai(), takes("floor"), wait(0.5 SECONDS, repeats = PROC_REF(collect_more), after_step = PROC_REF(shell_collected)), on_interrupt(PROC_REF(collect_ended)), then(PROC_REF(collect_ended)))
+	op("collect_shells", ai(), takes("floor"), wait(0.5 SECONDS, repeats = proc_value(PROC_REF(collect_more)), after_step = PROC_REF(shell_collected)), on_interrupt(PROC_REF(collect_ended)), then(PROC_REF(collect_ended)))
 
 /// The construction material a lathe forged the magazine from (its constructor param), or null.
 /obj/item/ammo_magazine/var/forge_material

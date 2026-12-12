@@ -24,11 +24,11 @@
 	var/tmp/datum/generated_station_materialization/materialization
 	/// Runs every phase at once (materialize()), or as lane work (materialize_async()).
 	var/now = TRUE as num
-	/// The materializer's phases, the one running and where it resumes.
-	var/list/phases
+	/// The materializer's phase running (run_phase()) and where it resumes.
 	var/phase_index = 1 as num
-	var/phase_cursor
+	var/phase_cursor //: num|text|null
 	/// materialize_async(): at the end, after(then_owner, 0, then, with = then_with + the materialization (or null)) runs; the caller made it.
+	/// A proc-ref slot field (execute_async()'s slot).
 	var/then
 	var/datum/then_owner
 	var/list/then_with
@@ -87,6 +87,7 @@ CAPABILITIES(/datum/generated_station_materialization_job)
 
 /// Materializes as lane work; then, owner and with are run with the materialization (or null) as after() does.
 /datum/generated_station_materialization_job/proc/execute_async(datum/generated_station_spec/spec, z_level, origin_x, origin_y, new_then, datum/new_then_owner, list/new_then_with)
+	PROC_SLOT(new_then)
 	now = FALSE
 	then = new_then
 	if(new_then_owner)
@@ -104,7 +105,6 @@ CAPABILITIES(/datum/generated_station_materialization_job)
 	peak_tick_usage = 0
 	rustg_time_reset(timer_id)
 	last_checkpoint_microseconds = 0
-	phases = TYPE_TABLE_GET(materializer(), materialize_phases)
 	if(!materializer().prepare_materialization(spec, z_level, origin_x, origin_y, src))
 		failed = TRUE
 		return FALSE
@@ -117,8 +117,7 @@ CAPABILITIES(/datum/generated_station_materialization_job)
 		// A slice's budget counts from its own start, not across the ticks between slices.
 		rustg_time_reset(timer_id)
 		last_checkpoint_microseconds = 0
-	var/phase = phases[phase_index]
-	var/resume = call(materializer(), phase)(phase_cursor)
+	var/resume = materializer().run_phase(phase_index, phase_cursor)
 	if(resume == GENERATED_STATION_PHASE_FAILED)
 		failed = TRUE
 		return null
@@ -127,9 +126,9 @@ CAPABILITIES(/datum/generated_station_materialization_job)
 		return phase_index
 	phase_cursor = null
 	phase_index++
-	return phase_index <= length(phases) ? phase_index : null
+	return phase_index <= GENERATED_STATION_PHASE_COUNT ? phase_index : null
 
-/datum/generated_station_materialization_job/proc/end_run()
+/datum/generated_station_materialization_job/proc/end_run() as /datum/generated_station_materialization
 	finished_at = REALTIMEOFDAY
 	if(failed || !materializer().result)
 		failed = TRUE
@@ -147,12 +146,10 @@ CAPABILITIES(/datum/generated_station_materialization_job)
 /datum/generated_station_materialization_job/proc/finish_async()
 	var/datum/generated_station_materialization/result = end_run()
 	materializer().record_job_telemetry(src)
-	var/callback = then
-	var/datum/callback_owner = then_owner
-	var/list/callback_with = then_with
+	// `then` is execute_async()'s proc-ref slot field. The continuation is armed before the job is spent (it runs on a later tick either way).
+	if(then)
+		after(then_owner, 0, then, with = (then_with || list()) + list(result))
 	spent(src)
-	if(callback)
-		after(callback_owner, 0, callback, with = (callback_with || list()) + list(result))
 
 #undef GENERATED_STATION_TICK_BUDGET_NORMAL
 #undef GENERATED_STATION_TICK_BUDGET_FAST

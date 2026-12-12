@@ -118,7 +118,7 @@
 /datum/affliction/load/load_value()
 	return load
 
-/datum/affliction/load/receive_injury(amount, kind, atom/source)
+/datum/affliction/load/receive_injury(amount as num, kind, atom/source)
 	set_load(load + amount)
 	sync_severity()
 	return amount

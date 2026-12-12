@@ -875,7 +875,7 @@ CAPABILITIES(/datum/seed)
 // When the seed in this machine mutates/is modified, the tray seed value
 // is set to a new datum copied from the original. This datum won't actually
 // be put into the global datum list until the product is harvested, though.
-/datum/seed/proc/diverge(modified)
+/datum/seed/proc/diverge(modified) as /datum/seed
 
 	if(get_trait(TRAIT_IMMUTABLE) > 0) return
 
@@ -905,7 +905,7 @@ CAPABILITIES(/datum/seed)
 
 /// An exact, unregistered copy of this seed (same name and traits): a private copy for a holder
 /// (proto_copy()), or the registered instance register_line() files.
-/datum/seed/proc/copy_line()
+/datum/seed/proc/copy_line() as /datum/seed
 	var/datum/seed/new_seed = make(/datum/seed)
 	new_seed.name =             name
 	new_seed.set_uid(uid)

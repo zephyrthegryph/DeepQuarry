@@ -45,18 +45,18 @@ CAPABILITY_TYPE(storage, CAP_STORAGE, /datum/capability/lib/storage, key = NONE,
 
 /datum/capability/lib/storage/entries()
 	return list(
-		op("gather", item(/obj/item/storage), when(CAP_PROC(gathers_here)), label("Gather"), \
+		op("gather", item(/obj/item/storage), when_proc(CAP_PROC(gathers_here)), label("Gather"), \
 			then(CAP_PROC(gather_here)), passes()),
-		op("put_in", item(/obj/item), when(CAP_PROC(takes_it)), label("Put in"), \
+		op("put_in", item(/obj/item), when_proc(CAP_PROC(takes_it)), label("Put in"), \
 			needs(req(CAP_PROC(fits))), \
 			then(CAP_PROC(put_in_item))),
-		op("refuse", item(/obj/item), priority(OP_PRIORITY_DEFAULT), when(CAP_PROC(refuses_it)), label("Put in"), \
+		op("refuse", item(/obj/item), priority(OP_PRIORITY_DEFAULT), when_proc(CAP_PROC(refuses_it)), label("Put in"), \
 			then(CAP_PROC(say_refusal)), passes()),
-		op("open", hand(), when(CAP_PROC(opens_by_hand)), label("Open"), then(CAP_PROC(open_or_unpocket))),
+		op("open", hand(), when_proc(CAP_PROC(opens_by_hand)), label("Open"), then(CAP_PROC(open_or_unpocket))),
 		op("toggle_open", hand(), answers(INTENT_TOGGLE), label("Open"), then(CAP_PROC(toggle_window))),
-		op("empty_out", in_hand(), priority(OP_PRIORITY_PART), when(CAP_PROC(empties_in_hand)), label("Empty out"), then(CAP_PROC(empty_it))),
-		op("empty", menu(by_key = TRUE), when(CAP_PROC(empties_by_menu)), label("Empty contents"), then(CAP_PROC(empty_it))),
-		op("gather_mode", menu(by_key = TRUE), when(CAP_PROC(switches_gathering)), label("Switch gathering method"), needs(carried()), then(CAP_PROC(switch_gathering))), 		op("climb_in", item(/mob/living), gesture(GESTURE_DRAG), by(0), when(CAP_PROC(small_self_drag)), label("Climb in"), needs(req(CAP_PROC(creature_fits))), then(CAP_PROC(climb_in))))
+		op("empty_out", in_hand(), priority(OP_PRIORITY_PART), when_proc(CAP_PROC(empties_in_hand)), label("Empty out"), then(CAP_PROC(empty_it))),
+		op("empty", menu(by_key = TRUE), when_proc(CAP_PROC(empties_by_menu)), label("Empty contents"), then(CAP_PROC(empty_it))),
+		op("gather_mode", menu(by_key = TRUE), when_proc(CAP_PROC(switches_gathering)), label("Switch gathering method"), needs(carried()), then(CAP_PROC(switch_gathering))), 		op("climb_in", item(/mob/living), gesture(GESTURE_DRAG), by(0), when_proc(CAP_PROC(small_self_drag)), label("Climb in"), needs(req(CAP_PROC(creature_fits))), then(CAP_PROC(climb_in))))
 
 // ---- a micro climbing in ----
 
@@ -103,7 +103,7 @@ MSG_DEF_SELF(storage/too_big_to_climb, "You don't fit in there.")
 	return creature_refusal(A.holder, A.actor) ? MSG(storage/too_big_to_climb) : null
 
 /// The mob is scooped into a holder the size of its kind, which goes into the storage, if the storage would take one.
-/datum/capability/lib/storage/proc/climb_in(datum/act/op/A)
+/datum/capability/lib/storage/proc/climb_in(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/obj/item/storage/bag = A.holder
 	if(creature_refusal(bag, user))
@@ -158,12 +158,12 @@ MSG_DEF_SELF(storage/too_big_to_climb, "You don't fit in there.")
 
 /// The data of this holder's storage activation when it has any (a read never makes it: it may run inside a condition).
 /datum/capability/lib/storage/proc/narrowed(atom/holder)
-	var/datum/activation/act_state = cap_activation(holder, CAP_STORAGE, null, FALSE)
+	var/datum/activation/act_state = cap_activation(holder, CAP_STORAGE, null)
 	return act_state?.data
 
 /// Narrows one storage to `types` (null keeps what its type accepts) and `max_size` (null keeps its type's).
 /proc/storage_restrict(atom/holder, list/types, max_size)
-	var/datum/activation/act_state = cap_activation(holder, CAP_STORAGE, null, TRUE)
+	var/datum/activation/act_state = cap_activation_make(holder, CAP_STORAGE, null)
 	var/datum/cap_data/storage/D = activation_data(act_state)
 	if(!D)
 		return
@@ -295,10 +295,10 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 	return isnull(why) ? null : refusal_text(A.holder, A.held, why)
 
 /// "The pen won't go in the box: it doesn't take that."
-/datum/capability/lib/storage/proc/refusal_text(atom/holder, obj/item/W, reason)
+/datum/capability/lib/storage/proc/refusal_text(atom/holder, obj/item/W, reason) as text
 	return "\The [W] won't go in \the [holder]: [reason]."
 
-/datum/capability/lib/storage/proc/put_in_item(datum/act/op/A)
+/datum/capability/lib/storage/proc/put_in_item(datum/act/op/A) as num
 	var/obj/item/storage/S = A.holder
 	var/obj/item/W = A.held
 	var/mob/user = A.actor
@@ -310,7 +310,7 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 	return OP_OK
 
 /// Says why the item did not go in. A hand labeler is not told: what it does next is the point of the click.
-/datum/capability/lib/storage/proc/say_refusal(datum/act/op/A)
+/datum/capability/lib/storage/proc/say_refusal(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	var/list/silent = setting(A.holder, quiet, null)
 	if(!is_type_in_list(W, silent))
@@ -324,7 +324,7 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 	var/obj/item/storage/bag = A.held
 	return istype(bag) && bag != A.holder && A.actor.lets_go_of_held() && bag.use_to_pickup
 
-/datum/capability/lib/storage/proc/gather_here(datum/act/op/A)
+/datum/capability/lib/storage/proc/gather_here(datum/act/op/A) as num
 	var/obj/item/storage/bag = A.held
 	bag.try_collect(A.holder, A.actor)
 	return OP_OK
@@ -336,7 +336,7 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 	var/atom/holder = A.holder
 	return isnull(A.held) && holder.loc == A.actor
 
-/datum/capability/lib/storage/proc/open_or_unpocket(datum/act/op/A)
+/datum/capability/lib/storage/proc/open_or_unpocket(datum/act/op/A) as num
 	var/obj/item/storage/S = A.holder
 	var/mob/user = A.actor
 	if(ishuman(user) && !setting(S, pocketable, FALSE))
@@ -363,7 +363,7 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 /datum/capability/lib/storage/proc/empties_by_menu(datum/act/op/A)
 	return !!setting(A.holder, empties, FALSE)
 
-/datum/capability/lib/storage/proc/empty_it(datum/act/op/A)
+/datum/capability/lib/storage/proc/empty_it(datum/act/op/A) as num
 	var/obj/item/storage/S = A.holder
 	S.try_quick_empty(A.actor)
 	return OP_OK
@@ -372,7 +372,7 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 /datum/capability/lib/storage/proc/switches_gathering(datum/act/op/A)
 	return !!setting(A.holder, gather_toggle, FALSE)
 
-/datum/capability/lib/storage/proc/switch_gathering(datum/act/op/A)
+/datum/capability/lib/storage/proc/switch_gathering(datum/act/op/A) as num
 	var/obj/item/storage/S = A.holder
 	S.toggle_gathering(A.actor)
 	return OP_OK

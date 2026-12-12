@@ -111,15 +111,15 @@ CAPABILITIES(/obj/machinery/light)
 	op("toggle_emergency", remote(), label("Toggle emergency lights"), wait(0), then(PROC_REF(toggle_emergency_lights)))
 	op("remote_flicker", remote(), gesture(GESTURE_ALT), when(req_actor_kind(/mob/living/silicon/ai)), label("Flicker"), wait(0),
 		then(PROC_REF(remote_flicker)))
-	op("open_casing", tool(TOOL_SCREWDRIVER), when(PROC_REF(socket_empty)), wait(0), then(PROC_REF(open_casing)))
-	op("tune", tool(TOOL_MULTITOOL), when(PROC_REF(bulb_can_be_tuned)), light_tune_parts(TYPE_PROC_REF(/obj/machinery/light, tune_needs_number), TYPE_PROC_REF(/obj/machinery/light, tune_needs_color)), then(PROC_REF(tuned)))
+	op("open_casing", tool(TOOL_SCREWDRIVER), when_proc(PROC_REF(socket_empty)), wait(0), then(PROC_REF(open_casing)))
+	op("tune", tool(TOOL_MULTITOOL), when_proc(PROC_REF(bulb_can_be_tuned)), light_tune_parts(TYPE_PROC_REF(/obj/machinery/light, tune_needs_number), TYPE_PROC_REF(/obj/machinery/light, tune_needs_color)), then(PROC_REF(tuned)))
 	examine_line(PROC_REF(examine_status))
 	examine_line(PROC_REF(examine_charge))
 	on_change(nameof(status), ANY, then(PROC_REF(status_changed)))
 	on_change(nameof(nightshift_enabled), ANY, then(PROC_REF(area_lighting_changed)))
 	on_change(nameof(area_emergency_off), ANY, then(PROC_REF(area_lighting_changed)))
 	every(PROC_REF(flicker_delay), then(PROC_REF(do_flicker)), when = nameof(flickering))
-	every(2 SECONDS, then(PROC_REF(auto_flicker_check)), when = PROC_REF(flicker_watching))
+	every(2 SECONDS, then(PROC_REF(auto_flicker_check)), when_proc = PROC_REF(flicker_watching))
 	param(nameof(construct_at_make), pos = 1, keep = FALSE, overrides = TRUE)
 	setup(PROC_REF(start_up_fixture), mapload = TRUE)
 
@@ -428,8 +428,7 @@ CAPABILITIES(/obj/machinery/light)
 	return installed_light || stock_bulb
 
 /// The fitted bulb, made real if it was the stock one. Null when empty.
-/obj/machinery/light/proc/bulb()
-	RETURN_TYPE(/obj/item/light)
+/obj/machinery/light/proc/bulb() as /obj/item/light
 	if(stock_bulb)
 		stock_bulb = FALSE
 		var/obj/item/light/made = new light_type(src)
@@ -449,8 +448,7 @@ CAPABILITIES(/obj/machinery/light)
 	return cell || !isnull(stock_cell_charge)
 
 /// The emergency cell, made real if it was the stock one. Null when none.
-/obj/machinery/light/proc/emergency_cell()
-	RETURN_TYPE(/obj/item/cell/emergency_light)
+/obj/machinery/light/proc/emergency_cell() as /obj/item/cell/emergency_light
 	if(!isnull(stock_cell_charge))
 		var/charge = stock_cell_charge
 		stock_cell_charge = null

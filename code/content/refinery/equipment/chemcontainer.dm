@@ -23,7 +23,7 @@ CAPABILITIES(/obj/item/reagent_containers/chem_canister)
 	configure(movable_motion(unacidable = TRUE))
 	setup(PROC_REF(identify_loaded_reagent))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_GASCAN, pickup = SFX_ITEMS_PICKUP_GASCAN))
-	configure(reagents(contents_from = PROC_REF(loaded_contents)))
+	configure(reagents(contents_proc = PROC_REF(loaded_contents)))
 
 /// A canister loaded with a reagent starts full of it (reagents(contents_from =)).
 /obj/item/reagent_containers/chem_canister/proc/loaded_contents()

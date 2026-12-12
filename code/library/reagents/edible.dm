@@ -40,26 +40,26 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 
 /datum/capability/lib/edible/entries()
 	return list(
-		op("used_up", at_target(/mob/living/carbon), when(all_of(CAP_PROC(targets_self), not(req(CAP_PROC(has_reagents))))), priority(OP_PRIORITY_PART + 2), label("Eat"),
+		op("used_up", at_target(/mob/living/carbon), when(all_of(proc_value(CAP_PROC(targets_self)), not(req(CAP_PROC(has_reagents))))), priority(OP_PRIORITY_PART + 2), label("Eat"),
 			then(CAP_PROC(thrown_away))),
-		op("eat", at_target(/mob/living/carbon), when(CAP_PROC(targets_self)), priority(OP_PRIORITY_PART), label("Eat"),
+		op("eat", at_target(/mob/living/carbon), when_proc(CAP_PROC(targets_self)), priority(OP_PRIORITY_PART), label("Eat"),
 			needs(req(CAP_PROC(is_open)), req(CAP_PROC(belly_free)),
 				req(CAP_PROC(mouth_present)), req(CAP_PROC(mouth_clear)),
 				req(CAP_PROC(room_in_stomach))),
 			costs(RES_REAGENTS, CAP_PROC(bite_amount)), then(CAP_PROC(eaten))),
-		op("feed", at_target(/mob/living/carbon/human), when(all_of(not(CAP_PROC(targets_self)), not(CAP_PROC(feeds_whole)))), stance(I_HELP, I_DISARM, I_GRAB), priority(OP_PRIORITY_PART), label("Feed"),
+		op("feed", at_target(/mob/living/carbon/human), when(all_of(not(proc_value(CAP_PROC(targets_self))), not(proc_value(CAP_PROC(feeds_whole))))), stance(I_HELP, I_DISARM, I_GRAB), priority(OP_PRIORITY_PART), label("Feed"),
 			begins(MSG(edible/begin_feed)), wait(CAP_PROC(feed_time)),
 			needs(req(CAP_PROC(is_open)), req(CAP_PROC(has_reagents)), req(CAP_PROC(belly_free)),
 				req(CAP_PROC(mouth_present)), req(CAP_PROC(mouth_clear)),
 				req(CAP_PROC(awake_or_open_mouthed))),
 			costs(RES_REAGENTS, CAP_PROC(bite_amount)), then(CAP_PROC(fed)), says(MSG(edible/fed))),
-		op("stuff", at_target(/mob/living/carbon/human), when(all_of(not(CAP_PROC(targets_self)), CAP_PROC(feeds_whole))), stance(I_HELP, I_DISARM, I_GRAB), priority(OP_PRIORITY_PART + 1), label("Feed whole"),
+		op("stuff", at_target(/mob/living/carbon/human), when(all_of(not(proc_value(CAP_PROC(targets_self))), proc_value(CAP_PROC(feeds_whole)))), stance(I_HELP, I_DISARM, I_GRAB), priority(OP_PRIORITY_PART + 1), label("Feed whole"),
 			asks(/datum/prompt/choice, fields = list("question" = "Choose Belly", "title" = "Belly Choice", "choices" = computed(CAP_PROC(belly_choices))), step = "belly"),
 			begins(MSG(edible/begin_stuff)), wait(CAP_PROC(whole_time)),
 			needs(req(CAP_PROC(is_open)), req(CAP_PROC(awake_or_open_mouthed)), req(CAP_PROC(mouth_present)),
 				req(CAP_PROC(mouth_clear)), req(CAP_PROC(takes_whole_feeding)), req_answer(CAP_PROC(belly_refusal), step = "belly")),
 			then(CAP_PROC(swallowed_whole)), says(MSG(edible/stuffed))),
-		op("stuff_other", at_target(/mob/living), when(all_of(not(CAP_PROC(is_carbon_target)), CAP_PROC(feeds_whole))), priority(OP_PRIORITY_PART + 1), label("Feed whole"),
+		op("stuff_other", at_target(/mob/living), when(all_of(not(proc_value(CAP_PROC(is_carbon_target))), proc_value(CAP_PROC(feeds_whole)))), priority(OP_PRIORITY_PART + 1), label("Feed whole"),
 			asks(/datum/prompt/choice, fields = list("question" = "Choose Belly", "title" = "Belly Choice", "choices" = computed(CAP_PROC(belly_choices))), step = "belly"),
 			begins(MSG(edible/begin_stuff)), wait(CAP_PROC(other_time)),
 			needs(req(CAP_PROC(takes_whole_feeding)), req_answer(CAP_PROC(belly_refusal), step = "belly")),
@@ -177,7 +177,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 // ---- effects ----
 
 /// Whether `food` says something about being used up, a thing with nothing left is gone.
-/datum/capability/lib/edible/proc/thrown_away(datum/act/op/A)
+/datum/capability/lib/edible/proc/thrown_away(datum/act/op/A) as num
 	var/atom/movable/holder = A.holder
 	holder.balloon_alert(A.actor, "none of \the [holder] left!")
 	consume(holder, A.actor)
@@ -216,7 +216,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 	after(holder, 1 TICK, GLOBAL_PROC_REF(edible_aftermath), key = "bitten", with = list(holder, eater, feeder))
 
 /// A bite of your own: the click's time, what you say about how full you are, the bite.
-/datum/capability/lib/edible/proc/eaten(datum/act/op/A)
+/datum/capability/lib/edible/proc/eaten(datum/act/op/A) as num
 	var/mob/living/eater = A.target
 	var/obj/item/holder = A.holder
 	eater.setClickCooldown(eater.get_attack_speed(holder)) // a limit on how fast people can eat
@@ -239,7 +239,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 	return A.step_value("belly") ? null : MSG(edible/no_belly)
 
 /// The food goes whole into the belly that was chosen.
-/datum/capability/lib/edible/proc/swallowed_whole(datum/act/op/A)
+/datum/capability/lib/edible/proc/swallowed_whole(datum/act/op/A) as num
 	var/mob/living/eater = A.target
 	var/mob/living/user = A.actor
 	var/obj/item/holder = A.holder

@@ -8,8 +8,7 @@
 
 STATIC_ENTRY(atom_shielding)
 
-/proc/atom_shielding(deflection = null, damage_wear = null, announce_bands = null, rad_material = null, rad_thickness_mm = null)
-	RETURN_TYPE(/datum/entry)
+/proc/atom_shielding(deflection = null, damage_wear = null, announce_bands = null, rad_material = null, rad_thickness_mm = null) as /datum/entry
 	return entry_make(ENTRY_ATOM_SHIELDING, null, list("deflection" = deflection, "damage_wear" = damage_wear, "announce_bands" = announce_bands, "rad_material" = rad_material, "rad_thickness_mm" = rad_thickness_mm))
 
 /datum/type_trait/atom_shielding

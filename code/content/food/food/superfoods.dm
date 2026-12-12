@@ -485,7 +485,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/chaoscakeslice)
 	rolls(nameof(name), PROC_REF(roll_slice_name), from = list(nameof(slice_kind)))
 	rolls(nameof(desc), PROC_REF(roll_slice_desc), from = list(nameof(slice_kind)))
 	rolls(nameof(bitesize), PROC_REF(roll_slice_bitesize), from = list(nameof(slice_kind)))
-	configure(reagents(contents_from = PROC_REF(slice_contents), data = list(REAGENT_ID_NUTRIMENT = PROC_REF(slice_taste))))
+	configure(reagents(contents_proc = PROC_REF(slice_contents), data = list(REAGENT_ID_NUTRIMENT = proc_value(PROC_REF(slice_taste)))))
 
 TYPE_TABLE_DECLARE(/obj/item/reagent_containers/food/snacks/chaoscakeslice, chaos_slice_recipes, list(
 	list(REAGENT_ID_NEUROTOXIC_PROTEIN = 2, REAGENT_ID_SHOCKCHEM = 2, REAGENT_ID_AMATOXIN = 2, REAGENT_ID_CARPOTOXIN = 2, REAGENT_ID_SPIDERTOXIN = 2),

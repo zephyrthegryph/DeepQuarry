@@ -348,6 +348,6 @@ CAPABILITIES(/obj/item/fixture_rule_private)
 /datum/rule/private_difference/registry_trap
 	test_only = TRUE
 	var/registry_queries = 0
-/datum/rule/private_difference/registry_trap/registry_getter()
+/datum/rule/private_difference/registry_trap/registry_instance()
 	registry_queries++
 	return null

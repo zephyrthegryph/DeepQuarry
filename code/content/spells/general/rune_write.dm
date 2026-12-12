@@ -23,7 +23,7 @@
 	var/static/list/runes = list("Teleport", "Teleport Other", "Spawn a Tome", "Change Construct Type", "Convert", "EMP", "Drain Blood", "See Invisible", "Resurrect", "Hide Runes", "Reveal Runes", "Astral Journey", "Manifest a Ghost", "Imbue Talisman", "Sacrifice", "Wall", "Free Cultist", "Summon Cultist", "Deafen", "Blind", "BloodBoil", "Communicate", "Stun")
 	if(!GLOB.cultwords["travel"])
 		runerandom()
-	return list(question_step("rune", /datum/prompt/choice, question = "Choose a rune to scribe", title = "Rune Scribing", choices = runes, timeout = 30 SECONDS), PROC_REF(ask_beacon))
+	return list(question_step("rune", /datum/prompt/choice, question = "Choose a rune to scribe", title = "Rune Scribing", choices = runes, timeout = 30 SECONDS), ask_call(PROC_REF(ask_beacon)))
 
 /// The last word of a teleport rune.
 /datum/spell/rune_write/proc/ask_beacon(datum/ask_sequence/spell_cast/asked)

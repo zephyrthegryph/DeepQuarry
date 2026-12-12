@@ -59,7 +59,7 @@ CAPABILITIES(/obj/structure/reagent_dispensers)
 	op("interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT), then(PROC_REF(interaction_item)))
 	extend("melee_hit", when(not(req(/obj/item/reagent_containers)))) // a container click on a tank taps it, hostile or not, instead of hitting it
 	op("interaction_alt", hand(), ungated(), gesture(GESTURE_ALT), then(PROC_REF(interaction_alt)))
-	op("reagent_dispenser_set_aptft", menu(inspect_only = TRUE), label("Set transfer amount"), when(PROC_REF(has_transfer_amounts)), asks(/datum/prompt/choice, fields = list("question" = "Amount per transfer from this:", "title" = computed(PROC_REF(reagent_dispenser_set_aptft_a1_title)), "choices" = nameof(possible_transfer_amounts), "timeout" = 0), step = "a1"), then(PROC_REF(reagent_dispenser_set_aptft)))
+	op("reagent_dispenser_set_aptft", menu(inspect_only = TRUE), label("Set transfer amount"), when_proc(PROC_REF(has_transfer_amounts)), asks(/datum/prompt/choice, fields = list("question" = "Amount per transfer from this:", "title" = computed(PROC_REF(reagent_dispenser_set_aptft_a1_title)), "choices" = nameof(possible_transfer_amounts), "timeout" = 0), step = "a1"), then(PROC_REF(reagent_dispenser_set_aptft)))
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(dispenser_blob_burst))))
 
 /// A blob bursts the tank outright.
@@ -127,7 +127,7 @@ CAPABILITIES(/obj/structure/reagent_dispensers/fueltank)
 	configure(reagents(add = list(REAGENT_ID_FUEL = 1000)))
 	climb()
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(tank_blast_explode))))
-	op("hand", hand(), label("Use"), ungated(), when(PROC_REF(has_rig)), begins(MSG(fueltank/detaching)), wait(2 SECONDS), then(PROC_REF(detach_rig_done)))
+	op("hand", hand(), label("Use"), ungated(), when_proc(PROC_REF(has_rig)), begins(MSG(fueltank/detaching)), wait(2 SECONDS), then(PROC_REF(detach_rig_done)))
 	op("fueltank_interaction_item", item(/obj/item/assembly_holder), needs(req(PROC_REF(no_rig))),
 		begins(MSG(fueltank/rigging)), wait(2 SECONDS), then(PROC_REF(rig_assembly_done)))
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), then(PROC_REF(wrench_used)))
@@ -262,7 +262,7 @@ MSG_DEF_SELF(fueltank/in_the_way, span_warning("There is another device in the w
 
 /obj/structure/reagent_dispensers/fueltank/bullet_act(obj/item/projectile/Proj)
 	if(Proj.get_structure_damage())
-		if(istype(Proj.firer))
+		if(ismob(Proj.firer))
 			message_admins("[key_name_admin(Proj.firer)] shot fueltank at [loc.loc.name] ([loc.x],[loc.y],[loc.z]) (<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[loc.x];Y=[loc.y];Z=[loc.z]'>JMP</a>).")
 			log_game("[key_name(Proj.firer)] shot fueltank at [loc.loc.name] ([loc.x],[loc.y],[loc.z]).")
 
@@ -365,7 +365,7 @@ CAPABILITIES(/obj/structure/reagent_dispensers/acid)
 
 CAPABILITIES(/obj/structure/reagent_dispensers/water_cooler)
 	rotatable()
-	configure(reagents(add = list(REAGENT_ID_WATER = PROC_REF(bottle_water))))
+	configure(reagents(add = list(REAGENT_ID_WATER = proc_value(PROC_REF(bottle_water)))))
 	climb()
 	op("interaction_hand", hand(), ungated(), then(PROC_REF(interaction_hand)))
 	op("unfasten_jug", tool(TOOL_WRENCH), when(nameof(bottle)), starts(PROC_REF(jug_started)), wait(2 SECONDS), then(PROC_REF(unfasten_jug_done)))
@@ -566,7 +566,7 @@ CAPABILITIES(/obj/structure/reagent_dispensers/cookingoil)
 
 CAPABILITIES(/obj/structure/reagent_dispensers/bloodbarrel)
 	climb()
-	configure(reagents(add = list(REAGENT_ID_BLOOD = 1000), data = list(REAGENT_ID_BLOOD = PROC_REF(stock_blood_data))))
+	configure(reagents(add = list(REAGENT_ID_BLOOD = 1000), data = list(REAGENT_ID_BLOOD = proc_value(PROC_REF(stock_blood_data)))))
 
 TYPE_TABLE_DECLARE(/obj/structure/reagent_dispensers/bloodbarrel, bloodbarrel_stock_data, list("donor"=null,"viruses"=null,"blood_DNA"=null,"blood_type"="O-","resistances"=null,"trace_chem"=null,"changeling"=FALSE))
 

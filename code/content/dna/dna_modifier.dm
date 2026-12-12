@@ -117,8 +117,7 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 		return
 	rel_set(src, nameof(occupant), L)
 
-/obj/machinery/dna_scannernew/proc/get_occupant()
-	RETURN_TYPE(/mob/living)
+/obj/machinery/dna_scannernew/proc/get_occupant() as /mob/living
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return occupant
 
@@ -381,8 +380,8 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 	op("ejectBeaker", ui_act("ejectBeaker"), needs(req(PROC_REF(user_standing))), then(PROC_REF(ui_act_ejectbeaker)))
 	op("ejectOccupant", ui_act("ejectOccupant"), needs(req(PROC_REF(user_standing))), then(PROC_REF(ui_act_ejectoccupant)))
 	op("bufferOption", ui_act("bufferOption", arg("block", num(default = 0)), arg("id", num()), arg("option", schema_text(32))), needs(req(PROC_REF(user_standing))),
-		asks(/datum/prompt/text, fields = list("question" = "Please enter the new buffer label:", "default" = computed(PROC_REF(buffer_label_default)), "max_len" = TGUI_MODAL_INPUT_MAX_LENGTH_NAME, "modal_id" = "changeBufferLabel", "inline" = TRUE, "timeout" = 0), step = "label", when = PROC_REF(asks_buffer_label)),
-		asks(/datum/prompt/choice, fields = list("question" = "Please select the block to create an injector from:", "choices" = computed(PROC_REF(buffer_block_choices)), "modal_id" = "createInjectorBlock", "inline" = TRUE, "timeout" = 0), step = "block", when = PROC_REF(asks_injector_block)),
+		asks(/datum/prompt/text, fields = list("question" = "Please enter the new buffer label:", "default" = computed(PROC_REF(buffer_label_default)), "max_len" = TGUI_MODAL_INPUT_MAX_LENGTH_NAME, "modal_id" = "changeBufferLabel", "inline" = TRUE, "timeout" = 0), step = "label", when_proc = PROC_REF(asks_buffer_label)),
+		asks(/datum/prompt/choice, fields = list("question" = "Please select the block to create an injector from:", "choices" = computed(PROC_REF(buffer_block_choices)), "modal_id" = "createInjectorBlock", "inline" = TRUE, "timeout" = 0), step = "block", when_proc = PROC_REF(asks_injector_block)),
 		then(PROC_REF(ui_act_bufferoption)))
 	op("wipeDisk", ui_act("wipeDisk"), needs(req(PROC_REF(user_standing))), then(PROC_REF(ui_act_wipedisk)))
 	op("ejectDisk", ui_act("ejectDisk"), needs(req(PROC_REF(user_standing))), then(PROC_REF(ui_act_ejectdisk)))
@@ -421,7 +420,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 		arr += "[i]:[EncodeDNABlock(buffer[i])]"
 	return arr
 
-/obj/machinery/computer/scan_consolenew/proc/setInjectorBlock(obj/item/dnainjector/I, blk, datum/transhuman/body_record/buffer) // Traitgenes Stores the entire body record
+/obj/machinery/computer/scan_consolenew/proc/setInjectorBlock(obj/item/dnainjector/I, blk, datum/transhuman/body_record/buffer) as num // Traitgenes Stores the entire body record
 	var/pos = findtext(blk,":")
 	if(!pos) return 0
 	var/id = text2num(copytext(blk,1,pos))
@@ -761,7 +760,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
  * * buffer_id - The ID of the buffer
  * * copy_buffer - Whether the injector should copy the buffer contents
  */
-/obj/machinery/computer/scan_consolenew/proc/create_injector(buffer_id, copy_buffer = FALSE)
+/obj/machinery/computer/scan_consolenew/proc/create_injector(buffer_id, copy_buffer = FALSE) as /obj/item/dnainjector
 	if(buffer_id < 1 || buffer_id > length(buffers))
 		return
 

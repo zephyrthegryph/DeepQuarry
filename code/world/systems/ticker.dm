@@ -52,6 +52,7 @@ SYSTEM_DEF(ticker)
 	var/roundend_check_paused = FALSE as num
 
 	var/round_start_time = 0 as num
+	/// The /datum/round_start_call rows OnRoundstart() queued before the round began.
 	var/list/round_start_events
 	var/end_state = "undefined" as text
 
@@ -74,7 +75,7 @@ SYSTEM_DEF(ticker)
 /datum/system/ticker/var/tmp/reboot_countdown_left = 0 as num
 
 /// Sets the time left and arms (or, at zero, cancels) the countdown's next announcement.
-/datum/system/ticker/proc/set_reboot_countdown_left(value)
+/datum/system/ticker/proc/set_reboot_countdown_left(value as num)
 	reboot_countdown_left = value
 	tracked_changed(src, nameof(reboot_countdown_left))
 	if(value > 0)
@@ -89,7 +90,7 @@ SYSTEM_DEF(ticker)
 /// The round state machine runs every `wait` (phase K).
 /datum/system/ticker/reactions()
 	. = ..()
-	. += every(2 SECONDS, PROC_REF(round_step), when = PROC_REF(work_ready), phase = KERNEL_PHASE_K, lane = LANE_SIMULATION)
+	. += work_every(2 SECONDS, PROC_REF(round_step), when_proc = PROC_REF(work_ready), phase = KERNEL_PHASE_K, lane = LANE_SIMULATION)
 
 /datum/system/ticker/proc/round_step(dt)
 	switch(current_state)
@@ -210,9 +211,9 @@ SYSTEM_DEF(ticker)
 	equip_characters()
 
 	setup_stage("round start events")
-	for(var/list/row as anything in round_start_events)
+	for(var/datum/round_start_call/row as anything in round_start_events)
 		round_start_fire(row)
-	LAZYCLEARLIST(round_start_events)
+	rel_clear(src, nameof(round_start_events))
 
 	//otherwise round_start_time would be 0 for the signals
 	STAMP(src, round_start_time, CLOCK_WORLD)
@@ -293,22 +294,44 @@ SYSTEM_DEF(ticker)
 //These callbacks will fire after roundstart key transfer
 /// Runs `handler` at the start of the round, as after(owner, delay, handler, with = with) does from then on: a PROC_REF on `owner`, or a
 /// GLOBAL_PROC_REF (owner null) called with `with`. Already started: it is scheduled at once.
-/datum/system/ticker/proc/OnRoundstart(datum/owner, handler, list/with = null, delay = 0)
-	var/list/row = list("owner" = owner, "handler" = handler, "with" = with, "delay" = delay)
+/datum/system/ticker/proc/OnRoundstart(datum/owner, handler, list/with = null, delay = 0 as num)
+	PROC_SLOT(handler)
+	var/datum/round_start_call/row = new(owner, handler, with, delay)
 	if(!HasRoundStarted())
-		LAZYADD(round_start_events, list(row))
+		rel_add(src, nameof(round_start_events), row)
 	else
 		round_start_fire(row)
 
-/datum/system/ticker/proc/round_start_fire(list/row)
-	var/datum/owner = row["owner"]
-	if(owner && QDELETED(owner))
+/datum/system/ticker/proc/round_start_fire(datum/round_start_call/row)
+	var/datum/owner = row.owner
+	if(row.owned && !owner)
 		return
-	after(owner, row["delay"], row["handler"], with = row["with"])
+	after(owner, row.delay, row.handler, with = row.with)
+
+/// One OnRoundstart() call waiting for the round to start. `handler` is a proc-ref slot field (New()'s slot).
+/datum/round_start_call
+	var/datum/owner
+	/// TRUE when the call was given an owner: a gone owner drops it.
+	var/owned = FALSE as num
+	var/handler
+	var/list/with
+	var/delay = 0 as num
+
+CAPABILITIES(/datum/round_start_call)
+	ref_one(nameof(owner))
+
+/datum/round_start_call/New(datum/owner, handler, list/with, delay = 0 as num)
+	PROC_SLOT(handler)
+	owned = !isnull(owner)
+	if(owner)
+		rel_set(src, nameof(owner), owner)
+	src.handler = handler
+	src.with = with
+	src.delay = delay
 
 // Formerly the first half of setup() - The part that chooses the game mode.
 // Returns 0 if failed to pick a mode, otherwise 1
-/datum/system/ticker/proc/setup_choose_gamemode()
+/datum/system/ticker/proc/setup_choose_gamemode() as num
 	rel_set(src, nameof(mode), config.pick_mode(GLOB.master_mode))
 
 	if(!src.mode)
@@ -456,7 +479,7 @@ SYSTEM_DEF(ticker)
 	after(src, delay, PROC_REF(reboot_callback), key = "reboot_timer", with = list(reason, end_string))
 
 /// The wait before the next countdown step: a minute, or what is left of the last one.
-/datum/system/ticker/proc/reboot_countdown_delay()
+/datum/system/ticker/proc/reboot_countdown_delay() as num
 	return min(60 SECONDS, reboot_countdown_left)
 
 /// One countdown step (re-armed by set_reboot_countdown_left() while time is left).
@@ -471,7 +494,7 @@ SYSTEM_DEF(ticker)
 	if(!delay_end)
 		to_chat(world, span_boldannounce("Rebooting World."))
 
-/datum/system/ticker/proc/reboot_callback(reason, end_string)
+/datum/system/ticker/proc/reboot_callback(reason, end_string as text)
 	if(end_string)
 		end_state = end_string
 
@@ -485,7 +508,7 @@ SYSTEM_DEF(ticker)
  * Arguments:
  * * user - the user that cancelled the reboot, may be null
  */
-/datum/system/ticker/proc/cancel_reboot(mob/user)
+/datum/system/ticker/proc/cancel_reboot(mob/user) as num
 	if(!after_pending(src, "reboot_timer"))
 		to_chat(user, span_warning("There is no pending reboot!"))
 		return FALSE
@@ -511,9 +534,10 @@ SYSTEM_DEF(ticker)
 CAPABILITIES(/datum/system/ticker)
 	ref_one(nameof(mode))
 	ref_many(nameof(minds), /datum/mind)
+	owns_many(nameof(round_start_events), /datum/round_start_call)
 
 /// Why the round may not start yet (null: it may): the map's deferred first draws are still being made (boot_draws_pending()).
-/datum/system/ticker/proc/round_start_blocked()
+/datum/system/ticker/proc/round_start_blocked() as text
 	if(boot_draws_pending())
 		if(!draws_wait_announced)
 			draws_wait_announced = TRUE

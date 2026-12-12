@@ -60,7 +60,7 @@ CAPABILITIES(/obj/item/areaeditor)
 	op("read", in_hand(), label("Read"), then(PROC_REF(read_editor)))
 	// another editor tops up a limited one's charges (a master refills it; a limited one gives the number asked)
 	op("add_charges", item(/obj/item/areaeditor), label("Add material"),
-		asks(/datum/prompt/number, fields = list("title" = computed(PROC_REF(donor_title)), "question" = computed(PROC_REF(charges_question)), "default" = computed(PROC_REF(missing_charges)), "min_value" = 0, "max_value" = computed(PROC_REF(donor_charges)), "timeout" = 0), when = PROC_REF(asks_charges)),
+		asks(/datum/prompt/number, fields = list("title" = computed(PROC_REF(donor_title)), "question" = computed(PROC_REF(charges_question)), "default" = computed(PROC_REF(missing_charges)), "min_value" = 0, "max_value" = computed(PROC_REF(donor_charges)), "timeout" = 0), when_proc = PROC_REF(asks_charges)),
 		then(PROC_REF(interaction_item)))
 	// the old object verbs
 	op("room_colors", menu(button = "Show Room Colors"), label("Show Room Colors"), needs(carried()), then(PROC_REF(verb_room_colors)))
@@ -722,7 +722,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 	log_game("[key_name(creator, creator.client)] just made a new area called [newA.name]")
 	set_charges(charges - (5))
 
-	after(src, 0.5 SECONDS, "interact")
+	after(src, 0.5 SECONDS, PROC_REF(interact))
 	return
 
 /proc/move_turfs_to_area(list/turf/turfs, area/A)

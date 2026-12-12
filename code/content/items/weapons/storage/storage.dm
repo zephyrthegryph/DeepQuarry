@@ -37,7 +37,7 @@
 	var/use_to_pickup as num|null	//Set this to make it possible to use this item in an inverse way, so you can have the item in your hand and click items on the floor to pick them up.
 	var/allow_quick_empty as num|null	//Set this variable to allow the object to have the 'empty' verb, which dumps all the contents on the floor.
 	var/allow_quick_gather as num|null	//Set this variable to allow the object to have the 'toggle mode' verb, which quickly collects all items from a tile.
-	var/collection_mode = 1;  //0 = pick one at a time, 1 = pick all on tile
+	var/collection_mode = 1 as num  //0 = pick one at a time, 1 = pick all on tile
 	var/use_sound = SFX_RUSTLE as text|null	//sound played when used. null for no sound.
 	var/list/starts_with //Things to spawn on the box on spawn
 	var/empty as num|null //Mapper override to spawn an empty version of a container that usually has stuff
@@ -55,12 +55,13 @@ CAPABILITIES(/obj/item/storage)
 		special = nameof(/obj/item/storage::special_handling),
 		pocketable = nameof(/obj/item/storage::pocketable),
 		quiet = list(/obj/item/hand_labeler))
-	op("feed_replacer", item(/obj/item/lightreplacer), when(PROC_REF(has_bulbs_for)), label("Refill the light replacer"),
+	op("feed_replacer", item(/obj/item/lightreplacer), when_proc(PROC_REF(has_bulbs_for)), label("Refill the light replacer"),
 		then(PROC_REF(feed_replacer)))
 	cell_grid(w = nameof(/obj/item/storage::grid_w), h = nameof(/obj/item/storage::grid_h), slot = CONTAINER_SLOT_STORAGE, opens = FALSE)
 	drag_onto(PROC_REF(mousedrop_input))
 	// A single click of an empty hand on a carried storage is "hold" (it stays where it is); a right click opens it (toggle_cell_grid()).
-	op("hold", hand(), when(PROC_REF(clicked_carried)), then(PROC_REF(single_click_carried)))
+	// gesture(GESTURE_CLICK): the plain click is declared here, so the own-item alt action (input_resolve_click()) does not replace it.
+	op("hold", hand(), gesture(GESTURE_CLICK), when_proc(PROC_REF(clicked_carried)), then(PROC_REF(single_click_carried)))
 	click_order(BIND_HAND, "hold", "storage.open")
 	setup(PROC_REF(storage_start))
 

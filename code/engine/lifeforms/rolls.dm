@@ -29,13 +29,14 @@
 // Behaviour change (doc/rewrite/intended_changes.md): the distributions are the same, the realisation is seeded (a converted rand() no longer
 // draws from the world RNG).
 
-/proc/rolls(target, generator, when = null, from = null)
+/proc/rolls(target, generator, when = null, from = null, when_proc = null)
+	PROC_SLOT(when_proc)
 	if(isnull(target) || isnull(generator))
 		declare_report("rolls(): needs a target and a generator")
 		return null
 	if(!islist(from) && !isnull(from))
 		from = list(from)
-	return entry_make(ENTRY_ROLLS, "rolls:[target]", list("target" = target, "gen" = generator, "when" = when, "from" = from))
+	return entry_make(ENTRY_ROLLS, "rolls:[target]", list("target" = target, "gen" = generator, "when" = cond_with_proc(when, when_proc), "from" = from))
 
 /// A generator datum entry (PIXEL_JITTER and the named generators below build one).
 /proc/roll_gen(kind, list/gen_args)
@@ -46,7 +47,7 @@
 	return roll_gen("weighted", list(weighted))
 
 /// range_of(lo, hi, step = 1): a number in [lo, hi]. `range` is BYOND's own proc and `between` a clamp macro here: the generator is range_of().
-/proc/range_of(lo, hi, step = 1)
+/proc/range_of(lo, hi, step = 1 as num)
 	if(!isnum(lo) || !isnum(hi) || hi < lo)
 		declare_report("range_of([lo], [hi]): needs two numbers, lo <= hi")
 	return roll_gen("range", list(lo, hi, step))
@@ -90,7 +91,7 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 	return text2num(hex, 16) / 16777216
 
 /// An integer in [lo, hi].
-/datum/roller/proc/number(lo = 0, hi = 1)
+/datum/roller/proc/number(lo = 0 as num, hi = 1 as num)
 	if(hi < lo)
 		var/swap = lo
 		lo = hi
@@ -124,7 +125,7 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 	return L[length(L)]
 
 /// A "#RRGGBB" colour, each channel in [lower, upper] (get_random_colour()'s distribution).
-/datum/roller/proc/hex_colour(lower = 0, upper = 255)
+/datum/roller/proc/hex_colour(lower = 0 as num, upper = 255 as num)
 	. = "#"
 	for(var/i in 1 to 3)
 		var/channel = num2hex(number(lower, upper), 2)
@@ -265,7 +266,7 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 	if(istext(gen))
 		if(hascall(holder, gen))
 			var/datum/entry/E = C?.item
-			return call(holder, gen)(R, E?.args?["target"]) // x(R, target): one proc may roll several targets
+			return call_named(holder, gen, R, E?.args?["target"]) // x(R, target): one proc may roll several targets
 		if((gen in holder.vars) && islist(holder.get_var_by_name(gen)))
 			return R.choose(holder.get_var_by_name(gen)) // nameof(list var): one of the holder's own list (a type's `skins`)
 		declare_report("[C?.origin]: rolls(): [holder.type] has no proc or list var [gen] to roll with")
@@ -298,7 +299,7 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 				if("jitter")
 					var/n = gen_args[1]
 					if(istext(n))
-						n = hascall(holder, n) ? call(holder, n)() : ((n in holder.vars) ? holder.get_var_by_name(n) : 0) // PIXEL_JITTER(PROC_REF(randpixel_range)): the holder's own range from its proc, or from the var the name gives
+						n = hascall(holder, n) ? call_named(holder, n) : ((n in holder.vars) ? holder.get_var_by_name(n) : 0) // PIXEL_JITTER(PROC_REF(randpixel_range)): the holder's own range from its proc, or from the var the name gives
 					return list(R.number(-n, n), R.number(-n, n))
 				if("wall_offset")
 					var/atom/A = holder

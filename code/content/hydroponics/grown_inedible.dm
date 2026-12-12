@@ -11,7 +11,7 @@
 
 CAPABILITIES(/obj/item/grown)
 	setup(PROC_REF(item_grown_setup))
-	reagents(50, contents_from = PROC_REF(seed_contents))
+	reagents(50, contents_proc = PROC_REF(seed_contents))
 	param(nameof(planttype_at_make), pos = 1)
 
 /// The plant an inedible harvest is made from (its constructor param).

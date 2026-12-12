@@ -121,7 +121,7 @@
 	SHOULD_CALL_PARENT(TRUE)
 
 /// Nodes are round definitions in SSresearch.techweb_nodes: shared.
-REGISTRY_TYPE(/datum/techweb_node, GLOBAL_PROC_REF(registry_techweb_node))
+REGISTRY_TYPE(/datum/techweb_node, registry_techweb_node)
 
 /// The registered node D stands for (D itself when it is the table's entry for its id).
 /proc/registry_techweb_node(datum/techweb_node/D)

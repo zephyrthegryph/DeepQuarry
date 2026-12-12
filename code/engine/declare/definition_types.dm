@@ -136,13 +136,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/scheduled_behaviour)
 	var/mode
 
 /datum/scheduled_behaviour/inline/tick(datum/E, dt)
-	call(E, call_path)(dt)
+	call_named(E, call_path, dt)
 
 /datum/scheduled_behaviour/inline/on_wake(datum/E, changes)
-	call(E, call_path)(changes)
+	call_named(E, call_path, changes)
 
 /datum/scheduled_behaviour/inline/on_deadline(datum/E)
-	call(E, call_path)()
+	call_named(E, call_path)
 
 // ===================================================================== relations
 

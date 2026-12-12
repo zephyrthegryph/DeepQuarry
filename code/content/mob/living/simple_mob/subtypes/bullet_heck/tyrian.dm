@@ -306,7 +306,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirment
 	B.set_absorbchance(0)
 	B.set_escapechance(15)
 
-CAPABILITY(/mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_boss, reflects(list(/obj/item/projectile), PROC_REF(current_parry_chance)))
+CAPABILITY(/mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_boss, reflects(list(/obj/item/projectile), chance_proc = PROC_REF(current_parry_chance)))
 
 /// reflects()'s chance: the boss parries with its current parry_chance.
 /mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_boss/proc/current_parry_chance()

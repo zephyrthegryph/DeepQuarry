@@ -117,8 +117,7 @@
 /// The kernel (the `Kernel` global; world/Genesis makes it). Its periodic cadences' sweep items (datums/om/periodic.dm) and the
 /// sequences' sweep items (kernel/sequence.dm) register on the first call after world/New opened registration. A kernel a test
 /// makes with `new` starts empty.
-/proc/kernel()
-	RETURN_TYPE(/datum/controller/kernel)
+/proc/kernel() as /datum/controller/kernel
 	if(!Kernel)
 		Kernel = new /datum/controller/kernel
 	if(Kernel.registration_open && !Kernel.live_registered)
@@ -134,7 +133,7 @@
 
 /// One kernel tick. `tick_limit` is the absolute tick usage the kernel's phases must stay under (K and U may pass
 /// it by their own rules); `init_stage` is the loop's init stage.
-/datum/controller/kernel/proc/tick(tick_limit, init_stage = INITSTAGE_MAX, light = FALSE)
+/datum/controller/kernel/proc/tick(tick_limit, init_stage = INITSTAGE_MAX as num, light = FALSE as num)
 	var/tick_start = TICK_USAGE
 	var/saved_limit = Kernel.current_ticklimit
 	// ALLOW(sys_world_time_write): the kernel clock: a per-tick timestamp of the scheduler itself, not a per-entity expiry
@@ -325,7 +324,7 @@
 		fault_log.Cut(1, 101)
 
 /// A runtime escaped phase `phase`: it is logged and counted, and the tick goes on.
-/datum/controller/kernel/proc/phase_fault(phase, exception/e, report = TRUE)
+/datum/controller/kernel/proc/phase_fault(phase, exception/e, report = TRUE as num)
 	phase_faults++
 	var/msg = "kernel phase [phase_letter(phase)] aborted: [e] ([e.file]:[e.line])"
 	if(report)
@@ -360,7 +359,7 @@
 	slow_span_since(KM_SPAN_DRAIN, "stat_drain_point", started, phase)
 
 /// Adds a span of the slow-tick trace for work that began at `started` (a TICK_USAGE) if it took KM_SLOW_SPAN_MIN_MS or more.
-/datum/controller/kernel/proc/slow_span_since(kind, name, started, phase = 0)
+/datum/controller/kernel/proc/slow_span_since(kind, name, started, phase = 0 as num)
 	var/ms = TICK_USAGE_TO_MS(started)
 	if(ms >= KM_SLOW_SPAN_MIN_MS)
 		km_meter().slow.span(kind, name, ms, phase)
@@ -399,7 +398,7 @@
 
 /// SSbehaviours stopped firing; its profiler and benchmark counters are fed from the kernel's scheduler passes.
 /// `pass_ms` is the whole N..R span (native frame and work items included); `sched_ms` only the scheduler's pieces.
-/datum/controller/kernel/proc/note_behaviours(pass_ms, sched_ms)
+/datum/controller/kernel/proc/note_behaviours(pass_ms as num, sched_ms as num)
 	pass_ms_total += pass_ms
 	if(!SSbehaviours)
 		return

@@ -163,7 +163,8 @@ fn stat_ranges(body: &str) -> Vec<(&'static str, usize, usize)> {
             "contributes" => "contributes",
             "contributes_to" => "contributes_to",
             "factors" => "factors",
-            "when" => "when",
+            // when_proc() is when() with a proc condition: the same gate.
+            "when" | "when_proc" => "when",
             _ => continue,
         };
         let rest = &body[i..];

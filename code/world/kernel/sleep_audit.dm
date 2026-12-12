@@ -21,7 +21,7 @@ GLOBAL_ALIST_EMPTY(sleep_audited)
 
 /// Samples audit members and asks each whether it sleeps through work. Returns the findings; with `report`, a test failure
 /// in unit tests and a log line on servers.
-/proc/sleep_audit(sample = 64, report = FALSE)
+/proc/sleep_audit(sample = 64 as num, report = FALSE as num)
 	var/list/findings = list()
 	var/alist/pool = GLOB.sleep_audited
 	var/count = length(pool)

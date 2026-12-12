@@ -23,7 +23,7 @@ CAPABILITIES(/obj/item/toy/sword)
 	// the old click_alt: recolour the blade after a yes
 	op("recolor", hand(), ungated(), gesture(GESTURE_ALT), label("Recolor"),
 		asks(/datum/prompt/yes_no, fields = list("title" = "Confirm Recolor", "question" = "Are you sure you want to recolor your blade?", "timeout" = 0), step = "sure"),
-		asks(/datum/prompt/color/blade_recolor, fields = list("title" = "Choose Energy Color", "default" = "lcolor"), step = "colour", when = PROC_REF(recolor_confirmed)),
+		asks(/datum/prompt/color/blade_recolor, fields = list("title" = "Choose Energy Color", "default" = "lcolor"), step = "colour", when_proc = PROC_REF(recolor_confirmed)),
 		then(PROC_REF(blade_recolored)))
 
 /// Old attack_self: extend or retract the plastic blade.

@@ -315,7 +315,7 @@
  * @param	custom_type Custom assembly type path if overriding
  * @return	The created assembly or null if failed
  */
-/obj/item/integrated_circuit_printer/proc/create_assembly_from_data(list/assembly_data, override_type = FALSE, custom_type = null)
+/obj/item/integrated_circuit_printer/proc/create_assembly_from_data(list/assembly_data, override_type = FALSE, custom_type = null) as /obj/item/electronic_assembly
 	if(!assembly_data || !islist(assembly_data))
 		return null
 

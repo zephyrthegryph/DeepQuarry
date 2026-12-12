@@ -49,7 +49,7 @@ CAPABILITIES(/datum/system/emergency_shuttle)
 
 /datum/system/emergency_shuttle/reactions()
 	. = ..()
-	. += every(1 SECOND, PROC_REF(shuttle_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1 SECOND, PROC_REF(shuttle_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// One kernel run: the launch countdown and the escape pod batch; yields over budget, parks when nothing is in flight.
 /datum/system/emergency_shuttle/proc/shuttle_step(dt)

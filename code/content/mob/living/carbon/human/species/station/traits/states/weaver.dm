@@ -64,8 +64,7 @@ CAPABILITIES(/datum/trait_state/weaver)
 
 	weave.tgui_interact(src)
 
-/mob/living/proc/get_weaver_state()
-	RETURN_TYPE(/datum/trait_state/weaver)
+/mob/living/proc/get_weaver_state() as /datum/trait_state/weaver
 	return get_trait_state(/datum/trait_state/weaver)
 
 /// /datum/trait_state/weaver's window data.
@@ -164,5 +163,7 @@ MSG_DEF_SELF(weaver/already_there, span_warning("You can't create another one in
 
 /// Trait system: silk production.
 /// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
-/datum/trait_state/weaver/life_steps()
+/datum/trait_state/weaver/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_weaver"))

@@ -68,7 +68,7 @@ CAPABILITIES(/mob/proccall_handler)
 		return
 	var/mob/proccall_handler/handler = GLOB.AdminProcCallHandler
 	handler.add_caller(user)
-	. = with_actor(handler, GLOBAL_PROC, GLOBAL_PROC_REF(WrapAdminProcCall), target, procname, arguments)
+	. = with_actor(handler, GLOBAL_PROC, GLOBAL_PROC_REF(WrapAdminProcCall), list(target, procname, arguments))
 	handler.remove_caller(user)
 
 /**
@@ -83,8 +83,12 @@ CAPABILITIES(/mob/proccall_handler)
 		return
 	var/mob/proccall_handler/handler = GLOB.AdminProcCallHandler
 	handler.add_caller(user)
-	. = with_actor(handler, world, TYPE_PROC_REF(/world, SDQL2_query), query_text, user, user, handler)
+	. = with_actor(handler, GLOBAL_PROC, GLOBAL_PROC_REF(userless_sdql_query), list(query_text, user, handler))
 	handler.remove_caller(user)
+
+/// The query of HandleUserlessSDQL(), run as the handler (`world` is no datum, so the guarded call cannot name its proc).
+/proc/userless_sdql_query(query_text, user, mob/proccall_handler/handler)
+	return world.SDQL2_query(query_text, user, user, handler)
 
 ADMIN_VERB(advanced_proc_call, R_DEBUG, "Advanced ProcCall", "Call a proc on any datum in the server.", ADMIN_CATEGORY_DEBUG_GAME)
 	user.callproc_blocking()
@@ -107,12 +111,12 @@ ADMIN_VERB(advanced_proc_call, R_DEBUG, "Advanced ProcCall", "Call a proc on any
 /datum/ask_sequence/admin/callproc/initial_steps()
 	return list(
 		question_step("owned", /datum/prompt/choice, question = "Proc owned by something?", choices = list("Yes","No"), buttons = TRUE),
-		TYPE_PROC_REF(/client, callproc_ask_target),
-		TYPE_PROC_REF(/client, callproc_read_target),
+		ask_call(TYPE_PROC_REF(/client, callproc_ask_target)),
+		ask_call(TYPE_PROC_REF(/client, callproc_read_target)),
 		question_step("path_text", /datum/prompt/text, question = "Proc path, eg: /proc/fake_blood", title = "Path:"),
-		TYPE_PROC_REF(/client, callproc_check_path),
-		TYPE_PROC_REF(/client, callproc_ask_args),
-		TYPE_PROC_REF(/client, callproc_run))
+		ask_call(TYPE_PROC_REF(/client, callproc_check_path)),
+		ask_call(TYPE_PROC_REF(/client, callproc_ask_args)),
+		ask_call(TYPE_PROC_REF(/client, callproc_run)))
 
 /client/proc/callproc_ask_target(datum/ask_sequence/admin/callproc/asked)
 	switch(asked.get("owned"))
@@ -219,7 +223,7 @@ ADMIN_VERB(advanced_proc_call, R_DEBUG, "Advanced ProcCall", "Call a proc on any
 /datum/ask_sequence/picker/proc_args/initial_steps()
 	return list(
 		question_step("argnum", /datum/prompt/number, question = "Number of arguments", title = "Number:", default = 0),
-		PROC_REF(begin_args))
+		ask_call(PROC_REF(begin_args)))
 
 /datum/ask_sequence/picker/proc_args/proc/begin_args()
 	arg_list = list()
@@ -235,8 +239,8 @@ ADMIN_VERB(advanced_proc_call, R_DEBUG, "Advanced ProcCall", "Call a proc on any
 	arg_index++
 	add_steps(list(
 		question_step("named_arg", /datum/prompt/text, question = "Leave blank for positional argument. Positional arguments will be considered as if they were added first.", title = "Named argument"),
-		PROC_REF(ask_arg_value),
-		PROC_REF(take_arg)))
+		ask_call(PROC_REF(ask_arg_value)),
+		ask_call(PROC_REF(take_arg))))
 	return null
 
 /datum/ask_sequence/picker/proc_args/proc/ask_arg_value()
@@ -271,6 +275,12 @@ GLOBAL_PROTECT(LastAdminCalledProc)
 	if(target != GLOBAL_PROC && !target.CanProcCall(procname))
 		to_chat(user, "Proccall on [target.type]/proc/[procname] is disallowed!", confidential = TRUE)
 		return
+	// The guard of a call named at run time: arguments only to a proc the code takes as a value, each fitting its parameter.
+	var/refusal = named_call_admin_refusal(target == GLOBAL_PROC ? null : target, target == GLOBAL_PROC ? admin_global_proc(procname) : procname, arguments, target == GLOBAL_PROC)
+	if(refusal)
+		to_chat(user, span_warning("Proccall refused: [refusal]"), confidential = TRUE)
+		log_admin("[key_name(user)] proccall refused: [target == GLOBAL_PROC ? "global" : target.type] [procname]: [refusal]")
+		return
 	var/current_caller = GLOB.AdminProcCaller
 	var/user_identifier = user ? user.client?.ckey : GLOB.AdminProcCaller
 	var/is_remote_handler = user == GLOB.AdminProcCallHandler
@@ -298,12 +308,20 @@ GLOBAL_PROTECT(LastAdminCalledProc)
 	else
 		. = world.WrapAdminProcCall(target, procname, arguments)
 
+/// Why an admin's call of a global proc by its typed name is refused (null: it may run); SDQL CALL asks it.
+/proc/admin_global_call_refusal(procname, list/arguments)
+	return named_call_admin_refusal(null, admin_global_proc(procname), arguments, TRUE)
+
+/// An admin's call of a global proc by its typed name, through the guard (SDQL CALL).
+/proc/admin_global_call(procname, list/arguments)
+	return call_global_admin(admin_global_proc(procname), arguments)
+
 //adv proc call this, ya nerds
 /world/proc/WrapAdminProcCall(datum/target, procname, list/arguments)
 	if(target == GLOBAL_PROC)
-		return call(admin_global_proc(procname))(arglist(arguments))
+		return admin_global_call(procname, arguments)
 	else if(target != world)
-		return call(target, procname)(arglist(arguments))
+		return call_named_admin(target, procname, arguments)
 	else
 		log_admin("[key_name(GLOB.AdminProcCaller)] attempted to call world/proc/[procname] with arguments: [english_list(arguments)]")
 
@@ -328,9 +346,9 @@ ADMIN_VERB_ONLY_CONTEXT_MENU(call_proc_datum, R_DEBUG, "Atom ProcCall", datum/th
 /datum/ask_sequence/admin/callproc/on_datum/initial_steps()
 	return list(
 		question_step("proc_name", /datum/prompt/text, question = "Proc name, eg: fake_blood", title = "Proc:"),
-		TYPE_PROC_REF(/client, callproc_datum_check),
-		TYPE_PROC_REF(/client, callproc_ask_args),
-		TYPE_PROC_REF(/client, callproc_datum_run))
+		ask_call(TYPE_PROC_REF(/client, callproc_datum_check)),
+		ask_call(TYPE_PROC_REF(/client, callproc_ask_args)),
+		ask_call(TYPE_PROC_REF(/client, callproc_datum_run)))
 
 /client/proc/callproc_datum_check(datum/ask_sequence/admin/callproc/on_datum/asked)
 	var/datum/thing = asked.subject()

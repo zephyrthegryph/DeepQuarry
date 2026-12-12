@@ -29,7 +29,7 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray)
 	configure(item_handling(preserve = 1))
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_GUN, pickup = SFX_ITEMS_PICKUP_GUN))
-	configure(reagents(contents_from = PROC_REF(filled_contents)))
+	configure(reagents(contents_proc = PROC_REF(filled_contents)))
 	reagent_container(
 		volume = nameof(volume),
 		needle = TRUE,

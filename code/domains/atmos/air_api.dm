@@ -15,20 +15,20 @@
 	rel_remove(src, nameof(networks), net)
 	currentrun.Remove(net)
 
-/datum/system/air/proc/pipenet_count()
+/datum/system/air/proc/pipenet_count() as num
 	return length(networks)
 
-/datum/system/air/proc/high_pressure_delta_count()
+/datum/system/air/proc/high_pressure_delta_count() as num
 	return length(high_pressure_delta)
 
-/datum/system/air/proc/rebuild_queue_count()
+/datum/system/air/proc/rebuild_queue_count() as num
 	return length(rebuild_queue)
 
-/datum/system/air/proc/expansion_queue_count()
+/datum/system/air/proc/expansion_queue_count() as num
 	return length(expansion_queue)
 
 /// Marks (or clears) the pending Rust pipe topology commit.
-/datum/system/air/proc/set_pipe_topology_dirty(dirty)
+/datum/system/air/proc/set_pipe_topology_dirty(dirty as num)
 	rust_pipe_topology_dirty = dirty
 
 /datum/system/air/proc/count_gas_event()

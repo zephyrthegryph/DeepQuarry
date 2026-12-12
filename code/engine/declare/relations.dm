@@ -86,7 +86,7 @@
 
 /// table_hook_flags(T), kept on the table once the stat definitions exist: before that stat_table_needs_init() answers from an unbuilt
 /// GLOB.stat_defs, so an early answer is recomputed each time and never kept.
-/proc/table_hook_flags_cached(datum/type_table/T)
+/proc/table_hook_flags_cached(datum/type_table/T) as num
 	if(!isnull(T.hook_flags_cached))
 		return T.hook_flags_cached
 	var/flags = table_hook_flags(T)
@@ -117,7 +117,7 @@
 	return entry_make("pick_one", null, list("weights" = weighted))
 
 /// Resolves a starts spec entry for holder D into a type path (or a list of paths) and the constructor arguments.
-/proc/starts_resolve(datum/D, datum/entry/spec, mapload = FALSE)
+/proc/starts_resolve(datum/D, datum/entry/spec, mapload = FALSE as num)
 	var/value = spec
 	var/list/ctor_args = null
 	if(spec.kind == "starts") // owns_one()/owns_many() wrap the spec with its starts_args; a legacy owns(starts = when()/pick_one()) passes it bare
@@ -131,7 +131,7 @@
 			if(ENTRY_WHEN)
 				value = starts_when(D, inner)
 	if(istext(value))
-		value = (value in D.vars) ? D.get_var_by_name(value) : call(D, value)(null, mapload) // a PROC_REF start takes (current, mapload), as in the text form of own_init_starts()
+		value = (value in D.vars) ? D.get_var_by_name(value) : call_named(D, value, null, mapload) // a PROC_REF start takes (current, mapload), as in the text form of own_init_starts()
 	return list(value, ctor_args)
 
 /**
@@ -161,7 +161,7 @@
 		if(starts in holder.vars)
 			starts = holder.get_var_by_name(starts)
 		else if(hascall(holder, starts))
-			starts = call(holder, starts)(null)
+			starts = call_named(holder, starts, null)
 		else
 			declare_report("starts = \"[starts]\": [holder.type] has no such var or proc")
 			return
@@ -261,6 +261,30 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 /proc/cond_config(entry_type)
 	return list("config", entry_type)
 
+/// proc_value(PROC_REF(x)): a value a proc of the holder answers, where text would be read as a var. As a condition (x(datum/act/A) returns TRUE
+/// or FALSE; CAP_PROC(x) runs on the capability) it is the proc leaf of not()/all_of()/any_of()/on_change() and what a constructor's
+/// `when_proc =` carries; in a value table (reagents(add = list(ID = proc_value(PROC_REF(x))))) x() answers the value. Text is always a var.
+/proc/proc_value(handler)
+	PROC_SLOT(handler)
+	return list(COND_PROC, handler)
+
+/// The handler of a proc_value() leaf, or null for any other value.
+/proc/proc_value_handler(value)
+	if(islist(value))
+		var/list/L = value
+		if(length(L) == 2 && L[1] == COND_PROC)
+			return L[2]
+	return null
+
+/// A constructor's `when` (a var, an id, a tree) and `when_proc` (a proc) as the one condition it keeps: either alone, or all_of() both.
+/proc/cond_with_proc(cond, handler)
+	PROC_SLOT(handler)
+	if(isnull(handler))
+		return cond
+	if(isnull(cond))
+		return list(COND_PROC, handler)
+	return list("all", cond, list(COND_PROC, handler))
+
 /// cond_published(key, ...): the condition of an on_change(..., ANY, ...) that is an event, not a value: it runs after any of the keys was published
 /// (a PUBLISH_CHANGE(E, key) fact, or a var's name) and compares nothing (change.dm). Not a condition anything asks: condition_holds() is FALSE for it.
 /proc/cond_published(...)
@@ -271,14 +295,12 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 /// Statics, not GLOB lists: tables are built while the globals are still being made (a global datum's New()), so what a build reads
 /// must not depend on the global init order.
 /// signature -> the link entry
-/proc/link_decls_cache()
-	RETURN_TYPE(/list)
+/proc/link_decls_cache() as /list
 	var/static/list/cache = list() // ALLOW(cache,sys_static_getter): a mutable static, not a GLOB list, because the declaration tables are built while the globals are still being made
 	return cache
 
 /// target type -> the id var holders key on
-/proc/keyed_targets_cache()
-	RETURN_TYPE(/list)
+/proc/keyed_targets_cache() as /list
 	var/static/list/cache = list() // ALLOW(cache,sys_static_getter): a mutable static, not a GLOB list, because the declaration tables are built while the globals are still being made
 	return cache
 

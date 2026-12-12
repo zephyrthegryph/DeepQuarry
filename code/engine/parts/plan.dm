@@ -154,8 +154,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 /// Entries (centry) of an index being built, with the extend items that address them.
 /// `base`, when given, is the index of a table whose items are a prefix of `items` (op_inherited_base()), `base_items` long: its plans are shared and only
 /// the items after the prefix are built. A plan is immutable and reads only its own centry, the extends, its owner's definition and its position.
-/proc/op_index_build(datum/type_table/T, list/items, list/extends, report = TRUE, datum/op_index/base = null, base_items = 0)
-	RETURN_TYPE(/datum/op_index)
+/proc/op_index_build(datum/type_table/T, list/items, list/extends, report = TRUE as num, datum/op_index/base = null, base_items = 0 as num) as /datum/op_index
 	var/datum/op_index/index = new
 	var/seq = 0
 	var/list/fresh_plans = null
@@ -261,8 +260,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 
 /// The compiled ops of a type table.
 /// `parent`, while table_compile() validates a table, is the table it was compiled from (its index is reused where op_inherited_base() allows).
-/proc/op_index_of_table(datum/type_table/T, datum/type_table/parent = null)
-	RETURN_TYPE(/datum/op_index)
+/proc/op_index_of_table(datum/type_table/T, datum/type_table/parent = null) as /datum/op_index
 	if(T.op_index)
 		return T.op_index
 	var/list/extends = list()
@@ -304,8 +302,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	return base
 
 /// The compiled ops a capability definition brings when it is granted to a holder of table T (T's extends reach them by key, CAP_X and tag).
-/proc/op_index_of_def(datum/type_table/T, datum/capability/def)
-	RETURN_TYPE(/datum/op_index)
+/proc/op_index_of_def(datum/type_table/T, datum/capability/def) as /datum/op_index
 	var/datum/op_index/known = T.op_def_indexes?[def.key]
 	if(known)
 		return known
@@ -343,8 +340,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 		table_error(T, P.origin, declare_rule(rule), "op \"[P.key]\": [message]", hint)
 
 /// Compiles one op entry and everything addressed to it into a plan.
-/proc/op_plan_build(datum/type_table/T, datum/centry/C, datum/entry/E, list/extends, seq, report)
-	RETURN_TYPE(/datum/op_plan)
+/proc/op_plan_build(datum/type_table/T, datum/centry/C, datum/entry/E, list/extends, seq as num, report) as /datum/op_plan
 	GLOB.op_plans_built++
 	var/datum/op_plan/P = new
 	P.key = C.eff_key || E.key
@@ -828,13 +824,20 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 
 /proc/op_cond_negates(cond_a, cond_b)
 	var/inner_b = op_cond_negated_inner(cond_b)
-	if(!isnull(inner_b) && inner_b == cond_a)
+	if(!isnull(inner_b) && op_cond_same(inner_b, cond_a))
 		return TRUE
 	if(istype(cond_a, /datum/entry/part/req/any) || istype(cond_a, /datum/entry/part/req/all))
 		return op_cond_group_negates(cond_a, cond_b)
 	if(istype(cond_b, /datum/entry/part/req/any) || istype(cond_b, /datum/entry/part/req/all))
 		return op_cond_group_negates(cond_b, cond_a)
 	return op_cond_leaf_negates(cond_a, cond_b)
+
+/// The same condition: the same value, or two proc_value() leaves (each call a list of its own) of one proc.
+/proc/op_cond_same(cond_a, cond_b)
+	if(cond_a == cond_b)
+		return TRUE
+	var/handler = proc_value_handler(cond_a)
+	return !isnull(handler) && handler == proc_value_handler(cond_b)
 
 /// `group` is an any_of or an all_of; does it exclude `other` (a leaf or another group)?
 /proc/op_cond_group_negates(datum/entry/group, other)
@@ -853,7 +856,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 
 /proc/op_cond_leaf_negates(cond_a, cond_b)
 	var/inner_b = op_cond_negated_inner(cond_b)
-	if(!isnull(inner_b) && inner_b == cond_a)
+	if(!isnull(inner_b) && op_cond_same(inner_b, cond_a))
 		return TRUE
 	// req_actor_kind(T) against req_actor_kind(T, not = TRUE), or against not(req_actor_kind(T)): one actor is of a kind or it is not
 	if(istype(cond_a, /datum/entry/part/req/actor_kind))

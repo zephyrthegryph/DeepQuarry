@@ -11,7 +11,7 @@
 
 /// Runs the init declarations on A. Called at the end of /atom/Initialize() and from
 /// table_initialize(); a non-atom datum with declarations calls it from its own New().
-/proc/lifecycle_decls_init(datum/D, mapload = FALSE)
+/proc/lifecycle_decls_init(datum/D, mapload = FALSE as num)
 	// The atom InitAtom() is initializing reads its construction plan (code/engine/declare/ctor_plan.dm): no table is asked.
 	var/plan = CTOR_PLAN_FOR(D)
 	if(plan)
@@ -59,7 +59,7 @@
 	for(var/list/service in decls.services)
 		var/datum/target = GLOB.get_var_by_name(service[1])
 		if(target && service[2])
-			call(target, service[2])(A)
+			call_named(target, service[2], A)
 	if(decls.binders)
 		lifecycle_decls_bind(A, decls)
 
@@ -69,7 +69,7 @@
 	for(var/list/service in decls.services)
 		var/datum/target = GLOB.get_var_by_name(service[1])
 		if(target && service[3])
-			call(target, service[3])(A)
+			call_named(target, service[3], A)
 	// A destroy already released them in phase 1.
 	if(decls.binders && !QDELING(A))
 		lifecycle_decls_unbind(A)
@@ -98,8 +98,7 @@
 	return
 
 /// The singleton for binder type `path`.
-/proc/decl_binder(path)
-	RETURN_TYPE(/datum/decl_binder)
+/proc/decl_binder(path) as /datum/decl_binder
 	return CACHED(decl_binders, path)
 
 /proc/build_decl_binder(path)

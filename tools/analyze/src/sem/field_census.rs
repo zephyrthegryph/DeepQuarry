@@ -30,7 +30,12 @@ use dreammaker::objtree::TypeRef;
 
 use super::Sem;
 
+pub mod by_name;
+mod list_elements;
+mod params;
 mod typed_locations;
+
+use list_elements::{ElemLoc, Why};
 pub use typed_locations::{typed_locations, Sidecar};
 
 /// Why a value's type is not known from declarations.
@@ -337,6 +342,19 @@ struct Census<'s> {
     blind_store_names: HashSet<String>,
     /// Fields read from a savefile (`F["x"] >> field`): the host writes them, so no store is judged.
     blind_fields: HashSet<usize>,
+    /// The strict pass's parameter trust (`typed_locations::ParamStatic`), and what this pass found against it: a (proc name, parameter)
+    /// given a value it did not prove, a proc name called in a way no argument can be bound (`arglist()`, `..(args)`), a built name's
+    /// literal beginning (`call(x, "set_[v]")`).
+    param_static: Option<std::rc::Rc<typed_locations::ParamStatic>>,
+    /// The capabilities' callback fields and the procs they name (`sem::cap_callbacks`).
+    callbacks: std::rc::Rc<super::cap_callbacks::CallbackFields>,
+    param_bad: HashSet<(String, String)>,
+    procs_bad: HashSet<String>,
+    prefix_bad: Vec<String>,
+    /// List locations this pass found an element store it did not prove, or a read that lets the list escape (`list_elements.rs`).
+    elem_bad: HashSet<ElemLoc>,
+    /// Why each location in `elem_bad` is there (the sidecar's `#elements blocked` counts).
+    elem_why: HashMap<ElemLoc, BTreeSet<Why>>,
 }
 
 fn path_of(tp: &[String]) -> String {
@@ -443,7 +461,14 @@ fn builtin_result(name: &str, args: &[St]) -> Vec<St> {
         "rgb", "addtext", "winget", "splicetext", "splicetext_char", "trimtext", "spantext", "nonspantext", "spantext_char", "nonspantext_char", "gradient", "ftime",
         "load_ext", "generate_uuid",
     ];
-    const LIST: &[&str] = &["typesof", "splittext", "splittext_char", "view", "oview", "range", "orange", "viewers", "oviewers", "hearers", "ohearers", "flist", "icon_states", "bounds", "obounds", "block", "alist", "list", "rgb2num", "get_steps_to"];
+    const LIST: &[&str] = &["typesof", "splittext", "splittext_char", "flist", "icon_states", "alist", "list", "rgb2num", "get_steps_to"];
+    // Fresh lists the host fills with objects of one class.
+    match name {
+        "view" | "oview" | "range" | "orange" | "hearers" | "ohearers" | "bounds" | "obounds" => return vec![St::List(Some("/atom".into()))],
+        "viewers" | "oviewers" => return vec![St::List(Some("/mob".into()))],
+        "block" => return vec![St::List(Some("/turf".into()))],
+        _ => {}
+    }
     if NUM.contains(&name) {
         return vec![St::Num];
     }
@@ -461,6 +486,8 @@ fn builtin_result(name: &str, args: &[St]) -> Vec<St> {
         "matrix" => vec![St::Obj("/matrix".into())],
         "regex" => vec![St::Obj("/regex".into())],
         "text2path" => vec![St::Path, St::Null],
+        // `turn(dir, angle)` of numbers is a direction; of an icon or matrix it is that object.
+        "turn" if !args.is_empty() && args.iter().all(|a| matches!(a, St::Num)) => vec![St::Num],
         "json_decode" | "params2list" | "file2list" => vec![St::Unk(Reason::Decode)],
         "max" | "min" => {
             if args.iter().any(|a| matches!(a, St::List(_))) || args.len() == 1 {
@@ -646,6 +673,18 @@ impl<'a, 's> ProcCx<'a, 's> {
         type_path(self.owner)
     }
 
+    /// Only a direct constructor gets its type from this assignment. A declared
+    /// var/list/T constructs /list too. A schema or inferred kind alone cannot
+    /// supply that type, and a nested new may have a different target.
+    fn eval_field_rhs(&self, fi: usize, rhs: &Expression) -> Vec<St> {
+        if matches!(self.c.fields[fi].shape, Shape::ListNoElem | Shape::ListElem)
+            && matches!(rhs.as_term(), Some(Term::NewImplicit { .. }))
+        {
+            return vec![St::List(None)];
+        }
+        self.eval(rhs)
+    }
+
     fn eval<'e>(&self, e: &'e Expression) -> Vec<St> {
         match e {
             Expression::Base { term, follow } => {
@@ -674,7 +713,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                                 self.method_call(&cur, name.as_str(), args)
                             }
                         }
-                        Follow::Index(_, _) => self.index_read(&cur),
+                        Follow::Index(_, ix) => self.index_read(&cur, ix),
                         Follow::Unary(op) => match op {
                             UnaryOp::Not => vec![St::Num],
                             UnaryOp::Reference | UnaryOp::Dereference => vec![St::Unk(Reason::Other)],
@@ -690,7 +729,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                             if i == 0 {
                                 if let Some(p) = &prefab {
                                     match self.c.lookup_var(p, name.as_str()) {
-                                        Some((_, d)) => sts_of_decl(&d, Reason::UntypedFieldRead),
+                                        Some((_, d)) => self.strict_list(sts_of_decl(&d, Reason::UntypedFieldRead)),
                                         None => vec![St::Unk(Reason::UnresolvedName)],
                                     }
                                 } else {
@@ -727,7 +766,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                         } else if all(&l, &|s| matches!(s, St::Text)) || (all(&r, &|s| matches!(s, St::Text)) && all(&l, &|s| matches!(s, St::Text | St::Null))) {
                             vec![St::Text]
                         } else if all(&l, &|s| matches!(s, St::List(_))) {
-                            vec![l[0].clone()]
+                            vec![self.list_result(&l, Some(&r))]
                         } else if l.is_empty() && !r.is_empty() && all(&r, &|s| matches!(s, St::Num | St::Text)) {
                             r
                         } else {
@@ -739,7 +778,8 @@ impl<'a, 's> ProcCx<'a, 's> {
                         if !l.is_empty() && l.iter().all(|s| matches!(s, St::Num | St::Null)) {
                             vec![St::Num]
                         } else if !l.is_empty() && l.iter().all(|s| matches!(s, St::List(_))) {
-                            vec![l[0].clone()]
+                            let added = (self.c.strict.is_some() && matches!(op, BitOr | BitXor)).then(|| self.eval(rhs));
+                            vec![self.list_result(&l, added.as_deref())]
                         } else if l.is_empty() {
                             vec![St::Num]
                         } else {
@@ -795,7 +835,7 @@ impl<'a, 's> ProcCx<'a, 's> {
             Term::Call(name, args) => self.call(Some(self.owner), name.as_str(), args),
             Term::GlobalCall(name, args) => self.call(None, name.as_str(), args),
             Term::SelfCall(_) | Term::ParentCall(_) => match self.owner.get_proc_declaration(&self.proc_name).and_then(|d| return_st(&d.return_type)) {
-                Some(s) => vec![s],
+                Some(s) => self.strict_list(vec![s]),
                 None => vec![St::Unk(Reason::UntypedProcReturn)],
             },
             Term::NewImplicit { .. } => vec![St::NewImplied],
@@ -890,10 +930,17 @@ impl<'a, 's> ProcCx<'a, 's> {
             if let Some(st) = &self.c.strict {
                 // Parameters take what any caller passes, the open calls included (typed_fields.md section 7b): never trusted. A local is
                 // trusted when the last pass proved every store into it.
+                if l.param && self.c.param_trusted(&self.proc_name, name) {
+                    let v = sts_of_decl(d, Reason::Other);
+                    let loc = ElemLoc::Param(self.proc_name.clone(), name.to_string());
+                    return if l.redeclared || st.elems.contains(&loc) { typed_locations::without_elements(v) } else { v };
+                }
                 if l.param || st.locals.contains(&(self.owner_path(), self.proc_name.clone(), self.ordinal, name.to_string())) {
                     return vec![St::Unk(if l.param { Reason::UntypedParam } else { Reason::Other })];
                 }
-                return typed_locations::without_elements(sts_of_decl(d, Reason::Other));
+                let v = sts_of_decl(d, Reason::Other);
+                let loc = ElemLoc::Local(self.owner_path(), self.proc_name.clone(), self.ordinal, name.to_string());
+                return if l.redeclared || st.elems.contains(&loc) { typed_locations::without_elements(v) } else { v };
             }
             return sts_of_decl(d, if l.param { Reason::UntypedParam } else { Reason::Other });
         }
@@ -925,6 +972,9 @@ impl<'a, 's> ProcCx<'a, 's> {
             v = vec![u];
         }
         self.busy.borrow_mut().remove(name);
+        // Untyped locals have no element-store audit. A copied list may have been
+        // mutated since the assignment, even if its source remains trusted.
+        let v = self.strict_list(v);
         self.memo.borrow_mut().insert(name.to_string(), v.clone());
         v
     }
@@ -959,11 +1009,14 @@ impl<'a, 's> ProcCx<'a, 's> {
         out
     }
 
-    fn index_read(&self, recv: &[St]) -> Vec<St> {
-        // A `var/list/T` element read is its declared element type (DM itself types `L[i].x` by it). Nothing judges element stores, so
-        // the strict pass does not trust it.
-        if let ([St::List(Some(e))], None) = (recv, &self.c.strict) {
-            return vec![St::Obj(e.clone())];
+    fn index_read(&self, recv: &[St], ix: &Expression) -> Vec<St> {
+        // A `var/list/T` element read is its declared element type (DM itself types `L[i].x` by it). In the strict pass a read keeps the
+        // element type only from a location whose element stores were all judged (`list_elements.rs`), and only a number index reads an
+        // element: another index reads the key's association, which no rule judges.
+        if let [St::List(Some(e))] = recv {
+            if self.c.strict.is_none() || self.eval(ix).iter().all(|s| matches!(s, St::Num)) {
+                return vec![St::Obj(e.clone())];
+            }
         }
         if let Some(St::Unk(r)) = recv.iter().find(|s| matches!(s, St::Unk(_))) {
             if *r != Reason::ListElement {
@@ -978,6 +1031,7 @@ impl<'a, 's> ProcCx<'a, 's> {
         for r in recv {
             let s = match r {
                 St::List(_) => match name {
+                    "Copy" if self.c.strict.is_some() => r.clone(),
                     "Copy" => St::List(None),
                     "Join" => St::Text,
                     "Find" | "Remove" | "RemoveAll" | "Cut" | "Insert" | "Swap" | "Splice" => St::Num,
@@ -1006,6 +1060,11 @@ impl<'a, 's> ProcCx<'a, 's> {
     }
 
     fn call(&self, scope: Option<TypeRef<'s>>, name: &str, args: &[Expression]) -> Vec<St> {
+        if name == "call_named" || name == "call_named_list" {
+            if let Some(v) = self.callback_return(args) {
+                return v;
+            }
+        }
         if let Some(t) = scope {
             if !t.is_root() && t.get_proc(name).is_some() {
                 return self.resolved_call(t, name, args);
@@ -1016,13 +1075,88 @@ impl<'a, 's> ProcCx<'a, 's> {
             Some(p) if p.is_builtin() => {
                 let a: Vec<St> = args.iter().flat_map(|e| self.eval(e)).collect();
                 match name {
-                    "initial" => args.first().map(|e| self.eval(e)).unwrap_or_else(|| vec![St::Unk(Reason::Other)]),
+                    "initial" => args.first().map(|e| self.initial_of(e)).unwrap_or_else(|| vec![St::Unk(Reason::Other)]),
                     _ => builtin_result(name, &a),
                 }
             }
             Some(_) => self.resolved_call(root, name, args),
             None => vec![St::Unk(Reason::UnresolvedName)],
         }
+    }
+
+    /// `initial(v)` of a field: the compile-time value of its declaration, so what the declaration (or, untyped, its initializer) fixes,
+    /// whatever later stores put in the var; the field need not be trusted. Anything else reads as the expression does.
+    fn initial_of(&self, e: &Expression) -> Vec<St> {
+        let found = match e {
+            Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
+                Term::Ident(n) if !self.locals.contains_key(n.as_str()) && !self.owner.is_root() => self.c.lookup_var(&self.owner_path(), n).map(|(_, d)| vec![d]),
+                _ => None,
+            },
+            Expression::Base { term, follow } => match follow.last().map(|f| &f.elem) {
+                Some(Follow::Field(_, n)) => {
+                    let prefix = Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() };
+                    let recv = self.eval(&prefix);
+                    let mut ds = Vec::new();
+                    for r in &recv {
+                        match r {
+                            St::Obj(t) | St::New(t) => match self.c.lookup_var(t, n.as_str()) {
+                                Some((_, d)) => ds.push(d),
+                                None => return vec![St::Unk(Reason::UnresolvedName)],
+                            },
+                            St::Null => {}
+                            _ => return vec![St::Unk(Reason::BuiltinReturn)],
+                        }
+                    }
+                    (!ds.is_empty()).then_some(ds)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(ds) = found else { return self.eval(e) };
+        let ds: Vec<Decl> = ds.into_iter().map(|d| if self.c.strict.is_some() { if let Decl::List(_) = d { Decl::List(None) } else { d } } else { d }).collect();
+        let mut out = vec![St::Null];
+        for d in &ds {
+            for s in sts_of_decl(d, Reason::BuiltinReturn) {
+                if let St::Unk(_) = s {
+                    return vec![s];
+                }
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+        }
+        out
+    }
+
+    /// A guarded call whose name is a callback field of the capability running it (`call_named(M, build_time, D)`): the field holds only
+    /// the names its constructor calls give it (the by-name boundary refuses any other: `sem::cap_callbacks`), and the guard runs the proc of
+    /// that name the receiver has (none: refused, no value). So the call returns what the definitions of those names declare, whatever the
+    /// receiver is: every definition in the program is a bound, the receiver's own among them.
+    fn callback_return(&self, args: &[Expression]) -> Option<Vec<St>> {
+        let f = super::ast::as_ident(args.get(1)?)?;
+        if self.locals.contains_key(f) || self.owner.is_root() {
+            return None;
+        }
+        let owner = self.c.sem.var_owner(&self.owner_path(), f)?;
+        let names = self.c.callbacks.get(&(owner, f.to_string()))?;
+        let mut out = vec![St::Null];
+        for n in names {
+            for t in self.c.sem.objtree.iter_types().filter(|t| t.get().procs.contains_key(n.as_str())) {
+                let st = match t.get_proc_declaration(n).and_then(|d| return_st(&d.return_type)) {
+                    Some(_) if self.c.strict.as_ref().is_some_and(|st| st.return_distrusted(self.c, t, n)) => St::Unk(Reason::UntypedProcReturn),
+                    Some(s) => self.strict_list(vec![s]).remove(0),
+                    None => St::Unk(Reason::UntypedProcReturn),
+                };
+                if let St::Unk(_) = st {
+                    return Some(vec![st]);
+                }
+                if !out.contains(&st) {
+                    out.push(st);
+                }
+            }
+        }
+        Some(out)
     }
 
     fn resolved_call(&self, t: TypeRef<'s>, name: &str, _args: &[Expression]) -> Vec<St> {
@@ -1037,9 +1171,15 @@ impl<'a, 's> ProcCx<'a, 's> {
         }
         match t.get_proc_declaration(name).and_then(|d| return_st(&d.return_type)) {
             Some(_) if self.c.strict.as_ref().is_some_and(|st| st.return_distrusted(self.c, t, name)) => vec![St::Unk(Reason::UntypedProcReturn)],
-            Some(s) => vec![s, St::Null],
+            Some(s) => self.strict_list(vec![s, St::Null]),
             None => vec![St::Unk(Reason::UntypedProcReturn)],
         }
+    }
+
+    /// In the strict pass a list keeps its element type only when read from a list location whose elements were judged
+    /// (`list_elements.rs`); a declared return or parameter, a static read and an `initial()` give a list of unknown elements.
+    fn strict_list(&self, v: Vec<St>) -> Vec<St> {
+        if self.c.strict.is_some() { typed_locations::without_elements(v) } else { v }
     }
 
     /// The proc that a call names, for judging its arguments.
@@ -1079,10 +1219,15 @@ impl<'a, 's> ProcCx<'a, 's> {
     /// the run assumes stage 2 (`--assume-init-kinds`: every such field declared with its initializer's kind).
     /// A field or global read through its declaration; in the strict pass only a field the last pass proved reads as its kind.
     fn field_sts(&self, owner: &str, name: &str, d: &Decl, reason: Reason) -> Vec<St> {
+        if let Some(k) = host_kind(owner, name) {
+            return vec![k];
+        }
         let v = sts_of_decl(&self.read_decl(d), reason);
         match &self.c.strict {
             None => v,
-            Some(st) if st.field_trusted(self.c, owner, name) => typed_locations::without_elements(v),
+            Some(st) if st.field_trusted(self.c, owner, name) => {
+                if st.elems.contains(&ElemLoc::Field(owner.to_string(), name.to_string())) { typed_locations::without_elements(v) } else { v }
+            }
             Some(_) => vec![St::Unk(reason)],
         }
     }
@@ -1092,6 +1237,22 @@ impl<'a, 's> ProcCx<'a, 's> {
             Decl::Untyped(_) if !self.c.assume_init => Decl::Untyped(None),
             d => d.clone(),
         }
+    }
+}
+
+/// The built-in vars the host keeps of one kind whatever code stores (it refuses or converts another value), by the type that declares
+/// them: read as that kind, trusted or not. The one table of host-kept vars; any other built-in var reads as unknown in the strict pass.
+fn host_kind(owner: &str, name: &str) -> Option<St> {
+    match (owner, name) {
+        ("/world", "time" | "timeofday" | "realtime" | "tick_usage" | "cpu" | "map_cpu" | "tick_lag" | "fps" | "maxx" | "maxy" | "maxz") => Some(St::Num),
+        ("/atom", "x" | "y" | "z") => Some(St::Num),
+        ("/atom", "loc") => Some(St::Obj("/atom".into())),
+        // The host refuses a non-atom element (an area's contents hold turfs too).
+        ("/atom", "contents") => Some(St::List(Some("/atom".into()))),
+        ("/mob", "client") => Some(St::Obj("/client".into())),
+        ("/datum", "type" | "parent_type") => Some(St::Path),
+        ("/datum", "vars") => Some(St::List(None)),
+        _ => None,
     }
 }
 
@@ -1237,6 +1398,14 @@ fn is_keyed_list_literal(e: &Expression) -> bool {
 }
 
 impl<'s> Census<'s> {
+    /// Distrusts list locations' elements, keeping why.
+    pub(in crate::sem) fn note_elem_bad(&mut self, bad: impl IntoIterator<Item = (ElemLoc, Why)>) {
+        for (loc, why) in bad {
+            self.elem_why.entry(loc.clone()).or_default().insert(why);
+            self.elem_bad.insert(loc);
+        }
+    }
+
     fn new(sem: &'s Sem, with_tests: bool, assume_init: bool) -> Self {
         Census {
             sem,
@@ -1258,6 +1427,134 @@ impl<'s> Census<'s> {
             proc_facts: HashMap::new(),
             blind_store_names: HashSet::new(),
             blind_fields: HashSet::new(),
+            param_static: None,
+            callbacks: std::rc::Rc::new(super::cap_callbacks::callback_fields(sem)),
+            param_bad: HashSet::new(),
+            procs_bad: HashSet::new(),
+            prefix_bad: Vec::new(),
+            elem_bad: HashSet::new(),
+            elem_why: HashMap::new(),
+        }
+    }
+
+    /// Whether the strict pass reads parameter `param` of the procs named `proc_name` as its declaration: no definition's caller, store
+    /// or default gave it a value the last pass did not prove (`typed_locations::ParamStatic`).
+    fn param_trusted(&self, proc_name: &str, param: &str) -> bool {
+        let (Some(st), Some(ps)) = (&self.strict, &self.param_static) else { return false };
+        let key = (proc_name.to_string(), param.to_string());
+        !ps.never.contains(proc_name) && ps.decl.contains_key(&key) && !st.procs.contains(proc_name) && !st.params.contains(&key)
+    }
+
+    /// The strict pass's judgement of a call by `name` (a proc, a method, a global proc): each argument against the one declaration of the
+    /// parameter it lands in (`ParamStatic::decl`), by name or by its place in the name's parameter list. A call of a slot dispatcher
+    /// (`call_output()`) is also a call of each proc its slot names here, with the arguments the dispatcher forwards.
+    fn param_votes(&self, cx: &ProcCx<'_, 's>, name: &str, args: &[Expression], bad: &mut Vec<(String, String)>, procs: &mut Vec<String>) {
+        let Some(ps) = &self.param_static else { return };
+        let arglist = args.iter().any(|a| matches!(a.as_term(), Some(Term::Call(n, _)) if n.as_str() == "arglist"));
+        if let (Some((si, fwd)), Some(order)) = (ps.forwards.get(name), ps.order.get(name)) {
+            let slot = order.get(*si).and_then(|sp| typed_locations::arg_for(args, *si, sp));
+            // The slot holds a proc name here, or the calling proc's own slot (every name passed into it), or nothing the lint allows else.
+            let targets: Vec<String> = match slot.map(typed_locations::literal_proc_names) {
+                Some(Some(found)) => found,
+                Some(None) => {
+                    let own = slot.and_then(crate::sem::ast::as_ident).and_then(|q| ps.slots.get(&cx.proc_name).and_then(|s| s.iter().find(|(_, n)| n == q)));
+                    match own {
+                        Some((ci, _)) => ps.slot_names.get(&(cx.proc_name.clone(), *ci)).map(|s| s.iter().cloned().collect()).unwrap_or_default(),
+                        None => ps.slot_names.get(&(name.to_string(), *si)).map(|s| s.iter().cloned().collect()).unwrap_or_default(),
+                    }
+                }
+                None => Vec::new(),
+            };
+            for t in &targets {
+                if arglist {
+                    procs.push(t.clone());
+                    continue;
+                }
+                for (ti, q) in fwd {
+                    let Some(qi) = order.iter().position(|x| x == q) else { continue };
+                    if let Some(v) = typed_locations::arg_for(args, qi, q) {
+                        self.param_vote_at(cx, t, *ti, v, bad, procs);
+                    }
+                }
+            }
+        }
+        if ps.never.contains(name) || !ps.order.contains_key(name) {
+            return;
+        }
+        if arglist {
+            procs.push(name.to_string());
+            return;
+        }
+        for (i, a) in args.iter().enumerate() {
+            self.param_vote_at(cx, name, i, a, bad, procs);
+        }
+    }
+
+    /// One argument of a call by `name` at place `i` (or naming its parameter) against the parameter's one declaration.
+    fn param_vote_at(&self, cx: &ProcCx<'_, 's>, name: &str, i: usize, a: &Expression, bad: &mut Vec<(String, String)>, procs: &mut Vec<String>) {
+        let Some(ps) = &self.param_static else { return };
+        if ps.never.contains(name) || !ps.order.contains_key(name) {
+            return;
+        }
+        let (param, value) = match a {
+            Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } => match lhs.as_term() {
+                Some(Term::Ident(n)) => (Some(n.to_string()), &**rhs),
+                Some(Term::String(n)) => (Some(n.to_string()), &**rhs),
+                // A computed argument key cannot be assigned to just one parameter.
+                _ => {
+                    procs.push(name.to_string());
+                    return;
+                }
+            },
+            _ if ps.unordered.contains(name) => {
+                // There may be several possible recipients, but no other position
+                // receives this argument. Evaluate once, judging each declaration.
+                let mut value = None;
+                for param in ps.unordered.at(name, i) {
+                    let key = (name.to_string(), param.clone());
+                    let Some(d) = ps.decl.get(&key) else { continue };
+                    // The element pass cannot bind ambiguous positional lists.
+                    if matches!(d, Decl::List(Some(_))) || self.judge(d, value.get_or_insert_with(|| cx.eval(a))) != Verdict::Proven {
+                        bad.push(key);
+                    }
+                }
+                return;
+            }
+            _ => (ps.order[name].get(i).cloned(), a),
+        };
+        let Some(param) = param else { return };
+        let key = (name.to_string(), param);
+        let Some(d) = ps.decl.get(&key) else { return };
+        if self.judge(d, &cx.eval(value)) != Verdict::Proven {
+            bad.push(key);
+        }
+    }
+
+    /// A `call()` in a proc: a plan dispatcher's `PLANNED_CALL()` is a call of every name its plan rows can hold (a slot dispatcher's
+    /// forwarded parameters are judged at its callers instead); a literal proc is a call of that proc (`ParamStatic`).
+    fn dynamic_call_votes(&self, cx: &ProcCx<'_, 's>, a: &[Expression], b: &[Expression], bad: &mut Vec<(String, String)>, procs: &mut Vec<String>) {
+        let Some(ps) = &self.param_static else { return };
+        let arglist = b.iter().any(|x| matches!(x.as_term(), Some(Term::Call(n, _)) if n.as_str() == "arglist"));
+        if let Some(names) = ps.dispatch.get(&(type_path(cx.owner), cx.proc_name.clone())) {
+            let fwd: Vec<usize> = match (ps.forwards.get(&cx.proc_name), ps.order.get(&cx.proc_name)) {
+                (Some((si, f)), Some(order)) if a.last().and_then(crate::sem::ast::as_ident) == order.get(*si).map(|s| s.as_str()) => f.iter().map(|(i, _)| *i).collect(),
+                _ => Vec::new(),
+            };
+            for n in names {
+                if arglist {
+                    procs.push(n.clone());
+                    continue;
+                }
+                for (i, x) in b.iter().enumerate() {
+                    if !fwd.contains(&i) {
+                        self.param_vote_at(cx, n, i, x, bad, procs);
+                    }
+                }
+            }
+        } else if let Some(names) = a.last().and_then(typed_locations::literal_proc_names) {
+            for n in names {
+                self.param_votes(cx, &n, b, bad, procs);
+            }
         }
     }
 
@@ -1531,8 +1828,12 @@ impl<'s> Census<'s> {
                 let owner = if v.declaration.is_some() { tpath.clone() } else { sem.var_owner(&tpath, name).unwrap_or_default() };
                 let Some(&fi) = self.index.get(&(owner, name.clone())) else { continue };
                 let cx = ProcCx { c: self, owner: t, proc_name: String::new(), ordinal: 0, locals: HashMap::new(), memo: Default::default(), busy: Default::default(), narrow: Default::default() };
-                let alts = cx.eval(expr);
+                let alts = cx.eval_field_rhs(fi, expr);
                 let origin = if v.declaration.is_some() { "initializer" } else { "override" };
+                let mut elem_bad = Vec::new();
+                if self.strict.is_some() {
+                    cx.elem_field_init(fi, expr, &mut elem_bad);
+                }
                 if is_keyed_list_literal(expr) {
                     self.fields[fi].keyed_init = true;
                     if let Some(Term::List(items)) = expr.as_term() {
@@ -1546,6 +1847,7 @@ impl<'s> Census<'s> {
                         }
                     }
                 }
+                self.note_elem_bad(elem_bad);
                 self.field_store(fi, &alts, &AssignOp::Assign, &file, v.value.location.line, origin);
             }
         }
@@ -1621,7 +1923,7 @@ impl<'s> Census<'s> {
             let cx = ProcCx { c: this, owner: t, proc_name: pname.to_string(), ordinal, locals: snapshot.clone(), memo: Default::default(), busy: Default::default(), narrow: Default::default() };
             let v = cx.eval(l);
             match &v[..] {
-                [St::List(Some(e))] if this.strict.is_none() => vec![St::Obj(e.clone()), St::Null],
+                [St::List(Some(e))] => vec![St::Obj(e.clone()), St::Null],
                 _ => vec![St::Unk(Reason::ListElement)],
             }
         };
@@ -1634,6 +1936,12 @@ impl<'s> Census<'s> {
         let in_block = pname == "__capabilities" || pname.starts_with("__capabilities_part_");
         let mut rets: Vec<(Vec<St>, u32)> = Vec::new();
         let mut setter_stores: Vec<(usize, Vec<St>, u32)> = Vec::new();
+        // The strict pass's parameter trust: (proc name, parameter) given an unproven value, names called unbindably, built-name beginnings.
+        let mut p_bad: Vec<(String, String)> = Vec::new();
+        let mut p_procs: Vec<String> = Vec::new();
+        let mut p_prefix: Vec<String> = Vec::new();
+        let votes = self.param_static.is_some();
+        let mut elem_bad: Vec<(ElemLoc, Why)> = Vec::new();
         {
             let cx = ProcCx { c: self, owner: t, proc_name: pname.to_string(), ordinal, locals, memo: Default::default(), busy: Default::default(), narrow: Default::default() };
             let mut local_judged: Vec<(Verdict, u32, String)> = Vec::new();
@@ -1660,6 +1968,9 @@ impl<'s> Census<'s> {
                     }
                 }
                 local_stores_of_stmt(st, line, &cx, &mut local_judged);
+                if cx.c.strict.is_some() {
+                    cx.elem_stmt(st, &mut elem_bad);
+                }
                 if let Statement::ForList(fl) = st {
                     let filtering = fl.var_type.as_ref().is_some_and(|v| !v.type_path.is_empty()) && !fl.input_type.is_some_and(|i| i.contains(InputType::ANYTHING));
                     if filtering {
@@ -1668,6 +1979,35 @@ impl<'s> Census<'s> {
                 }
                 for top in stmt_all_exprs(st) {
                     walk_stores(top, &mut |e| {
+                if votes {
+                    if let Expression::Base { term, follow } = e {
+                        match &term.elem {
+                            Term::Call(n, args) | Term::GlobalCall(n, args) => cx.c.param_votes(&cx, n.as_str(), args, &mut p_bad, &mut p_procs),
+                            Term::SelfCall(args) | Term::ParentCall(args) if !args.is_empty() => {
+                                cx.c.param_votes(&cx, pname, args, &mut p_bad, &mut p_procs);
+                            }
+                            // Implicit forwarding across renamed positions has no expression to judge.
+                            Term::ParentCall(_) if cx.c.param_static.as_ref().is_some_and(|ps| ps.unordered.contains(pname)) => {
+                                p_procs.push(pname.to_string());
+                            }
+                            Term::DynamicCall(a, b) => {
+                                cx.c.dynamic_call_votes(&cx, a, b, &mut p_bad, &mut p_procs);
+                                if let Some(Expression::Base { term: nt, .. }) = a.last() {
+                                    if let Term::InterpString(lead, _) = &nt.elem {
+                                        let pre = lead.rsplit('/').next().unwrap_or("");
+                                        p_prefix.push(pre.to_string());
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                        for f in follow.iter() {
+                            if let Follow::Call(_, n, args) = &f.elem {
+                                cx.c.param_votes(&cx, n.as_str(), args, &mut p_bad, &mut p_procs);
+                            }
+                        }
+                    }
+                }
                 if let Expression::Base { term, .. } = e {
                     match &term.elem {
                         // call(object, P): P must be a proc name (text); a proc path runs its definition with any object as src.
@@ -1736,7 +2076,10 @@ impl<'s> Census<'s> {
                             }
                         }
                     }
-                    let alts = cx.eval(rhs);
+                    let alts = match (&target, op) {
+                        (StoreTarget::Field(fi), AssignOp::Assign) => cx.eval_field_rhs(*fi, rhs),
+                        _ => cx.eval(rhs),
+                    };
                     let keyed = match &target {
                         StoreTarget::FieldIndex(_) => Some((cx.index_key(lhs), alts.clone())),
                         _ => None,
@@ -1782,6 +2125,17 @@ impl<'s> Census<'s> {
                     });
                 }
             });
+            // A parameter the body stores into, loops over or the host writes holds more than its callers' arguments.
+            if votes {
+                for (n, l) in cx.locals.iter().filter(|(_, l)| l.param) {
+                    let key = (pname.to_string(), n.clone());
+                    let Some(d) = cx.c.param_static.as_ref().and_then(|ps| ps.decl.get(&key)) else { continue };
+                    let stored_ok = l.assigns.iter().all(|e| cx.c.judge(d, &cx.eval(e)) == Verdict::Proven);
+                    if !stored_ok || l.loop_elem.is_some() || l.redeclared || host_locals.contains(n) {
+                        p_bad.push(key);
+                    }
+                }
+            }
             let mut local_ok: HashMap<String, bool> = declared_locals.iter().map(|(n, _)| (n.clone(), true)).collect();
             for (v, _, name) in &local_judged {
                 let n = name.strip_prefix("local ").unwrap_or(name).split(' ').next().unwrap_or("");
@@ -1803,6 +2157,10 @@ impl<'s> Census<'s> {
         }
         self.blind_store_names.extend(blind_names);
         self.blind_fields.extend(host_fields);
+        self.param_bad.extend(p_bad);
+        self.procs_bad.extend(p_procs);
+        self.prefix_bad.extend(p_prefix);
+        self.note_elem_bad(elem_bad);
         for (target, alts, op, line, keyed) in stores {
             match target {
                 StoreTarget::Field(fi) => {
@@ -2796,6 +3154,15 @@ fn narrowings(cond: &Expression, positive: bool, out: &mut Vec<(String, St)>) {
                             _ => return,
                         },
                         ("ispath", 2) => St::Path,
+                        // The by-name boundary's element test (`code/host/helpers/_lists.dm`): a list whose every element is the type or
+                        // null. It is still the caller's list, so the by-name setter stores its `.Copy()` (`gens::var_setters`).
+                        ("list_elements_are", 2) => match args[1].as_term() {
+                            Some(Term::Prefab(p)) => match prefab_abs(p) {
+                                Some(t) => St::List(Some(t)),
+                                None => return,
+                            },
+                            _ => return,
+                        },
                         ("ismob", 1) => St::Obj("/mob".into()),
                         ("isobj", 1) => St::Obj("/obj".into()),
                         ("isturf", 1) => St::Obj("/turf".into()),

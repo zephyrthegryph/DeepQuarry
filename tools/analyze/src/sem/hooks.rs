@@ -163,7 +163,12 @@ fn hook_ranges(body: &str) -> Vec<(usize, usize, usize)> {
         while i < b.len() && is_word(b[i]) {
             i += 1;
         }
-        let word = &body[start..i];
+        // `when_proc` (a constructor's proc condition, or the when_proc() entry) is when's proc form: the same hook form. A proc_value() leaf
+        // is read where it stands (on_change()'s condition, a combinator), as its bare PROC_REF() was.
+        let word = match &body[start..i] {
+            "when_proc" => "when",
+            w => w,
+        };
         let prev_ok = start == 0 || !(is_word(b[start - 1]) || b[start - 1] == b'.');
         if prev_ok {
             // `because = PROC_REF(x)` is a named argument, not a call.
@@ -280,9 +285,10 @@ fn marker_handlers(m: &Marker, out: &mut Vec<HandlerRef>) {
         for r in &ranges {
             let (idx, s, e) = *r;
             let kw = HOOK_FORMS[idx].kw;
-            // A named `when = PROC_REF(x)` / `because = PROC_REF(x)` covers only the reference written right after its `=`, not the next named
+            // A named `when_proc = PROC_REF(x)` / `repeats = proc_value(PROC_REF(x))` / `because = PROC_REF(x)` covers only the reference written
+            // right after its `=` (through a proc_value() leaf), not the next named
             // argument of the same entry (`adjacency(..., when = nameof(v), changed = PROC_REF(y))`).
-            let covers = if matches!(kw, "because" | "when" | "repeats" | "answerer" | "remote" | "remote_because" | "until" | "after_step") && s == e { start >= s && start <= s + 64 && body.get(s..start).is_some_and(|t| t.trim() == "=") } else { start >= s && start < e };
+            let covers = if matches!(kw, "because" | "when" | "repeats" | "answerer" | "remote" | "remote_because" | "until" | "after_step") && s == e { start >= s && start <= s + 64 && body.get(s..start).is_some_and(|t| { let t = t.trim(); t == "=" || t.strip_prefix('=').is_some_and(|r| r.trim() == "proc_value(") }) } else { start >= s && start < e };
             if covers && best.map(|b| s >= b.1).unwrap_or(true) {
                 best = Some(r);
             }

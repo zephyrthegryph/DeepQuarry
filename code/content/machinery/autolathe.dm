@@ -74,7 +74,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 		needs(req_closed(SPACE_PANEL), req_operable(), req_is(FABRICATOR_PRINTING, FALSE, because = MSG(fabricator/busy))),
 		wait(1.5 SECONDS), begins(MSG(autolathe/uploading)), then(PROC_REF(disk_loaded)))
 	// a live shock wire shocks the hand that touches the shut lathe, in place of its window
-	op("touch", hand(), label("Touch"), priority(OP_PRIORITY_NORMAL + 1), when(PROC_REF(touch_shocks)), then(PROC_REF(toucher_shocked)))
+	op("touch", hand(), label("Touch"), priority(OP_PRIORITY_NORMAL + 1), when_proc(PROC_REF(touch_shocks)), then(PROC_REF(toucher_shocked)))
 
 	section(window, "The window: its designs, its materials and the print button (fabricator())")
 	interface("Autolathe")
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 /// Its material store: every material, listed on examine; a sheet put in plays the loading animation.
 /obj/machinery/autolathe/proc/make_materials(current)
 	return new /datum/material_container(src, subtypesof(/datum/material), 0, MATCONTAINER_EXAMINE, \
-		container_events = list((/datum/notice/matcontainer_item_consumed) = TYPE_PROC_REF(/obj/machinery/autolathe, material_inserted)))
+		container_events = list((/datum/notice/matcontainer_item_consumed) = then(TYPE_PROC_REF(/obj/machinery/autolathe, material_inserted))))
 
 /obj/machinery/autolathe/proc/make_print_sound(current)
 	return new /datum/looping_sound/lathe_print(list(src), FALSE, TRUE)
@@ -122,7 +122,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 	return hacked || !(RND_CATEGORY_HACKED in D.category)
 
 /// One item of `D` takes this long: faster with better manipulators.
-/obj/machinery/autolathe/proc/design_build_time(datum/design_techweb/D)
+/obj/machinery/autolathe/proc/design_build_time(datum/design_techweb/D) as num
 	return (D.construction_time * D.lathe_time_factor) ** lathe_build_rate
 
 // ---- the window ----

@@ -19,7 +19,7 @@ CAPABILITIES(/obj/effect/landmark)
 	setup(PROC_REF(record_named_coordinate))
 	setup(PROC_REF(record_special_coordinates))
 	membership(joins = REGISTRY_LANDMARKS)
-	registry(REGISTRY_LATEJOIN, when = PROC_REF(is_latejoin_landmark))
+	registry(REGISTRY_LATEJOIN, when_proc = PROC_REF(is_latejoin_landmark))
 	map_resolver(GLOBAL_PROC_REF(resolve_landmark))
 	derives(nameof(tag), PROC_REF(landmark_tag))
 

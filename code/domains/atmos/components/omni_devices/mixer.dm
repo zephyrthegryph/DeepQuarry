@@ -112,7 +112,7 @@
 		rust_set_budget_leg("in_[P]", ports.Find(P), output_index, RUST_FLOW_MIX, 0, RUST_ROLE_OUTPUT, P.concentration, set_flow_rate, available_power, efficiency)
 
 /// A step's result: the moles the group moved and the power it drew, billed.
-/obj/machinery/atmospherics/omni/mixer/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/omni/mixer/rust_device_stepped(moles as num, power_w as num, target_reached)
 	set_last_power_draw(power_w)
 	if(power_w > 0)
 		use_power(power_w)
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 	wake_for_state_change()
 	return OP_OK
 
-/obj/machinery/atmospherics/omni/mixer/proc/ui_configure(datum/act/op/A)
+/obj/machinery/atmospherics/omni/mixer/proc/ui_configure(datum/act/op/A) as num
 	set_configuring(!configuring)
 	if(configuring)
 		set_use_power(USE_POWER_OFF)
@@ -183,12 +183,12 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 	wake_for_state_change()
 	return OP_OK
 
-/obj/machinery/atmospherics/omni/mixer/proc/ui_switch_mode(datum/act/op/A, dir, mode)
+/obj/machinery/atmospherics/omni/mixer/proc/ui_switch_mode(datum/act/op/A, dir, mode) as num
 	switch_mode(dir_flag(dir), mode)
 	wake_for_state_change()
 	return OP_OK
 
-/obj/machinery/atmospherics/omni/mixer/proc/ui_switch_conlock(datum/act/op/A, dir)
+/obj/machinery/atmospherics/omni/mixer/proc/ui_switch_conlock(datum/act/op/A, dir) as num
 	con_lock(dir_flag(dir))
 	wake_for_state_change()
 	return OP_OK
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 // ---- an input's share ----
 
 /// The share the locked inputs leave (the asked port itself is never counted).
-/obj/machinery/atmospherics/omni/mixer/proc/share_left(port)
+/obj/machinery/atmospherics/omni/mixer/proc/share_left(port) as num
 	. = 1
 	for(var/datum/omni_port/P in inputs)
 		if(P.dir != port && P.con_lock)
@@ -210,10 +210,10 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 			return null
 	return /datum/msg/req_silent
 
-/obj/machinery/atmospherics/omni/mixer/proc/share_most(datum/act/op/A)
+/obj/machinery/atmospherics/omni/mixer/proc/share_most(datum/act/op/A) as num
 	return round(share_left(dir_flag(A.args["dir"])) * 100, 0.5)
 
-/obj/machinery/atmospherics/omni/mixer/proc/share_question(datum/act/op/A)
+/obj/machinery/atmospherics/omni/mixer/proc/share_question(datum/act/op/A) as text
 	return "Enter a new concentration (0-[share_most(A)])%"
 
 /obj/machinery/atmospherics/omni/mixer/proc/share_default(datum/act/op/A)
@@ -224,12 +224,12 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 	return 0
 
 /// The asked share goes to its port; the rest is spread evenly over the inputs that are not locked.
-/obj/machinery/atmospherics/omni/mixer/proc/ui_switch_con(datum/act/op/A, dir)
+/obj/machinery/atmospherics/omni/mixer/proc/ui_switch_con(datum/act/op/A, dir) as num
 	set_share(dir_flag(dir), A.step_value("share") / 100)
 	wake_for_state_change()
 	return OP_OK
 
-/obj/machinery/atmospherics/omni/mixer/proc/switch_mode(port = NORTH, mode = ATM_NONE)
+/obj/machinery/atmospherics/omni/mixer/proc/switch_mode(port = NORTH, mode = ATM_NONE as num)
 	wake_for_state_change()
 	if(mode != ATM_INPUT && mode != ATM_OUTPUT)
 		switch(mode)
@@ -270,7 +270,7 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 	update_ports()
 
 /// Sets the share of `port` (clamped to what the locked inputs leave) and spreads the rest over the unlocked inputs.
-/obj/machinery/atmospherics/omni/mixer/proc/set_share(port, new_con)
+/obj/machinery/atmospherics/omni/mixer/proc/set_share(port, new_con as num)
 	tag_north_con = null
 	tag_south_con = null
 	tag_east_con = null

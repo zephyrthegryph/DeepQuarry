@@ -80,7 +80,7 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 
 /// Creates this atom's heat body at its surroundings' temperature, coupled to
 /// them. Returns TRUE on success.
-/atom/proc/create_heat_body(keep = FALSE, start_temperature = null)
+/atom/proc/create_heat_body(keep = FALSE as num, start_temperature = null)
 	if(!isnull(heat_body))
 		return TRUE
 	var/list/properties = thermal_properties()

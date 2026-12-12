@@ -37,3 +37,12 @@
 /obj/machine/small
 	circuit = /obj/item/circuitboard // refused: a type path in an object field
 	power = 2 // proven
+
+/obj/machine
+	var/list/obj/item/spares = new() // proven: constructs /list
+
+/obj/machine/proc/restock(obj/machine/other)
+	parts = new // proven: implied /list
+	other.parts = new() // proven: receiver's field declaration
+	spares = new // proven: /list, not /obj/item
+	parts = new /obj/item // refused: explicit type wins

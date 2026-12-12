@@ -17,8 +17,7 @@ CAPABILITIES(/transformation/fusion)
 GLOBAL_LIST(fusion_reactions)
 
 /// The fusion rule for a pair of reactants in either order, or null.
-/proc/get_fusion_reaction(p_react, s_react, m_energy)
-	RETURN_TYPE(/datum/xform)
+/proc/get_fusion_reaction(p_react, s_react, m_energy) as /datum/xform
 	if(!GLOB.fusion_reactions)
 		var/list/table = list()
 		for(var/datum/xform/rule as anything in xform_rules_in(MEDIUM_FIELD, REGIME_FUSION))

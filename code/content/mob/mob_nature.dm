@@ -8,8 +8,7 @@
 
 STATIC_ENTRY(mob_nature)
 
-/proc/mob_nature(can_pain_emote = null, pain_1p = null, pain_3p = null, death_sound = null, name_the_meat = null, gib_on_butchery = null, drops_organs = null, no_vore = null, restrict_vore_ventcrawl = null, faction_bump_vore = null, belly_size = null, vore_eyes = null)
-	RETURN_TYPE(/datum/entry)
+/proc/mob_nature(can_pain_emote = null, pain_1p = null, pain_3p = null, death_sound = null, name_the_meat = null, gib_on_butchery = null, drops_organs = null, no_vore = null, restrict_vore_ventcrawl = null, faction_bump_vore = null, belly_size = null, vore_eyes = null) as /datum/entry
 	return entry_make(ENTRY_MOB_NATURE, null, list("can_pain_emote" = can_pain_emote, "pain_1p" = pain_1p, "pain_3p" = pain_3p, "death_sound" = death_sound, "name_the_meat" = name_the_meat, "gib_on_butchery" = gib_on_butchery, "drops_organs" = drops_organs, "no_vore" = no_vore, "restrict_vore_ventcrawl" = restrict_vore_ventcrawl, "faction_bump_vore" = faction_bump_vore, "belly_size" = belly_size, "vore_eyes" = vore_eyes))
 
 /datum/type_trait/mob_nature

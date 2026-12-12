@@ -81,7 +81,7 @@
 
 
 // Returns the sum of the station account and all the departmental accounts.
-/datum/event2/event/raise_funds/proc/count_money()
+/datum/event2/event/raise_funds/proc/count_money() as num
 	. = 0
 	. += GLOB.station_account.money
 	for(var/i = 1 to SSjob.department_count())

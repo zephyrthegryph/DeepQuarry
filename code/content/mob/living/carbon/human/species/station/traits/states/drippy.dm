@@ -57,5 +57,7 @@
 
 /// Trait system: dripping.
 /// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
-/datum/trait_state/drippy/life_steps()
+/datum/trait_state/drippy/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_drippy", when = list("placed", "!in_stasis", "alive")))

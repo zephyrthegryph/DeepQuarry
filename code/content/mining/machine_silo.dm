@@ -40,8 +40,8 @@ CAPABILITIES(/obj/machinery/ore_silo)
 		INFINITY, \
 		MATCONTAINER_EXAMINE, \
 		container_events = list( \
-			(/datum/notice/matcontainer_item_consumed) = TYPE_PROC_REF(/obj/machinery/ore_silo, on_item_consumed), \
-			(/datum/notice/matcontainer_stack_retrieved) = TYPE_PROC_REF(/obj/machinery/ore_silo, log_sheets_ejected), \
+			(/datum/notice/matcontainer_item_consumed) = then(TYPE_PROC_REF(/obj/machinery/ore_silo, on_item_consumed)), \
+			(/datum/notice/matcontainer_stack_retrieved) = then(TYPE_PROC_REF(/obj/machinery/ore_silo, log_sheets_ejected)), \
 		), \
 		allowed_items = /obj/item/stack \
 	)

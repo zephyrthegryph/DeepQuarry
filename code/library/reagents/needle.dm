@@ -50,24 +50,24 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 	return list(
 		modes ? op("mode", in_hand(), label("Change mode"),
 			needs(req(CAP_PROC(not_broken))), then(CAP_PROC(cycled))) : null,
-		modes ? op("jammed", at_target(), when(CAP_PROC(target_is_jammed)), priority(OP_PRIORITY_PART + 2), label("Jammed"), then(CAP_PROC(told_broken))) : null,
-		modes ? op("settle", at_target(), when(CAP_PROC(target_settles)), priority(OP_PRIORITY_PART + 3), label("Settle"), then(CAP_PROC(settled))) : null,
-		op("draw", at_target(), when(CAP_PROC(target_drawable)), priority(OP_PRIORITY_PART + 1), label("Draw"),
+		modes ? op("jammed", at_target(), when_proc(CAP_PROC(target_is_jammed)), priority(OP_PRIORITY_PART + 2), label("Jammed"), then(CAP_PROC(told_broken))) : null,
+		modes ? op("settle", at_target(), when_proc(CAP_PROC(target_settles)), priority(OP_PRIORITY_PART + 3), label("Settle"), then(CAP_PROC(settled))) : null,
+		op("draw", at_target(), when_proc(CAP_PROC(target_drawable)), priority(OP_PRIORITY_PART + 1), label("Draw"),
 			needs(req(CAP_PROC(target_has_reagents)), req(CAP_PROC(target_gives))),
 			then(CAP_PROC(drew))),
-		op("put_in", at_target(), when(CAP_PROC(target_fillable)), priority(OP_PRIORITY_PART), label("Put in"),
+		op("put_in", at_target(), when_proc(CAP_PROC(target_fillable)), priority(OP_PRIORITY_PART), label("Put in"),
 			needs(req(CAP_PROC(target_takes)), req(CAP_PROC(target_has_room))),
 			then(CAP_PROC(put_in_done))),
-		modes ? op("draw_blood", at_target(/mob/living/carbon), when(CAP_PROC(target_bleeds_at_once)), stance(I_HELP, I_DISARM, I_GRAB), priority(OP_PRIORITY_PART), label("Draw blood"),
+		modes ? op("draw_blood", at_target(/mob/living/carbon), when_proc(CAP_PROC(target_bleeds_at_once)), stance(I_HELP, I_DISARM, I_GRAB), priority(OP_PRIORITY_PART), label("Draw blood"),
 			needs(req(CAP_PROC(blood_absent)), req(CAP_PROC(room_for_blood)), req(CAP_PROC(target_has_dna)),
 				req(CAP_PROC(target_not_noclone)), req(CAP_PROC(target_not_synthetic))),
 			then(CAP_PROC(blood_drawn))) : null,
-		modes ? op("take_blood", at_target(/mob/living/carbon), when(CAP_PROC(target_bleeds_after_a_wait)), stance(I_HELP, I_DISARM, I_GRAB), priority(OP_PRIORITY_PART + 1), label("Take blood"),
+		modes ? op("take_blood", at_target(/mob/living/carbon), when_proc(CAP_PROC(target_bleeds_after_a_wait)), stance(I_HELP, I_DISARM, I_GRAB), priority(OP_PRIORITY_PART + 1), label("Take blood"),
 			wait(CAP_PROC(blood_wait)),
 			needs(req(CAP_PROC(blood_absent)), req(CAP_PROC(room_for_blood)), req(CAP_PROC(target_has_dna)),
 				req(CAP_PROC(target_not_noclone)), req(CAP_PROC(target_not_synthetic))),
 			then(CAP_PROC(blood_drawn))) : null,
-		modes ? op("inject", at_target(/mob/living), when(CAP_PROC(target_injectable_person)), stance(I_HELP, I_DISARM, I_GRAB), priority(OP_PRIORITY_PART), label("Inject"),
+		modes ? op("inject", at_target(/mob/living), when_proc(CAP_PROC(target_injectable_person)), stance(I_HELP, I_DISARM, I_GRAB), priority(OP_PRIORITY_PART), label("Inject"),
 			begins(CAP_PROC(begin_message)), wait(CAP_PROC(inject_wait)),
 			needs(req(CAP_PROC(target_has_room)), req(CAP_PROC(belly_free)),
 				req(CAP_PROC(limb_there)), req(CAP_PROC(limb_not_robotic)),
@@ -280,7 +280,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 // ---- effects (x(datum/act/op/A) -> OP_*) ----
 
 /// Used in hand: capped, draw, inject, draw.
-/datum/capability/lib/needle/proc/cycled(datum/act/op/A)
+/datum/capability/lib/needle/proc/cycled(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	switch(mode_of(holder))
 		if(NEEDLE_CAPPED)
@@ -292,11 +292,11 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 			mode_set(holder, NEEDLE_DRAW)
 	return OP_OK
 
-/datum/capability/lib/needle/proc/told_broken(datum/act/op/A)
+/datum/capability/lib/needle/proc/told_broken(datum/act/op/A) as num
 	to_chat(A.actor, span_warning("[A.holder] is broken!"))
 	return OP_OK
 
-/datum/capability/lib/needle/proc/settled(datum/act/op/A)
+/datum/capability/lib/needle/proc/settled(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	if(mode_of(holder) == NEEDLE_DRAW)
 		to_chat(A.actor, span_warning("[holder] is full."))
@@ -307,7 +307,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 	return OP_OK
 
 /// One transfer is drawn from the container or tank. A syringe that is full after it is set to inject.
-/datum/capability/lib/needle/proc/drew(datum/act/op/A)
+/datum/capability/lib/needle/proc/drew(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	var/atom/target = A.target
 	var/mob/user = A.actor
@@ -318,7 +318,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 	return OP_OK
 
 /// One transfer is put into the container. A syringe that is empty after it is set to draw.
-/datum/capability/lib/needle/proc/put_in_done(datum/act/op/A)
+/datum/capability/lib/needle/proc/put_in_done(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	var/atom/target = A.target
 	var/mob/user = A.actor
@@ -350,7 +350,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 		holder.reagents.handle_reactions()
 	return blood_taken(holder, target, user)
 
-/datum/capability/lib/needle/proc/blood_taken(atom/holder, mob/living/carbon/target, mob/user)
+/datum/capability/lib/needle/proc/blood_taken(atom/holder, mob/living/carbon/target, mob/user) as num
 	to_chat(user, span_notice("You take a blood sample from [target]."))
 	for(var/mob/O in viewers(4, user))
 		O.show_message(span_notice("[user] takes a blood sample from [target]."), 1)

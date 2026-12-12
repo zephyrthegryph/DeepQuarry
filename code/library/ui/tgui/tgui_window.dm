@@ -150,6 +150,7 @@
 
 /// Asks the client whether control `control_id` exists; the answer arrives in `handler`(type, document_id). Nothing waits.
 /datum/tgui_window/proc/open_probe(control_id, handler)
+	PROC_SLOT(handler)
 	if(!dx_winexists(src, client(), control_id, handler, document_id))
 		abort_open("probe [control_id] could not be issued")
 
@@ -454,7 +455,8 @@
  * is simpler and therefore faster. If necessary, this can be rewritten
  * to support multiple subscribers.
  */
-/datum/tgui_window/proc/subscribe(datum/object, delegate)
+/datum/tgui_window/proc/subscribe_messages(datum/object, delegate)
+	PROC_SLOT(delegate)
 	rel_set(src, nameof(subscriber_object), object)
 	subscriber_delegate = delegate
 
@@ -474,7 +476,7 @@
  *
  * optional can_be_suspended bool
  */
-/datum/tgui_window/proc/close(can_be_suspended = TRUE)
+/datum/tgui_window/proc/close(can_be_suspended = TRUE as num)
 	last_sent = null
 	if(!reachable())
 		abort_open("closed without a client")
@@ -631,7 +633,7 @@
  *
  * required inline_html string HTML to inject
  */
-/datum/tgui_window/proc/replace_html(inline_html = "")
+/datum/tgui_window/proc/replace_html(inline_html = "" as text)
 	client() << output(url_encode(inline_html), is_browser \
 		? "[id]:replaceHtml" \
 		: "[id].browser:replaceHtml")
@@ -722,9 +724,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 			return
 	// Pass message to the subscriber
 	else if(subscriber_object())
-		var/prevent_default = call(
-			subscriber_object(),
-			subscriber_delegate)(type, payload, href_list)
+		var/prevent_default = PLANNED_CALL(subscriber_object(), subscriber_delegate)(type, payload, href_list)
 		if(prevent_default)
 			return
 	// If not locked, handle these message types
@@ -806,7 +806,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
  * localhost clients may submit them, and every window is limited to one accepted
  * topic per TGUI_PERF_LOG_COOLDOWN regardless of build.
  */
-/datum/tgui_window/proc/accept_perf_telemetry()
+/datum/tgui_window/proc/accept_perf_telemetry() as num
 	#ifndef TGUI_DEV_DIAGNOSTICS
 	if(client()?.address != "127.0.0.1" && client()?.address != "::1")
 		return FALSE
@@ -826,7 +826,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 /// Per-window and per-client, per-second budget for payloadChunk topics (which bypass the
 /// client Topic rate limiter). The client's budget is shared by all its windows, so opening
 /// several windows does not multiply what it may send.
-/datum/tgui_window/proc/accept_payload_chunk()
+/datum/tgui_window/proc/accept_payload_chunk() as num
 	var/client/player = client()
 	if(player)
 		if(!COOLDOWN_TIMELEFT(player, payload_chunk_cooldown))

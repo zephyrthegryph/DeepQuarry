@@ -14,7 +14,7 @@ CAPABILITIES(/obj/item/broken_gun)
 	after_init(30 SECONDS, then(PROC_REF(validate_gun_type)))
 	param(nameof(gun_path), pos = 1, apply = PROC_REF(break_from))
 	op("inspect", ai(), wait(5 SECONDS), then(PROC_REF(inspect_done)))
-	op("repair", item(/obj/item), label("Use"), when(PROC_REF(repairs_with)), starts(PROC_REF(repair_started)), wait(PROC_REF(repair_time)), then(PROC_REF(repair_with)))
+	op("repair", item(/obj/item), label("Use"), when_proc(PROC_REF(repairs_with)), starts(PROC_REF(repair_started)), wait(PROC_REF(repair_time)), then(PROC_REF(repair_with)))
 
 MSG_DEF_SELF(broken_gun/short, "You do not have enough %I% to continue repairs.")
 

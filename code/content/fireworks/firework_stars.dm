@@ -115,8 +115,8 @@
 CAPABILITIES(/obj/item/firework_star/aesthetic/configurable)
 	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1),
 		asks(/datum/prompt/choice, fields = list("question" = "What setting do you want to adjust?", "title" = "Firework Star", "choices" = list("Color", "Shape", "Nothing"), "buttons" = TRUE, "timeout" = 0), step = "setting"),
-		asks(/datum/prompt/choice, fields = list("question" = "What color would you like firework to be?", "title" = "Firework Star", "choices" = computed(PROC_REF(firework_color_choices)), "timeout" = 0), step = "color", when = PROC_REF(asks_color)),
-		asks(/datum/prompt/choice, fields = list("question" = "What shape would you like firework to be?", "title" = "Firework Star", "choices" = computed(PROC_REF(firework_shape_choices)), "timeout" = 0), step = "shape", when = PROC_REF(asks_shape)),
+		asks(/datum/prompt/choice, fields = list("question" = "What color would you like firework to be?", "title" = "Firework Star", "choices" = computed(PROC_REF(firework_color_choices)), "timeout" = 0), step = "color", when_proc = PROC_REF(asks_color)),
+		asks(/datum/prompt/choice, fields = list("question" = "What shape would you like firework to be?", "title" = "Firework Star", "choices" = computed(PROC_REF(firework_shape_choices)), "timeout" = 0), step = "shape", when_proc = PROC_REF(asks_shape)),
 		then(PROC_REF(firework_settings_chosen)))
 
 /obj/item/firework_star/aesthetic/configurable/proc/asks_color(datum/act/op/A)

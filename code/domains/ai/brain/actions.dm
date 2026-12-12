@@ -16,7 +16,7 @@ GLOBAL_VAR_INIT(ai_trace_all, FALSE)
 
 /// Runs the op `key` (mob as actor, AI origin) on `target`. TRUE when it committed; a refusal is traced with its reason.
 /// `held` is the item the op uses (a gun, a grenade); `stance` the stance it is made in (set for the op, then put back).
-/datum/ai_brain/proc/perform_attack_op(mob/living/actor, atom/target, key, obj/item/held = null, stance = null)
+/datum/ai_brain/proc/perform_attack_op(mob/living/actor, atom/target, key, obj/item/held = null, stance = null) as num
 	var/old_stance
 	if(stance)
 		old_stance = actor.input_stance()
@@ -42,7 +42,7 @@ GLOBAL_VAR_INIT(ai_trace_all, FALSE)
 	return get_turf(holder) != was
 
 /// One step away from `threat`, up to `distance` tiles of room (what step_away() did), through the step op.
-/datum/ai_brain/proc/act_step_away(atom/threat, distance = 0)
+/datum/ai_brain/proc/act_step_away(atom/threat, distance = 0 as num)
 	if(!holder || !threat)
 		return FALSE
 	var/turf/away = get_step_away(holder, threat, distance)
@@ -73,12 +73,11 @@ GLOBAL_VAR_INIT(ai_trace_all, FALSE)
 	return model?.get_last_attacker()
 
 /// The mob this brain is fighting now, or null.
-/datum/ai_brain/proc/primary_target()
-	RETURN_TYPE(/mob/living)
+/datum/ai_brain/proc/primary_target() as /mob/living
 	return primary_threat
 
 /// The first step of a path to `goal` (a turf or atom), asking the path system for one when none is cached; null when there is none yet.
-/datum/ai_brain/proc/path_to(atom/goal, get_to = 1)
+/datum/ai_brain/proc/path_to(atom/goal, get_to = 1 as num)
 	if(!goal || !holder)
 		return null
 	if(!smart_step_toward(goal, get_to) && !length(planned_path))
@@ -93,7 +92,7 @@ GLOBAL_VAR_INIT(ai_trace_all, FALSE)
 
 /// Starts the op `key` and returns its /datum/op_result: a null outcome means the op still waits (its later steps run on timers), and
 /// the same record is filled in when it ends. The tactic resumes on that outcome.
-/datum/ai_brain/proc/act_waiting(key, atom/target, obj/item/held = null)
+/datum/ai_brain/proc/act_waiting(key, atom/target, obj/item/held = null) as /datum/op_result
 	if(!holder)
 		return null
 	var/datum/op_result/result = perform_op(holder, target, key, held, ORIGIN_AI, AUTH_AI)
@@ -109,7 +108,7 @@ GLOBAL_VAR_INIT(ai_trace_all, FALSE)
 // ---------------------------------------------------------------------------
 
 /// Starts the op `key` as the active tactic's wait: null (and a trace) when it was refused, else the pending result the brain now waits on.
-/datum/ai_brain/proc/begin_waiting_op(key, atom/target, obj/item/held = null)
+/datum/ai_brain/proc/begin_waiting_op(key, atom/target, obj/item/held = null) as /datum/op_result
 	var/datum/op_result/result = act_waiting(key, target, held)
 	if(!result || result.outcome == ACT_REFUSED)
 		trace("op [key] refused: [result ? reason_text(result.reason) : "no result"]")

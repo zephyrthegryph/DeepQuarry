@@ -25,11 +25,14 @@
 // The index lives in Rust (verdigris/core/src/adjacency.rs, binds in verdigris/ffi/src/adjacency.rs): DM holds a handle per member and asks
 // for the members whose sets changed. adjacency_seen(holder, KIND) is the neighbours a member sees, for code that wants them by name.
 
-/proc/adjacency(kind, dirs = ADJ_CARDINAL, connects = null, into = null, when = null, changed = null)
+/proc/adjacency(kind, dirs = ADJ_CARDINAL, connects = null, into = null, when = null, changed = null, when_proc = null)
+	PROC_SLOT(connects)
+	PROC_SLOT(changed)
+	PROC_SLOT(when_proc)
 	if(!istext(kind) || !length(kind))
 		declare_report("adjacency(): the kind is a text id, got [kind]")
 		return null
-	return entry_make(ENTRY_ADJACENCY, "adjacency:[kind]", list("kind" = kind, "dirs" = dirs, "connects" = connects, "into" = into, "when" = when, "changed" = changed))
+	return entry_make(ENTRY_ADJACENCY, "adjacency:[kind]", list("kind" = kind, "dirs" = dirs, "connects" = connects, "into" = into, "when" = cond_with_proc(when, when_proc), "changed" = changed))
 
 /// kind text -> the number the Rust index knows it by.
 GLOBAL_LIST_EMPTY(adjacency_kind_ids)
@@ -170,7 +173,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 
 /// Recomputes each held member once, oldest first; a recompute asked while draining joins the list. With `tick_checked`, stops when the tick is
 /// over budget and returns FALSE (call again); returns TRUE when the hold is drained and closed.
-/proc/adjacency_hold_drain(tick_checked = TRUE)
+/proc/adjacency_hold_drain(tick_checked = TRUE as num)
 	var/list/held = GLOB.adjacency_held
 	if(!held)
 		return TRUE
@@ -236,7 +239,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 		var/bit = seen[i + 1]
 		if(!other || QDELETED(other))
 			continue
-		if(connects && !call(holder, connects)(other, bit))
+		if(connects && !PLANNED_CALL(holder, connects)(other, bit)) // a proc-ref slot of adjacency(): no guard
 			continue
 		mask |= bit
 	ADJACENCY_TRACE(holder, "recompute: mask joined")
@@ -256,7 +259,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 		ADJACENCY_TRACE(holder, "write: change published")
 	var/changed = E.args["changed"]
 	if(changed && !QDELETED(holder))
-		call(holder, changed)(mask)
+		PLANNED_CALL(holder, changed)(mask) // a proc-ref slot of adjacency(): no guard
 		ADJACENCY_TRACE(holder, "write: changed proc ran")
 
 /// A member moved: it is re-placed in each kind (a move off the map takes it out).
@@ -282,7 +285,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 
 /// Recomputes every adjacency() entry of `holder` now (a change the index cannot see: a material, a flip); with `neighbours`, the members it
 /// sees as well. The old update_connections(propagate) callers land here.
-/proc/adjacency_refresh(atom/holder, neighbours = FALSE)
+/proc/adjacency_refresh(atom/holder, neighbours = FALSE as num)
 	if(!holder?.adj_handle || QDELETED(holder))
 		return
 	var/datum/lifeform_plan/P = lifeform_plan_of(holder)

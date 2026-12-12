@@ -31,11 +31,11 @@
 	return get_account(pda().id.associated_account_number)
 
 CAPABILITIES(/datum/data/pda/app/contracts)
-	op("contract_agent_apply", ui_act("contract_agent_apply", arg("faction", schema_text(128))), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(ui_act_contract_agent_apply_k39_question)), "title" = "Faction vetting", "choices" = list("Cancel", "Begin vetting"), "buttons" = TRUE, "timeout" = 0), step = "k39", when = PROC_REF(agent_vetting_asks)), then(PROC_REF(ui_act_contract_agent_apply)))
+	op("contract_agent_apply", ui_act("contract_agent_apply", arg("faction", schema_text(128))), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(ui_act_contract_agent_apply_k39_question)), "title" = "Faction vetting", "choices" = list("Cancel", "Begin vetting"), "buttons" = TRUE, "timeout" = 0), step = "k39", when_proc = PROC_REF(agent_vetting_asks)), then(PROC_REF(ui_act_contract_agent_apply)))
 	op("contract_stakeholder_propose", ui_act("contract_stakeholder_propose", arg("id", schema_text(128)), arg("role", schema_text(128)), arg("weight", num())), then(PROC_REF(ui_act_contract_stakeholder_propose)))
 	op("contract_stakeholder_withdraw", ui_act("contract_stakeholder_withdraw", arg("id", schema_text(128)), arg("role", schema_text(128))), then(PROC_REF(ui_act_contract_stakeholder_withdraw)))
 	op("contract_decline", ui_act("contract_decline", arg("id", schema_text(128))), then(PROC_REF(ui_act_contract_decline)))
-	op("contract_accept", ui_act("contract_accept", arg("id", schema_text(128))), asks(/datum/prompt/choice, fields = list("question" = "This is a RED CONTRACT. Acceptance explicitly registers you as a contract antagonist for the written objective until it closes. This is not unrestricted permission to antagonize or grief. Accept?", "title" = "Explicit antagonist opt-in", "choices" = list("Cancel", "Accept red contract"), "buttons" = TRUE, "timeout" = 0), step = "k57", when = PROC_REF(red_contract_asks)), then(PROC_REF(ui_act_contract_accept)))
+	op("contract_accept", ui_act("contract_accept", arg("id", schema_text(128))), asks(/datum/prompt/choice, fields = list("question" = "This is a RED CONTRACT. Acceptance explicitly registers you as a contract antagonist for the written objective until it closes. This is not unrestricted permission to antagonize or grief. Accept?", "title" = "Explicit antagonist opt-in", "choices" = list("Cancel", "Accept red contract"), "buttons" = TRUE, "timeout" = 0), step = "k57", when_proc = PROC_REF(red_contract_asks)), then(PROC_REF(ui_act_contract_accept)))
 /datum/data/pda/app/contracts/proc/ui_act_contract_agent_apply(datum/act/op/A, faction_arg)
 	var/mob/user = A.actor
 	var/datum/money_account/account = holder_account(user)

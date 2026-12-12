@@ -854,13 +854,16 @@ fn lazy_accessors(cx: &GenCx, out: &mut GenOut) {
     if rows.is_empty() && tables.is_empty() {
         return;
     }
-    out.doc("Every lazy state declaration: list(holder type, feature, state type, \"table\" or \"var\", write proc, clear proc, weak-reference write proc). Read by code/engine/declare/lazy_state.dm (View Variables, SDQL, the state serializer).");
+    out.doc("Every lazy state declaration: list(holder type, feature, state type, \"table\" or \"var\"). Read by code/engine/declare/lazy_state.dm (View Variables, SDQL, the state serializer).");
     out.line("/proc/lazy_feature_rows()");
     out.line("\tvar/static/list/rows = list(");
     let mut entries: Vec<String> = Vec::new();
+    // The features (and var-held states) a row names, each once: lazy_state_write_named() switches on them. (name, test only)
+    let mut named: BTreeMap<String, bool> = BTreeMap::new();
     for (holder, feature) in &table_holders {
-        if let Some((ty, _)) = tables.get(feature) {
-            entries.push(format!("\t\tlist({}, {}, {}, \"table\", GLOBAL_PROC_REF({}_write), GLOBAL_PROC_REF({}_clear), GLOBAL_PROC_REF({}_ref_write))", holder, quote(feature), ty, feature, feature, feature));
+        if let Some((ty, test_only)) = tables.get(feature) {
+            entries.push(format!("\t\tlist({}, {}, {}, \"table\")", holder, quote(feature), ty));
+            named.insert(feature.clone(), *test_only);
         }
     }
     for (name, (ty, holders, test_only)) in &rows {
@@ -869,31 +872,49 @@ fn lazy_accessors(cx: &GenCx, out: &mut GenOut) {
         }
         let var = name.trim_end_matches("_of");
         for (holder, _) in holders {
-            entries.push(format!("\t\tlist({}, {}, {}, \"var\", GLOBAL_PROC_REF({}_write), GLOBAL_PROC_REF({}_clear), GLOBAL_PROC_REF({}_ref_write))", holder, quote(var), ty, var, var, var));
+            entries.push(format!("\t\tlist({}, {}, {}, \"var\")", holder, quote(var), ty));
+            named.insert(var.to_string(), false);
         }
     }
     out.line(entries.join(",\n"));
     out.line("\t)");
     out.line("\treturn rows");
+    // lazy_state_write_named(): a write by field name (the state serializer's lazy_field_write()), each feature's own writer called directly.
+    out.doc("lazy_state_write_named(feature, holder, field, value, default, weak): x_write(holder, value, default, field), or x_ref_write(holder, field, value) for a");
+    out.doc("weak reference field, of the feature a lazy_feature_rows() row names. Read by lazy_field_write() (code/engine/declare/lazy_state.dm).");
+    out.line("/proc/lazy_state_write_named(feature, datum/H, field, value, default, weak)");
+    out.line("\tswitch(feature)");
+    for (name, test_only) in &named {
+        if *test_only {
+            out.line(crate::sem::gen::TEST_GUARD);
+        }
+        out.line(format!("\t\tif({})", quote(name)));
+        out.line("\t\t\tif(weak)");
+        out.line(format!("\t\t\t\t{}_ref_write(H, field, value)", name));
+        out.line("\t\t\telse");
+        out.line(format!("\t\t\t\t{}_write(H, value, default, field)", name));
+        if *test_only {
+            out.line("#endif");
+        }
+    }
+    out.line("\t\telse");
+    out.line("\t\t\tCRASH(\"no lazy state [feature]\")");
     out.doc("The lazy states' accessors (owns_one(lazy = TRUE) and lazy_state()): x_of(holder) is the holder's state datum, made on the first call; x_peek() is the state or null;");
     out.doc("x_clear() ends it; x_write() is STATE_SET(): no state for a default value, a state dropped when every field is default again.");
     for (feature, (ty, test_only)) in &tables {
         if *test_only {
             out.line(crate::sem::gen::TEST_GUARD);
         }
-        out.line(format!("/proc/{}_peek(datum/H)", feature));
-        out.line(format!("\tRETURN_TYPE({})", ty));
+        out.line(format!("/proc/{}_peek(datum/H) as {}", feature, ty));
         out.line(format!("\treturn lazy_state_peek(H, {})", quote(feature)));
-        out.line(format!("/proc/{}_of(datum/H)", feature));
-        out.line(format!("\tRETURN_TYPE({})", ty));
+        out.line(format!("/proc/{}_of(datum/H) as {}", feature, ty));
         out.line(format!("\treturn lazy_state_peek(H, {}) || lazy_table_make(H, {}, {})", quote(feature), quote(feature), ty));
         // x_view(holder): the state, or the type's shared default row while there is none, so a read macro that wants a datum (COOLDOWN_FINISHED) allocates nothing.
-        out.line(format!("/proc/{}_view(datum/H)", feature));
-        out.line(format!("\tRETURN_TYPE({})", ty));
+        out.line(format!("/proc/{}_view(datum/H) as {}", feature, ty));
         out.line(format!("\treturn {}_peek(H) || lazy_state_default_row({}, {})", feature, quote(feature), ty));
         out.line(format!("/proc/{}_clear(datum/H)", feature));
         out.line(format!("\tlazy_table_clear(H, {})", quote(feature)));
-        lazy_write_proc(out, feature);
+        lazy_write_proc(out, feature, ty);
         if *test_only {
             out.line("#endif");
         }
@@ -902,8 +923,7 @@ fn lazy_accessors(cx: &GenCx, out: &mut GenOut) {
         if *test_only {
             out.line(crate::sem::gen::TEST_GUARD);
         }
-        out.line(format!("/proc/{}(datum/H)", name));
-        out.line(format!("\tRETURN_TYPE({})", ty));
+        out.line(format!("/proc/{}(datum/H) as {}", name, ty));
         out.line(format!("\tvar/{}/S", ty.trim_start_matches('/')));
         let var = name.trim_end_matches("_of");
         for (i, (holder, v)) in holders.iter().enumerate() {
@@ -913,8 +933,7 @@ fn lazy_accessors(cx: &GenCx, out: &mut GenOut) {
         }
         out.line(format!("\treturn S || lazy_state_make(H, {}, {})", quote(var), ty));
         // x_peek(holder): the state, or null (the same lookup without the make).
-        out.line(format!("/proc/{}_peek(datum/H)", var));
-        out.line(format!("\tRETURN_TYPE({})", ty));
+        out.line(format!("/proc/{}_peek(datum/H) as {}", var, ty));
         out.line(format!("\tvar/{}/S", ty.trim_start_matches('/')));
         for (i, (holder, v)) in holders.iter().enumerate() {
             out.line(format!("\t{}if(istype(H, {}))", if i == 0 { "" } else { "else " }, holder));
@@ -923,12 +942,11 @@ fn lazy_accessors(cx: &GenCx, out: &mut GenOut) {
         }
         out.line("\treturn S");
         // x_clear(holder): the explicit end of a feature (an omen expires). The state is otherwise kept until the holder dies.
-        out.line(format!("/proc/{}_view(datum/H)", var));
-        out.line(format!("\tRETURN_TYPE({})", ty));
+        out.line(format!("/proc/{}_view(datum/H) as {}", var, ty));
         out.line(format!("\treturn {}_peek(H) || lazy_state_default_row({}, {})", var, quote(var), ty));
         out.line(format!("/proc/{}_clear(datum/H)", var));
         out.line(format!("\tlazy_state_clear(H, {})", quote(var)));
-        lazy_write_proc(out, var);
+        lazy_write_proc(out, var, ty);
         if *test_only {
             out.line("#endif");
         }
@@ -936,20 +954,20 @@ fn lazy_accessors(cx: &GenCx, out: &mut GenOut) {
     out.blank();
 }
 
-/// `x_write(H, value, default, setter)`: STATE_SET(). No state and a default value: nothing. Otherwise the setter writes, and a state whose fields are all
-/// default again goes.
-fn lazy_write_proc(out: &mut GenOut, feature: &str) {
-    out.line(format!("/proc/{}_write(datum/H, value, default, setter)", feature));
+/// `x_write(H, value, default, field)`: STATE_SET(). No state and a default value: nothing. Otherwise the field's setter writes (the state type's
+/// generated `state_set_field()`, gens/auto_tracked.rs), and a state whose fields are all default again goes.
+fn lazy_write_proc(out: &mut GenOut, feature: &str, ty: &str) {
+    out.line(format!("/proc/{}_write(datum/H, value, default, field)", feature));
     // A null write is a write of the default, as a null write cleared an old sparse slot.
     out.line("\tif(isnull(value))");
     out.line("\t\tvalue = default");
     out.line("\tvar/is_default = value == default && isnull(value) == isnull(default)");
-    out.line(format!("\tvar/datum/S = {}_peek(H)", feature));
+    out.line(format!("\tvar/{}/S = {}_peek(H)", ty.trim_start_matches('/'), feature));
     out.line("\tif(!S)");
     out.line("\t\tif(is_default)");
     out.line("\t\t\treturn");
     out.line(format!("\t\tS = {}_of(H)", feature));
-    out.line("\tcall(S, setter)(value)");
+    out.line("\tS.state_set_field(field, value)");
     out.line("\tif(is_default && lazy_state_all_default(S))");
     out.line(format!("\t\t{}_clear(H)", feature));
     // x_ref_write(H, field, target): STATE_REF_SET(), the write of a weak reference field (ref_one(weak = TRUE) on the state type): no state for a null target when
@@ -1121,8 +1139,7 @@ fn section(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<String
                 }
             }
             let names: Vec<String> = cap.params.iter().map(|(p, _)| p.clone()).collect();
-            out.line(format!("/proc/{}({})", cap.name, names.join(", ")));
-            out.line(format!("\tRETURN_TYPE({})", cap.ty));
+            out.line(format!("/proc/{}({}) as {}", cap.name, names.join(", "), cap.ty));
             out.line(format!("\treturn cap_construct({}, {}, list({}), {})", cap.id, cap.ty, names.join(", "), quote(&names.join(", "))));
             out.line(format!("/datum/capdef_decl/c_{}/spec()", cap.name));
             out.line(format!("\treturn list({}, {}, {}, {}, {}, {})", cap.id, cap.ty, key_expr(&cap.key), cap.stacks.clone().unwrap_or_else(|| "STACK".to_string()), quote(cap.prefix.as_deref().unwrap_or(&cap.name)), quote(&names.join(", "))));
@@ -1374,7 +1391,7 @@ fn lifeform_type_extras(cx: &GenCx, out: &mut GenOut, in_half: &dyn Fn(&str) -> 
         // A type's blocks (root and parts) are one declaration: the flag is written once.
         let Some(m) = blocks.iter().copied().find(|m| {
             FORMS.iter().any(|f| !block_calls(&m.args, f).is_empty())
-                || [("owns_one", "starts"), ("owns_many", "starts"), ("hud_element", "when")].iter().any(|(owns, key)| block_calls(&m.args, owns).iter().any(|a| a.iter().any(|x| split_opt(x).map(|(k, _)| k == *key).unwrap_or(false))))
+                || [("owns_one", "starts"), ("owns_many", "starts"), ("hud_element", "when"), ("hud_element", "when_proc")].iter().any(|(owns, key)| block_calls(&m.args, owns).iter().any(|a| a.iter().any(|x| split_opt(x).map(|(k, _)| k == *key).unwrap_or(false))))
         }) else { continue };
         if !is_atom_path(ty) && ty.starts_with("/datum") {
             out.doc(format!("{} declares a lifecycle form ({}:{}): /datum/New() runs it.", ty, m.rel, m.line));

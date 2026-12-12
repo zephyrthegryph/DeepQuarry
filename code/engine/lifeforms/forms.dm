@@ -15,7 +15,7 @@
 //	initial_contents(type, slot =, count =) · knows(LANGUAGE)    initial contents and languages; OWNER in starts_args           contents.dm
 //	starts_as(STATE) · derives(target, PROC_REF, from =) an op's effects at creation; a tracked computed value           derives.dm
 //	lives_while(scope, watches =) · on_ending(PROC_REF)  a scoped lifetime; spent()/consumed()/destroyed()/dissolved()  lifetimes.dm
-//	click_on/drag_onto/hover(op) · tooltip(PROC_REF)     input with an actor bound to ops; with_actor(actor, CALLBACK)   input.dm
+//	click_on/drag_onto/hover(op) · tooltip(PROC_REF)     input with an actor bound to ops; with_actor(actor, target, PROC_REF, args)   input.dm
 //	keeps_if(PROC_REF(cond), warn =, instead =)           an atom discarded at init (INITIALIZE_HINT_QDEL) unless cond holds keeps_if.dm
 //
 // This file is the shared part: the per-type plan (which forms a type declares, in order, resolved once), the lifecycle dispatch the declaration
@@ -77,8 +77,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_plan)
 	var/destroy = FALSE as num
 
 /// The lifeform plan of D's type (built on first use).
-/proc/lifeform_plan_of(datum/D)
-	RETURN_TYPE(/datum/lifeform_plan)
+/proc/lifeform_plan_of(datum/D) as /datum/lifeform_plan
 	if(!lifeform_plans)
 		lifeform_plans = list()
 	var/datum/lifeform_plan/P = lifeform_plans[D.type]
@@ -360,7 +359,7 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 	type_every_arm(D, T) // Plain-datum repeat timers are owned by the datum and leave with it.
 
 /// Legacy declaration policy is outside the lifecycle kernel.
-/proc/lifecycle_initialize(datum/D, mapload = FALSE)
+/proc/lifecycle_initialize(datum/D, mapload = FALSE as num)
 	return D.initialize_compatibility(mapload)
 
 /datum/proc/initialize_compatibility(mapload)

@@ -6,8 +6,7 @@
 
 STATIC_ENTRY(butchery_rules)
 
-/proc/butchery_rules(meat_amount = null, butchery_loot = null, meat_type = null)
-	RETURN_TYPE(/datum/entry)
+/proc/butchery_rules(meat_amount = null, butchery_loot = null, meat_type = null) as /datum/entry
 	return entry_make(ENTRY_BUTCHERY_RULES, null, list("meat_amount" = meat_amount, "butchery_loot" = butchery_loot, "meat_type" = meat_type))
 
 /datum/type_trait/butchery_rules

@@ -76,7 +76,7 @@
 // Check if there are any other atmos machines in the same turf that will block this machine from initializing.
 // Intended for use when a frame-constructable machine (i.e. not made from pipe fittings) wants to wrench down and connect.
 // Returns TRUE if something is blocking, FALSE if its okay to continue.
-/obj/machinery/atmospherics/unary/proc/check_for_obstacles()
+/obj/machinery/atmospherics/unary/proc/check_for_obstacles() as num
 	for(var/obj/machinery/atmospherics/M in contents_of(loc))
 		if(M == src) continue
 		if((M.pipe_flags & pipe_flags & PIPING_ONE_PER_TURF))	//Only one dense/requires density object per tile, eg connectors/cryo/heater/coolers.
@@ -125,7 +125,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary)
 	ref_one(nameof(node))
 	owns_one(nameof(air_contents), on_destroy = ON_DESTROY_PRIVATE_COPY)
 	pipe_device_switch()
-	extend("power_toggle", when(PROC_REF(ctrl_power_offered)))
+	extend("power_toggle", when_proc(PROC_REF(ctrl_power_offered)))
 
 /// A port bound in Rust: a device edge that names it can be published now.
 /obj/machinery/atmospherics/unary/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)

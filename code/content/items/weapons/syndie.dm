@@ -132,7 +132,7 @@ CAPABILITIES(/obj/item/syndie/c4explosive)
 
 
 CAPABILITIES(/obj/item/flame/lighter/zippo/c4detonator)
-	op("detonator_action", in_hand(), priority(OP_PRIORITY_DEFAULT + 1), when(PROC_REF(detonator_asked)),
+	op("detonator_action", in_hand(), priority(OP_PRIORITY_DEFAULT + 1), when_proc(PROC_REF(detonator_asked)),
 		asks(/datum/prompt/choice, fields = list("title" = "Lighter", "question" = "What would you like to do?", "choices" = list("Press the button.", "Close the lighter."), "buttons" = TRUE, "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "action"),
 		then(PROC_REF(detonator_action)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))

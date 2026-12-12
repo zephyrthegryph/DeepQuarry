@@ -31,18 +31,19 @@
 // OWNER is a placeholder for the instance that does the creating: in starts_args, initial_contents(args =) and make_args() it becomes the holder; in
 // a make(..., x = OWNER) call it becomes `by =`.
 
-/proc/initial_contents(type, slot = null, count = 1, when = null, args = null, chance = null)
+/proc/initial_contents(type, slot = null, count = 1 as num, when = null, args = null, chance = null, when_proc = null)
+	PROC_SLOT(when_proc)
 	if(!ispath(type) && !istext(type) && !(istype(type, /datum/entry) && type:kind == "pick_one"))
 		declare_report("initial_contents(): the first argument is a type, a pick_one() or a PROC_REF, got [type]")
 		return null
-	return entry_make(ENTRY_CONTAINS, null, list("type" = type, "slot" = slot, "count" = count, "when" = when, "args" = args, "chance" = chance))
+	return entry_make(ENTRY_CONTAINS, null, list("type" = type, "slot" = slot, "count" = count, "when" = cond_with_proc(when, when_proc), "args" = args, "chance" = chance))
 
 /// What one initial_contents() line makes on `holder`: type -> count, or an instance a roll proc made (rolled lines draw from the holder's stream).
 /proc/contains_roll(datum/holder, datum/entry/E)
 	var/type = E.args["type"]
 	var/count = E.args["count"]
 	if(istext(count))
-		count = (count in holder.vars) ? holder.get_var_by_name(count) : call(holder, count)()
+		count = (count in holder.vars) ? holder.get_var_by_name(count) : call_named(holder, count)
 	if(!isnull(E.args["chance"]) && !roller_of(holder).chance(E.args["chance"]))
 		return null
 	if(ispath(type))
@@ -53,7 +54,7 @@
 	if(istext(type) && (type in holder.vars))
 		rolled = holder.get_var_by_name(type) // nameof(type_var): a var holding the type, so a mapper or a subtype can change it
 	else if(istext(type))
-		rolled = call(holder, type)(roller_of(holder))
+		rolled = call_named(holder, type, roller_of(holder))
 	else
 		var/datum/entry/spec = type
 		rolled = roller_of(holder).weighted(spec.args["weights"]) // a missing weight counts 1: a plain list is uniform
@@ -72,8 +73,9 @@
 /// knows(LANGUAGE_X): the mob learns it at init. `language` may also be nameof(var) holding a language name or a list of them (a
 /// simple mob's `has_langs`): each is learned, in order; a null var teaches nothing. `speaks = FALSE` learns it without speaking it (a silicon's speech synthesizer leaves it out).
 /// `default = TRUE` makes it (the list's first) the mob's default language.
-/proc/knows(language, when = null, speaks = TRUE, default = FALSE)
-	return entry_make(ENTRY_KNOWS, "knows:[language]", list("language" = language, "when" = when, "speaks" = !!speaks, "default" = !!default))
+/proc/knows(language, when = null, speaks = TRUE as num, default = FALSE as num, when_proc = null)
+	PROC_SLOT(when_proc)
+	return entry_make(ENTRY_KNOWS, "knows:[language]", list("language" = language, "when" = cond_with_proc(when, when_proc), "speaks" = !!speaks, "default" = !!default))
 
 /// starts_args with OWNER resolved to `holder` (a make_args() record becomes a copy with its values resolved and `by` the holder).
 /proc/starts_args_resolve(datum/holder, list/starts_args)
@@ -148,7 +150,7 @@
 	return null
 
 /// A language declaration is delivered by the mob implementation.
-/mob/proc/lifeform_learn(language, speaks = TRUE)
+/mob/proc/lifeform_learn(language, speaks = TRUE as num)
 	return null
 
 /// knows(..., default = TRUE): the mob speaks `language` when it names none.

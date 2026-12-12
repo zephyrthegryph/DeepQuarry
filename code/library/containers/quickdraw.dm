@@ -23,8 +23,8 @@ cap_keys(CAP_QUICKDRAW, DRAWS = MSG(quickdraw/is_off))
 	return list(
 		click_order(BIND_HAND, "quickdraw.draw", "hold", "storage.open"), // "hold": a storage's single click on itself (code/content/items/weapons/storage/storage.dm)
 		click_order(BIND_HAND, "quickdraw.switch_alt", "storage.toggle_open"),
-		op("draw", hand(), when(CAP_PROC(draws_by_hand)), label("Draw"), then(CAP_PROC(draw_or_open))),
-		op("switch_alt", hand(), answers(INTENT_TOGGLE), when(CAP_PROC(carried_by_actor)), label("Switch quickdraw mode"), then(CAP_PROC(alt_switch))),
+		op("draw", hand(), when_proc(CAP_PROC(draws_by_hand)), label("Draw"), then(CAP_PROC(draw_or_open))),
+		op("switch_alt", hand(), answers(INTENT_TOGGLE), when_proc(CAP_PROC(carried_by_actor)), label("Switch quickdraw mode"), then(CAP_PROC(alt_switch))),
 		op("switch", menu(by_key = TRUE), label("Switch Quickdraw Mode"), needs(carried()), toggles(QUICKDRAW_DRAWS), says(CAP_PROC(switched_message))))
 
 /// A case that starts in quickdraw mode is in it from the moment its holder initializes.
@@ -49,7 +49,7 @@ cap_keys(CAP_QUICKDRAW, DRAWS = MSG(quickdraw/is_off))
 		return TRUE
 	return H.get_equipped_item(SLOT_ID_POCKET_L) == S || H.get_equipped_item(SLOT_ID_POCKET_R) == S
 
-/datum/capability/lib/quickdraw/proc/draw_or_open(datum/act/op/A)
+/datum/capability/lib/quickdraw/proc/draw_or_open(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.actor
 	var/obj/item/storage/S = A.holder
 	if(quickdraw_draws(S) && length(S.slot_contents(CONTAINER_SLOT_STORAGE)))
@@ -65,7 +65,7 @@ cap_keys(CAP_QUICKDRAW, DRAWS = MSG(quickdraw/is_off))
 	return holder.loc == A.actor
 
 /// The alt-click opens or closes a carried case, and switches its mode.
-/datum/capability/lib/quickdraw/proc/alt_switch(datum/act/op/A)
+/datum/capability/lib/quickdraw/proc/alt_switch(datum/act/op/A) as num
 	var/obj/item/storage/S = A.holder
 	S.toggle_window(A.actor)
 	key_set(S, QUICKDRAW_DRAWS, !quickdraw_draws(S))

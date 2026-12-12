@@ -57,7 +57,7 @@ CAPABILITIES(/obj/machinery/item_bank)
 	op("store_wait", ai(), wait(10 SECONDS), on_interrupt(PROC_REF(bank_wait_interrupted)), then(PROC_REF(store_finished)))
 	op("use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
 	op("store", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Store"), needs(req(PROC_REF(can_store_holds))),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(store_question)), "title" = computed(PROC_REF(store_title)), "choices" = list("Store", "Cancel"), "timeout" = 10 SECONDS, "buttons" = TRUE), step = "store", when = PROC_REF(store_asks)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(store_question)), "title" = computed(PROC_REF(store_title)), "choices" = list("Store", "Cancel"), "timeout" = 10 SECONDS, "buttons" = TRUE), step = "store", when_proc = PROC_REF(store_asks)),
 		then(PROC_REF(interaction_store)))
 
 /// Requirement: answers null to allow or a reason.

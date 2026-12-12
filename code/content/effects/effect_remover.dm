@@ -18,6 +18,7 @@ CAPABILITIES(/datum/effect_remover)
 	ref_one(nameof(owner))
 
 /datum/effect_remover/New(obj/item/new_owner, success_forcesay, success_feedback, on_clear, effects_we_clear, time_to_remove)
+	PROC_SLOT(on_clear)
 	..()
 	if(!isitem(new_owner))
 		log_world("[type] was created for a non-item ([new_owner]); it does nothing.")

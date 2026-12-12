@@ -30,28 +30,33 @@ GLOBAL_LIST_EMPTY(dx_exec_stats)
 
 /// winget(client, control_id, params) for a callback: on_done(value, context...).
 /proc/dx_winget(owner, client/C, control_id, params, on_done, ...)
+	PROC_SLOT(on_done)
 	var/list/context = length(args) > 5 ? args.Copy(6) : null
 	return dx_exec(owner, DX_WINGET, list(C, control_id, params), on_done, context)
 
 /// winexists(client, control_id) for a callback: on_done(control_type or "", context...).
 /proc/dx_winexists(owner, client/C, control_id, on_done, ...)
+	PROC_SLOT(on_done)
 	var/list/context = length(args) > 4 ? args.Copy(5) : null
 	return dx_exec(owner, DX_WINEXISTS, list(C, control_id), on_done, context)
 
 /// client.MeasureText(text, style, width) for a callback: on_done("WxH", context...).
 /proc/dx_measure_text(owner, client/C, text, style, width, on_done, ...)
+	PROC_SLOT(on_done)
 	var/list/context = length(args) > 6 ? args.Copy(7) : null
 	return dx_exec(owner, DX_MEASURE_TEXT, list(C, text, style, width), on_done, context)
 
 
 /// world.shelleo(command) for a callback: on_done(list(errorlevel, stdout, stderr), context...).
 /proc/dx_shelleo(owner, command, on_done, ...)
+	PROC_SLOT(on_done)
 	var/list/context = length(args) > 3 ? args.Copy(4) : null
 	return dx_exec(owner, DX_SHELLEO, list(command), on_done, context)
 
 /// Queues one blocking built-in. Returns TRUE if it started (FALSE if the owner, a context
 /// datum or the op's client is already gone).
 /proc/dx_exec(owner, op, list/op_args, on_done, list/context)
+	PROC_SLOT(on_done)
 	if(isnull(owner))
 		owner = timer_global_owner()
 	var/owner_ref = dx_exec_wrap(owner)
@@ -93,6 +98,7 @@ GLOBAL_LIST_EMPTY(dx_exec_stats)
 /// Runs the built-in (suspending only this proc) and delivers the answer.
 /proc/dx_exec_run(owner_ref, op, list/op_args, on_done, list/wrapped_context)
 	set waitfor = FALSE // DX-exec: the one place BYOND's blocking built-ins (winget, MeasureText, shell) run // ALLOW(scheduler): DX-exec: the one executor for BYOND's blocking built-ins (winget, winexists, MeasureText, shell)
+	PROC_SLOT(on_done)
 	var/result
 	switch(op)
 		if(DX_WINGET)
@@ -115,6 +121,7 @@ GLOBAL_LIST_EMPTY(dx_exec_stats)
 
 /// Resolves the owner and context (weakly held) and runs the callback, or drops it.
 /proc/dx_exec_deliver(owner_ref, op, result, on_done, list/wrapped_context)
+	PROC_SLOT(on_done)
 	var/owner = rerun_unwrap(owner_ref)
 	var/list/call_args = list(result)
 	for(var/wrapped in wrapped_context)
@@ -128,12 +135,17 @@ GLOBAL_LIST_EMPTY(dx_exec_stats)
 		return
 	dx_exec_stat(op, 2)
 	try
-		if(copytext("[on_done]", 1, 7) == "/proc/")
-			call(on_done)(arglist(call_args))
-		else
-			call(owner, on_done)(arglist(call_args))
+		dx_exec_callback(owner, on_done, call_args)
 	catch(var/exception/e)
 		report_caught_exception(e, "dx_exec [op] callback [on_done] on [owner]")
+
+/// Runs a DX-exec callback: a global proc with the answer and context, or the owner's proc.
+/proc/dx_exec_callback(owner, on_done, list/call_args)
+	PROC_SLOT(on_done)
+	if(IS_GLOBAL_PROC_REF(on_done))
+		PLANNED_CALL_GLOBAL(on_done)(arglist(call_args))
+	else
+		PLANNED_CALL(owner, on_done)(arglist(call_args))
 
 #undef DX_WINGET
 #undef DX_WINEXISTS

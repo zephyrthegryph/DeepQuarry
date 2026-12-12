@@ -53,7 +53,7 @@
 	rust_set_budget_leg("in2", 2, 3, RUST_FLOW_MIX, 0, RUST_ROLE_OUTPUT, node2_concentration, set_flow_rate, available_power, efficiency)
 
 /// A step's result: the moles the group moved and the power it drew, billed.
-/obj/machinery/atmospherics/trinary/mixer/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/trinary/mixer/rust_device_stepped(moles as num, power_w as num, target_reached)
 	set_last_power_draw(power_w)
 	if(power_w > 0)
 		use_power(power_w)
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/machinery/atmospherics/trinary/mixer)
 	toggle_power()
 	return OP_OK
 
-/obj/machinery/atmospherics/trinary/mixer/proc/ui_flow_rate_set(datum/act/op/A, pressure)
+/obj/machinery/atmospherics/trinary/mixer/proc/ui_flow_rate_set(datum/act/op/A, pressure) as num
 	var/most = min(air1.return_volume(), air2.return_volume())
 	if(pressure == "max")
 		pressure = most
@@ -105,12 +105,12 @@ CAPABILITIES(/obj/machinery/atmospherics/trinary/mixer)
 		set_set_flow_rate(clamp(pressure, 0, most))
 	return OP_OK
 
-/obj/machinery/atmospherics/trinary/mixer/proc/ui_node1(datum/act/op/A, concentration)
+/obj/machinery/atmospherics/trinary/mixer/proc/ui_node1(datum/act/op/A, concentration) as num
 	set_node1_concentration(max(0, min(1, concentration / 100)))
 	set_node2_concentration(1.0 - node1_concentration)
 	return OP_OK
 
-/obj/machinery/atmospherics/trinary/mixer/proc/ui_node2(datum/act/op/A, concentration)
+/obj/machinery/atmospherics/trinary/mixer/proc/ui_node2(datum/act/op/A, concentration) as num
 	set_node2_concentration(max(0, min(1, concentration / 100)))
 	set_node1_concentration(1.0 - node2_concentration)
 	return OP_OK

@@ -24,11 +24,11 @@
 /datum/system/lighting/proc/sunlight_scale()
 	return sun_mult
 
-/datum/system/lighting/proc/pending_source_count()
+/datum/system/lighting/proc/pending_source_count() as num
 	return length(sources_queue) + length(sources_queue_near)
 
 /// The explosion benchmark waits for light propagation: the sources and the corner layer's samples.
-/datum/system/lighting/proc/has_pending_light_updates()
+/datum/system/lighting/proc/has_pending_light_updates() as num
 	return length(sources_queue) || length(sources_queue_near) || length(GLOB.lighting_smooth_dirty)
 
 /datum/system/lighting/proc/completed_steps()

@@ -496,7 +496,7 @@
 		status_adjust(STAT_DEAFENED, deaf)
 
 //pass a negative argument to skip one of the variable
-/mob/living/setEarDamage(damage, deaf)
+/mob/living/setEarDamage(damage as num, deaf)
 	if(damage >= 0)
 		set_ear_damage(damage)
 	if(deaf >= 0)
@@ -613,7 +613,7 @@
 
 	return TRUE
 
-/mob/living/proc/check_vomit_goal()
+/mob/living/proc/check_vomit_goal() as /obj
 	PRIVATE_PROC(TRUE)
 	var/obj_list = list(/obj/machinery/disposal,/obj/structure/toilet,/obj/structure/sink,/obj/structure/urinal)
 	for(var/type in obj_list)
@@ -988,7 +988,7 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 	return isliving(L) && L.body ? L.body.hunger_rate : DEFAULT_HUNGER_FACTOR
 
 /// Sets how fast the mob's body burns nutrition (a species' hunger factor). Nothing before the body exists.
-/proc/set_hunger_rate(mob/living/L, rate)
+/proc/set_hunger_rate(mob/living/L, rate as num)
 	if(L?.body)
 		L.body.hunger_rate = rate
 
@@ -1025,13 +1025,13 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 	var/list/steps
 	switch(action)
 		if("injure")
-			steps = list(PROC_REF(body_ask_injure_kind), PROC_REF(body_ask_injure_amount), PROC_REF(body_ask_injure_zone))
+			steps = list(ask_call(PROC_REF(body_ask_injure_kind)), ask_call(PROC_REF(body_ask_injure_amount)), ask_call(PROC_REF(body_ask_injure_zone)))
 		if("mend")
-			steps = list(PROC_REF(body_ask_mend_tag), PROC_REF(body_ask_mend_amount))
+			steps = list(ask_call(PROC_REF(body_ask_mend_tag)), ask_call(PROC_REF(body_ask_mend_amount)))
 		if("afflict")
-			steps = list(PROC_REF(body_ask_afflict_type), PROC_REF(body_ask_afflict_severity))
+			steps = list(ask_call(PROC_REF(body_ask_afflict_type)), ask_call(PROC_REF(body_ask_afflict_severity)))
 		if("cure")
-			steps = list(PROC_REF(body_ask_cure))
+			steps = list(ask_call(PROC_REF(body_ask_cure)))
 		if("oxygen")
 			steps = list(question_step("amount", /datum/prompt/number, question = "Oxygen debt to add (negative pays it down)", title = "Oxygen debt of [src]", default = 0, min_value = -INFINITY, round_entry = FALSE))
 		else
@@ -1089,7 +1089,7 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 	var/client/C = asked.actor()?.client
 	var/list/choices = list()
 	for(var/datum/affliction/A as anything in body.afflictions)
-		choices["[A.name][A.location ? " ([A.location.name])" : ""] - severity [round(A.severity, 0.1)] [REF(A)]"] = A
+		choices["[A.name][A.location ? " ([A.location_name()])" : ""] - severity [round(A.severity, 0.1)] [REF(A)]"] = A
 	if(!length(choices))
 		to_chat(C, span_notice("[src] has no afflictions."), confidential = TRUE)
 		return ASK_STOP
@@ -1182,8 +1182,7 @@ CAPABILITIES(/datum/character_setup_button)
 	ref_one(nameof(screen_icon), /atom/movable/screen/character_setup)
 
 /// The mob's character setup button datum (LK_SETUP_BUTTON), or null.
-/mob/living/proc/character_setup_button()
-	RETURN_TYPE(/datum/character_setup_button)
+/mob/living/proc/character_setup_button() as /datum/character_setup_button
 	return link_get(src, LK_SETUP_BUTTON)
 
 /datum/character_setup_button/New(mob/living/M)

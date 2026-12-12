@@ -28,7 +28,7 @@ GLOBAL_LIST_INIT(ui_status_host_keys, list(ATOM_KEY_LOC, MOB_KEY_LOC))
 
 /// The reaction the window observes its user and host with (one per window, so it can be taken back).
 /datum/tgui/proc/status_trigger_for(list/keys)
-	return on_change(keys, TYPE_PROC_REF(/datum/tgui, status_changed))
+	return reaction_on_change(keys, TYPE_PROC_REF(/datum/tgui, status_changed))
 
 /// Starts watching what decides this window's status. Re-callable (a transfer to another mob): the old watches are dropped first.
 /datum/tgui/proc/status_watch()
@@ -36,11 +36,11 @@ GLOBAL_LIST_INIT(ui_status_host_keys, list(ATOM_KEY_LOC, MOB_KEY_LOC))
 	var/mob/watched_user = user
 	if(QDELETED(src) || QDELETED(watched_user))
 		return
-	observe(watched_user, status_trigger_for(ui_status_user_keys()), src, TYPE_PROC_REF(/datum/tgui, status_changed))
+	observe_reaction(watched_user, status_trigger_for(ui_status_user_keys()), src, TYPE_PROC_REF(/datum/tgui, status_changed))
 	var/datum/owner_obj = src_object()
 	var/datum/host = QDELETED(owner_obj) ? null : owner_obj.tgui_host(watched_user)
 	if(host && host != watched_user && ismovable(host))
-		observe(host, status_trigger_for(GLOB.ui_status_host_keys), src, TYPE_PROC_REF(/datum/tgui, status_changed))
+		observe_reaction(host, status_trigger_for(GLOB.ui_status_host_keys), src, TYPE_PROC_REF(/datum/tgui, status_changed))
 	if(!QDELETED(owner_obj))
 		hold(owner_obj, STAT_RELEVANCE, RELEVANCE_WATCHED, src)
 	log_tgui(watched_user, "status watching user[host ? " and host [host]" : ""]", context = "ui_status/status_watch")

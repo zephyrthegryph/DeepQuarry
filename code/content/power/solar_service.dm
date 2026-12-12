@@ -16,7 +16,7 @@ SYSTEM_DEF(solars)
 
 /datum/system/solars/reactions()
 	. = ..()
-	. += every(1 MINUTE, PROC_REF(update_solars), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1 MINUTE, PROC_REF(update_solars), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/solars/proc/update_solars(dt)
 	var/resumed = resuming

@@ -9,7 +9,7 @@
 // A stat's effective value lives in a plain var that only the engine writes. The var is the type's own var of the stat's name; a stat whose
 // type has no such var is virtual, and its value is read with stat_value(E, STAT_X).
 
-/// Registration rows of STAT: list(type, the proc that returns list(name, rule, options)).
+/// Registration rows of STAT: list(type, list(name, rule, options)).
 /datum/stat_decl/proc/spec()
 	return null
 
@@ -94,7 +94,7 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 		var/list/row = D.spec()
 		if(!length(row))
 			continue
-		var/list/made = call(row[2])()
+		var/list/made = row[2]
 		stat_def_register(row[1], made[1], made[2], made[3])
 
 /// One STAT line.
@@ -170,8 +170,7 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 		GLOB.stat_defs_by_name[immune.name] = immune
 
 /// The declared stat with this id, or null.
-/proc/stat_def_of(id)
-	RETURN_TYPE(/datum/stat_def)
+/proc/stat_def_of(id) as /datum/stat_def
 	if(!islist(GLOB?.stat_defs))
 		return null
 	if(!GLOB.stat_defs_built)
@@ -179,8 +178,7 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 	return GLOB.stat_defs["[id]"]
 
 /// The declared stat of this name, or null.
-/proc/stat_def_named(name)
-	RETURN_TYPE(/datum/stat_def)
+/proc/stat_def_named(name) as /datum/stat_def
 	if(!islist(GLOB?.stat_defs))
 		return null
 	if(!GLOB.stat_defs_built)

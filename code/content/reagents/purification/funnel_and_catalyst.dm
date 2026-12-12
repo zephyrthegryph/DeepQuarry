@@ -34,7 +34,7 @@ CAPABILITY_DEF(glass_purification, CAP_GLASS_PURIFICATION, key = NONE)
 		op("remove_electrode", menu(inspect_only = TRUE), when(req_actor_kind(/mob/living)), label("Take the electrodes off"), \
 			needs(req_capable(), req(TYPE_PROC_REF(/obj/item/reagent_containers/glass, electrode_fitted), silent = TRUE)), then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, electrode_removed))),
 		// Last of the item ops (the lowest tier of the band) and gated to what no other op of the glass takes: a funnel, an electrode pair and a container are never dropped in.
-		op("add_solid", item(/obj/item), stance(I_HELP), priority(OP_PRIORITY_DEFAULT), when(TYPE_PROC_REF(/obj/item/reagent_containers/glass, solid_fits)), label("Drop it in"), \
+		op("add_solid", item(/obj/item), stance(I_HELP), priority(OP_PRIORITY_DEFAULT), when_proc(TYPE_PROC_REF(/obj/item/reagent_containers/glass, solid_fits)), label("Drop it in"), \
 			then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, solid_added))),
 		op("remove_solids", menu(inspect_only = TRUE), when(req_actor_kind(/mob/living)), label("Take out the solids"), \
 			needs(req_capable(), req(TYPE_PROC_REF(/obj/item/reagent_containers/glass, solids_lying), silent = TRUE)), then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, solids_removed))))
@@ -50,8 +50,7 @@ CAPABILITY_DEF(glass_purification, CAP_GLASS_PURIFICATION, key = NONE)
 	return funnel ? null : /datum/msg/req_failed
 
 /// The filter in the funnel on the mouth, or null: what everything poured in passes through.
-/obj/item/reagent_containers/glass/proc/funnel_filter()
-	RETURN_TYPE(/obj/item/chem_filter)
+/obj/item/reagent_containers/glass/proc/funnel_filter() as /obj/item/chem_filter
 	return funnel?.filter
 
 /obj/item/reagent_containers/glass/proc/funnel_attached(datum/act/op/A)

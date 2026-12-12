@@ -113,8 +113,7 @@
 
 /// The interface entry of a holder's table (the window it opens), or null. A subtype that declares its own window beats the one it inherits (the most
 /// specific declaration wins, section 1 "Precedence"; it also says `without("ui_open")` so the inherited open op does not clash with its own).
-/proc/present_interface(datum/holder)
-	RETURN_TYPE(/datum/entry)
+/proc/present_interface(datum/holder) as /datum/entry
 	var/datum/type_table/T = table_of(holder)
 	var/datum/entry/found
 	for(var/datum/centry/C as anything in compiled_entries(T, ENTRY_INTERFACE))
@@ -148,7 +147,7 @@
 	return list()
 
 /// The static window data of `holder` for `user`: its ui_static_data(A), or null.
-/proc/present_tgui_static_data(datum/holder, mob/user, observer = FALSE)
+/proc/present_tgui_static_data(datum/holder, mob/user, observer = FALSE as num)
 	if(!holder)
 		return null
 	var/datum/act/eval/A = present_eval_context(holder, user, observer)
@@ -159,7 +158,7 @@
 /// merged over `data`, and its capabilities' data under data["caps"]. A holder that declares neither adds nothing. A window that forwards
 /// (interface(forwards = nameof(v))) is its unit's panel: the first unit's data comes first and the holder's own goes over it, so the sleeper
 /// console shows its sleeper's data with no ui_data() of its own. `observer` is A.observer: the viewer is a ghost with the window read-only.
-/proc/present_tgui_data(datum/holder, mob/user, list/data, observer = FALSE, datum/lookup_read_scope/lookup_scope = null)
+/proc/present_tgui_data(datum/holder, mob/user, list/data, observer = FALSE as num, datum/lookup_read_scope/lookup_scope = null)
 	var/datum/type_table/T = table_of(holder)
 	if(!length(T.items))
 		return
@@ -186,8 +185,7 @@
 
 /// A window button the holder answers with an op that has a ui_act() binding: runs it as the player (origin ORIGIN_UI), its arguments through the
 /// schema boundary. Returns the op's /datum/op_result, or null when the holder has no op for the action (the legacy UI_ACT rows follow).
-/proc/present_ui_act(datum/holder, mob/user, action, list/params, datum/pressed_in = null)
-	RETURN_TYPE(/datum/op_result)
+/proc/present_ui_act(datum/holder, mob/user, action, list/params, datum/pressed_in = null) as /datum/op_result
 	if(!user || !op_has_ops(holder))
 		return null
 	return op_ui_act(user, holder, action, params, pressed_in = pressed_in)
@@ -258,7 +256,7 @@
 	return null
 
 /// A synchronous pooled output context. The caller releases it; scopes retain only weak roots.
-/proc/present_eval_context(datum/holder, mob/user, observer = FALSE)
+/proc/present_eval_context(datum/holder, mob/user, observer = FALSE as num)
 	var/datum/act/eval/A = take(/datum/act/eval)
 	A.holder = holder // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	A.actor = user // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release

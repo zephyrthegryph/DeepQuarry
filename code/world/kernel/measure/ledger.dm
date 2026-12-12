@@ -164,7 +164,7 @@ GLOBAL_LIST_INIT(km_phase_labels, list("phase K", "phase S", "phase N", "phase U
 		note(cur, cur_a, cur_b, seg)
 
 /// A region of `cat` begins (`a`: the owner's type or a constant text, `b`: the proc, an entry or a constant text). Returns the token that leave() takes.
-/datum/km_ledger/proc/enter(cat, a = null, b = null, now = TICK_USAGE)
+/datum/km_ledger/proc/enter(cat as num, a = null, b = null, now = TICK_USAGE)
 	if(!active)
 		return 0
 	var/ms = now * world.tick_lag
@@ -185,7 +185,7 @@ GLOBAL_LIST_INIT(km_phase_labels, list("phase K", "phase S", "phase N", "phase U
 	return token
 
 /// The region entered with `token` ends (and any region inside it that never got its own leave).
-/datum/km_ledger/proc/leave(token, now = TICK_USAGE)
+/datum/km_ledger/proc/leave(token as num, now = TICK_USAGE)
 	if(!active)
 		return
 	var/ms = now * world.tick_lag
@@ -241,7 +241,7 @@ GLOBAL_LIST_INIT(km_phase_labels, list("phase K", "phase S", "phase N", "phase U
 
 /// A BYOND tick ended (/datum/tick_frame/frame_end()): `post_ms` is what ran after the kernel's iteration, `map_ms` the map send, and `kernel_ran` whether
 /// the kernel closed this tick (a tick it did not close counts whole as `post_ms` of idle).
-/datum/km_ledger/proc/note_outside(post_ms, map_ms, kernel_ran)
+/datum/km_ledger/proc/note_outside(post_ms as num, map_ms as num, kernel_ran)
 	world_ticks++
 	if(kernel_ran)
 		post_lo += post_ms
@@ -419,7 +419,7 @@ GLOBAL_LIST_INIT(km_cat_names, list(
 	var/b_at = 1 as num
 	var/list/best
 
-/datum/km_ledger/proc/walk_begin(top_n = KM_LEDGER_TOP)
+/datum/km_ledger/proc/walk_begin(top_n = KM_LEDGER_TOP as num)
 	var/datum/km_ledger_walk/W = new
 	W.top_n = top_n
 	W.cats = list()
@@ -461,7 +461,7 @@ GLOBAL_LIST_INIT(km_cat_names, list(
 	return TRUE
 
 /// Ranks the rest of the current category's rows into W.best. TRUE when they are all in, FALSE when `budget_ms` since `started` is spent.
-/datum/km_ledger/proc/rank_slice(datum/km_ledger_walk/W, started, budget_ms)
+/datum/km_ledger/proc/rank_slice(datum/km_ledger_walk/W, started, budget_ms) as num
 	var/since_check = 0
 	var/n = W.top_n
 	var/list/best = W.best

@@ -27,7 +27,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 /// A generated route, kept as the generator wrote it.
 /datum/chem_route
 	var/id as text|null
-	var/process_id
+	var/process_id as text|null
 	var/kind
 	/// The reagent the rule is filed under (the first substrate).
 	var/substrate_id
@@ -56,13 +56,11 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	var/agent_key as text|null
 
 /// The process chemical that runs this route, or null.
-/datum/chem_route/proc/agent()
-	RETURN_TYPE(/datum/chem_agent)
+/datum/chem_route/proc/agent() as /datum/chem_agent
 	return agent_key ? GLOB.chem_agents[agent_key] : null
 
 /// The route a compiled rule was generated from, or null for a declared recipe.
-/proc/chem_route_of(datum/xform/X)
-	RETURN_TYPE(/datum/chem_route)
+/proc/chem_route_of(datum/xform/X) as /datum/chem_route
 	return X.route_id ? GLOB.chem_routes[X.route_id] : null
 
 // ---- the generator ----
@@ -283,8 +281,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	log_world("Chemistry routes: [added] rule(s) installed in the transformation table")
 
 /// One route's rule, compiled like any recipe.
-/proc/chem_route_compile(datum/chem_route/R, order)
-	RETURN_TYPE(/datum/xform)
+/proc/chem_route_compile(datum/chem_route/R, order) as /datum/xform
 	var/list/take_terms = list()
 	for(var/take_id in R.takes)
 		take_terms += reagent(take_id, R.takes[take_id])
@@ -483,7 +480,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 
 /// Peroxide in a container that is heated goes off: an explosion of PEROXIDE_BLAST_PER_UNIT per unit (two or less is a pop), and the container's contents with it.
 /// Returns TRUE when it did.
-/datum/reagents/proc/detonate_peroxide()
+/datum/reagents/proc/detonate_peroxide() as num
 	var/units = peroxide_hazard()
 	if(units <= 0)
 		return FALSE

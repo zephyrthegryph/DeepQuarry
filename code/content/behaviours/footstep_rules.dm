@@ -5,8 +5,7 @@
 
 STATIC_ENTRY(footstep_rules)
 
-/proc/footstep_rules(footstep_volume = null, footstep_e_range = null, footstep_type = null, custom_footstep = null)
-	RETURN_TYPE(/datum/entry)
+/proc/footstep_rules(footstep_volume = null, footstep_e_range = null, footstep_type = null, custom_footstep = null) as /datum/entry
 	return entry_make(ENTRY_FOOTSTEP_RULES, null, list("footstep_volume" = footstep_volume, "footstep_e_range" = footstep_e_range, "footstep_type" = footstep_type, "custom_footstep" = custom_footstep))
 
 /datum/type_trait/footstep_rules

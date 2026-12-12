@@ -40,9 +40,9 @@ CAPABILITY_TYPE(p1_ticker, CAP_P1_TICKER, /datum/capability/p1_ticker, key = NON
 
 
 CAPABILITIES(/obj/e0_fixture/p1_impure)
-	op("writes", hand(), when(PROC_REF(writes_in_condition)), then(PROC_REF(ran)))
+	op("writes", hand(), when_proc(PROC_REF(writes_in_condition)), then(PROC_REF(ran)))
 	op("touches", menu(), needs(req(PROC_REF(writes_in_requirement))), then(PROC_REF(ran)))
-	op("clean", item(/obj/item/e2_key), when(PROC_REF(reads_only)), then(PROC_REF(ran)))
+	op("clean", item(/obj/item/e2_key), when_proc(PROC_REF(reads_only)), then(PROC_REF(ran)))
 
 /obj/e0_fixture/p1_impure/proc/writes_in_condition(datum/act/A)
 	set_touched(!touched) // ALLOW(handlers): a condition that writes, on purpose: the purity guard must report it

@@ -11,14 +11,12 @@
 #define VORE_CONTENTS_SUBTAB 6
 
 /// The mob's vore panel (LK_VORE_PANEL, gone with the mob), or null.
-/mob/proc/vore_panel()
-	RETURN_TYPE(/datum/vore_look)
+/mob/proc/vore_panel() as /datum/vore_look
 	return link_get(src, LK_VORE_PANEL)
 
 /// The mob's vore panel, made when it has none (a non-living mob starts its vore first). The Vore Panel verb and the vore tab of
 /// character setup act through it: its handlers are the one place a vore preference is changed.
-/mob/proc/vore_panel_ensure()
-	RETURN_TYPE(/datum/vore_look)
+/mob/proc/vore_panel_ensure() as /datum/vore_look
 	if(!isliving(src))
 		init_vore(TRUE)
 
@@ -193,16 +191,16 @@ CAPABILITIES(/datum/vore_look)
 	op(SC_DELETE_MESSAGE, ui_act(SC_DELETE_MESSAGE, arg("val")), then(PROC_REF(ui_act_sc_delete_message)))
 	op("preset", ui_act("preset", arg("color", schema_text(4096)), arg("index", num())), then(PROC_REF(ui_act_preset)))
 	op("pick_from_inside", ui_act("pick_from_inside", arg("pick", schema_ref(/atom/movable)), arg("belly", schema_ref(/obj/belly)), arg("option", schema_text(64))), needs(req(PROC_REF(setup_world_refusal))),
-		asks(/datum/prompt/choice, fields = list("question" = "What do you want to do to them?", "title" = "Query", "choices" = list("Examine","Help Out","Devour"), "buttons" = TRUE, "timeout" = 0), step = "a1", when = PROC_REF(asks_inside_mob)),
-		asks(/datum/prompt/choice, fields = list("question" = "What do you want to do to that?", "title" = "Query", "choices" = list("Examine","Use Hand"), "buttons" = TRUE, "timeout" = 0), step = "a2", when = PROC_REF(asks_inside_item)),
+		asks(/datum/prompt/choice, fields = list("question" = "What do you want to do to them?", "title" = "Query", "choices" = list("Examine","Help Out","Devour"), "buttons" = TRUE, "timeout" = 0), step = "a1", when_proc = PROC_REF(asks_inside_mob)),
+		asks(/datum/prompt/choice, fields = list("question" = "What do you want to do to that?", "title" = "Query", "choices" = list("Examine","Use Hand"), "buttons" = TRUE, "timeout" = 0), step = "a2", when_proc = PROC_REF(asks_inside_item)),
 		then(PROC_REF(ui_act_pick_from_inside)))
 	op("pick_from_outside", ui_act("pick_from_outside", arg("pickall", bool(), optional = TRUE), arg("intent", schema_text(64), optional = TRUE), arg("val", schema_ref(/obj/belly)), arg("pick", schema_ref(/atom/movable)), arg("option", schema_text(64), optional = TRUE), arg("targetBelly", schema_ref(/obj/belly))), needs(req(PROC_REF(setup_world_refusal))),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(pick_question)), "title" = "Vore Pick", "choices" = computed(PROC_REF(pick_choices)), "timeout" = 0), step = "a1", when = PROC_REF(asks_pick)),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(move_question)), "title" = "Select Belly", "choices" = computed(PROC_REF(move_choices)), "timeout" = 0), step = "a2", when = PROC_REF(asks_move)),
-		asks(/datum/prompt/choice, fields = list("question" = "Who do you want to receive the target?", "title" = "Select Predator", "choices" = computed(PROC_REF(transfer_candidates_of)), "timeout" = 0), step = "a3", when = PROC_REF(asks_transfer_who)),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(move_question)), "title" = "Select Belly", "choices" = computed(PROC_REF(transfer_belly_choices)), "timeout" = 0), step = "a4", when = PROC_REF(asks_transfer_belly)),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(transfer_offer_question)), "title" = "Feeding Offer", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "a5", when = PROC_REF(asks_transfer_offer), answerer = PROC_REF(transfer_receiver)),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(process_question)), "title" = "Instant Process", "choices" = computed(PROC_REF(process_choices)), "timeout" = 0), step = "a8", when = PROC_REF(asks_process)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(pick_question)), "title" = "Vore Pick", "choices" = computed(PROC_REF(pick_choices)), "timeout" = 0), step = "a1", when_proc = PROC_REF(asks_pick)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(move_question)), "title" = "Select Belly", "choices" = computed(PROC_REF(move_choices)), "timeout" = 0), step = "a2", when_proc = PROC_REF(asks_move)),
+		asks(/datum/prompt/choice, fields = list("question" = "Who do you want to receive the target?", "title" = "Select Predator", "choices" = computed(PROC_REF(transfer_candidates_of)), "timeout" = 0), step = "a3", when_proc = PROC_REF(asks_transfer_who)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(move_question)), "title" = "Select Belly", "choices" = computed(PROC_REF(transfer_belly_choices)), "timeout" = 0), step = "a4", when_proc = PROC_REF(asks_transfer_belly)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(transfer_offer_question)), "title" = "Feeding Offer", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "a5", when_proc = PROC_REF(asks_transfer_offer), answerer = PROC_REF(transfer_receiver)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(process_question)), "title" = "Instant Process", "choices" = computed(PROC_REF(process_choices)), "timeout" = 0), step = "a8", when_proc = PROC_REF(asks_process)),
 		then(PROC_REF(ui_act_pick_from_outside)))
 	op("prey_ability", ui_act("prey_ability", arg("belly", schema_ref(/obj/belly)), arg("ability", schema_text(64))), needs(req(PROC_REF(setup_world_refusal))), then(PROC_REF(perform_prey_ability)))
 	op("set_spont_belly", ui_act("set_spont_belly", arg("attribute", schema_text(64)), arg("val", schema_text(MAX_NAME_LEN))), needs(req(PROC_REF(setup_settings_refusal))), then(PROC_REF(set_spont_belly)))

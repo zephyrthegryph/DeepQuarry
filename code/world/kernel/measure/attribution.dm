@@ -178,7 +178,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 
 /// The rows, best first, up to `n`: `by` is KA_BY_TICK (this tick's ms), KA_BY_TOTAL (all ms) or KA_BY_POST (ms since init complete, rows that ran then
 /// only); `sys` 0 = any system, else only rows charged to it. Allocates: reporting, never the tick path.
-/datum/km_attr/proc/select_top(n, by, sys = 0, kind_mask = 0)
+/datum/km_attr/proc/select_top(n, by, sys = 0 as num, kind_mask = 0 as num)
 	var/list/best = list()
 	var/list/best_value = list()
 	if(by == KA_BY_TICK)
@@ -316,7 +316,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 
 /// The sections of PERF_PROFILE: top callbacks (timers and reactions by total ms), top redrawn types (count, total ms, max ms; the dominant
 /// reason), the post-init settle table and the table's own health.
-/datum/km_attr/proc/report(top = 20)
+/datum/km_attr/proc/report(top = 20 as num)
 	var/datum/km_attr_walk/W = walk_begin(top)
 	walk_step(W, INFINITY)
 	return walk_result(W)
@@ -346,7 +346,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	/// Rows visited, for the profile's own trace line.
 	var/visited = 0 as num
 
-/datum/km_attr/proc/walk_begin(top = 20)
+/datum/km_attr/proc/walk_begin(top = 20 as num)
 	var/datum/km_attr_walk/W = new
 	W.top = top
 	W.call_best = list()
@@ -438,7 +438,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	var/overflow_done = FALSE as num
 	var/visited = 0 as num
 
-/datum/km_attr/proc/sys_walk_begin(n, list/wanted)
+/datum/km_attr/proc/sys_walk_begin(n as num, list/wanted) as /datum/km_attr_sys_walk
 	var/datum/km_attr_sys_walk/W = new
 	W.n = n
 	W.wanted = wanted
@@ -450,7 +450,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	return W
 
 /// Walks rows for `budget_ms`, checked every KA_WALK_CHECK_ROWS rows. TRUE when the table has been walked to its end.
-/datum/km_attr/proc/sys_walk_step(datum/km_attr_sys_walk/W, budget_ms)
+/datum/km_attr/proc/sys_walk_step(datum/km_attr_sys_walk/W, budget_ms) as num
 	var/started = TICK_USAGE_REAL
 	var/list/wanted = W.wanted
 	var/since_check = 0
@@ -591,7 +591,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	return "SETTLE: +[round((REALTIMEOFDAY - init_real) * 0.1)]s after init: [n] sources ran since init complete ([round(total, 0.1)]ms); [late_n] still ran past +[KA_SETTLE_FIRST / 10]s ([round(late_total, 0.1)]ms there); top: [length(names) ? jointext(names, "; ") : "none"]"
 
 /// Slow single calls logged so far this round (the log keeps the first KM_SLOW_CALL_LOG_MAX).
-GLOBAL_VAR_INIT(km_slow_calls_logged, 0)
+GLOBAL_VAR_INIT(km_slow_call_count, 0)
 #define KM_SLOW_CALL_LOG_MAX 60
 
 /// What a holder adds to its slow-call line (where it stands, what it was doing). Overridden by the types whose slow calls need more than a type.
@@ -605,11 +605,11 @@ GLOBAL_VAR_INIT(km_slow_calls_logged, 0)
 /// Logs one callback that took `ms` or more (KM_SLOW_CALL_MS): the holder, the callback, how long after init it ran, and the holder's own detail, so a
 /// single 1 s call in a settle table is named by what it was holding and where, which a total by type cannot show.
 /proc/km_slow_call(datum/holder, what, ms)
-	if(GLOB.km_slow_calls_logged >= KM_SLOW_CALL_LOG_MAX)
+	if(GLOB.km_slow_call_count >= KM_SLOW_CALL_LOG_MAX)
 		return
 	if(!km_meter().attr.init_real)
 		return // during init the settle table and the boot logs account for every call; a line each would bury the round
-	GLOB.km_slow_calls_logged++
+	GLOB.km_slow_call_count++
 	var/init_real = km_meter().attr.init_real
 	var/since = init_real ? "+[round((REALTIMEOFDAY - init_real) * 0.1)]s after init" : "during init"
 	if(istype(what, /datum/entry))
@@ -619,7 +619,7 @@ GLOBAL_VAR_INIT(km_slow_calls_logged, 0)
 
 /// The proc profile as it stands (world.Profile, running under AUTO_PROFILE) as one line: the `self_rows` procs with the most self time and the `total_rows`
 /// with the most total time, seconds and calls. The caller clears the profile (PROFILE_CLEAR) where the stretch it wants named begins.
-/proc/km_profile_text(self_rows = 14, total_rows = 10)
+/proc/km_profile_text(self_rows = 14 as num, total_rows = 10 as num)
 	var/list/rows = json_decode(world.Profile(PROFILE_REFRESH, format = "json"))
 	if(!islist(rows))
 		return "no profile (AUTO_PROFILE is off)"

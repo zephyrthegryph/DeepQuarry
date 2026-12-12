@@ -92,7 +92,7 @@ CAPABILITIES(/obj/item/mail/blank)
 		wait(1.5 SECONDS), then(PROC_REF(unwrap_timed_done)))
 	// a pen addresses a sealed envelope (to a player picked from the directory)
 	op("address", item(/obj/item/pen), label("Address"), priority(OP_PRIORITY_PART + 1),
-		asks(/datum/prompt/choice, fields = list("title" = "Recipients", "question" = "Choose recipient", "choices" = computed(PROC_REF(recipient_choices)), "timeout" = 0), when = PROC_REF(addressable)),
+		asks(/datum/prompt/choice, fields = list("title" = "Recipients", "question" = "Choose recipient", "choices" = computed(PROC_REF(recipient_choices)), "timeout" = 0), when_proc = PROC_REF(addressable)),
 		then(PROC_REF(recipient_chosen)))
 	// the old attackby: anything goes inside an open, empty envelope (a tagger tags it first, then goes on here)
 	op("put_in", item(/obj/item), label("Put inside"), when(req(PROC_REF(fillable))), wait(1.5 SECONDS), then(PROC_REF(placed_inside)))

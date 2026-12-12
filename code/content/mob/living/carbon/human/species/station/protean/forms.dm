@@ -11,13 +11,11 @@
 /mob/living/carbon/human/var/datum/forms/character_forms
 // Form type -> this character's form instance; `current` is one of them.
 
-/mob/living/carbon/human/proc/get_forms()
-	RETURN_TYPE(/datum/forms)
+/mob/living/carbon/human/proc/get_forms() as /datum/forms
 	return character_forms
 
 /// Gives the character a forms datum of `forms_type` unless it already has one.
-/mob/living/carbon/human/proc/add_forms(forms_type = /datum/forms)
-	RETURN_TYPE(/datum/forms)
+/mob/living/carbon/human/proc/add_forms(forms_type = /datum/forms) as /datum/forms
 	if(!character_forms)
 		rel_set(src, nameof(character_forms), new forms_type(src))
 	return character_forms
@@ -262,7 +260,9 @@ TYPE_TABLE_DECLARE(/datum/form, get_form_verbs, null)
 			root.remove_from_mob(I)
 
 /// Life: form upkeep, a step the forms datum contributes while attached. set_form() and stat changes wake it.
-/datum/forms/proc/life_steps()
+/datum/forms/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_trait_forms), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_forms", reads = list(MOB_KEY_FORM), should_run = PROC_REF(life_trait_forms_due), woken_by = "set_form(); set_stat()"))
 
 /datum/forms/proc/life_trait_forms(mob/living/carbon/human/H, datum/seq_frame/life/F)

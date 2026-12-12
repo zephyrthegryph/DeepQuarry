@@ -11,7 +11,7 @@ GLOBAL_LIST_EMPTY(rx_fx_g_seen)
 
 /datum/rx_fx_g/reactions()
 	. = ..()
-	. += on_change(list(nameof(watched)), GLOBAL_PROC_REF(rx_fx_g_changed))
+	. += reaction_on_change(list(nameof(watched)), GLOBAL_PROC_REF(rx_fx_g_changed))
 	. += before_op("rx_fx_g_op", GLOBAL_PROC_REF(rx_fx_g_guard))
 
 /proc/rx_fx_g_changed(datum/rx_fx_g/holder, list/keys)
@@ -31,7 +31,8 @@ GLOBAL_LIST_EMPTY(rx_fx_g_seen)
 	TEST_ASSERT_EQUAL(length(GLOB.rx_fx_g_seen), 2, "each holder's change delivered once")
 	var/list/first = GLOB.rx_fx_g_seen[1]
 	var/list/second = GLOB.rx_fx_g_seen[2]
-	TEST_ASSERT(first[1] == A && second[1] == B, "a global on_change handler is told which holder changed")
+	// The drain visits holders in handle order, and a handle reuses a freed slot, so B may come first.
+	TEST_ASSERT((first[1] == A && second[1] == B) || (first[1] == B && second[1] == A), "a global on_change handler is told which holder changed")
 	TEST_ASSERT_EQUAL(first[2][1], nameof(/datum/rx_fx_g::watched), "and then gets the changed keys")
 	GLOB.rx_fx_g_seen = list()
 	var/veto = rx_before_op(A, "rx_fx_g_op", null, "ctx-marker")
@@ -52,8 +53,8 @@ GLOBAL_LIST_EMPTY(rx_fx_g_seen)
 
 /datum/rx_fx_loop/reactions()
 	. = ..()
-	. += on_change(list(nameof(loop)), PROC_REF(on_loop))
-	. += on_change(list(nameof(calm)), PROC_REF(on_calm))
+	. += reaction_on_change(list(nameof(loop)), PROC_REF(on_loop))
+	. += reaction_on_change(list(nameof(calm)), PROC_REF(on_calm))
 
 /datum/rx_fx_loop/proc/on_loop(list/keys)
 	loop_runs++
@@ -87,7 +88,7 @@ GLOBAL_LIST_EMPTY(rx_fx_g_seen)
 
 /datum/rx_fx_gate/reactions()
 	. = ..()
-	. += on_change(list(nameof(fact)), PROC_REF(on_fact), when = nameof(gate))
+	. += reaction_on_change(list(nameof(fact)), PROC_REF(on_fact), when = nameof(gate))
 
 /datum/rx_fx_gate/proc/on_fact(list/keys)
 	runs++

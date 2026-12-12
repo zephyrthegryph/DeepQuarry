@@ -23,7 +23,7 @@ CAPABILITIES(/datum/lookup_read_scope)
 	owns_many(nameof(bindings), /datum/lookup_read_binding)
 	ref_many(nameof(participants), /datum, on_other_deleted = OTHER_DELETE_ME)
 
-/datum/lookup_read_scope/proc/ensure(datum/reader, datum/root, list/spec)
+/datum/lookup_read_scope/proc/ensure(datum/reader, datum/root, list/spec) as /datum/lookup_read_binding
 	READS_FROM()
 	var/key = "[handle_text(handle_of(reader))]|[spec["key"]]|[root ? handle_text(handle_of(root)) : "literal"]"
 	var/datum/lookup_read_binding/existing = bindings?[key]
@@ -194,10 +194,10 @@ CAPABILITIES(/datum/lookup_read_scope)
 	if(!resolved)
 		rebinding = FALSE
 		return // do not watch an invented null registry identity for an absent relation path
-	var/datum/registry = call(spec["registry"])()
+	var/datum/registry = lookup_binding_call(spec["registry"])
 	if(registry && !QDELING(registry))
-		add_read(registry, call(spec["identity_key"])(argument))
-	var/datum/selected = call(spec["lookup"])(argument)
+		add_read(registry, lookup_binding_call(spec["identity_key"], argument))
+	var/datum/selected = lookup_binding_call(spec["lookup"], argument)
 	if(selected && !QDELING(selected))
 		add_read(selected, spec["field"])
 	rebinding = FALSE
@@ -221,7 +221,7 @@ CAPABILITIES(/datum/lookup_read_scope)
 					add_read(D, watched)
 				if(!hascall(D, name))
 					CRASH("global read [spec["key"]]: [D.type] has no proc [name]()")
-				value = call(D, name)()
+				value = lookup_chain_call(D, name) // the generated direct call (reads.dm)
 			else
 				if(!(name in D.vars))
 					CRASH("global read [spec["key"]]: [D.type] has no var [name]")

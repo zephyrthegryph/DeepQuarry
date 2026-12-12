@@ -85,7 +85,7 @@ TYPE_TABLE_DECLARE(/obj/structure/candybowl, candy_choices, list( \
 MSG_DEF_SELF(candybowl/empty, span_warning("there is no candy, someone took too many"))
 
 CAPABILITIES(/obj/structure/candybowl)
-	op("hand", hand(), ungated(), label("Use"), needs(req_is(nameof(has_candy), TRUE, because = MSG(candybowl/empty))), claims(), wait(5 SECONDS), asks(/datum/prompt/choice/candybowl_repeat, step = "repeat", when = PROC_REF(has_taken_before)), then(PROC_REF(search_done)))
+	op("hand", hand(), ungated(), label("Use"), needs(req_is(nameof(has_candy), TRUE, because = MSG(candybowl/empty))), claims(), wait(5 SECONDS), asks(/datum/prompt/choice/candybowl_repeat, step = "repeat", when_proc = PROC_REF(has_taken_before)), then(PROC_REF(search_done)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Requirement: TRUE, or why the bowl can't be searched.

@@ -114,7 +114,7 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 		cameras += C
 	return cameras
 
-/area/proc/atmosalert(danger_level, alarm_source)
+/area/proc/atmosalert(danger_level as num, alarm_source)
 	// original used /obj/machinery/alarm (ZAS air alarm). LINDA's
 	// air alarm is /tg/-vendored in code/atmospherics/machinery/air_alarm/
 	// but not yet wired into the build. Until that lands, the proc behaves as a
@@ -249,7 +249,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 /// The one writer of the area's channel state (is each channel energized): its APC, an event that darkens the area, the area's own setup. The
 /// vars are tracked: every machine's has_power reads them (generated deps), so a flip reaches the machines through that stat's on_change hook,
 /// and `notify` publishes the area's own observer_apc notice. Returns TRUE when a channel flipped.
-/area/proc/set_channels(equip_on, light_on, environ_on, notify = TRUE)
+/area/proc/set_channels(equip_on, light_on, environ_on, notify = TRUE as num)
 	var/flipped = FALSE
 	draw_hop_batch_begin() // the draws that read the channels through the area hop: one walk of the area for all three
 	if(set_power_equip(!!equip_on))
@@ -314,7 +314,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 
 /// Watts the area's machines ask of `chan` (the standing draw, the sum of their contributions) plus the one-off draws booked since the last
 /// power step. `include_static` FALSE leaves the standing draw out.
-/area/proc/usage(chan, include_static = TRUE)
+/area/proc/usage(chan, include_static = TRUE as num)
 	var/used = 0
 	switch(chan)
 		if(LIGHT)
@@ -340,7 +340,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 
 // Helper for APCs; will generally be called every tick.
 // Use this for a one-time power draw from the area, typically for non-machines.
-/area/proc/use_power_oneoff(amount, chan)
+/area/proc/use_power_oneoff(amount as num, chan)
 	switch(chan)
 		if(EQUIP)
 			oneoff_equip += amount
@@ -395,7 +395,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 	if(L.client && L.client.color != get_color_tint()) // Try to check if we should bother changing before doing blending
 		L.update_client_color()
 
-/area/proc/play_ambience(mob/living/L, initial = TRUE)
+/area/proc/play_ambience(mob/living/L, initial = TRUE as num)
 	// Ambience goes down here -- make sure to list each area seperately for ease of adding things in later, thanks! Note: areas adjacent to each other should have the same sounds to prevent cutoff when possible.- LastyScratch
 	var/volume_mod = L.get_preference_volume_channel(VOLUME_CHANNEL_AMBIENCE)
 
@@ -423,7 +423,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 			L << sound(sound, repeat = 0, wait = 0, volume = 50 * volume_mod, channel = CHANNEL_AMBIENCE)
 			COOLDOWN_START(L.client, ambience_cooldown, 1 MINUTE)
 
-/area/proc/gravitychange(gravitystate = 0)
+/area/proc/gravitychange(gravitystate = 0 as num)
 	src.has_gravity = gravitystate
 
 	for(var/mob/M in area_contents_of_type(src, /mob))
@@ -462,7 +462,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 			play_sfx(H, SFX_EFFECTS_TABLEHEADSMASH)
 		play_sfx(mob, SFX_BODYFALL)
 
-/area/proc/prison_break(break_lights = TRUE, open_doors = TRUE, open_blast_doors = FALSE) //set blast doors to FALSE
+/area/proc/prison_break(break_lights = TRUE as num, open_doors = TRUE as num, open_blast_doors = FALSE as num) //set blast doors to FALSE
 	var/obj/machinery/power/apc/theAPC = get_apc()
 	if(theAPC && theAPC.operating)
 		if(break_lights)
@@ -514,7 +514,7 @@ GLOBAL_LIST_EMPTY(ghostteleportlocs)
 		return "Unknown Area"
 	return name
 
-/area/proc/set_flags(value)
+/area/proc/set_flags(value as num)
 	if(TRACKED_UNCHANGED(flags, value))
 		return FALSE
 	flags = value
@@ -522,7 +522,7 @@ GLOBAL_LIST_EMPTY(ghostteleportlocs)
 	return TRUE
 SETTER(/area, flags)
 
-/area/proc/flag_check(flag, match_all = FALSE)
+/area/proc/flag_check(flag, match_all = FALSE as num)
 	if(match_all)
 		return (flags & flag) == flag
 	return flags & flag
@@ -593,7 +593,7 @@ SETTER(/area, flags)
 	set_always_unpowered(FALSE)
 	update_areasize()
 
-/area/proc/update_areasize()
+/area/proc/update_areasize() as num
 	if(outdoors)
 		return FALSE
 	areasize = 0
@@ -637,7 +637,7 @@ CAPABILITIES(/area)
 /area/proc/demand_changed(datum/act/A)
 	power_loads_changed()
 
-/hook/startup/proc/setupTeleportLocs()
+/hook/startup/proc/setupTeleportLocs() as num
 	for(var/area/AR in world)
 		if(istype(AR, /area/shuttle) || istype(AR, /area/syndicate_station) || istype(AR, /area/wizard_station)) continue
 		if(GLOB.teleportlocs.Find(AR.name)) continue
@@ -650,7 +650,7 @@ CAPABILITIES(/area)
 
 	return 1
 
-/hook/startup/proc/setupGhostTeleportLocs()
+/hook/startup/proc/setupGhostTeleportLocs() as num
 	for(var/area/AR in world)
 		if(GLOB.ghostteleportlocs.Find(AR.name)) continue
 		if(istype(AR, /area/aisat) || istype(AR, /area/derelict) || istype(AR, /area/tdome) || istype(AR, /area/shuttle/specops/centcom))

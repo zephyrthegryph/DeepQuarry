@@ -17,7 +17,7 @@ SYSTEM_DEF(starmover)
 /// Works through the queued z-levels every tick, parked while nothing is queued (toggle_move_stars() wakes it).
 /datum/system/starmover/reactions()
 	. = ..()
-	. += every(1, PROC_REF(move_stars), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1, PROC_REF(move_stars), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 #define CR_ZLEVEL 1
 #define CR_DIRECTION 2

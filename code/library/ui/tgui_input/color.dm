@@ -8,7 +8,7 @@
  * * timeout - The timeout of the picker, after which the modal will close and qdel itself. Set to zero for no timeout.
  * * autofocus - The bool that controls if this picker should grab window focus.
  */
-/proc/tgui_color_picker(mob/user, message, title, default = "#000000", timeout = 0, autofocus = TRUE, ui_state = GLOB.tgui_always_state)
+/proc/tgui_color_picker(mob/user, message, title, default = "#000000" as text, timeout = 0 as num, autofocus = TRUE as num, ui_state = GLOB.tgui_always_state)
 	if (!istype(user))
 		if (istype(user, /client))
 			var/client/client = user
@@ -54,7 +54,7 @@
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 
-/datum/tgui_color_picker/New(mob/user, message, title, default, timeout, autofocus, ui_state)
+/datum/tgui_color_picker/New(mob/user, message, title, default, timeout, autofocus, datum/tgui_state/ui_state)
 	src.autofocus = autofocus
 	src.title = title
 	src.default = default

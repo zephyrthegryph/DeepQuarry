@@ -351,11 +351,11 @@ CAPABILITIES(/obj/item/pinpointer/advpinpointer)
 	ref_one(nameof(target))
 	op("advpinpointer_toggle_mode_effect", inputs(hand(), menu(button = "Toggle Pinpointer Mode")), answers(INTENT_TOGGLE), when(carried()), label("Toggle Pinpointer Mode"),
 		asks(/datum/prompt/choice/pinpointer_carried/mode, fields = list("title" = "Pinpointer Mode Select", "question" = "Please select the mode you want to put the pinpointer in.", "choices" = list("Location", "Disk Recovery", "Other Signature"), "buttons" = TRUE), step = "mode"),
-		asks(/datum/prompt/number/pinpointer_coordinate, fields = list("question" = "Please input the x coordinate to search for."), step = "location_x", when = PROC_REF(mode_is_location)),
-		asks(/datum/prompt/number/pinpointer_coordinate, fields = list("question" = "Please input the y coordinate to search for."), step = "location_y", when = PROC_REF(mode_is_location)),
-		asks(/datum/prompt/choice/pinpointer_carried, fields = list("title" = "Signature Mode Select", "question" = "Search for item signature or DNA fragment?", "choices" = list("Item", "DNA"), "buttons" = TRUE), step = "signature", when = PROC_REF(mode_is_signature)),
-		asks(/datum/prompt/choice/pinpointer_carried, fields = list("title" = "Item Mode Select", "question" = "Select item to search for.", "choices" = computed(PROC_REF(signature_items))), step = "item", when = PROC_REF(signature_is_item)),
-		asks(/datum/prompt/text, fields = list("title" = "Please Enter String.", "question" = "Input DNA string to search for.", "default" = "", "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "dna", when = PROC_REF(signature_is_dna)),
+		asks(/datum/prompt/number/pinpointer_coordinate, fields = list("question" = "Please input the x coordinate to search for."), step = "location_x", when_proc = PROC_REF(mode_is_location)),
+		asks(/datum/prompt/number/pinpointer_coordinate, fields = list("question" = "Please input the y coordinate to search for."), step = "location_y", when_proc = PROC_REF(mode_is_location)),
+		asks(/datum/prompt/choice/pinpointer_carried, fields = list("title" = "Signature Mode Select", "question" = "Search for item signature or DNA fragment?", "choices" = list("Item", "DNA"), "buttons" = TRUE), step = "signature", when_proc = PROC_REF(mode_is_signature)),
+		asks(/datum/prompt/choice/pinpointer_carried, fields = list("title" = "Item Mode Select", "question" = "Select item to search for.", "choices" = computed(PROC_REF(signature_items))), step = "item", when_proc = PROC_REF(signature_is_item)),
+		asks(/datum/prompt/text, fields = list("title" = "Please Enter String.", "question" = "Input DNA string to search for.", "default" = "", "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "dna", when_proc = PROC_REF(signature_is_dna)),
 		then(PROC_REF(advpinpointer_toggle_mode_effect)))
 	ref_one(nameof(location))
 

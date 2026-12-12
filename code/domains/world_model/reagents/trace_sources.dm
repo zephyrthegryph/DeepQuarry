@@ -36,8 +36,7 @@ GLOBAL_LIST_INIT(trace_sources, build_trace_sources())
 	return table
 
 /// The source of `source_id`, or the default source when it has none of its own.
-/proc/trace_source_of(source_id)
-	RETURN_TYPE(/datum/trace_source)
+/proc/trace_source_of(source_id) as /datum/trace_source
 	return GLOB.trace_sources[source_id] || GLOB.trace_sources[TRACE_SOURCE_DEFAULT]
 
 /// The one place a roll is made. `scope` is TRACE_SCOPE_ROUND (key TRACE_KEY_STATION) or TRACE_SCOPE_LOT (key: the lot: a vein, a shipment, a site). Returns

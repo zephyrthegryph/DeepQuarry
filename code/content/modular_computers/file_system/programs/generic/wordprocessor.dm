@@ -17,8 +17,7 @@
 	usage_flags = PROGRAM_ALL
 	category = PROG_OFFICE
 
-/datum/computer_file/program/wordprocessor/proc/get_file(filename)
-	RETURN_TYPE(/datum/computer_file/data)
+/datum/computer_file/program/wordprocessor/proc/get_file(filename) as /datum/computer_file/data
 	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
 	if(!HDD)
 		return
@@ -56,7 +55,7 @@
 	set_is_edited(0)
 	return TRUE
 
-/datum/computer_file/program/wordprocessor/proc/create_file(newname, data = "")
+/datum/computer_file/program/wordprocessor/proc/create_file(newname, data = "") as /datum/computer_file/data
 	if(!newname)
 		return
 	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
@@ -81,10 +80,10 @@ CAPABILITIES(/datum/computer_file/program/wordprocessor)
 	op("PRG_closebrowser", ui_act("PRG_closebrowser"), then(PROC_REF(ui_act_prg_closebrowser)))
 	op("PRG_backtomenu", ui_act("PRG_backtomenu"), then(PROC_REF(ui_act_prg_backtomenu)))
 	op("PRG_loadmenu", ui_act("PRG_loadmenu"), then(PROC_REF(ui_act_prg_loadmenu)))
-	op("PRG_openfile", ui_act("PRG_openfile", arg("PRG_openfile", schema_text(4096))), asks(/datum/prompt/yes_no, fields = list("title" = "Save Changes", "question" = "Would you like to save your changes first?"), step = "save", when = PROC_REF(unsaved_changes)), then(PROC_REF(ui_act_prg_openfile)))
-	op("PRG_newfile", ui_act("PRG_newfile", arg("PRG_saveasfile", schema_text(4096), optional = TRUE)), asks(/datum/prompt/yes_no, fields = list("title" = "Save Changes", "question" = "Would you like to save your changes first?"), step = "save", when = PROC_REF(unsaved_changes)), asks(/datum/prompt/text, fields = list("title" = "New File", "question" = "Enter file name:"), step = "name"), then(PROC_REF(ui_act_prg_newfile)))
+	op("PRG_openfile", ui_act("PRG_openfile", arg("PRG_openfile", schema_text(4096))), asks(/datum/prompt/yes_no, fields = list("title" = "Save Changes", "question" = "Would you like to save your changes first?"), step = "save", when_proc = PROC_REF(unsaved_changes)), then(PROC_REF(ui_act_prg_openfile)))
+	op("PRG_newfile", ui_act("PRG_newfile", arg("PRG_saveasfile", schema_text(4096), optional = TRUE)), asks(/datum/prompt/yes_no, fields = list("title" = "Save Changes", "question" = "Would you like to save your changes first?"), step = "save", when_proc = PROC_REF(unsaved_changes)), asks(/datum/prompt/text, fields = list("title" = "New File", "question" = "Enter file name:"), step = "name"), then(PROC_REF(ui_act_prg_newfile)))
 	op("PRG_saveasfile", ui_act("PRG_saveasfile", arg("PRG_saveasfile", schema_text(4096), optional = TRUE)), asks(/datum/prompt/text, fields = list("title" = "Save As", "question" = "Enter file name:")), then(PROC_REF(ui_act_prg_saveasfile)))
-	op("PRG_savefile", ui_act("PRG_savefile"), asks(/datum/prompt/text, fields = list("title" = "Save As", "question" = "Enter file name:"), step = "name", when = PROC_REF(no_open_file)), then(PROC_REF(ui_act_prg_savefile)))
+	op("PRG_savefile", ui_act("PRG_savefile"), asks(/datum/prompt/text, fields = list("title" = "Save As", "question" = "Enter file name:"), step = "name", when_proc = PROC_REF(no_open_file)), then(PROC_REF(ui_act_prg_savefile)))
 	op("PRG_editfile", ui_act("PRG_editfile"), asks(/datum/prompt/text, fields = list("title" = "Text Editor", "question" = computed(PROC_REF(edit_question)), "default" = computed(PROC_REF(edit_default)), "max_len" = MAX_TEXTFILE_LENGTH, "multiline" = TRUE)), then(PROC_REF(ui_act_prg_editfile)))
 	op("PRG_printfile", ui_act("PRG_printfile"), then(PROC_REF(ui_act_prg_printfile)))
 

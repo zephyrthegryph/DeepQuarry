@@ -120,8 +120,7 @@
 /mob/living/var/datum/shadekin/shadekin
 
 /// Gives this mob shadekin state of `path` (or returns the existing one, like LoadComponent did).
-/mob/living/proc/add_shadekin(path = /datum/shadekin, manual = FALSE)
-	RETURN_TYPE(/datum/shadekin)
+/mob/living/proc/add_shadekin(path = /datum/shadekin, manual = FALSE) as /datum/shadekin
 	if(shadekin)
 		return shadekin
 	var/datum/shadekin/SK = new path(src, manual)
@@ -338,7 +337,9 @@
 	SK.tgui_interact(src)
 
 /// Life: shadekin energy for non-human mobs (humans are ticked by their species_components step).
-/datum/shadekin/proc/life_steps()
+/datum/shadekin/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_trait_shadekin), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_shadekin"))
 
 /datum/shadekin/proc/life_trait_shadekin(mob/living/holder, datum/seq_frame/life/F)

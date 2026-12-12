@@ -43,5 +43,7 @@
 
 /// Trait system: light burns.
 /// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
-/datum/trait_state/burninlight/life_steps()
+/datum/trait_state/burninlight/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_burninlight", when = list("placed", "!in_stasis", "alive")))

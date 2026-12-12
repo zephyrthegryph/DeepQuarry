@@ -37,7 +37,7 @@
 		if(want_body_save && !(target.species.flags & NO_SLEEVE))
 			var/datum/transhuman/body_record/BR = new()
 			BR.init_from_mob(target, TRUE, resleeve_lock_pref)
-		if(want_mind_save)
+		if(want_mind_save && target.mind) // a body nobody has entered (a test fixture, a preview) has no mind to back up
 			var/datum/transcore_db/our_db = SStranscore.db_by_key(null)
 			if(our_db)
 				our_db.m_backup(target.mind, target.nif, one_time = TRUE)

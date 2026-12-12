@@ -9,7 +9,7 @@
 	. = list()
 	op_transfer_query(destination, action_type, candidate, slot_id, mover, ., evaluate = FALSE)
 
-/proc/op_transfer_query(atom/destination, action_type, atom/movable/candidate, slot_id, mob/mover, list/reads, evaluate = TRUE)
+/proc/op_transfer_query(atom/destination, action_type, atom/movable/candidate, slot_id, mob/mover, list/reads, evaluate = TRUE as num)
 	if(!destination || QDELETED(destination))
 		return "there is nowhere to put it"
 	var/datum/rx_state/S = rx_of(destination)

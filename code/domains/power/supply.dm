@@ -10,7 +10,7 @@
 
 /// Supply for the next power step only (pulse sources: coils, collectors,
 /// fusion). A producer that runs every tick calls it every tick, as before.
-/obj/machinery/power/proc/add_avail(amount)
+/obj/machinery/power/proc/add_avail(amount) as num
 	if(!power_region || amount <= 0 || !vg_entity)
 		return FALSE
 	native_write(src, NATIVE_PRODUCER_PULSE, amount)
@@ -18,7 +18,7 @@
 
 /// A persistent supply rate (W): it stays until changed, so a steady
 /// generator can sleep. Repeating the same rate is free.
-/obj/machinery/power/proc/set_power_supply(amount)
+/obj/machinery/power/proc/set_power_supply(amount as num)
 	amount = max(amount, 0)
 	if(amount == power_supply_rate)
 		return

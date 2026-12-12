@@ -38,8 +38,7 @@ CAPABILITIES(/datum/character_identity)
 	ref_one(nameof(dna))
 
 /// The identity's DNA, or null if the datum was replaced and deleted.
-/datum/character_identity/proc/get_dna()
-	RETURN_TYPE(/datum/dna)
+/datum/character_identity/proc/get_dna() as /datum/dna
 	if(QDELETED(dna()))
 		rel_clear(src, nameof(dna))
 	return dna()
@@ -132,8 +131,7 @@ CAPABILITIES(/datum/character_identity)
 	var/datum/character_identity/identity
 
 /// The mind's identity, adopting its current body's if it has none yet.
-/datum/mind/proc/get_identity()
-	RETURN_TYPE(/datum/character_identity)
+/datum/mind/proc/get_identity() as /datum/character_identity
 	if(!identity && isliving(current))
 		var/mob/living/L = current
 		rel_set(src, nameof(identity), L.identity())

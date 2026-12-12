@@ -29,7 +29,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 	op("make_copy", ui_act(), then(PROC_REF(ui_act_make_copy)))
 	op("remove", ui_act("remove"), then(PROC_REF(ui_act_remove)))
 	op("set_copies", ui_act("set_copies", arg("num_copies", num())), then(PROC_REF(ui_act_set_copies)))
-	op("ai_photo", ui_act("ai_photo"), asks(/datum/prompt/choice, fields = list("question" = "Select image (numbered in order taken)", "title" = "Picture Choice", "choices" = computed(PROC_REF(album_names)), "timeout" = 0), step = "picture", when = PROC_REF(album_ready)),
+	op("ai_photo", ui_act("ai_photo"), asks(/datum/prompt/choice, fields = list("question" = "Select image (numbered in order taken)", "title" = "Picture Choice", "choices" = computed(PROC_REF(album_names)), "timeout" = 0), step = "picture", when_proc = PROC_REF(album_ready)),
 		then(PROC_REF(ui_act_ai_photo)))
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(crowbar_used)))
 	anchor(sfx = SFX_ITEMS_RATCHET, attached = MSG(anchor/wrenched_self), detached = MSG(anchor/unwrenched_self))
@@ -257,7 +257,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 		visible_message(span_notice("A [span_red("red")] light on \the [src] flashes, indicating that it is out of toner."))
 	return c
 
-/obj/machinery/photocopier/proc/photocopy(obj/item/photo/photocopy, need_toner=1)
+/obj/machinery/photocopier/proc/photocopy(obj/item/photo/photocopy, need_toner=1) as /obj/item/photo
 	var/obj/item/photo/p = photocopy.copy()
 	p.forceMove(src.loc)
 
@@ -357,7 +357,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 // Stop
 
 //If need_toner is 0, the copies will still be lightened when low on toner, however it will not be prevented from printing. TODO: Implement print queues for fax machines and get rid of need_toner
-/obj/machinery/photocopier/proc/bundlecopy(obj/item/paper_bundle/bundle, need_toner=1)
+/obj/machinery/photocopier/proc/bundlecopy(obj/item/paper_bundle/bundle, need_toner=1) as /obj/item/paper_bundle
 	var/obj/item/paper_bundle/p = new /obj/item/paper_bundle (src)
 	for(var/obj/item/W in bundle.pages)
 		if(toner <= 0 && need_toner)

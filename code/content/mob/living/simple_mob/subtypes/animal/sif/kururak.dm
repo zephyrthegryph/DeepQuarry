@@ -333,7 +333,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/kururak)
 /mob/living/simple_mob/animal/sif/kururak/proc/rally_pack_op(datum/act/op/A)
 	rally_pack()
 
-/mob/living/simple_mob/animal/sif/kururak/proc/detect_instinct()	// Will return the Kururak within 10 tiles that has the highest instinct.
+/mob/living/simple_mob/animal/sif/kururak/proc/detect_instinct() as /mob/living/simple_mob/animal/sif/kururak	// Will return the Kururak within 10 tiles that has the highest instinct.
 	var/mob/living/simple_mob/animal/sif/kururak/A
 
 	var/pack_count = 0

@@ -49,7 +49,7 @@
 		var/datum/entry/E = C.item
 		var/delay = E.args["delay"]
 		if(istext(delay))
-			delay = (delay in holder.vars) ? holder.get_var_by_name(delay) : call(holder, delay)(null) // nameof(var), or PROC_REF(x) answering it
+			delay = (delay in holder.vars) ? holder.get_var_by_name(delay) : call_named(holder, delay, null) // nameof(var), or PROC_REF(x) answering it
 		if(!isnum(delay) || delay <= 0)
 			after_init_fire(holder, C, mapload, TRUE)
 		else
@@ -60,7 +60,7 @@
 /// One after_init() is due: its parts run on the holder (unless an enclosing when() is false now). `direct` is a fire made at once by
 /// after_init_arm(), not carried by a timer: inside another timed call (a shuttle move that makes turfs) its cost belongs to that call, so it
 /// leaves the attribution slot alone; naming itself there made the whole enclosing call show up as this after_init() in PERF_PROFILE.
-/proc/after_init_fire(datum/holder, datum/centry/C, mapload, direct = FALSE)
+/proc/after_init_fire(datum/holder, datum/centry/C, mapload, direct = FALSE as num)
 	if(!holder || QDELETED(holder) || !C)
 		return
 	if(!op_whens_hold(holder, C.whens))

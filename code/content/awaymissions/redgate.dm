@@ -75,7 +75,7 @@
 	else
 		to_chat(M, span_notice("Something blocks your way."))
 
-/obj/structure/redgate/proc/find_our_turf(atom/movable/AM)	//This finds the turf on the opposite side of the target gate from where you are
+/obj/structure/redgate/proc/find_our_turf(atom/movable/AM) as /turf	//This finds the turf on the opposite side of the target gate from where you are
 	var/offset_x = x - AM.x										//used for more smooth teleporting
 	var/offset_y = y - AM.y
 
@@ -582,6 +582,6 @@ CAPABILITIES(/obj/structure/hyperball_goal)
 CAPABILITIES(/obj/structure/redgate)
 	configure(movable_motion(unacidable = TRUE))
 	on_notice(/datum/notice/bumped, then(PROC_REF(bumped_into)))
-	op("hand", hand(), label("Use"), ungated(), asks(/datum/prompt/choice, fields = list("question" = "Who do you wish to give access through the redgate?", "title" = "Nearby Redgate Inhabitants", "choices" = computed(PROC_REF(redgate_restricted_choices)), "timeout" = 0), step = "k121", when = PROC_REF(redgate_asks_who)), then(PROC_REF(interaction_hand)))
+	op("hand", hand(), label("Use"), ungated(), asks(/datum/prompt/choice, fields = list("question" = "Who do you wish to give access through the redgate?", "title" = "Nearby Redgate Inhabitants", "choices" = computed(PROC_REF(redgate_restricted_choices)), "timeout" = 0), step = "k121", when_proc = PROC_REF(redgate_asks_who)), then(PROC_REF(interaction_hand)))
 	op("redgate_ghost_travel", observer(), label("Travel"), then(PROC_REF(redgate_ghost_travel)))
 	links(/obj/structure/redgate::target, /obj/structure/redgate::target)

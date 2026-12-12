@@ -77,7 +77,7 @@ CAPABILITIES(/datum/gap_every_datum)
 
 
 CAPABILITIES(/obj/gap_every_proc)
-	every(1 SECOND, then(PROC_REF(tick)), when = PROC_REF(is_on))
+	every(1 SECOND, then(PROC_REF(tick)), when_proc = PROC_REF(is_on))
 
 /obj/gap_every_proc/proc/is_on(datum/act/A)
 	return on
@@ -434,7 +434,7 @@ CAPABILITIES(/obj/gap_every_rel)
 
 CAPABILITIES(/obj/gap_every_hop)
 	ref_one(nameof(target))
-	every(1 SECOND, then(PROC_REF(tick)), when = PROC_REF(target_active))
+	every(1 SECOND, then(PROC_REF(tick)), when_proc = PROC_REF(target_active))
 
 /obj/gap_every_hop/proc/target_active(datum/act/eval/A)
 	return target && target.active

@@ -40,7 +40,7 @@ CAPABILITIES(/datum/system/statpanels)
 
 /datum/system/statpanels/reactions()
 	. = ..()
-	. += every(4, PROC_REF(refresh_tabs), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(4, PROC_REF(refresh_tabs), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/statpanels/proc/refresh_tabs(dt)
 	var/resumed = resuming

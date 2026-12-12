@@ -333,8 +333,7 @@ CAPABILITIES(/obj/item/solar_assembly)
 	rel_remove(src, nameof(connected_panels), P)
 	rel_remove(src, nameof(solar_pending), P) // leave the solar service's current pass
 
-/obj/machinery/power/solar_control/proc/get_connected_panels()
-	RETURN_TYPE(/list)
+/obj/machinery/power/solar_control/proc/get_connected_panels() as /list
 	return connected_panels
 
 /obj/machinery/power/solar_control/drain_power()
@@ -412,7 +411,7 @@ CAPABILITIES(/obj/machinery/power/solar_control)
 	ref_one(nameof(connected_tracker), /obj/machinery/power/tracker)
 	ref_many(nameof(connected_panels), /obj/machinery/power/solar)
 	ref_many(nameof(solar_pending), /obj/machinery/power/solar)
-	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(control_step)), when = PROC_REF(works))
+	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(control_step)), when_proc = PROC_REF(works))
 	op("disassemble", tool(TOOL_SCREWDRIVER), label("Disconnect the monitor"), wait(2 SECONDS), then(PROC_REF(disassemble_done)))
 	interface("SolarControl")
 	ui_shape(array_angle = num(), rotation_rate = num(), tracking_state = int(0, 2), generated = num(), generated_ratio = num(), sun_angle = num(), max_rotation_rate = num(), connected_panels = int(), connected_tracker = bool())

@@ -9,7 +9,7 @@ MATERIAL_MIX(/obj/item/robotanalyzer, list(MAT_STEEL = 500, MAT_GLASS = 200))
 	item_state = "analyzer"
 	desc = "A hand-held scanner able to diagnose robotic injuries."
 	w_class = ITEMSIZE_SMALL
-	var/mode = 1;
+	var/mode = 1 as num
 
 /obj/item/robotanalyzer/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
 	do_scan(M, user)

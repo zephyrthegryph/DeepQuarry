@@ -1,12 +1,12 @@
 /// Work items: the kernel's one unit of scheduled work (doc/rewrite/kernel.md sec 1.2, "The unit of work").
 ///
 /// A work item is "call `handler` on the owner every `interval`, while `run_when` holds, for each member of
-/// `members`". The `every()` / `on_cross()` / `on_notice()` reaction constructors (owner: the state/change
+/// `members`". The `work_every()` / `on_cross()` / `reaction_on_notice()` reaction constructors (owner: the state/change
 /// framework) produce these and hand them to kernel_register_work(); the kernel owns everything after that:
 /// phase, ordering, budget, lane, clock, urgent requests, cost accounting and fault isolation.
 ///
-/// Field names follow every(interval, handler, when=, members=, phase=, after=, budget=): `while` is a
-/// reserved word in DM, so the constructor argument is `when` and the field is `run_when`.
+/// Field names follow work_every(interval, handler, when_proc=, members=, phase=, after=, budget=): the constructor argument
+/// is the proc-ref slot `when_proc` and the field is `run_when` (a work_every() var gate is its reaction's `when`, work.dm).
 ///
 /// Handler convention (procs on the owner, named with PROC_REF):
 ///   no members:  handler(dt)            dt in deciseconds since the item's last run (on its clock)
@@ -17,7 +17,7 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 /datum/work_item
 	/// Display name for the profiler; defaults to the handler.
-	var/name
+	var/name as text|null
 	/// "[owner_type]:[handler]", set by kernel_register_work(). `after` may name it.
 	var/key
 	/// The tick ledger category the item's runs are charged to (measure/ledger.dm), set when it is registered.
@@ -28,9 +28,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 	var/owner_type
 	/// Deciseconds between runs (WORK_EVERY_TICK: every tick). Re-armed from the end of the run.
 	var/interval = WORK_EVERY_TICK as num
-	/// The proc, on the owner, that does the work (PROC_REF).
+	/// What the item runs: the proc (PROC_REF) its type's perform() calls (a reaction's handler, a test fixture's), or the name of the work its
+	/// type does itself (a sequence's "run_member", a scheduler piece). The item's key and profiler name.
 	var/handler
-	/// Optional proc on the owner: the item runs only while it returns TRUE. A FALSE answer costs one call.
+	/// Optional proc on the owner (New()'s proc-ref slot `when_proc`): the item runs only while it returns TRUE. A FALSE answer costs one call.
 	var/run_when
 	/// A capability or system type: the item runs once per member (membership.dm), not once. Null: runs once.
 	var/members
@@ -118,11 +119,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 CAPABILITIES(/datum/work_item)
 	ref_one(nameof(owner_cache))
 
-/datum/work_item/New(handler, interval = WORK_EVERY_TICK, when = null, members = null, phase = KERNEL_PHASE_P, list/after = null, budget = 0, lane = LANE_SIMULATION, urgent = FALSE, clock = CLOCK_WORLD)
+/datum/work_item/New(handler, interval = WORK_EVERY_TICK as num, when_proc = null, members = null, phase = KERNEL_PHASE_P as num, list/after = null, budget = 0 as num, lane = LANE_SIMULATION as num, urgent = FALSE as num, clock = CLOCK_WORLD as num)
+	PROC_SLOT(when_proc)
 	..()
 	src.handler = handler
 	src.interval = interval
-	src.run_when = when
+	src.run_when = when_proc
 	src.members = members
 	src.phase = phase
 	src.after = after
@@ -136,7 +138,7 @@ CAPABILITIES(/datum/work_item)
 	return "[owner_type]:[handler]"
 
 /// Adds one run's cost to the item (an event item, whose declarer runs the handler itself).
-/datum/work_item/proc/account(ms, faulted = FALSE)
+/datum/work_item/proc/account(ms as num, faulted = FALSE as num)
 	runs++
 	total_ms += ms
 	cost = cost ? KERNEL_AVERAGE_FAST(cost, ms) : ms
@@ -169,7 +171,7 @@ CAPABILITIES(/datum/work_item)
 		member_quarantine = null
 
 /// TRUE while `member` sits out a quarantine at `now`. A member whose rest is over is let back in (logged).
-/datum/work_item/proc/member_held(datum/member, now)
+/datum/work_item/proc/member_held(datum/member, now) as num
 	var/handle = handle_of(member)
 	var/until = ALAZYACCESS(member_quarantine, handle)
 	if(isnull(until))
@@ -233,14 +235,14 @@ CAPABILITIES(/datum/work_item)
 	if(!run_when)
 		return TRUE
 	if(member)
-		return !!call(owner, run_when)(member)
-	return !!call(owner, run_when)()
+		return !!PLANNED_CALL(owner, run_when)(member) // New()'s proc-ref slot `when_proc`
+	return !!PLANNED_CALL(owner, run_when)()
 
-/// Does the work for one invocation (`member` null for a memberless item). Returns the step protocol.
+/// Does the work for one invocation (`member` null for a memberless item). Returns the step protocol. Every item type does its own work: a
+/// reaction calls its handler (work.dm), a sequence runs its frames, a stage its pipeline, a scheduler piece its pass (sweep()); nothing is
+/// called by name here.
 /datum/work_item/proc/perform(datum/owner, datum/member, dt)
-	if(members)
-		return call(owner, handler)(member, dt)
-	return call(owner, handler)(dt)
+	return STEP_DONE
 
 /// Deciseconds since this item last ran for `member` (or on its own), on the item's clock, and stamps now as
 /// the last run. Returns 0 when it already ran at this instant (a urgent run and the cadence in one tick):
@@ -282,7 +284,7 @@ CAPABILITIES(/datum/work_item)
 
 /// The fault park's rest is over (the walk saw `next_run` pass): the item runs again, logged. One more fault parks it
 /// again, for twice as long (fault_parks).
-/datum/work_item/proc/fault_revive(now)
+/datum/work_item/proc/fault_revive(now as num) as num
 	var/msg = "Kernel: work item [key] revived after a fault park ([fault_parks] in a row, [faults] faults in all)."
 	log_world(msg)
 	message_admins(msg)
@@ -320,7 +322,7 @@ CAPABILITIES(/datum/work_item)
 
 // ---- registration
 
-/// Registers `W` for `owner_type` and returns it. Called by the reaction constructors (every() and friends) and by
+/// Registers `W` for `owner_type` and returns it. Called by the reaction constructors (work_every() and friends) and by
 /// adapters. Registering the same key again replaces the earlier item (a type re-declared through a refinement).
 /// A capability type named in `members` is remembered so its holders join the membership store when they
 /// initialize (caps_init); register before atoms initialize, or call kernel_backfill_members().

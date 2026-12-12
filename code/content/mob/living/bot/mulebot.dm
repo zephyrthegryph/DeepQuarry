@@ -80,7 +80,7 @@ CAPABILITIES(/mob/living/bot/mulebot)
 	op("home", ui_act("home"), then(PROC_REF(ui_act_home)))
 	op("destination", ui_act("destination"), then(PROC_REF(ui_act_destination)))
 	op("sethome", ui_act("sethome"),
-		asks(/datum/prompt/choice, fields = list("title" = computed(PROC_REF(beacon_title_text)), "question" = "Select new home tag", "choices" = computed(PROC_REF(beacon_choices)), "timeout" = 0), step = "home", when = PROC_REF(has_beacons)),
+		asks(/datum/prompt/choice, fields = list("title" = computed(PROC_REF(beacon_title_text)), "question" = "Select new home tag", "choices" = computed(PROC_REF(beacon_choices)), "timeout" = 0), step = "home", when_proc = PROC_REF(has_beacons)),
 		then(PROC_REF(ui_act_sethome)))
 	op("unload", ui_act("unload"), then(PROC_REF(ui_act_unload)))
 	op("autoret", ui_act("autoret"), then(PROC_REF(ui_act_autoret)))

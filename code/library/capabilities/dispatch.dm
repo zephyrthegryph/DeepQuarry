@@ -59,6 +59,7 @@ GLOBAL_DATUM(dispatch_context_now, /datum/dispatch_context)
  * to unrelated code (ask_*() captured it before sleeping and re-binds it when the answer arrives).
  */
 /proc/dispatch_call(datum/dispatch_context/ctx, datum/target, proc_ref, list/named, action_name, log, datum/runs_on)
+	PROC_SLOT(proc_ref)
 	var/datum/dispatch_context/outer = GLOB.dispatch_context_now
 	GLOB.dispatch_context_now = ctx
 	ctx.returned = FALSE
@@ -68,18 +69,24 @@ GLOBAL_DATUM(dispatch_context_now, /datum/dispatch_context)
 
 /// runs_on: the datum the proc is called on when it isn't the target (a capability flyweight whose
 /// handler takes the holder as `holder`); the target is still what gets marked, fingerprinted and logged.
+/// proc_ref is a proc-ref slot (the proc_slots lint), so the call is planned, not guarded, and takes `named` as named arguments.
 /proc/dispatch_call_inner(datum/dispatch_context/ctx, datum/target, proc_ref, list/named, action_name, log, datum/runs_on)
+	PROC_SLOT(proc_ref)
 	set waitfor = FALSE // ALLOW(scheduler): a capability handler may ask the user mid-action; the dispatcher must not block its caller
 	var/result
 	var/failed = FALSE
+	if(!named)
+		named = list()
 	try
 		if(!runs_on && IS_GLOBAL_PROC_REF(proc_ref))
 			// A global handler takes the holder as its `holder` argument (holder_call()).
 			var/list/with_holder = named ? named.Copy() : list()
 			with_holder["holder"] = target
-			result = call(proc_ref)(arglist(with_holder))
+			result = PLANNED_CALL_GLOBAL(proc_ref)(arglist(with_holder))
+		else if(runs_on)
+			result = PLANNED_CALL(runs_on, proc_ref)(arglist(named))
 		else
-			result = call(runs_on || target, proc_ref)(arglist(named))
+			result = PLANNED_CALL(target, proc_ref)(arglist(named))
 	catch(var/exception/e)
 		failed = TRUE
 		var/msg = "dispatch: [target.type].[proc_ref] ([action_name]) by [key_name(ctx.user)] failed: [e] ([e.file]:[e.line])"
@@ -164,19 +171,20 @@ GLOBAL_VAR(refuse_capture)
 
 /**
  * Calls a holder proc ref with the arguments in `with` (the shape of after(owner, delay, PROC_REF, with = ...)): a type proc of
- * `holder` (call(holder, proc_ref)(with...)), or a global proc that takes the holder as its first argument (call(proc_ref)(holder, with...)).
- * Nothing is called, and null returned, when `holder` is gone. The proc is a PROC_REF()/TYPE_PROC_REF()/GLOBAL_PROC_REF() (or one stored
- * from them), never a string literal. Capability handlers, name procs and
+ * `holder` (holder.proc_ref(with...)), or a global proc that takes the holder as its first argument (proc_ref(holder, with...)).
+ * Nothing is called, and null returned, when `holder` is gone. `proc_ref` is a proc-ref slot (the proc_slots lint): a PROC_REF()/TYPE_PROC_REF()/
+ * GLOBAL_PROC_REF() literal, a caller's own slot or a slot field, so the call is planned. Capability handlers, name procs and
  * predicates are global procs of that form rather than procs on /atom: BYOND gives every type a slot for every
  * proc it inherits, so a proc declared on /atom costs each of the ~22k atom types memory (about 0.55 MB a proc),
  * while a global proc costs one entry. dispatch_call() passes a global handler the holder as `holder`.
  */
 /proc/holder_call(datum/holder, proc_ref, list/with = null)
+	PROC_SLOT(proc_ref)
 	if(QDELETED(holder))
 		return null
-	if(IS_GLOBAL_PROC_REF(proc_ref))
-		var/list/call_args = list(holder)
-		if(with)
-			call_args += with
-		return call(proc_ref)(arglist(call_args))
-	return call(holder, proc_ref)(arglist(with || list()))
+	if(!with)
+		with = list()
+	if(!IS_GLOBAL_PROC_REF(proc_ref))
+		return PLANNED_CALL(holder, proc_ref)(arglist(with))
+	with = list(holder) + with // a global handler takes the holder first
+	return PLANNED_CALL_GLOBAL(proc_ref)(arglist(with))

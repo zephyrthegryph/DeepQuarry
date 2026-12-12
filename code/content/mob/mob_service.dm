@@ -59,8 +59,8 @@ CAPABILITIES(/datum/system/mobs)
 
 /datum/system/mobs/reactions()
 	. = ..()
-	. += every(2 SECONDS, PROC_REF(report_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
-	. += every(2 MINUTES, PROC_REF(dump_profile), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(2 SECONDS, PROC_REF(report_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(2 MINUTES, PROC_REF(dump_profile), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /datum/system/mobs/proc/report_step(dt)
 	if(length(death_list)) // Don't contact DB if this list is empty

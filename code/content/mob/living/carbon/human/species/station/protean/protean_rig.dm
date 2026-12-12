@@ -37,8 +37,7 @@
 	forced_move(direction, user, 0)
 
 /// The protean's core_dormancy affliction, if it is dormant.
-/obj/item/rig/protean/proc/get_dormancy()
-	RETURN_TYPE(/datum/affliction/core_dormancy)
+/obj/item/rig/protean/proc/get_dormancy() as /datum/affliction/core_dormancy
 	return myprotean?.body?.find_affliction(/datum/affliction/core_dormancy)
 
 /// A click from the folded protean drives the selected module. TRUE if handled.
@@ -147,7 +146,7 @@ MSG_DEF_SELF(protean_rig/installing, "You begin installing %I% into %T%.")
 CAPABILITIES(/obj/item/rig/protean)
 	configure(atom_rules(armor_spec = "bio=100;rad=100"))
 	configure(item_worn(worn_factors = TRAIT_NONE))
-	extend(/datum/act/hit/explosion, instead(when(PROC_REF(rig_has_protean)), then(PROC_REF(rig_blast))))
+	extend(/datum/act/hit/explosion, instead(when_proc(PROC_REF(rig_has_protean)), then(PROC_REF(rig_blast))))
 	ref_one(nameof(soaking_wearer), /mob/living/carbon/human)
 	ref_one(nameof(assimilated_rig), /obj/item/rig)
 	configure(item_worn(flags = NOSTRIP))

@@ -13,7 +13,7 @@
 
 	return fire_reactions
 
-/turf/proc/hotspot_expose(exposed_temperature, exposed_volume, soh = 0)
+/turf/proc/hotspot_expose(exposed_temperature, exposed_volume, soh = 0 as num)
 	return
 
 /**
@@ -21,7 +21,7 @@
  * Setting the conditions for the reaction to actually happen for gasmixtures
  * is handled by the hotspot itself, specifically perform_exposure().
  */
-/turf/open/hotspot_expose(exposed_temperature, exposed_volume, soh)
+/turf/open/hotspot_expose(exposed_temperature, exposed_volume as num, soh)
 	if(exposed_temperature < TCMB)
 		exposed_temperature = TCMB
 		CRASH("[src].hotspot_expose() called with exposed_temperature < [TCMB]")
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/effect/hotspot)
 	configure(light_glow(range = LIGHT_RANGE_FIRE, power = 1, color = LIGHT_COLOR_FIRE))
 	// A hotspot burns as kernel work instead of SSair's hotspot pass: one step every SSair tick (the cadence the pass had) for as long as it
 	// exists, in the game and post-game run levels. It never idles -- a hotspot that has nothing left to burn deletes itself.
-	every(0.5 SECONDS, then(PROC_REF(burn_tick)), when = PROC_REF(burn_ready), lane = LANE_SIMULATION)
+	every(0.5 SECONDS, then(PROC_REF(burn_tick)), when_proc = PROC_REF(burn_ready), lane = LANE_SIMULATION)
 	links(/obj/effect/hotspot::our_hot_group, /datum/hot_group::spot_list, b_many = TRUE)
 	param(nameof(starting_volume), pos = 1)
 	param(nameof(starting_temperature), pos = 2, apply = PROC_REF(start_at))
@@ -114,7 +114,7 @@ CAPABILITIES(/obj/effect/hotspot)
 REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 
 /// Writes the fire's temperature and moves its draw band when the temperature crosses one.
-/obj/effect/hotspot/proc/fire_temperature_to(value)
+/obj/effect/hotspot/proc/fire_temperature_to(value as num)
 	temperature = value
 	set_heat_band(HOTSPOT_TEMPERATURE_BAND(value))
 
@@ -181,7 +181,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
  * Also heats the tile's contents through their heat nodes (heat_tile()).
  * Returns TRUE if exposed successfully, and FALSE if the hotspot should delete itself
  */
-/obj/effect/hotspot/proc/perform_exposure()
+/obj/effect/hotspot/proc/perform_exposure() as num
 	var/turf/open/location = loc
 	var/datum/gas_mixture/reference
 	var/datum/gas_mixture/affected // the sample taken in active mode
@@ -354,7 +354,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 
 	return TRUE
 
-/obj/effect/hotspot/proc/set_fire_stage(stage)
+/obj/effect/hotspot/proc/set_fire_stage(stage as text)
 	if(fire_stage == stage)
 		return
 	fire_stage = stage

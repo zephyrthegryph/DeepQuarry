@@ -100,9 +100,9 @@ fn kind_call(kind: &str) -> Option<&'static str> {
 
 fn reaction_kind_flag(call: &str) -> &'static str {
     match call {
-        "every" => "RXB_EVERY",
+        "work_every" => "RXB_EVERY",
         "on_cross" => "RXB_CROSS",
-        "on_notice" => "RXB_NOTICE",
+        "reaction_on_notice" => "RXB_NOTICE",
         _ => unreachable!("reaction kind {call}"),
     }
 }
@@ -1041,11 +1041,11 @@ fn reaction_declarations(model: &Model) -> (BTreeMap<String, BTreeSet<&'static s
         let text = proc.body.iter().map(|(_, l)| l.as_str()).collect::<Vec<_>>().join("\n");
         let mut pos = 0usize;
         loop {
-            let Some(m) = pat!(r"(?<![\w.])(every|on_cross|on_notice)\s*\(").captures_at(&text, pos) else { break };
+            let Some(m) = pat!(r"(?<![\w.])(work_every|on_cross|reaction_on_notice)\s*\(").captures_at(&text, pos) else { break };
             let (inner, end) = paren_args(&text, m.end(0) - 1);
             pos = end;
             flags.entry(proc.owner.clone()).or_default().insert(reaction_kind_flag(m.s(1)));
-            if m.s(1) == "every" {
+            if m.s(1) == "work_every" {
                 if let Some(f) = pat!(r"\bmembers\s*=\s*(/[\w/]+)").captures(inner) {
                     members.insert(f.s(1).to_string());
                 }
@@ -1059,7 +1059,7 @@ fn boot_text(model: &Model) -> Vec<String> {
     let (flags, members) = reaction_declarations(model);
     let mut out: Vec<String> = Vec::new();
     let mut push = |s: &str| out.push(s.to_string());
-    push("/// Types whose reactions() declare every() / on_cross() / on_notice(), with the RXB_* kinds (code/library/reactions/work.dm).");
+    push("/// Types whose reactions() declare work_every() / on_cross() / reaction_on_notice(), with the RXB_* kinds (code/library/reactions/work.dm).");
     push("/proc/rx_boot_types()");
     push("\tRETURN_TYPE(/list)");
     push("\t// Built on first call: a static or global initializer may not have run yet when the first atoms initialize.");
@@ -1689,7 +1689,7 @@ REL(/obj/panel, target)
     let ui_got: Vec<_> = found.iter().filter(|f| f.rule == "untracked_ui_read").map(|f| f.var.clone()).collect();
     check("ui_data untracked read is flagged", ui_got == vec![Some("label".to_string())], format!("{:?}", ui_got));
     // 10
-    let fixture = "/obj/pump/reactions()\n\t. = ..()\n\t. += every(1 SECONDS, PROC_REF(step), members = /datum/capability/pumped)\n\t. += on_notice(/datum/notice/x, PROC_REF(h))\n".to_string();
+    let fixture = "/obj/pump/reactions()\n\t. = ..()\n\t. += work_every(1 SECONDS, PROC_REF(step), members = /datum/capability/pumped)\n\t. += reaction_on_notice(/datum/notice/x, PROC_REF(h))\n".to_string();
     let (_, model) = model_of(&[("code/a.dm", fixture)]);
     let boot = generated_text(&model, &BTreeSet::new());
     check("boot types", boot.contains("/obj/pump = RXB_EVERY | RXB_NOTICE,") && boot.contains("/datum/capability/pumped,"), boot);

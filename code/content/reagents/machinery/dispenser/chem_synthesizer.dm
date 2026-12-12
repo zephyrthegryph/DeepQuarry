@@ -103,7 +103,7 @@ CAPABILITIES(/obj/machinery/chemical_synthesizer)
 	op("toggle_catalyst", ui_act("toggle_catalyst"), then(PROC_REF(ui_act_toggle_catalyst)))
 	// stalling asks only while it runs
 	op("emergency_stop", ui_act("emergency_stop"),
-		asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to stall the machine?", "title" = "Confirm", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "a2", when = PROC_REF(is_busy)),
+		asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to stall the machine?", "title" = "Confirm", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "a2", when_proc = PROC_REF(is_busy)),
 		then(PROC_REF(ui_act_emergency_stop)))
 	op("bottle_product", ui_act("bottle_product"), then(PROC_REF(ui_act_bottle_product)))
 	op("panel_toggle", ui_act("panel_toggle"), then(PROC_REF(ui_act_panel_toggle)))
@@ -111,7 +111,7 @@ CAPABILITIES(/obj/machinery/chemical_synthesizer)
 	op("add_recipe", ui_act("add_recipe"), then(PROC_REF(ui_act_add_recipe)))
 	// removing asks only while idle (running, it says it cannot)
 	op("rem_recipe", ui_act("rem_recipe", arg("rm_index", schema_text(4096))),
-		asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to remove this recipe?", "title" = "Confirm", "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "a3", when = PROC_REF(is_idle)),
+		asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to remove this recipe?", "title" = "Confirm", "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "a3", when_proc = PROC_REF(is_idle)),
 		then(PROC_REF(ui_act_rem_recipe)))
 	op("exp_recipe", ui_act("exp_recipe", arg("exp_index", schema_text(4096))), then(PROC_REF(ui_act_exp_recipe)))
 	op("add_queue", ui_act("add_queue", arg("qa_index", schema_text(4096))), then(PROC_REF(ui_act_add_queue)))

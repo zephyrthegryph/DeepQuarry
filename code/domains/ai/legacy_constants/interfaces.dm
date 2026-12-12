@@ -67,7 +67,7 @@
 
 // Respects move cooldowns as if it had a client.
 // Also tries to avoid being superdumb with moving into certain tiles (unless that's desired).
-/mob/living/proc/IMove(turf/newloc, safety = TRUE)
+/mob/living/proc/IMove(turf/newloc, safety = TRUE as num)
 	if(!checkMoveCooldown())
 		return MOVEMENT_ON_COOLDOWN
 

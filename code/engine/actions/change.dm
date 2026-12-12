@@ -1,6 +1,6 @@
 // on_change: an edge trigger on a condition, or a change of a key's value (doc/rewrite/final_api.html, section 10 "After hooks"; section 19 "E4").
 //
-//	on_change(PROC_REF(is_powered), ENTER | EXIT, then(PROC_REF(power_flipped)))   // replaces a power_change() override
+//	on_change(proc_value(PROC_REF(is_powered)), ENTER | EXIT, then(PROC_REF(power_flipped)))   // replaces a power_change() override
 //	on_change(nameof(charge), ANY, then(PROC_REF(charge_changed)))                 // a key: fires when its value changed
 //	on_change(cond_published(MOB_KEY_STATUS, nameof(stat)), ANY, then(PROC_REF(x))) // an event: fires each time one of its keys is published
 //
@@ -29,13 +29,12 @@ GLOBAL_LIST_EMPTY(change_hop_keys) // far var name -> (hop path text -> number o
 	/// hook serial -> the value its last evaluation saw (a boolean for an edge, the raw value for ANY).
 	var/list/change_last
 
-/// on_change(cond, ENTER | EXIT | ANY, parts...). The legacy form takes a list of reads and a handler.
-/proc/on_change(cond, edge, ENTRY_SLOTS, at_most = 0, when = null)
+/// on_change(cond, ENTER | EXIT | ANY, parts...). It takes an edge and parts only: a system's reaction to a list of reads, handler(list/keys) once
+/// per drain, is reaction_on_change(reads, PROC_REF(x)) in its reactions() (reactions.dm), a different engine.
+/proc/on_change(cond, edge, ENTRY_SLOTS, at_most = 0 as num, when = null)
 	if(!isnum(edge))
-		if(isnull(edge))
-			declare_report("on_change([cond]): no edge and no handler: it would never do anything")
-			return null
-		return reaction_on_change(cond, edge, at_most, when)
+		declare_report("on_change([cond]): the second argument is the edge (ENTER, EXIT or ANY), got [isnull(edge) ? "null" : "[edge]"]; a reaction with a handler is reaction_on_change(reads, PROC_REF(x))")
+		return null
 	if(change_is_published(cond) && edge != ANY)
 		declare_report("on_change(cond_published(...)): a published key has no value to compare, so its edge is ANY")
 		return null
@@ -111,6 +110,8 @@ DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_re
 		return TRUE // an event has no value: every drain that reaches it runs it (hook_change_eval)
 	if(edge != ANY)
 		return !!change_condition(E, cond, shared)
+	if(islist(cond) && length(cond) && cond[1] == COND_PROC)
+		return change_condition(E, cond, shared) // a proc's raw answer
 	if(islist(cond))
 		return !!change_condition(E, cond, shared)
 	if(isnum(cond))
@@ -118,13 +119,11 @@ DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_re
 	if(istext(cond))
 		if(findtext(cond, "."))
 			return change_walk(E, cond)
-		if(cond in E.vars)
-			return E.get_var_by_name(cond)
+		return E.get_var_by_name(cond)
 	return change_condition(E, cond, shared)
 
 /// A pooled eval context on holder E for a change condition's proc (the caller releases it).
-/proc/change_eval_context(datum/E)
-	RETURN_TYPE(/datum/act/eval)
+/proc/change_eval_context(datum/E) as /datum/act/eval
 	var/datum/act/eval/A = take(/datum/act/eval)
 	A.holder = E // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	return A
@@ -132,12 +131,13 @@ DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_re
 /// A condition (a var, an id, a tree, a proc of the holder) evaluated now. A proc gets a pooled eval context.
 PROC_SUMMARY(/proc/change_condition) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/change_condition(datum/E, cond, datum/act/eval/shared = null)
-	if(istext(cond) && !(cond in E.vars) && !findtext(cond, "."))
+	if(islist(cond) && length(cond) && cond[1] == COND_PROC) // proc_value() / when_proc =: the holder's proc
+		cond = cond[2]
 		if(shared) // the caller's context for this holder (a baseline of every hook it has): one take and release for the run
 			return op_pure_call(E, cond, shared)
-		var/datum/act/eval/A = change_eval_context(E)
-		. = op_pure_call(E, cond, A)
-		A.release()
+		var/datum/act/eval/proc_context = change_eval_context(E)
+		. = op_pure_call(E, cond, proc_context)
+		proc_context.release()
 		return
 	if(istext(cond) && findtext(cond, "."))
 		return change_walk(E, cond)
@@ -214,7 +214,7 @@ PROC_SUMMARY(/proc/change_walk) // vars[] / call() dispatcher: the walk cannot e
 	return FALSE
 
 /// A hook reads `cond`: when it is a hop path ("terminal.charge"), its last segment becomes a key whose writes are published everywhere.
-/proc/change_hop_register(cond, delta = 1)
+/proc/change_hop_register(cond, delta = 1 as num)
 	if(!istext(cond))
 		return
 	var/dot = findtext(cond, ".")
@@ -344,7 +344,7 @@ GLOBAL_VAR_INIT(change_baselines_skipped, 0)
 /// budget with the stat drain (GLOB.stat_tick_spent): when the next hook does not fit, the hooks not yet run are carried, in their order and ahead of
 /// whatever was marked meanwhile, to the next drain point, so a cascade of power changes spreads over ticks instead of stalling one. Every marked
 /// (holder, hook) is still evaluated exactly once per marking. `fresh` starts the budget whole (a direct call); the kernel's drain point passes FALSE.
-/proc/hooks_drain_changes(fresh = TRUE)
+/proc/hooks_drain_changes(fresh = TRUE as num)
 	if(fresh)
 		GLOB.stat_tick_spent = 0
 	var/budget = stat_lane_budget(LANE_SIMULATION)

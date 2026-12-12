@@ -17,7 +17,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/mysterysoup)
 	configure(atom_rules(price_tag = 3))
 	configure(item_handling(center_x = 16, center_y = 6))
 	rolls(nameof(mystery_recipe), range_of(1, 10))
-	configure(reagents(contents_from = PROC_REF(mystery_contents)))
+	configure(reagents(contents_proc = PROC_REF(mystery_contents)))
 
 TYPE_TABLE_DECLARE(/obj/item/reagent_containers/food/snacks/mysterysoup, mystery_soup_recipes, list(
 	list(REAGENT_ID_NUTRIMENT = 6, REAGENT_ID_CAPSAICIN = 3, REAGENT_ID_TOMATOJUICE = 2),

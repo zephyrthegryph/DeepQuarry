@@ -119,8 +119,7 @@ CAPABILITIES(/datum/loot_decl)
 
 /// The loot declaration for `path`: a type with a loot() entry or under one that has it. Null when there is none. Built the first time a type of
 /// its table is asked for, and checked then for a roll that comes round to itself (loot_self_check()).
-/proc/loot_decl_for(path)
-	RETURN_TYPE(/datum/loot_decl)
+/proc/loot_decl_for(path) as /datum/loot_decl
 	if(isnull(path))
 		return null
 	var/datum/loot_decl/decl = static_built_of(static_table_of(path), ENTRY_LOOT)
@@ -306,7 +305,7 @@ DECLARE_SHARED_CACHE(loot_type_hashes, GLOBAL_PROC_REF(build_loot_type_hash), SC
 		if(decl.hook)
 			for(var/atom/A as anything in direct)
 				if(!QDELETED(A))
-					call(decl.hook)(A, path, varedits, rng)
+					PLANNED_CALL_GLOBAL(decl.hook)(A, path, varedits, rng) // loot()'s proc-ref slot `hook`
 	if(direct_out)
 		direct_out += direct
 	if(!length(direct) && !length(nested))
@@ -341,7 +340,7 @@ DECLARE_SHARED_CACHE(loot_type_hashes, GLOBAL_PROC_REF(build_loot_type_hash), SC
 		nested += resolve_loot(loc, entry, null, rng)
 		return
 	if(resolver)
-		call(resolver)(loc, entry, null)
+		PLANNED_CALL_GLOBAL(resolver)(loc, entry, null) // map_resolver()'s proc-ref slot
 		return
 	direct += new entry(loc)
 

@@ -25,7 +25,7 @@
 
 /datum/docking_port
 	/// The tag shuttles and landmarks name it by (its console's id_tag).
-	var/id_tag
+	var/id_tag as text|null
 	/// The console it runs on: its machine, whose step steps the port and whose relations are the port's airlocks and hatches.
 	var/obj/machinery/embedded_controller/radio/console
 	/// The port it is docking, docked or undocking with.

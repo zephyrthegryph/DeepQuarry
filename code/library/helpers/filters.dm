@@ -228,7 +228,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
 		animate(filter, offset = random_roll, time = 0, loop = -1, flags = ANIMATION_PARALLEL)
 		animate(offset = random_roll - 1, time = rand() * 20 + 10)
 
-/proc/remove_wibbly_filters(atom/in_atom, remove_duration = 0)
+/proc/remove_wibbly_filters(atom/in_atom, remove_duration = 0 as num)
 	if(QDELETED(in_atom))
 		return
 	var/filter
@@ -280,7 +280,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
  * * new_params - New parameters of the filter
  * * overwrite - TRUE means we replace the parameter list completely. FALSE means we only replace the things on new_params.
  */
-/atom/proc/modify_filter(name, list/new_params, overwrite = FALSE)
+/atom/proc/modify_filter(name, list/new_params, overwrite = FALSE as num)
 	var/filter = get_filter(name)
 	if(!filter)
 		return
@@ -357,7 +357,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
 		return filters[filter_data.Find(name)]
 
 /// Removes the passed filter, or multiple filters, if supplied with a list.
-/atom/proc/remove_filter(name_or_names)
+/atom/proc/remove_filter(name_or_names) as num
 	if(!filter_data)
 		return
 

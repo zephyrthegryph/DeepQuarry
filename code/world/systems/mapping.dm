@@ -50,7 +50,7 @@ CAPABILITIES(/datum/system/mapping)
 		// Map-gen is still very specific to the map, however putting it here should ensure it loads in the correct order.
 		using_map.perform_map_generation()
 
-/datum/system/mapping/proc/load_map_templates()
+/datum/system/mapping/proc/load_map_templates() as num
 	for(var/datum/map_template/template as anything in subtypesof(/datum/map_template))
 		if(!(initial(template.mappath))) // If it's missing the actual path its probably a base type or being used for inheritence.
 			continue

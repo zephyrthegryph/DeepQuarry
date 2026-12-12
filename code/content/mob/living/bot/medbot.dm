@@ -16,7 +16,7 @@
 	botcard_access = list(ACCESS_MEDICAL, ACCESS_MORGUE, ACCESS_SURGERY, ACCESS_CHEMISTRY, ACCESS_VIROLOGY, ACCESS_GENETICS)
 	max_frustration = 7
 
-	var/skin = null //Set to "tox", "ointment" or "o2" for the other two firstaid kits.
+	var/skin = null as text|null //Set to "tox", "ointment" or "o2" for the other two firstaid kits.
 
 	//AI vars
 	COOLDOWN_DECLARE(newpatient_speak_cooldown)
@@ -247,8 +247,8 @@ CAPABILITIES(/mob/living/bot/medbot)
 	op("togglevoice", ui_act("togglevoice"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_togglevoice)))
 	op("declaretreatment", ui_act("declaretreatment"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_declaretreatment)))
 	op("medbot_item", item(/obj/item/reagent_containers/glass), label("Insert beaker"), needs(req_is(nameof(locked), FALSE, because = MSG(medbot/panel_locked)), req_is(nameof(reagent_glass), FALSE, because = MSG(medbot/has_beaker))), then(PROC_REF(medbot_interaction_item)))
-	op("medbot_tip", hand(), ungated(), stance(I_DISARM), label("Tip over"), when(PROC_REF(can_tip)), priority(OP_PRIORITY_TAKE_OUT), begins(MSG(medbot/tipping)), starts(PROC_REF(pleads)), wait(3 SECONDS), then(PROC_REF(tipped_over)))
-	op("medbot_right", hand(), ungated(), stance(I_HELP), label("Set right"), when(PROC_REF(can_right)), priority(OP_PRIORITY_TAKE_OUT), begins(MSG(medbot/righting)), wait(3 SECONDS), then(PROC_REF(righted)))
+	op("medbot_tip", hand(), ungated(), stance(I_DISARM), label("Tip over"), when_proc(PROC_REF(can_tip)), priority(OP_PRIORITY_TAKE_OUT), begins(MSG(medbot/tipping)), starts(PROC_REF(pleads)), wait(3 SECONDS), then(PROC_REF(tipped_over)))
+	op("medbot_right", hand(), ungated(), stance(I_HELP), label("Set right"), when_proc(PROC_REF(can_right)), priority(OP_PRIORITY_TAKE_OUT), begins(MSG(medbot/righting)), wait(3 SECONDS), then(PROC_REF(righted)))
 	op("medbot_hand_help", hand(), ungated(), stance(I_HELP), label("Open controls"), then(PROC_REF(open_controls)))
 	op("medbot_hand_disarm", hand(), ungated(), stance(I_DISARM), label("Open controls"), then(PROC_REF(open_controls)))
 	op("medbot_hand_grab", hand(), ungated(), stance(I_GRAB), label("Open controls"), then(PROC_REF(open_controls)))

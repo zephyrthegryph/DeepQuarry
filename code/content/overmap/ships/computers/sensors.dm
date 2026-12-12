@@ -245,7 +245,7 @@ CAPABILITIES(/obj/machinery/shipsensors)
 	configure(atom_rules(emp_integrity_factor = 0.2))
 	configure(uses_power(idle = 5000))
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))
-	op("use_welder", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT), when(PROC_REF(damaged)), begins(MSG(shipsensors/repairing)), plays(SFX_ITEMS_WELDER, at_start = TRUE), wait(PROC_REF(weld_time)), then(PROC_REF(weld_repair_done)))
+	op("use_welder", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT), when_proc(PROC_REF(damaged)), begins(MSG(shipsensors/repairing)), plays(SFX_ITEMS_WELDER, at_start = TRUE), wait(PROC_REF(weld_time)), then(PROC_REF(weld_repair_done)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(sensors_emp_shutdown)))
 
 /obj/machinery/shipsensors/proc/work_step(datum/act/timer/A)

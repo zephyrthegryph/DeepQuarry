@@ -138,7 +138,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 	if(T)
 		var/list/hits = T.by_key[key]
 		for(var/datum/reaction/R as anything in hits)
-			if(R.when && !rx_when_holds(E, R))
+			if((R.when || R.when_proc) && !rx_when_holds(E, R))
 				continue // its gate excludes this holder now: nothing is queued
 			rx_pend(E, R, key)
 		var/list/crossing = T.crosses[key]
@@ -165,17 +165,17 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 	if(E.seq_states)
 		seq_publish(E, key)
 
-/// An on_change(when =) gate: a var name truthy on `E`, or a PROC_REF on it answering TRUE.
+/// A reaction_on_change() gate: its var (when =) truthy on `E`, or its proc (when_proc =) on `E` answering TRUE.
 /proc/rx_when_holds(datum/E, datum/reaction/R)
-	if(R.when_var)
+	if(R.when)
 		return !!E.get_var_by_name(R.when)
-	return !!call(E, R.when)()
+	return !!PLANNED_CALL(E, R.when_proc)() // reaction_on_change()'s proc-ref slot `when_proc`
 
 // ---------------------------------------------------------------- the relation ledger
 
 /// Adds `source` as a holder of `what` under `kind` on `holder`, n times. Returns TRUE when `what` was not
 /// present before (its first source). Publishes both ends.
-/proc/rx_ledger_add(datum/holder, kind, what, source, n = 1)
+/proc/rx_ledger_add(datum/holder, kind, what, source, n = 1 as num)
 	if(isnum(what))
 		what = "[what]" // a number would index the list, not key it
 	if(isnum(source))
@@ -198,7 +198,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 		rx_ledger_publish(holder, kind, what)
 
 /// Removes n counts of `source` from `what`. Returns TRUE when `what` has no source left (it is gone).
-/proc/rx_ledger_remove(datum/holder, kind, what, source, n = 1)
+/proc/rx_ledger_remove(datum/holder, kind, what, source, n = 1 as num)
 	if(isnum(what))
 		what = "[what]"
 	if(isnum(source))
@@ -254,7 +254,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
  * deciseconds of target's clock when given, else until revoke(). The grant is present while any source
  * holds it. Returns TRUE when it was not present before.
  */
-/proc/legacy_grant(datum/target, what, source = "grant", duration)
+/proc/legacy_grant(datum/target, what, source = "grant" as text, duration)
 	if(!target || (isdatum(target) && QDELING(target)))
 		return FALSE
 	. = rx_ledger_add(target, RELK_GRANT, what, source)
@@ -262,7 +262,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 		after(target, duration, GLOBAL_PROC_REF(rx_grant_expire), key = "grant:[what]:[source]", with = list(target, what, source), keeps_dead = TRUE)
 
 /// Withdraws `source`'s hold on `what`. Returns TRUE when the grant is gone (no source left).
-/proc/legacy_revoke(datum/target, what, source = "grant")
+/proc/legacy_revoke(datum/target, what, source = "grant" as text)
 	if(!target)
 		return FALSE
 	return rx_ledger_remove(target, RELK_GRANT, what, source)
@@ -292,7 +292,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 /// `E` joins `system` (a /datum/system, its type, a capability type, or any datum used as a system), held by
 /// `source` (a capability key, a datum, text), optionally under `role` (indexed for members_of(system, role)).
 /// Returns TRUE on first membership.
-/proc/join(system, datum/E, source = "join", role = null)
+/proc/join(system, datum/E, source = "join" as text, role = null)
 	if(!system || !E || QDELING(E))
 		return FALSE
 	var/datum/owner = rx_member_owner(system)
@@ -312,7 +312,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 		S.on_join(E)
 
 /// `source` withdraws E from system (`all`: every source). Returns TRUE when E is no longer a member.
-/proc/leave(system, datum/E, source = "join", all = FALSE)
+/proc/leave(system, datum/E, source = "join" as text, all = FALSE as num)
 	if(!system || !E)
 		return FALSE
 	. = member_leave(system, E, source, all)
@@ -327,8 +327,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 
 /// The datum a membership key stands for, when there is one: the system itself, the registered singleton of a
 /// /datum/system type, or the datum used as a system. A capability type has none.
-/proc/rx_member_owner(system)
-	RETURN_TYPE(/datum)
+/proc/rx_member_owner(system) as /datum
 	if(isdatum(system))
 		return system
 	if(ispath(system, /datum/system))

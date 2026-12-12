@@ -666,7 +666,7 @@ fn apply_select(name: &str, inner: &str, op: &mut Op) -> bool {
                 op.tier = compact(&first);
             }
         }
-        "when" => {
+        "when" | "when_proc" => {
             for c in split_args(inner) {
                 add_cond(op, &compact(&c));
             }
@@ -733,6 +733,10 @@ fn add_cond(op: &mut Op, c: &str) {
 /// not(K), and a double negation cancels.
 fn norm_cond(c: &str) -> String {
     let c = c.trim();
+    // proc_value(PROC_REF(x)) is the proc leaf of a tree: the same test as when_proc(PROC_REF(x))'s.
+    if let Some(inner) = whole_call(c, "proc_value") {
+        return norm_cond(inner);
+    }
     if let Some(inner) = whole_call(c, "not") {
         let n = norm_cond(inner);
         return match whole_call(&n, "not") {

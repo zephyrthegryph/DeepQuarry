@@ -35,16 +35,16 @@ CAPABILITIES(/obj/item/nif)
 	setup(PROC_REF(setup_nif), mapload = TRUE)
 	param(nameof(wear_at_make), pos = 1)
 	param(nameof(load_data_at_make), pos = 2)
-	op("rewire", stack(/obj/item/stack/cable_coil, 3), label("Replace the wiring"), when(PROC_REF(needs_rewiring)), wait(6 SECONDS), then(PROC_REF(rewire_done)), says(MSG(nif/rewired)))
-	op("rewire_intact", stack(/obj/item/stack/cable_coil, 3), when(PROC_REF(wiring_intact)), priority(OP_PRIORITY_PART + 1), wait(0), then(PROC_REF(wiring_checked)), says(MSG(nif/wiring_intact)))
+	op("rewire", stack(/obj/item/stack/cable_coil, 3), label("Replace the wiring"), when_proc(PROC_REF(needs_rewiring)), wait(6 SECONDS), then(PROC_REF(rewire_done)), says(MSG(nif/rewired)))
+	op("rewire_intact", stack(/obj/item/stack/cable_coil, 3), when_proc(PROC_REF(wiring_intact)), priority(OP_PRIORITY_PART + 1), wait(0), then(PROC_REF(wiring_checked)), says(MSG(nif/wiring_intact)))
 	op("pry_open", tool(TOOL_SCREWDRIVER), label("Pry open"), when(req_is(nameof(open), 0)), wait(4 SECONDS), then(PROC_REF(pry_open_done)), says(MSG(nif/pried_open)))
 	op("reseal", tool(TOOL_SCREWDRIVER), label("Re-seal"), when(req_is(nameof(open), 3)), priority(OP_PRIORITY_PART + 1), wait(3 SECONDS), then(PROC_REF(reseal_done)), says(MSG(nif/resealed)))
 	// the legacy screwdriver_act / multitool_act refused every other state and ended the click: so do these (a screwdriver does not fall through to a hit)
-	op("screwdriver_blocked", tool(TOOL_SCREWDRIVER), when(PROC_REF(screwdriver_blocked)), priority(OP_PRIORITY_PART + 2), needs(req(PROC_REF(never), silent = TRUE)))
-	op("multitool_blocked", tool(TOOL_MULTITOOL), when(PROC_REF(multitool_blocked)), priority(OP_PRIORITY_PART + 1), needs(req(PROC_REF(never), silent = TRUE)))
+	op("screwdriver_blocked", tool(TOOL_SCREWDRIVER), when_proc(PROC_REF(screwdriver_blocked)), priority(OP_PRIORITY_PART + 2), needs(req(PROC_REF(never), silent = TRUE)))
+	op("multitool_blocked", tool(TOOL_MULTITOOL), when_proc(PROC_REF(multitool_blocked)), priority(OP_PRIORITY_PART + 1), needs(req(PROC_REF(never), silent = TRUE)))
 	op("reset_circuits", tool(TOOL_MULTITOOL), label("Reset the circuits"), when(req_is(nameof(open), 2)), wait(8 SECONDS), then(PROC_REF(reset_circuits_done)), says(MSG(nif/reset)))
 	// Special Promethean surgery: a NIF stuffed into another slime body's chest.
-	op("stuff_in", at_target(/mob/living/carbon/human), when(PROC_REF(stuffable)), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), label("Stuff it in"),
+	op("stuff_in", at_target(/mob/living/carbon/human), when_proc(PROC_REF(stuffable)), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), label("Stuff it in"),
 		needs(req_adjacent(), req(PROC_REF(stuff_in_unclothed)), req(PROC_REF(stuff_in_torso))),
 		begins(PROC_REF(stuffing_text)), wait(20 SECONDS), then(PROC_REF(stuff_in_done)))
 	ref_many(nameof(nifsofts_life))

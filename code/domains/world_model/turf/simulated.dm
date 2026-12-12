@@ -26,7 +26,7 @@
 	var/icon_edge = 'icons/turf/outdoors_edge.dmi'	//Allows for alternative edge icon files
 
 // This is not great.
-/turf/simulated/proc/wet_floor(wet_val = 1)
+/turf/simulated/proc/wet_floor(wet_val = 1 as num)
 	if(wet >= TURFSLIP_ICE)	//Can't mop up ice
 		return
 	set_wet(wet_val)
@@ -65,7 +65,7 @@
 		. += "This [src] looks climbable."
 
 
-/turf/simulated/proc/AddTracks(typepath,bloodDNA,comingdir,goingdir,bloodcolor="#A10808")
+/turf/simulated/proc/AddTracks(typepath,bloodDNA,comingdir,goingdir,bloodcolor="#A10808" as text)
 	var/obj/effect/decal/cleanable/blood/tracks/tracks = locate_on(src, typepath)
 	if(!tracks)
 		tracks = new typepath(src)
@@ -182,5 +182,5 @@ CAPABILITIES(/turf/simulated)
 	after_init(0, then(PROC_REF(turf_after_init)))
 	op("climb_wall_menu", menu(inspect_only = TRUE, desc = "Using nature's gifts or technology, scale that wall!"), label("Climb Wall"), when(nameof(climbable)), needs(req_adjacent(), req(PROC_REF(climb_wall_ready), fails = FAILS_HIDDEN)), then(PROC_REF(climb_wall_chosen)))
 	// dragging yourself onto a climbable wall climbs it, as "Climb Wall" does (above the turf's own crawl, turf_crawl)
-	op("climb_wall", item(/mob/living), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 9), label("Climb Wall"), when(nameof(climbable)), when(PROC_REF(climb_wall_self_drag)), needs(req_adjacent(), req(PROC_REF(climb_wall_ready), fails = FAILS_HIDDEN)), then(PROC_REF(climb_wall_chosen)))
+	op("climb_wall", item(/mob/living), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 9), label("Climb Wall"), when(nameof(climbable)), when_proc(PROC_REF(climb_wall_self_drag)), needs(req_adjacent(), req(PROC_REF(climb_wall_ready), fails = FAILS_HIDDEN)), then(PROC_REF(climb_wall_chosen)))
 	adjacency(ADJ_KIND_TURF_EDGE, dirs = ADJ_ALL_AROUND, changed = PROC_REF(edges_changed))

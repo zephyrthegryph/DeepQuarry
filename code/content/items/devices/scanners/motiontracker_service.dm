@@ -26,7 +26,7 @@ SYSTEM_DEF(motiontracker)
 
 /datum/system/motiontracker/reactions()
 	. = ..()
-	. += every(1 SECOND, PROC_REF(draw_echoes), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1 SECOND, PROC_REF(draw_echoes), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/motiontracker/proc/draw_echoes(dt)
 	if(!echo_resuming)

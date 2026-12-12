@@ -64,7 +64,7 @@ CAPABILITIES(/obj/effect/anomaly/bioscrambler)
 	current_target = new_target
 	rel_set(src, nameof(pursuit_target), new_target)
 
-/obj/effect/anomaly/bioscrambler/proc/find_nearest_target()
+/obj/effect/anomaly/bioscrambler/proc/find_nearest_target() as /mob/living/carbon
 	var/closest_distance = INFINITY
 	var/mob/living/carbon/closest_target = null
 	for(var/mob/living/carbon/target in REGISTRY_MEMBERS(REGISTRY_PLAYERS))

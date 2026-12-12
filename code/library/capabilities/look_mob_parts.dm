@@ -2,7 +2,7 @@
 
 /// A hat on a small mob: `hat`'s worn sprite (item_state, else icon_state, from the head icon) raised by `pixel_y`, keeping its own colour. Reads the
 /// hat's own state, so the mob hears a change of it; the mob's hat var is a relation.
-/datum/look/proc/hat(obj/item/hat, pixel_y = 0, icon = 'icons/inventory/head/mob.dmi')
+/datum/look/proc/hat(obj/item/hat, pixel_y = 0 as num, icon = 'icons/inventory/head/mob.dmi')
 	touched = TRUE
 	if(!hat)
 		return

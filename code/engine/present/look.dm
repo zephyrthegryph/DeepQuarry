@@ -5,11 +5,12 @@
 // A capability key that changes redraws its holder (capability_key_changed -> look_key_changed): the layers a key gates need no call after the setter.
 
 /// look_layer(name, when = condition): the layer is part of the holder's look while the condition holds.
-/proc/look_layer(layer_name, when = null, under = FALSE, list/reads = null)
+/proc/look_layer(layer_name, when = null, under = FALSE as num, list/reads = null, when_proc = null)
+	PROC_SLOT(when_proc)
 	if(!istext(layer_name) || !length(layer_name))
 		declare_report("look_layer(): the first argument is the layer's name (a LOOK_* text), got [isnull(layer_name) ? "null" : "[layer_name]"]")
 		return null
-	return entry_make(ENTRY_LOOK_LAYER, null, list("layer" = layer_name, "when" = when, "under" = under, "reads" = reads))
+	return entry_make(ENTRY_LOOK_LAYER, null, list("layer" = layer_name, "when" = cond_with_proc(when, when_proc), "under" = under, "reads" = reads))
 
 /**
  * look_glow(glow, when = condition): the holder casts a light while the condition holds (no condition: always). `glow` is a GLOW(range, power, color)
@@ -17,11 +18,12 @@
  * that follows a tracked var (a lamp's colour) redraws when the var changes. A type that starts lit declares it here instead of setting
  * light_range on the type: `look_glow(GLOW(2, 1, "#ff0000"))`. A draw() that also calls look.glow() wins (the type's own draw runs after its entries).
  */
-/proc/look_glow(glow, when = null, list/reads = null)
+/proc/look_glow(glow, when = null, list/reads = null, when_proc = null)
+	PROC_SLOT(when_proc)
 	if(!islist(glow) && !istext(glow))
 		declare_report("look_glow(): the first argument is a GLOW(range, power, color) or a PROC_REF returning one, got [isnull(glow) ? "null" : "[glow]"]")
 		return null
-	return entry_make(ENTRY_LOOK_LAYER, null, list("glow" = glow, "when" = when, "under" = FALSE, "reads" = reads))
+	return entry_make(ENTRY_LOOK_LAYER, null, list("glow" = glow, "when" = cond_with_proc(when, when_proc), "under" = FALSE, "reads" = reads))
 
 /datum/type_table
 	/// 1 when the table has a look_layer entry, 0 when not, null before anybody asked (see look_table_has_layers).
@@ -34,8 +36,7 @@
 	return T.look_layers_known
 
 /// The names of the layers that are part of `holder`'s look now, in order, each once.
-/proc/look_layers_of(datum/holder)
-	RETURN_TYPE(/list)
+/proc/look_layers_of(datum/holder) as /list
 	if(!holder || QDELETED(holder))
 		return list()
 	return look_layer_rows_read(holder)[1]
@@ -43,8 +44,7 @@
 /// One walk of the holder's look_layer() rows (its table's, then each running granted definition's): list(layer names in order, each once; the glow
 /// of the last look_glow() row that holds, or null). A draw reads both from one walk, with no row record made per entry; each row is evaluated in a
 /// context of its own, as look_layers_of() and look_glow_of() do.
-/proc/look_layer_rows_read(datum/holder)
-	RETURN_TYPE(/list)
+/proc/look_layer_rows_read(datum/holder) as /list
 	var/list/names = list()
 	var/list/glow = null
 	var/datum/type_table/T = table_of(holder)

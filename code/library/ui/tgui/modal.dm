@@ -94,7 +94,7 @@
  * * text - The text to display above the answers
  * * arguments - List of arguments passed to and from JS (mostly useful for chaining modals)
  */
-/proc/tgui_modal_message(datum/source, id, text = "Default modal message", arguments)
+/proc/tgui_modal_message(datum/source, id, text = "Default modal message" as text, arguments)
 	ASSERT(length(id))
 
 	var/datum/tgui_modal/modal = new(id, text, arguments)
@@ -111,7 +111,7 @@
  * * value - The default value of the input
  * * max_length - The maximum char length of the input
  */
-/proc/tgui_modal_input(datum/source, id, text = "Default modal message", arguments, value = "", max_length = TGUI_MODAL_INPUT_MAX_LENGTH)
+/proc/tgui_modal_input(datum/source, id, text = "Default modal message" as text, arguments, value = "" as text, max_length = TGUI_MODAL_INPUT_MAX_LENGTH)
 	ASSERT(length(id))
 	ASSERT(max_length > 0)
 
@@ -130,7 +130,7 @@
  * * value - The default value of the dropdown
  * * choices - The list of available choices in the dropdown
  */
-/proc/tgui_modal_choice(datum/source, id, text = "Default modal message", arguments, value = "", choices)
+/proc/tgui_modal_choice(datum/source, id, text = "Default modal message" as text, arguments, value = "" as text, choices)
 	ASSERT(length(id))
 
 	var/datum/tgui_modal/input/choice/modal = new(id, text, arguments, value, choices)
@@ -145,7 +145,7 @@
  * * replace_previous - Whether any modal currently assigned to source should be replaced
  * * instant_update - Whether the changes should reflect immediately
  */
-/proc/tgui_modal_new(datum/source, datum/tgui_modal/modal = null, replace_previous = TRUE, instant_update = TRUE)
+/proc/tgui_modal_new(datum/source, datum/tgui_modal/modal = null, replace_previous = TRUE as num, instant_update = TRUE as num)
 	ASSERT(istype(source))
 	ASSERT(istype(modal))
 
@@ -173,7 +173,7 @@
  * * id - The ID of the modal
  * * answer - The provided answer
  */
-/proc/tgui_modal_answer(datum/source, id, answer = "")
+/proc/tgui_modal_answer(datum/source, id, answer = "" as text)
 	ASSERT(istype(source))
 
 	var/datum/tgui_modal/current = tgui_modal_current(source)
@@ -191,7 +191,7 @@
  * * source - The source datum
  * * answer - The provided answer
  */
-/proc/tgui_modal_preprocess_answer(datum/source, answer = "")
+/proc/tgui_modal_preprocess_answer(datum/source, answer = "" as text)
 	ASSERT(istype(source))
 
 	var/datum/tgui_modal/current = tgui_modal_current(source)

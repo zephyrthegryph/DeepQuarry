@@ -178,7 +178,7 @@ SYSTEM_DEF(shuttles)
 			rel_remove(src, nameof(landmarks_awaiting_sector), landmark)
 
 // Attempts to add a landmark instance with a sector (returns false if landmark isn't registered yet)
-/datum/system/shuttles/proc/try_add_landmark_tag(landmark_tag, obj/effect/overmap/visitable/given_sector)
+/datum/system/shuttles/proc/try_add_landmark_tag(landmark_tag, obj/effect/overmap/visitable/given_sector) as num
 	var/obj/effect/shuttle_landmark/landmark = get_landmark(landmark_tag)
 	if(!landmark)
 		return
@@ -194,7 +194,7 @@ SYSTEM_DEF(shuttles)
 /// A shuttle was created and registered with the shuttles system.
 ACTION(observer_shuttle_added, datum/shuttle/shuttle, FIXED, notice = /datum/notice/observer_shuttle_added)
 
-/datum/system/shuttles/proc/initialize_shuttle(shuttle_type)
+/datum/system/shuttles/proc/initialize_shuttle(shuttle_type) as /datum/shuttle
 	var/datum/shuttle/shuttle = shuttle_type
 	if(initial(shuttle.category) != shuttle_type) // Skip if its an "abstract class" datum
 		var/start_tag = shuttle_start_tag(shuttle_type)

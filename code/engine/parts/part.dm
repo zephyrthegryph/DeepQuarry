@@ -32,7 +32,7 @@
 	return length(bits) ? "[part_name]([jointext(bits, ", ")])" : part_name
 
 /// Match: does the op match this input? Silent.
-/datum/entry/part/proc/match(datum/act/op/A)
+/datum/entry/part/proc/match(datum/act/op/A) as num
 	return TRUE
 
 /// Require: is it allowed now?
@@ -57,8 +57,7 @@
 	return
 
 /// Builds (and interns) one part of `part_type` with the named `args` and the child entries it nests.
-/proc/part_make(part_type, list/args, list/children)
-	RETURN_TYPE(/datum/entry/part)
+/proc/part_make(part_type, list/args, list/children) as /datum/entry/part
 	var/static/list/interned = list()
 	var/sig = "[part_type]|" + entry_signature(ENTRY_OP_PART, null, args, children)
 	var/datum/entry/part/known = interned[sig]
@@ -174,7 +173,7 @@
 	return part_make(/datum/entry/part/bind/item, list("type" = item_type))
 
 /// stack(T, n): the held item is a stack of T, and n of its units are the op's cost.
-/proc/stack(item_type, n = 1)
+/proc/stack(item_type, n = 1 as num)
 	return part_make(/datum/entry/part/bind/stack, list("type" = item_type, "n" = n))
 
 /// in_hand(): the held item used on itself.
@@ -206,7 +205,7 @@
 /// is reached only from the shift-click Inspect tab's Actions list. The orphan guard (menu_orphan_guard.dm) fails on such an op unless it says why:
 /// inspect_only = TRUE: the Inspect actions are its home on purpose (a rare setting, a second action of a type whose Alt-click is taken, a medical action
 /// on a body row); by_key = TRUE: the game's own input names it by key (perform_op(), inbox_menu(): a container window's button, a HUD button, a right click).
-/proc/menu(button = null, bind = null, desc = null, hint_tool = FALSE, category = null, inspect_only = FALSE, by_key = FALSE, hotkey = FALSE)
+/proc/menu(button = null, bind = null, desc = null, hint_tool = FALSE as num, category = null, inspect_only = FALSE as num, by_key = FALSE as num, hotkey = FALSE as num)
 	var/list/menu_args = list("button" = button, "bind" = bind, "desc" = desc)
 	if(istext(category))
 		menu_args["category"] = category
@@ -289,7 +288,7 @@
 /// optional = TRUE: a link or button may leave the value out, and the handler gets null (a present value still crosses the schema).
 /// among = SOURCE: a ref arg names its thing by the text of its ref, and is looked up only in SOURCE (TOPIC_IN_MOBS, TOPIC_IN_WORLD, TOPIC_IN_CONTENTS, a
 /// proc on the holder that returns the list to search, ...: topic_resolve_ref()) instead of anywhere locate() reaches.
-/proc/arg(name, datum/schema/schema = null, from = null, optional = FALSE, among = null)
+/proc/arg(name, datum/schema/schema = null, from = null, optional = FALSE as num, among = null)
 	return part_make(/datum/entry/part/ui_arg, list("name" = name, "schema" = schema, "from" = from, "optional" = optional, "among" = among))
 
 /// takes("name", ...): the values a caller outside the op's own input may pass it: perform_op(actor, target, key, held, origin, authority, with = list("name" = v)).
@@ -409,7 +408,7 @@
 // ---- Wait: wait(t), asks(), confirms(), captures() ----
 
 /// wait(t, keeps = WAIT_KEEPS_DEFAULT): a timed wait, scaled by the held tool's speed. `t` is a number of deciseconds, or a PROC_REF(x) that returns one.
-/// `repeats` (PROC_REF(x), x(datum/act/op/A) reads and returns a boolean, the shape of asks(repeats =)): after each lap, once the keeps and the
+/// `repeats` (proc_value(PROC_REF(x)), x(datum/act/op/A) reads and returns a boolean, the shape of asks(repeats =)): after each lap, once the keeps and the
 /// requirements hold, x runs; while it returns TRUE the same wait starts again (t is read again, so a lap may be shorter than the last). The whole series is
 /// ONE op: the claims, the keeps, the progress and the begins() message belong to it, the costs are reserved once after the last lap, and then() runs once at
 /// the end. `after_step` (PROC_REF(y), y(datum/act/op/A)) runs the effect of each finished lap (a bag filled, a notch drawn), before `repeats` is asked;
@@ -419,7 +418,7 @@
 	return part_make(/datum/entry/part/wait, list("t" = t, "keeps" = keeps, "repeats" = repeats, "after_step" = after_step))
 
 /// wait_until(until = cond, keeps = WAIT_KEEPS_DEFAULT): an unbounded wait, a hold the actor keeps up (pressure on a wound, a grip). It has no length: it ends when
-/// `until` (a condition: a var, a stat, a tree or a PROC_REF x(datum/act/op/A) reads and returns a boolean) holds, re-read whenever something it reads is
+/// `until` (a condition: a var, a stat, a tree or proc_value(PROC_REF(x)), x(datum/act/op/A) reading and returns a boolean) holds, re-read whenever something it reads is
 /// published, when release_op(actor, key) lets it go (the op then goes on to its later steps and Do, as after a timed wait), or when a keep breaks or a
 /// requirement now refuses (the op ends with its message and on_interrupt() runs). With no `until` only release_op() or a broken keep ends it. A hold draws
 /// no progress bar. If `until` already holds when the step is reached, the step is skipped. Named `wait_until` because hold() is the stat verb (section 5).
@@ -443,7 +442,7 @@
 
 /// asks(/datum/request/x, field = v..., step =, resume =, keeps =, when =): a workflow step. DM cannot carry free named arguments through one
 /// proc, so the request's fields go in `fields` as a list(name = value) the call names (asks(/datum/prompt/text/rename, fields = list("a" = 1))).
-/// `when` (a condition: a var, a stat, a tree, or a PROC_REF x(datum/act/op/A)) is read when the step is reached: the step is skipped, with no
+/// `when` (a condition: a var, a stat, a tree, or a proc: when_proc = PROC_REF(x), x(datum/act/op/A)) is read when the step is reached: the step is skipped, with no
 /// prompt, while it does not hold (a PIN is asked only of a card that has one). A skipped step leaves A.answer as it was.
 /// `ends_on_no`: a falsy answer (a yes_no prompt answered "no") ends the op and nothing is spent, as confirms() does, for a prompt that has its own
 /// title, timeout or fields.
@@ -464,8 +463,9 @@
 /// A.answer_target() is that thing in needs() and then(). Written keeps_answer = PROC_REF(x), x(datum/act/op/A) returns the atom the answer names (a
 /// prompt that lists texts: the limb whose name was picked); TRUE means the answer itself. An answer that names no atom ends the op as failed. Only the
 /// keeps the wait names apply.
-/proc/asks(request_type, list/fields = null, step = null, resume = CAPTURE, keeps = WAIT_KEEPS_DEFAULT, when = null, ends_on_no = FALSE, repeats = null, answerer = null, keeps_answer = FALSE, answerer_bound = TRUE, optional = FALSE, default = null)
-	return part_make(/datum/entry/part/asks, list("answerer_bound" = answerer_bound, "optional" = optional, "default" = default, "type" = request_type, "fields" = fields, "step" = step, "resume" = resume, "keeps" = keeps, "when" = when, "ends_on_no" = ends_on_no, "repeats" = repeats, "answerer" = answerer, "keeps_answer" = keeps_answer))
+/proc/asks(request_type, list/fields = null, step = null, resume = CAPTURE, keeps = WAIT_KEEPS_DEFAULT, when = null, ends_on_no = FALSE as num, repeats = null, answerer = null, keeps_answer = FALSE as num, answerer_bound = TRUE as num, optional = FALSE as num, default = null, when_proc = null)
+	PROC_SLOT(when_proc)
+	return part_make(/datum/entry/part/asks, list("answerer_bound" = answerer_bound, "optional" = optional, "default" = default, "type" = request_type, "fields" = fields, "step" = step, "resume" = resume, "keeps" = keeps, "when" = cond_with_proc(when, when_proc), "ends_on_no" = ends_on_no, "repeats" = repeats, "answerer" = answerer, "keeps_answer" = keeps_answer))
 
 /datum/entry/part/asks
 	part_name = "asks"
@@ -505,7 +505,7 @@
 /// `n` may be a handler (PROC_REF(x) or CAP_PROC(x), x(datum/act/op/A) returns a number: the charge to drain, the fuel proportional to the damage), asked when
 /// the amount is needed. `locked = TRUE`: for an op that waits, the handler is asked once, when the wait starts, and that amount is what the end of the wait
 /// reserves and commits, whatever the target became meanwhile (the length of a wait and the cost of it come from the same moment).
-/proc/costs(resource, n = 1, add = FALSE, locked = FALSE)
+/proc/costs(resource, n = 1 as num, add = FALSE as num, locked = FALSE as num)
 	return part_make(/datum/entry/part/costs, list("resource" = resource, "n" = n, "add" = add, "locked" = locked))
 
 /datum/entry/part/costs
@@ -546,8 +546,9 @@
 	part_name = "then"
 
 /// toggles(KEY, when =): flips a tracked boolean var (nameof(v)) or a capability state key on the holder; with `when`, the op exists only while it holds.
-/proc/toggles(key, when = null)
-	return part_make(/datum/entry/part/effect/toggles, list("key" = key, "when" = when))
+/proc/toggles(key, when = null, when_proc = null)
+	PROC_SLOT(when_proc)
+	return part_make(/datum/entry/part/effect/toggles, list("key" = key, "when" = cond_with_proc(when, when_proc)))
 
 /datum/entry/part/effect/toggles
 	part_name = "toggles"
@@ -560,7 +561,7 @@
 	part_name = "sets"
 
 /// holds(STAT_X, v, lasts =, on =, source =, outlives =, outlives_source =): a stat hold on the selected entity.
-/proc/holds(stat_id, value = null, lasts = null, on = ON_TARGET, source = null, outlives = FALSE, outlives_source = FALSE)
+/proc/holds(stat_id, value = null, lasts = null, on = ON_TARGET, source = null, outlives = FALSE as num, outlives_source = FALSE as num)
 	return part_make(/datum/entry/part/effect/holds, list("stat" = stat_id, "value" = value, "lasts" = lasts, "on" = on, "source" = source, "outlives" = outlives, "outlives_source" = outlives_source))
 
 /datum/entry/part/effect/holds
@@ -581,7 +582,7 @@
 	part_name = "toggles_hold"
 
 /// grants(what, lasts =, on =, source =, outlives =, bound =): grants a capability to the selected entity.
-/proc/grants(what, lasts = null, on = ON_TARGET, source = null, outlives = FALSE, bound = FALSE)
+/proc/grants(what, lasts = null, on = ON_TARGET, source = null, outlives = FALSE as num, bound = FALSE as num)
 	return part_make(/datum/entry/part/effect/grants, list("what" = what, "lasts" = lasts, "on" = on, "source" = source, "outlives" = outlives, "bound" = bound))
 
 /datum/entry/part/effect/grants
@@ -873,7 +874,7 @@
 
 /// plays(SFX): the sound on commit; plays(SFX, at_start = TRUE) plays it when the op's first wait starts, with the begins() message.
 /// `volume` is play_sfx()'s volume factor (plays(SFX_X, volume = 0.6)).
-/proc/plays(sfx, at_start = FALSE, volume = null)
+/proc/plays(sfx, at_start = FALSE as num, volume = null)
 	return part_make(/datum/entry/part/plays, list("sfx" = sfx, "at_start" = at_start, "volume" = volume))
 
 /datum/entry/part/plays
@@ -1042,7 +1043,7 @@
 /// `observe` (TRUE) adds the read-only view for a ghost: the op "ui_observe", bound to observer() (by(AFF_OBSERVE): only a ghost provides it), which opens the same
 /// window for the observer. The observer's tgui state is update-only, so the ghost sees the data and no button of it reaches an op. Requirements the window's ops share
 /// (a broken machine shows nothing) are given to it with extend("ui_observe", needs(...)).
-/proc/interface(window, title = null, rights = null, host = null, input = null, state = null, forwards = null, window_var = null, autoupdate = FALSE, pinned = FALSE, preinitialized = FALSE, pressed = null, observe = FALSE)
+/proc/interface(window, title = null, rights = null, host = null, input = null, state = null, forwards = null, window_var = null, autoupdate = FALSE as num, pinned = FALSE as num, preinitialized = FALSE as num, pressed = null, observe = FALSE as num)
 	var/list/declared = list(entry_make("interface", null, list("window" = window, "title" = title, "rights" = rights, "host" = host, "state" = state, "forwards" = forwards, "window_var" = window_var, "autoupdate" = autoupdate, "pinned" = pinned, "preinitialized" = preinitialized, "pressed" = pressed)), 		op("ui_open", inputs(input || hand(), remote()), priority(OP_PRIORITY_DEFAULT), label("Open controls"), opens_ui()))
 	if(observe)
 		declared += op("ui_observe", observer(), priority(OP_PRIORITY_DEFAULT), label("View"), opens_ui())

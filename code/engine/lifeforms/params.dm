@@ -49,7 +49,7 @@
 // an Initialize() that remains read it; when Initialize() has returned (an atom) or the init ran (a plain datum), the var goes back to its
 // compiled default, so the instance holds no reference to it.
 
-/proc/param(var_name, schema = null, default = null, required = FALSE, pos = null, apply = null, keep = TRUE, overrides = FALSE, early = FALSE)
+/proc/param(var_name, schema = null, default = null, required = FALSE as num, pos = null, apply = null, keep = TRUE as num, overrides = FALSE as num, early = FALSE as num)
 	if(!istext(var_name))
 		declare_report("param(): the var is nameof(var), got [var_name]")
 		return null
@@ -217,7 +217,7 @@ GLOBAL_REAL_VAR(list/param_given)
 		if(!was_given)
 			var/default = E.args["default"]
 			if(istext(default) && hascall(holder, default))
-				if(!holder.set_var_by_name(var_name, call(holder, default)()))
+				if(!holder.set_var_by_name(var_name, call_named(holder, default)))
 					declare_report("params.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 			else if(!isnull(default))
 				if(!holder.set_var_by_name(var_name, default))
@@ -266,7 +266,7 @@ GLOBAL_REAL_VAR(list/param_given)
 
 /// Above 0 while param_write() writes a relation before init (lifeform_published() ignores the write). A real global: atoms take
 /// positional params while the globals are still being made.
-GLOBAL_REAL_VAR(param_writing) = 0
+GLOBAL_REAL_VAR(param_writing) = 0 as num
 
 /// At init: each param declared with apply = is put into effect through its setter, with its value (given, defaulted or the compiled one).
 /// The keep = FALSE params are marked to drop when Initialize() returns (params_drop()).
@@ -275,7 +275,7 @@ GLOBAL_REAL_VAR(param_writing) = 0
 		var/datum/entry/E = C.item
 		var/var_name = E.args["var"]
 		try
-			call(holder, E.args["apply"])(holder.get_var_by_name(var_name))
+			call_named(holder, E.args["apply"], holder.get_var_by_name(var_name))
 		catch(var/exception/e)
 			report_caught_exception(e, "param([var_name], apply = [E.args["apply"]]) on [holder.type]")
 		if(QDELETED(holder))
@@ -303,7 +303,7 @@ GLOBAL_REAL_VAR(list/param_early_done)
 		var/datum/entry/E = C.item
 		var/var_name = E.args["var"]
 		try
-			call(A, E.args["apply"])(A.get_var_by_name(var_name))
+			call_named(A, E.args["apply"], A.get_var_by_name(var_name))
 		catch(var/exception/e)
 			report_caught_exception(e, "param([var_name], apply = [E.args["apply"]], early = TRUE) on [A.type]")
 		if(QDELETED(A))

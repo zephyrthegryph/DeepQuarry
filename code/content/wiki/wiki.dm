@@ -6,7 +6,7 @@
 // window shows it, with the body's first labelled facts, in an infobox card. Ids are stable strings ("med/cond/concussion", "chem/bicaridine"); any article links to any other by id.
 //
 // Where articles come from (all data, nothing per-department in the engine):
-//   * Sources: GLOB.wiki_sources lists builder procs. Each is called once with the index and adds its articles with wiki_add(). A
+//   * Sources: wiki_run_sources() calls the builder procs. Each is called once with the index and adds its articles with wiki_add(). A
 //     generated source (medical, chemistry) reads the game's own data; its bodies are built on first read through `body_proc`.
 //   * Authored pages: every /datum/wiki_page subtype with an `id` is an article; its `body` is wiki markup (below). A department adds
 //     content by adding a subtype in its own folder, without touching the engine.
@@ -44,17 +44,30 @@
 /// Logs every article read and body build to the world log.
 GLOBAL_VAR_INIT(wiki_trace, FALSE)
 
-/// The builders of the wiki's articles, in index order. A department adds its source here.
-GLOBAL_LIST_INIT(wiki_sources, list(
-	GLOBAL_PROC_REF(wiki_source_authored),
-	GLOBAL_PROC_REF(wiki_source_medical),
-	GLOBAL_PROC_REF(wiki_source_chemistry),
-	GLOBAL_PROC_REF(wiki_source_catalogue),
-	GLOBAL_PROC_REF(wiki_source_station),
-	GLOBAL_PROC_REF(wiki_source_world),
-	GLOBAL_PROC_REF(wiki_source_fauna),
-	GLOBAL_PROC_REF(wiki_source_operations),
-))
+/// Runs the builders of the wiki's articles, in index order, each logged with what it added. A department adds its source here.
+/proc/wiki_run_sources(list/index)
+	var/before = length(index)
+	wiki_source_authored(index)
+	before = wiki_source_logged("wiki_source_authored", index, before)
+	wiki_source_medical(index)
+	before = wiki_source_logged("wiki_source_medical", index, before)
+	wiki_source_chemistry(index)
+	before = wiki_source_logged("wiki_source_chemistry", index, before)
+	wiki_source_catalogue(index)
+	before = wiki_source_logged("wiki_source_catalogue", index, before)
+	wiki_source_station(index)
+	before = wiki_source_logged("wiki_source_station", index, before)
+	wiki_source_world(index)
+	before = wiki_source_logged("wiki_source_world", index, before)
+	wiki_source_fauna(index)
+	before = wiki_source_logged("wiki_source_fauna", index, before)
+	wiki_source_operations(index)
+	wiki_source_logged("wiki_source_operations", index, before)
+
+/// Logs what one source added; returns the index's new length.
+/proc/wiki_source_logged(source, list/index, before)
+	log_world("WIKI: source /proc/[source] added [length(index) - before] article(s)")
+	return length(index)
 
 /// id -> article. Built once.
 GLOBAL_TABLE(wiki_index_table, GLOBAL_PROC_REF(build_wiki_index))
@@ -65,10 +78,7 @@ GLOBAL_TABLE(wiki_index_table, GLOBAL_PROC_REF(build_wiki_index))
 /proc/build_wiki_index()
 	var/list/index = list()
 	var/started = REALTIMEOFDAY
-	for(var/source in GLOB.wiki_sources)
-		var/before = length(index)
-		call(source)(index)
-		log_world("WIKI: source [source] added [length(index) - before] article(s)")
+	wiki_run_sources(index)
 	log_world("WIKI: index built, [length(index)] article(s) in [REALTIMEOFDAY - started] ds")
 	return index
 

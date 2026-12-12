@@ -11,32 +11,25 @@
 // plain rows (xform_rows()), which is all the matcher reads.
 
 /// A term of `currency`: what `key` names in that currency's medium, and how much.
-/proc/xform_term(currency, key, amount = 1, into = null)
-	RETURN_TYPE(/datum/entry)
+/proc/xform_term(currency, key, amount = 1 as num, into = null) as /datum/entry
 	return entry_make(ENTRY_XTERM, null, list("currency" = currency, "key" = key, "amount" = amount, "into" = into))
 
-/proc/reagent(reagent_id, amount = 1)
-	RETURN_TYPE(/datum/entry)
+/proc/reagent(reagent_id, amount = 1 as num) as /datum/entry
 	return xform_term(XCUR_REAGENT, reagent_id, amount)
 
-/proc/gas(gas_id, moles = 1)
-	RETURN_TYPE(/datum/entry)
+/proc/gas(gas_id, moles = 1 as num) as /datum/entry
 	return xform_term(XCUR_GAS, gas_id, moles)
 
-/proc/ore_term(ore_key, amount = 1)
-	RETURN_TYPE(/datum/entry)
+/proc/ore_term(ore_key, amount = 1 as num) as /datum/entry
 	return xform_term(XCUR_ORE, ore_key, amount)
 
-/proc/fruit_term(tag, amount = 1)
-	RETURN_TYPE(/datum/entry)
+/proc/fruit_term(tag, amount = 1 as num) as /datum/entry
 	return xform_term(XCUR_FRUIT, tag, amount)
 
-/proc/item_term(item_type, amount = 1, into = null)
-	RETURN_TYPE(/datum/entry)
+/proc/item_term(item_type, amount = 1 as num, into = null) as /datum/entry
 	return xform_term(XCUR_ITEM, item_type, amount, into)
 
-/proc/stack_term(stack_type, amount = 1, into = null)
-	RETURN_TYPE(/datum/entry)
+/proc/stack_term(stack_type, amount = 1 as num, into = null) as /datum/entry
 	return xform_term(XCUR_STACK, stack_type, amount, into)
 
 /// Terms flattened to rows of list(currency, key, amount, into), in declaration order. A bare list or nested lists are accepted.

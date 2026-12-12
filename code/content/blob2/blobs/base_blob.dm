@@ -81,7 +81,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 		var/obj/item/projectile/P = mover
 		if(istype(P.firer, /obj/structure/blob))
 			return TRUE
-		if(istype(P.firer) && mob_rules_of(P.firer).faction == faction)
+		if(ismob(P.firer) && mob_rules_of(P.firer).faction == faction)
 			return TRUE
 	return FALSE
 
@@ -242,7 +242,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 		O.do_attack_animation(A) //visually attack the whatever
 	return O //just in case you want to do something to the animation.
 
-/obj/structure/blob/proc/change_to(type, controller)
+/obj/structure/blob/proc/change_to(type, controller) as /obj/structure/blob
 	if(!ispath(type))
 		throw EXCEPTION("change_to(): invalid type for blob")
 		return
@@ -396,7 +396,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 	if(!P)
 		return
 
-	if(istype(P.firer) && mob_rules_of(P.firer).faction == faction)
+	if(ismob(P.firer) && mob_rules_of(P.firer).faction == faction)
 		return
 
 	return ..()

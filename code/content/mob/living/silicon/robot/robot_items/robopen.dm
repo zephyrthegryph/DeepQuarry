@@ -10,7 +10,7 @@
 CAPABILITIES(/obj/item/pen/robopen)
 	op("robopen", in_hand(), label("Change colour or mode"),
 		asks(/datum/prompt/choice, fields = list("ask_flags" = ASK_CARRIED | ASK_CAPABLE, "title" = "Change What?", "question" = "Would you like to change colour or mode?", "choices" = list("Colour", "Mode", "Cancel"), "buttons" = TRUE, "timeout" = 0), step = "what"),
-		asks(/datum/prompt/choice, fields = list("ask_flags" = ASK_CARRIED | ASK_CAPABLE, "title" = "Color Choice", "question" = "Which colour would you like to use?", "choices" = list("black", "blue", "red", "green", "yellow"), "timeout" = 0), step = "colour", when = PROC_REF(robopen_wants_colour)),
+		asks(/datum/prompt/choice, fields = list("ask_flags" = ASK_CARRIED | ASK_CAPABLE, "title" = "Color Choice", "question" = "Which colour would you like to use?", "choices" = list("black", "blue", "red", "green", "yellow"), "timeout" = 0), step = "colour", when_proc = PROC_REF(robopen_wants_colour)),
 		then(PROC_REF(interaction_robopen)))
 
 /obj/item/pen/robopen/proc/robopen_wants_colour(datum/act/op/A)

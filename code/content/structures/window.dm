@@ -265,7 +265,7 @@ CAPABILITIES(/obj/structure/window)
 	param(nameof(constructed), pos = 2)
 	op("bang", hand(), stance(I_HURT), label("Bang on"), then(PROC_REF(interaction_bang)))
 	op("knock", hand(), stance(I_HELP, I_DISARM, I_GRAB), label("Knock"), then(PROC_REF(interaction_hand)))
-	op("polarize", stack(/obj/item/stack/cable_coil, 1), priority(OP_PRIORITY_PART + 1), label("Wire for tinting"), when(PROC_REF(can_polarize)), plays(SFX_EFFECTS_SPARKS1, at_start = TRUE), begins(MSG(window/wiring)), wait(2 SECONDS), then(PROC_REF(attackby_tool_done)))
+	op("polarize", stack(/obj/item/stack/cable_coil, 1), priority(OP_PRIORITY_PART + 1), label("Wire for tinting"), when_proc(PROC_REF(can_polarize)), plays(SFX_EFFECTS_SPARKS1, at_start = TRUE), begins(MSG(window/wiring)), wait(2 SECONDS), then(PROC_REF(attackby_tool_done)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	window_construction()
 	op("tk_knock", tk(), label("Knock"), then(PROC_REF(interaction_tk)))
@@ -508,7 +508,7 @@ DECLARE_SHARED_CACHE(window_overlay_sets, GLOBAL_PROC_REF(build_window_overlay_s
 CAPABILITIES(/obj/structure/window/reinforced/polarized)
 	// a multitool programs the tint id while the window is loose: from a buffered tint button, else as asked
 	op("program", tool(TOOL_MULTITOOL), wait(0), label("Program"), when(not(nameof(anchored))),
-		asks(/datum/prompt/text, fields = list("title" = "name", "question" = computed(PROC_REF(id_question)), "default" = "id", "encode" = FALSE, "timeout" = 0), when = PROC_REF(asks_id)),
+		asks(/datum/prompt/text, fields = list("title" = "name", "question" = computed(PROC_REF(id_question)), "default" = "id", "encode" = FALSE, "timeout" = 0), when_proc = PROC_REF(asks_id)),
 		then(PROC_REF(window_id_entered)))
 
 /obj/structure/window/reinforced/polarized/proc/toggle()

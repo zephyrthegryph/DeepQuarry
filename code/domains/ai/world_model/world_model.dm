@@ -54,7 +54,7 @@
 	brain.pack?.perceive(TRUE)
 
 /// Record an incoming hit. Called by the brain's damage signal handler.
-/datum/world_model/proc/record_damage(amount, injury_kind, atom/attacker)
+/datum/world_model/proc/record_damage(amount as num, injury_kind, atom/attacker)
 	LAZYINITLIST(recent_damage_events)
 	if(length(recent_damage_events) >= DAMAGE_HISTORY_CAP)
 		// Drop oldest. Simple O(n) shift — list is tiny.

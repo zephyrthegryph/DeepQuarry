@@ -37,6 +37,16 @@ const BUILTIN: &str = "@builtin";
 const AS_NUM: &str = "@num";
 const AS_TEXT: &str = "@text";
 
+/// The check marker of a capability's callback field (`sem::cap_callbacks`), followed by its names: the branch takes one of them or null.
+const CALLBACK: &str = "@callback:";
+/// A `var/list/T` var the program never reaches by name (`sem::field_census::by_name`): the branch tests every element
+/// (`list_elements_are()`) and stores a copy, so the caller keeps no hold on the list and its elements stay `T` (the boundary the element
+/// census relies on, `sem::field_census::list_elements`). A typed list the program does reach by name (the engine's relation, list-state
+/// and per-type lists, a shared table) is never element-trusted, and its branch stores what it is given, shared, as any other var's.
+const LIST_OF: &str = "@list_of:";
+/// A proc-ref slot field (`lints::proc_slots::slot_fields`): never written by name, so it holds only what its slot proc was given.
+const SLOT_FIELD: &str = "@slot_field";
+
 /// The roots whose instances can be written by name: everything under `/datum`, and `/client`.
 const ROOTS: &[&str] = &["/datum", "/client"];
 
@@ -81,6 +91,9 @@ impl Generator for VarSetters {
         let mut guarded: std::collections::HashMap<String, Vec<bool>> = std::collections::HashMap::new();
         // type -> (production branches, test-only branches); a branch is (var name, check).
         let mut rows: BTreeMap<String, (Vec<(String, Option<String>)>, Vec<(String, Option<String>)>)> = BTreeMap::new();
+        // A capability's callback fields take only the names the program gives them (`sem::cap_callbacks`).
+        let callbacks = crate::sem::cap_callbacks::callback_fields(&sem);
+        let slot_fields = crate::lints::proc_slots::slot_fields(cx.tree, &sem);
         for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
             let path = t.get().path.clone();
             if path.is_empty() || !ROOTS.iter().any(|r| path == *r || sem.is_subtype(&path, r)) {
@@ -111,10 +124,19 @@ impl Generator for VarSetters {
                 } else {
                     ""
                 };
+                let callback = callbacks.get(&(path.clone(), name.to_string()));
                 let check = if builtin {
                     Some(BUILTIN.to_string())
+                } else if slot_fields.iter().any(|(o, f, _)| f == name.as_str() && (path == *o || sem.is_subtype(&path, o))) {
+                    Some(SLOT_FIELD.to_string())
+                } else if let Some(names) = callback {
+                    Some(format!("{CALLBACK}{}", names.iter().cloned().collect::<Vec<_>>().join(",")))
                 } else if !as_kind.is_empty() {
                     Some(as_kind.to_string())
+                } else if let Some(elem) =
+                    declared.strip_prefix("/list/").map(|e| format!("/{e}")).filter(|e| !sem.reached_by_name(&path, name) && checkable(&sem, e))
+                {
+                    Some(format!("{LIST_OF}{elem}"))
                 } else if declared.is_empty() || !checkable(&sem, &declared) {
                     None
                 } else {
@@ -146,6 +168,9 @@ impl Generator for VarSetters {
         let branch = |out: &mut GenOut, name: &str, check: Option<&str>| {
             out.line(format!("		if(\"{}\")", name));
             match check {
+                Some(SLOT_FIELD) => {
+                    out.line(format!("			return var_write_refused(src, \"{}\", value)", name));
+                }
                 Some(BUILTIN) => {
                     // A built-in variable is written through the host's own by-name path with its name as a constant: the native
                     // compiler stores only the built-ins its engine catalog proves (tools/dmb/crates/dmbc/src/engine_catalog.rs),
@@ -160,10 +185,26 @@ impl Generator for VarSetters {
                 Some(c) => {
                     // One test per branch, so the value each assignment stores is narrowed to what its test admits. An object var takes an
                     // object of its type, never the type path (a path and the object it makes are two fields: decision 3 of typed_fields.md).
+                    if let Some(elem) = c.strip_prefix(LIST_OF) {
+                        out.line(format!("			if(islist(value) && list_elements_are(value, {elem}))"));
+                        // `value` is untyped (the caller's anything): a typed local of the branch takes the copy.
+                        out.line(format!("				var/list/given_{} = value", name));
+                        out.line(format!("				src.{} = given_{}.Copy()", name, name));
+                        out.line("				return TRUE");
+                        out.line("			if(isnull(value))");
+                        out.line(format!("				src.{} = null", name));
+                        out.line("				return TRUE");
+                        out.line(format!("			return var_write_refused(src, \"{}\", value)", name));
+                        return;
+                    }
                     let tests = match c {
                         "/list" => vec!["islist(value)".to_string()],
                         AS_NUM => vec!["isnum(value)".to_string()],
                         AS_TEXT => vec!["istext(value)".to_string()],
+                        c if c.starts_with(CALLBACK) => {
+                            let names: Vec<String> = c[CALLBACK.len()..].split(',').map(|n| format!("\"{n}\"")).collect();
+                            vec![format!("istext(value) && (value in list({}))", names.join(", "))]
+                        }
                         _ => vec![format!("istype(value, {c})")],
                     };
                     for test in tests {

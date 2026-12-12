@@ -280,7 +280,8 @@ CAPABILITIES(/obj/item/projectile/bola)
 				..()
 				return
 		var/obj/item/handcuffs/legcuffs/bola/B = new(src.loc)
-		if(!B.place_legcuffs(human_target,firer))
+		var/atom/movable/thrower = firer
+		if(!ismob(thrower) || !B.place_legcuffs(human_target, thrower))
 			if(B)
 				consume(B)
 	..()

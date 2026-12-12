@@ -63,7 +63,7 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 
 	//need to obtain the new reagent's data before anything is altered
 	var/datum/owner = X.owner_of()
-	var/data = X.data_proc ? call(owner, X.data_proc)(holder, reaction_progress) : X.data_const
+	var/data = X.data_proc ? call_named(owner, X.data_proc, holder, reaction_progress) : X.data_const
 	if(X.data_from)
 		var/list/source = holder.get_data(X.data_from[1])
 		data = (source && source[X.data_from[2]]) || X.data_from[3]
@@ -121,7 +121,7 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 	if(X.effect_rows)
 		xform_run_effects(X, holder, amt_produced, owner)
 	if(X.then_proc)
-		call(owner, X.then_proc)(holder, amt_produced)
+		call_named(owner, X.then_proc, holder, amt_produced)
 
 /// Spends one of the subject's uses (all of them with spends_all): the subject's spend_<var>(left) writes it and answers running out. A subject without
 /// that proc spends nothing (logged).
@@ -133,7 +133,7 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 	if(!hascall(subject, spender))
 		log_world("XFORM: [X.rule_type] spends [X.spends], but [subject.type] has no [spender]()")
 		return
-	call(subject, spender)(left)
+	call(subject, "spend_[X.spends]")(left)
 	if(GLOB.xform_trace)
 		log_world("XFORM: [X.rule_type] spent [X.spends] of [subject] ([subject.type]): [left] left")
 
@@ -217,8 +217,7 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 		notice_publish(container, xform_notice(X, holder, extent, took, made))
 
 /// A pooled notice of the rule's type (a /datum/notice/transformed or a subtype) carrying what the settle did.
-/proc/xform_notice(datum/xform/X, datum/holder, extent, list/took, made)
-	RETURN_TYPE(/datum/notice/transformed)
+/proc/xform_notice(datum/xform/X, datum/holder, extent, list/took, made) as /datum/notice/transformed
 	var/datum/notice/transformed/N = notice_take(X.notice_type)
 	N.rule = X // ALLOW(ownership): a pooled notice holds its entities for one trigger and is reset on release
 	N.subject = holder // ALLOW(ownership): a pooled notice holds its entities for one trigger and is reset on release
@@ -231,7 +230,7 @@ GLOBAL_VAR_INIT(xform_trace, FALSE)
 
 /// Makes an item or stack product of a rule and checks that its place takes it, before anything is spent. Returns the product (in nullspace) or null; a
 /// `why` list given gets the refusal reason. Items and stacks never truncate: a refused insert refuses the whole step, as slots always did.
-/proc/xform_prepare_item(datum/holder, slot_id, product_type, amount = 1, list/why = null)
+/proc/xform_prepare_item(datum/holder, slot_id, product_type, amount = 1 as num, list/why = null)
 	var/atom/movable/product
 	if(ispath(product_type, /obj/item/stack))
 		product = new product_type(null, amount)

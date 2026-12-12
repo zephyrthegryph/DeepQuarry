@@ -4,7 +4,7 @@
 //   SSradio.remove_object(device, old_frequency)           take a device off a frequency
 //   SSradio.return_frequency(frequency)                    the frequency datum (made when missing)
 
-/datum/system/radio/proc/add_object(obj/device as obj, new_frequency as num, radio_filter = null as text|null)
+/datum/system/radio/proc/add_object(obj/device as obj, new_frequency as num, radio_filter = null as text|null) as /datum/radio_frequency
 	var/f_text = num2text(new_frequency)
 	var/datum/radio_frequency/frequency = frequencies[f_text]
 
@@ -50,7 +50,7 @@
 
 	return 1
 
-/datum/system/radio/proc/return_frequency(new_frequency as num)
+/datum/system/radio/proc/return_frequency(new_frequency as num) as /datum/radio_frequency
 	var/f_text = num2text(new_frequency)
 	var/datum/radio_frequency/frequency = frequencies[f_text]
 

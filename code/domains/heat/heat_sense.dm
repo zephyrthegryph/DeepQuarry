@@ -55,15 +55,14 @@ CAPABILITIES(/datum/sense_sub/heat)
 
 /// Senses `target`'s temperature against the increasing `levels` (`stricts`: parallel to them, TRUE for a level counted only once the temperature is
 /// past it): `owner`'s `handler` runs as x(band, was) when the band changes. Returns the subscription (null when `keep_body` could not give the target a body).
-/proc/sense_heat(datum/owner, handler, atom/target, list/levels, list/stricts, hysteresis = -1, keep_body = TRUE, sub_type = /datum/sense_sub/heat)
-	RETURN_TYPE(/datum/sense_sub/heat)
+/proc/sense_heat(datum/owner, handler, atom/target, list/levels, list/stricts, hysteresis = -1 as num, keep_body = TRUE as num, sub_type = /datum/sense_sub/heat) as /datum/sense_sub/heat
+	PROC_SLOT(handler)
 	if(!stricts)
 		stricts = list()
 		for(var/level in levels)
 			stricts += FALSE
-	var/datum/sense_sub/heat/sub = new sub_type
+	var/datum/sense_sub/heat/sub = new sub_type(handler)
 	rel_set(sub, nameof(sub.owner), owner)
-	sub.handler = handler
 	sub.hysteresis = hysteresis
 	sub.keep_body = keep_body
 	sub.levels = levels.Copy()

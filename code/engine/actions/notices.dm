@@ -48,8 +48,7 @@ GLOBAL_LIST_EMPTY(notice_late_queue)
 GLOBAL_VAR_INIT(notice_draining_late, FALSE)
 
 /// A pooled notice of `type`. Give it to notice_publish(), which releases it once delivered.
-/proc/notice_take(type)
-	RETURN_TYPE(/datum/notice)
+/proc/notice_take(type) as /datum/notice
 	var/datum/notice/N = take(type)
 	GLOB.notice_taken++
 	return N
@@ -120,7 +119,13 @@ GLOBAL_LIST_EMPTY(notice_unheard)
 	GLOB.notice_wanted_calls++
 #if defined(UNIT_TESTS)
 	if(GLOB.notice_wanted_trace)
-		GLOB.notice_wanted_trace["[notice_type] on [E?.type]"]++
+		// With the asker's frames (the step-cost test asks who asks on a step).
+		var/askers = ""
+		var/n = 0
+		for(var/callee/frame = caller; frame && n < 3; frame = frame.caller)
+			askers += " <- [frame.proc]"
+			n++
+		GLOB.notice_wanted_trace["[notice_type] on [E?.type][askers]"]++
 #endif
 	// Nothing of E's type hears it and E has no listener of its own (activation hooks and observed notice types live on E.rx): no table walk. Most publishes
 	// are of this kind, the "created" notice every atom sends its location at init among them (504 k at a full-map boot, heard by nothing).
@@ -245,7 +250,7 @@ GLOBAL_LIST_EMPTY(notice_unheard)
 /// depth zero; the on_change hooks that were marked run.
 /// Both drains share the simulation lane's budget (GLOB.stat_tick_spent) and carry what does not fit to the next drain point. `fresh` starts the budget
 /// whole (a direct call); the kernel's drain point passes FALSE.
-/proc/act_drain_point(fresh = TRUE)
+/proc/act_drain_point(fresh = TRUE as num)
 	if(fresh)
 		GLOB.stat_tick_spent = 0
 	// Bracketed under the stat drain's own names so the tick ledger says which part of a drain point the bookkeeping is.
@@ -294,7 +299,7 @@ GLOBAL_LIST_EMPTY(notice_unheard)
 		if(length(GLOB.act_chain) > chain_len)
 			GLOB.act_chain.len = chain_len
 
-/proc/notice_drain_late(fresh = TRUE)
+/proc/notice_drain_late(fresh = TRUE as num)
 	if(fresh)
 		GLOB.stat_tick_spent = 0
 	GLOB.notice_draining_late = TRUE

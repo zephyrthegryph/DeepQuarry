@@ -153,7 +153,7 @@ CAPABILITIES(/obj/machinery/vending)
 	section(window, "The vendor's window and the buttons in it")
 	interface("Vending")
 	ui_shape(chargesMoney = bool(), products = list_of(row()), coin = any, actively_vending = schema_text(), panel = bool(), speaker = bool(), guestNotice = schema_text(), userMoney = num(), user = any)
-	extend("ui_open", when(PROC_REF(bare_touch)), needs(req_on_authority(AUTH_PHYSICAL), req_operable()), then(PROC_REF(shock_guard), early = TRUE), then(PROC_REF(open_wires_beside_the_window)))
+	extend("ui_open", when_proc(PROC_REF(bare_touch)), needs(req_on_authority(AUTH_PHYSICAL), req_operable()), then(PROC_REF(shock_guard), early = TRUE), then(PROC_REF(open_wires_beside_the_window)))
 	extend(TAG_UI, needs(req_operable(), req(PROC_REF(customer_capable))))
 	op("vend", ui_act(arg("vend")),
 		needs(
@@ -165,7 +165,7 @@ CAPABILITIES(/obj/machinery/vending)
 			req(PROC_REF(vend_coin_ready)),
 			with_reason(any_of(req(PROC_REF(vend_is_free)), req_actor_kind(/mob/living/silicon, not = TRUE)), MSG(vending/lawed)),
 			req(PROC_REF(vend_payment_refusal))),
-		asks(/datum/prompt/number, fields = list("question" = "Enter pin code"), when = PROC_REF(pin_wanted)),
+		asks(/datum/prompt/number, fields = list("question" = "Enter pin code"), when_proc = PROC_REF(pin_wanted)),
 		costs(RES_CREDITS, PROC_REF(vend_price)),
 		then(PROC_REF(vend_started)), logs(LOG_GAME))
 	on_op("vend", then(PROC_REF(vend_turned_away)), outcome = ACT_REFUSED)
@@ -179,10 +179,10 @@ CAPABILITIES(/obj/machinery/vending)
 	op("refill", item(/obj/item/refill_cartridge),
 		needs(req_closed(SPACE_PANEL), req_operable(), req(PROC_REF(refill_port)), req(PROC_REF(refill_secured)), req(PROC_REF(cartridge_fits))),
 		then(PROC_REF(refilled)), says(MSG(vending/refilled)), consumes())
-	op("stock", item(/obj/item), when(PROC_REF(stockable)), then(PROC_REF(stocked)))
-	op("open_with_item", item(/obj/item), when(PROC_REF(item_opens_window)), needs(req_operable()), opens_ui())
+	op("stock", item(/obj/item), when_proc(PROC_REF(stockable)), then(PROC_REF(stocked)))
+	op("open_with_item", item(/obj/item), when_proc(PROC_REF(item_opens_window)), needs(req_operable()), opens_ui())
 	extend("open_with_item", then(PROC_REF(shock_guard), early = TRUE), then(PROC_REF(open_wires_beside_the_window)))
-	op("check_logs", hand(), when(nameof(has_logs)), when(PROC_REF(bare_touch)), label("Check vending logs"),
+	op("check_logs", hand(), when(nameof(has_logs)), when_proc(PROC_REF(bare_touch)), label("Check vending logs"),
 		needs(req(PROC_REF(log_access_ok))), then(PROC_REF(check_logs_op)))
 
 /obj/machinery/vending/proc/prepare_vendor_inventory()
@@ -612,7 +612,7 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 	return allowed(user) || emag_emagged(src) || !scan_id
 
 /// The product list entry the window key names, or null for a key that is not a listed product.
-/obj/machinery/vending/proc/vend_record_of(key)
+/obj/machinery/vending/proc/vend_record_of(key) as /datum/stored_item/vending_product
 	var/number = ui_number(key, round_to = 1)
 	if(isnull(number) || number < 1 || number > length(product_records))
 		return null

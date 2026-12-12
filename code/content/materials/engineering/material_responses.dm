@@ -39,7 +39,7 @@
 /datum/material_response
 	/// The item this state belongs to.
 	var/obj/item/parent
-	var/material_id
+	var/material_id as text|null
 	var/electrical_form = FALSE as num
 	var/medical_form = FALSE as num
 	var/armor_form = FALSE as num

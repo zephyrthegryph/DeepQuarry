@@ -31,8 +31,8 @@
 
 /// Secondary tool use reaches the declared ops pinned to the right-click gesture.
 CAPABILITIES(/atom/movable/unit_test_interaction_target)
-	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), when(PROC_REF(crowbar_answers)), needs(req(PROC_REF(crowbar_refusal))), then(PROC_REF(crowbar_used)))
-	op("use_wrench", tool(TOOL_WRENCH), wait(0), when(PROC_REF(wrench_answers)), then(PROC_REF(wrench_used)))
+	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), when_proc(PROC_REF(crowbar_answers)), needs(req(PROC_REF(crowbar_refusal))), then(PROC_REF(crowbar_used)))
+	op("use_wrench", tool(TOOL_WRENCH), wait(0), when_proc(PROC_REF(wrench_answers)), then(PROC_REF(wrench_used)))
 	op("unit_test_secondary_wrench", tool(TOOL_WRENCH), gesture(GESTURE_RIGHT), wait(0), label("Test secondary wrench"), then(PROC_REF(note_secondary_wrench)))
 
 /atom/movable/unit_test_interaction_target/proc/note_secondary_wrench(datum/act/op/A)

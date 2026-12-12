@@ -34,7 +34,7 @@ CAPABILITIES(/obj/machinery/beehive)
 	op("beehive_scan", item(/obj/item/analyzer/plant_analyzer), priority(OP_PRIORITY_DEFAULT - 1), label("Scan"), then(PROC_REF(interaction_beehive_scan)))
 	// A closed hive is not harvested (the click goes on); an open one gives a frame every 3 seconds while it holds a filled one.
 	op("beehive_harvest", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Harvest honeycombs"), when(req(PROC_REF(hive_open))), starts(PROC_REF(harvest_started)),
-		begins(MSG(beehive/harvesting)), wait(3 SECONDS, repeats = PROC_REF(harvest_more), after_step = PROC_REF(harvest_frame)), then(PROC_REF(harvest_finished)))
+		begins(MSG(beehive/harvesting)), wait(3 SECONDS, repeats = proc_value(PROC_REF(harvest_more)), after_step = PROC_REF(harvest_frame)), then(PROC_REF(harvest_finished)))
 
 /obj/machinery/beehive/draw(datum/look/look)
 	..()

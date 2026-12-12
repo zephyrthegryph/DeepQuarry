@@ -34,7 +34,7 @@ GLOBAL_VAR_INIT(stat_deferred_targets, 0)
 /// The slots of the targets that have queued settles (rec.pending); a slot whose rows a read already settled is skipped when the frame closes.
 GLOBAL_LIST_EMPTY(stat_pending_slots)
 GLOBAL_LIST_EMPTY(stat_read_compute_by) // BENCHMARK builds: "type:stat" -> uncached read computes
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// "stat id on holder type" -> reads while a test traces them (the step-cost test); null: off.
 GLOBAL_LIST(stat_value_trace)
 #endif
@@ -50,7 +50,7 @@ PROC_SUMMARY(/proc/stat_call) // vars[] / call() dispatcher: the walk cannot ent
 	var/datum/outer = ctx.holder
 	ctx.holder = holder
 	try
-		. = call(holder, proc_name)(ctx)
+		. = call_named(holder, proc_name, ctx)
 	catch(var/exception/fault)
 		ctx.holder = outer
 		throw fault
@@ -63,7 +63,13 @@ PROC_SUMMARY(/proc/stat_value) // vars[] / call() dispatcher: the walk cannot en
 	GLOB.stat_value_reads++
 #if defined(UNIT_TESTS)
 	if(GLOB.stat_value_trace)
-		GLOB.stat_value_trace["[stat_id] on [E?.type]"]++
+		// With the reader's frames (the step-cost test asks who reads a composed stat on a step).
+		var/readers = ""
+		var/n = 0
+		for(var/callee/frame = caller; frame && n < 4; frame = frame.caller)
+			readers += " <- [frame.proc]"
+			n++
+		GLOB.stat_value_trace["[stat_id] on [E?.type][readers]"]++
 #endif
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	if(!def)
@@ -363,7 +369,7 @@ PROC_SUMMARY(/proc/stat_compute) // vars[] / call() dispatcher: the walk cannot 
 			if(CG_PROC)
 				// A holder proc under the context the caller shares: the pure call, without the evaluator's form tests and its two scans of the vars.
 				if(ctx && !GLOB.op_menu_read_frame)
-					if(QDELETED(E) || !op_pure_call(E, cond, ctx))
+					if(QDELETED(E) || !op_pure_call(E, cond[2], ctx))
 						return FALSE
 				else if(!condition_holds(E, cond, ctx))
 					return FALSE
@@ -393,7 +399,7 @@ PROC_SUMMARY(/proc/stat_contrib_value) // vars[] / call() dispatcher: the walk c
 
 /// Recomputes one stat on E and writes it when it changed. TRUE when it changed.
 PROC_SUMMARY(/proc/stat_recompute) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/stat_recompute(datum/E, datum/stat_def/def, silent = FALSE, datum/stat_type_info/I = null)
+/proc/stat_recompute(datum/E, datum/stat_def/def, silent = FALSE as num, datum/stat_type_info/I = null)
 	if(isnull(I))
 		I = stat_type_of(E)
 	var/datum/stat_record/rec = E.rx?.stats
@@ -430,6 +436,9 @@ PROC_SUMMARY(/proc/stat_recompute) // vars[] / call() dispatcher: the walk canno
 		GLOB.stat_writing = outer_writing
 	else
 		op_changed(E)
+		// A stat with no var is published by its key, not through state_changed(): a cached Menu row that read it (a when(req_is(STAT_X))) is stale.
+		op_menu_key_changed(E, def.name)
+		op_menu_key_changed(E, def.stat_key)
 		if(READERS(E, def.stat_key))
 			publish_change(E, def.stat_key)
 	// A status started or ended: its holder's hooks and presentation follow at once (code/library/mob/statuses.dm).
@@ -1054,7 +1063,7 @@ PROC_SUMMARY(/proc/stat_factors_arg) // vars[] / call() dispatcher: the walk can
 /// Places (or updates) an untimed keyed row without the hold() checks: the contribution engine's own writes. Settles the stat inline.
 /// `fresh`: the caller knows `source` holds no row of this stat and key on `target` (a contribution that never held one there): the row is added without
 /// the find, which scans every row of the stat the target holds (an area holds one per machine, so a map load's power joins were quadratic per area).
-/proc/stat_row_set(datum/target, datum/stat_def/def, source, value, priority, key, fresh = FALSE)
+/proc/stat_row_set(datum/target, datum/stat_def/def, source, value, priority, key, fresh = FALSE as num)
 	var/datum/stat_record/rec = stat_record_of(target)
 	BOOT_PHASE_BEGIN(bp_find)
 	var/list/row = fresh ? null : stat_hold_find(rec, def.id, source, key)
@@ -1157,7 +1166,7 @@ PROC_SUMMARY(/proc/stat_factors_arg) // vars[] / call() dispatcher: the walk can
 /// Rows of the marked drain whose recompute threw (each reported; the drain went on).
 GLOBAL_VAR_INIT(stat_drain_faults, 0)
 
-/proc/stat_drain_marked(lane = LANE_SIMULATION, fresh = TRUE)
+/proc/stat_drain_marked(lane = LANE_SIMULATION, fresh = TRUE as num)
 	. = 0
 	var/budget = stat_lane_budget(lane)
 	var/spent = fresh ? 0 : GLOB.stat_tick_spent
@@ -1229,7 +1238,7 @@ GLOBAL_VAR_INIT(stat_marked_sorted, 0)
 
 /// The batch in rank order (the entity's own type's rank of the stat), first marked first among equals. Its first `sorted` rows are already in that
 /// order (a spilled drain's rest): only the rows after them are sorted, and the two runs merged, so a backlog is not sorted again at every drain point.
-/proc/stat_sort_marked(list/batch, sorted = 0)
+/proc/stat_sort_marked(list/batch, sorted = 0 as num)
 	if(sorted >= length(batch))
 		return batch
 	var/list/tail = sorted ? batch.Copy(sorted + 1) : batch
@@ -1462,7 +1471,7 @@ GLOBAL_LIST_EMPTY(stat_template_census_rows)
 GLOBAL_LIST_EMPTY(stat_templates)
 /// Instances whose init computes a template served.
 GLOBAL_VAR_INIT(stat_templates_served, 0)
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// type -> how many of its instances computed both ways (the parity check).
 GLOBAL_LIST_EMPTY(stat_template_checked)
 #endif

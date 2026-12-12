@@ -170,7 +170,7 @@
 		A.release()
 
 // Evaluate an already-compiled slot plan without changing holder overrides or publishing.
-/proc/acceptance_plan_query(datum/entry/part/acceptance_plan/P, datum/declarer, channel, datum/destination, atom/movable/candidate, mob/wearer = null, mob/mover = null, slot_id = null, reads_only = FALSE)
+/proc/acceptance_plan_query(datum/entry/part/acceptance_plan/P, datum/declarer, channel, datum/destination, atom/movable/candidate, mob/wearer = null, mob/mover = null, slot_id = null, reads_only = FALSE as num)
 	var/datum/act/op/acceptance/A
 	var/previous_pure_depth = GLOB.op_pure_depth
 	try

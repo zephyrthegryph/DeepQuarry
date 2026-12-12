@@ -7,7 +7,7 @@
  * up with `L.get_trait_state(/datum/trait_state/x)` (matches subtypes) and remove it with
  * `L.remove_trait_state(/datum/trait_state/x)` or `qdel()`.
  *
- * A state that needs to tick each Life() cycle declares its step in `life_steps()` (usually
+ * A state that needs to tick each Life() cycle declares its step in its `seq_steps(seq)` for /datum/sequence/life (usually
  * `seq_step(PROC_REF(life_tick), key = "life_trait_<name>", after = ...)`): it joins the mob's Life table
  * while the state is attached (seq_extra_add()) and runs as a contributed step, life_tick(mob, frame).
  */
@@ -34,7 +34,7 @@ CAPABILITIES(/datum/trait_state)
 /// Called when the state joins its mob (was RegisterWithParent). Hook events here.
 /datum/trait_state/proc/attach()
 	SHOULD_CALL_PARENT(TRUE)
-	if(length(life_steps()))
+	if(length(seq_steps(sequence_def(/datum/sequence/life))))
 		seq_extra_add(owner, /datum/sequence/life, src)
 
 /// Called when the state leaves its mob (was UnregisterFromParent). Undo attach().
@@ -44,11 +44,7 @@ CAPABILITIES(/datum/trait_state)
 	if(owner)
 		seq_extra_remove(owner, /datum/sequence/life, src)
 
-/// The Life steps this state contributes while attached (seq_step()s); none by default.
-/datum/trait_state/proc/life_steps()
-	return null
-
-/// One Life() cycle, when the state's life_steps() declares it as its step.
+/// One Life() cycle, when the state's seq_steps() declares it as its step.
 /datum/trait_state/proc/life_tick()
 	return
 
@@ -63,8 +59,7 @@ CAPABILITIES(/datum/trait_state)
 /mob/living/var/list/trait_states
 
 /// First trait state of `state_type` (or a subtype) this mob holds, or null.
-/mob/living/proc/get_trait_state(state_type)
-	RETURN_TYPE(/datum/trait_state)
+/mob/living/proc/get_trait_state(state_type) as /datum/trait_state
 	for(var/datum/trait_state/S as anything in trait_states)
 		if(istype(S, state_type))
 			return S
@@ -73,8 +68,7 @@ CAPABILITIES(/datum/trait_state)
 /// Adds a trait state of `state_type`, passing any extra args to its setup(). Returns the new
 /// state, the existing one when the mob already holds one of its unique type, or null when the
 /// state refused this mob.
-/mob/living/proc/add_trait_state(state_type, ...)
-	RETURN_TYPE(/datum/trait_state)
+/mob/living/proc/add_trait_state(state_type, ...) as /datum/trait_state
 	if(!ispath(state_type, /datum/trait_state))
 		CRASH("add_trait_state: [state_type] is not a /datum/trait_state")
 	var/datum/trait_state/proto = state_type

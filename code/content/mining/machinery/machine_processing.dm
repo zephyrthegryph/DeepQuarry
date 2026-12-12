@@ -40,7 +40,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 	ui_shape(showAllOres = bool(), unclaimedPoints = num(), has_id = bool(), id = nullable(row(name = schema_text(), points = num())), ores = list_of(row(ore = schema_text(), name = schema_text(), amount = num(), processing = int(0, 3))), power = bool(), speed = bool())
 	without("ui_open")
 	op("toggleSmelting", ui_act("toggleSmelting", arg("ore", schema_text(4096)), arg("set", int(0, 3))),
-		asks(/datum/prompt/choice/ore_processing_setting, fields = list("question" = computed(PROC_REF(ore_setting_question)), "title" = "Process Setting", "choices" = list("Smelting", "Compressing", "Alloying", "Nothing")), step = "setting", when = PROC_REF(ore_setting_unnamed)),
+		asks(/datum/prompt/choice/ore_processing_setting, fields = list("question" = computed(PROC_REF(ore_setting_question)), "title" = "Process Setting", "choices" = list("Smelting", "Compressing", "Alloying", "Nothing")), step = "setting", when_proc = PROC_REF(ore_setting_unnamed)),
 		then(PROC_REF(ui_act_togglesmelting)))
 	op("logoff", ui_act("logoff"), then(PROC_REF(ui_act_logoff)))
 	op("claim", ui_act("claim"), then(PROC_REF(ui_act_claim)))

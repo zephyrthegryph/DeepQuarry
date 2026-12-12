@@ -51,7 +51,7 @@ CAPABILITY_DEF(robotic_eyes, CAP_ROBOTIC_EYES, key = NONE)
 	var/obj/item/organ/internal/eyes/E = organ_in(O_EYES)
 	return istype(E) ? E.eye_rgb() : rgb(0, 0, 0)
 
-/mob/living/carbon/human/proc/ability_change_eye_color(datum/act/op/A)
+/mob/living/carbon/human/proc/ability_change_eye_color(datum/act/op/A) as num
 	var/obj/item/organ/internal/eyes/E = organ_in(O_EYES)
 	var/new_color = A.step_value("color")
 	if(!istype(E) || !new_color)
@@ -144,7 +144,7 @@ CAPABILITY_DEF(robotic_eyes, CAP_ROBOTIC_EYES, key = NONE)
 /obj/item/organ/internal/eyes/proc/get_total_protection(flash_protection = FLASH_PROTECTION_NONE)
 	return (flash_protection + innate_flash_protection)
 
-/obj/item/organ/internal/eyes/proc/additional_flash_effects(intensity)
+/obj/item/organ/internal/eyes/proc/additional_flash_effects(intensity) as num
 	return -1
 
 /// Robotic eyes blur their owner's sight on a pulse.

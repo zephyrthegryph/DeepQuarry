@@ -10,8 +10,7 @@
  * Returns the instance of the created effected, if successful.
  * Returns 'null' if unsuccessful.
  */
-/mob/living/proc/apply_status_effect(datum/status_effect/new_effect, ...)
-	RETURN_TYPE(/datum/status_effect)
+/mob/living/proc/apply_status_effect(datum/status_effect/new_effect, ...) as /datum/status_effect
 
 	// The arguments we pass to the start effect. The 1st argument is this mob.
 	var/list/arguments = args.Copy()
@@ -85,8 +84,7 @@
 	return null
 
 ///Gets every status effect of an ID and returns all of them in a list, rather than the individual 'has_status_effect'
-/mob/living/proc/get_all_status_effect_of_id(datum/status_effect/checked_effect)
-	RETURN_TYPE(/list/datum/status_effect)
+/mob/living/proc/get_all_status_effect_of_id(datum/status_effect/checked_effect) as /list
 
 	var/list/all_effects_of_type = list()
 	for(var/datum/status_effect/present_effect as anything in status_effects)

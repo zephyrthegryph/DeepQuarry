@@ -329,7 +329,7 @@ CAPABILITIES(/obj/item/book/tome)
 	configure(movable_motion(throw_range = 5, throw_speed = 1))
 	setup(PROC_REF(learn_cultwords))
 	op("tome", in_hand(), label("Read"),
-		asks(/datum/prompt/choice, fields = list("title" = "Tome", "question" = "You open the tome", "buttons" = TRUE, "choices" = list("Read it", "Scribe a rune", "Cancel"), "ask_flags" = ASK_HELD | ASK_CAPABLE, "timeout" = 0), step = "menu", when = PROC_REF(tome_menu_ready)),
+		asks(/datum/prompt/choice, fields = list("title" = "Tome", "question" = "You open the tome", "buttons" = TRUE, "choices" = list("Read it", "Scribe a rune", "Cancel"), "ask_flags" = ASK_HELD | ASK_CAPABLE, "timeout" = 0), step = "menu", when_proc = PROC_REF(tome_menu_ready)),
 		then(PROC_REF(interaction_tome)))
 	// The five seconds of drawing a rune (begin_drawing).
 	op("scribe", ai(), takes("english", "chosen_rune", "destination"), wait(5 SECONDS), then(PROC_REF(rune_drawn)))
@@ -499,8 +499,8 @@ CAPABILITIES(/obj/item/book/tome/imbued)
 	// An imbued tome only scribes: its use-in-hand is the rune picker, not the tome's reading menu (both took in_hand at one tier).
 	without("tome")
 	op("imbued", in_hand(), label("Scribe a rune"),
-		asks(/datum/prompt/choice/imbued_rune/pick, fields = list("question" = "Choose a rune to scribe", "choices" = computed(PROC_REF(imbued_rune_choices))), step = "rune", when = PROC_REF(imbued_askable)),
-		asks(/datum/prompt/choice/imbued_rune, fields = list("question" = "Select the last rune", "choices" = list("ire", "ego", "nahlizet", "certum", "veri", "jatkaa", "balaq", "mgar", "karazet", "geeri")), step = "beacon", when = PROC_REF(imbued_needs_beacon)),
+		asks(/datum/prompt/choice/imbued_rune/pick, fields = list("question" = "Choose a rune to scribe", "choices" = computed(PROC_REF(imbued_rune_choices))), step = "rune", when_proc = PROC_REF(imbued_askable)),
+		asks(/datum/prompt/choice/imbued_rune, fields = list("question" = "Select the last rune", "choices" = list("ire", "ego", "nahlizet", "certum", "veri", "jatkaa", "balaq", "mgar", "karazet", "geeri")), step = "beacon", when_proc = PROC_REF(imbued_needs_beacon)),
 		then(PROC_REF(interaction_imbued)))
 
 GLOBAL_LIST_INIT(imbued_rune_choices, list("teleport", "itemport", "tome", "armor", "convert", "tear in reality", "emp", "drain", "seer", "raise", "obscure", "reveal", "astral journey", "manifest", "imbue talisman", "sacrifice", "wall", "freedom", "cultsummon", "deafen", "blind", "bloodboil", "communicate", "stun"))

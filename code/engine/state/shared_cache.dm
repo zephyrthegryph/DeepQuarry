@@ -23,7 +23,8 @@ SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 /datum/shared_cache
 	/// The declared name (the store is the global `_scs_<name>`).
 	var/name
-	/// Proc path called on a miss.
+	/// Proc path called on a miss: a proc-ref slot field, set only from New()'s slot (the proc_slots lint), so no guard. Null for a cache
+	/// its owner fills itself through recall() and keep() (type_lists): such a cache has no CACHED() lookup.
 	var/builder
 	/// The SC_* policy list (null: SC_NEVER).
 	var/list/policy
@@ -49,9 +50,10 @@ SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 	/// entries (invalidate(), and a bounded cache's generation turn), so it stays bounded too.
 	var/list/interned
 
-/datum/shared_cache/New(name, builder, policy, max_entries, flags)
+/datum/shared_cache/New(name, build_proc, list/policy, max_entries as num, flags as num)
+	PROC_SLOT(build_proc)
 	src.name = name
-	src.builder = builder
+	builder = build_proc
 	src.policy = policy
 	src.max_entries = max_entries
 	src.flags = flags
@@ -83,23 +85,38 @@ SHARED_CACHE_GLOBAL(shared_cache_uid_counter = 0)
 /// Builds and stores the value for `key`. Extra arguments go to the builder instead of the key.
 PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /datum/shared_cache/proc/miss(key, ...)
+	if(!builder)
+		CRASH("shared cache [name]: declared without a builder (filled by its owner through recall() and keep()), so it has no CACHED() lookup")
+	var/list/known = recall(key)
+	if(known)
+		return known[1]
+	BOOT_PHASE_BEGIN(bp_build)
+	var/value = (length(args) > 1) ? PLANNED_CALL_GLOBAL(builder)(arglist(args.Copy(2))) : PLANNED_CALL_GLOBAL(builder)(key)
+	BOOT_PHASE_END(bp_build, "shared_cache build: [name]", null)
+	return keep(key, value)
+
+/// A miss's first half: counts the miss and answers what the cache holds without building (a falsy value, the old generation's):
+/// list(value), or null when the value must be built and handed to keep(). A caller that builds the value itself (type_list(), whose
+/// builder is a proc-ref slot that a miss's arglist() would hide) calls recall() and keep() in place of miss().
+/datum/shared_cache/proc/recall(key) as /list
 	if(!store)
 		resolve_store()
 	misses++
 	var/list/boxed = falsy?[key]
 	if(boxed)
-		return boxed[1]
+		return boxed
 	if(old)
 		var/aged = old[key]
 		if(aged)
 			old -= key
 			put(key, aged)
-			return aged
+			return list(aged)
 	if(!active)
 		activate()
-	BOOT_PHASE_BEGIN(bp_build)
-	var/value = (length(args) > 1) ? call(builder)(arglist(args.Copy(2))) : call(builder)(key)
-	BOOT_PHASE_END(bp_build, "shared_cache build: [name]", null)
+	return null
+
+/// A miss's second half: stores the value built for `key` (a falsy one boxed, an SC_INTERN list interned) and returns what is stored.
+/datum/shared_cache/proc/keep(key, value)
 	builds++
 	if(!value)
 		LAZYSET(falsy, key, list(value))
@@ -129,12 +146,14 @@ PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the w
 		resolve_store()
 	if(!isnum(index) || index < 1 || index != round(index))
 		CRASH("shared cache [name]: CACHED_INT key must be a positive integer, got [index]")
+	if(!builder)
+		CRASH("shared cache [name]: declared without a builder (filled by its owner through recall() and keep()), so it has no CACHED_INT() lookup")
 	misses++
 	if(index <= length(store) && !isnull(store[index]))
 		return store[index]
 	if(!active)
 		activate()
-	var/value = call(builder)(index)
+	var/value = PLANNED_CALL_GLOBAL(builder)(index)
 	builds++
 	if(index > length(store))
 		store.len = index
@@ -160,7 +179,7 @@ PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the w
 	snapshots = null
 #endif
 
-/datum/shared_cache/proc/entry_count()
+/datum/shared_cache/proc/entry_count() as num
 	return length(store) + length(old) + length(falsy)
 
 /// Hits, or null when this build doesn't count them (release without -DSHARED_CACHE_STATS).
@@ -173,7 +192,7 @@ PROC_SUMMARY(/datum/shared_cache/proc/miss) // vars[] / call() dispatcher: the w
 #endif
 
 /// Rough bytes: 24 per entry plus the contents of up to 64 sampled values, scaled.
-/datum/shared_cache/proc/approx_bytes()
+/datum/shared_cache/proc/approx_bytes() as num
 	if(!store)
 		resolve_store()
 	var/n = entry_count()

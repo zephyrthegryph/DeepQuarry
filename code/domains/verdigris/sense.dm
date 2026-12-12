@@ -40,9 +40,12 @@ CAPABILITY_TYPE(sensed, CAP_SENSED, /datum/capability/lib/sensed, key = id, id =
 	var/list/armed_stricts
 	/// The band the owner is told it is in.
 	var/band = 0 as num
-	/// Who hears the band (a plain reference, cleared when it dies) and the proc of it that runs, x(band, was).
+	/// Who hears the band (a plain reference, cleared when it dies) and, for a made one, the proc of it that runs, x(band, was) (sense_gas()'s
+	/// and sense_heat()'s proc-ref slot). A declared one runs its declaration's `changed` (declared, below).
 	var/datum/owner
 	var/handler
+	/// TRUE for a declared sensed()'s subscription: its owner's declaration `id` hears the band.
+	var/declared = FALSE as num
 	/// The distance back past a level the value must travel to leave it (-1: the channel's).
 	var/hysteresis = -1 as num
 	/// A declared sensing: its id on the owner. A made one (sense_gas()): the mixture and the channel read.
@@ -54,6 +57,12 @@ CAPABILITY_TYPE(sensed, CAP_SENSED, /datum/capability/lib/sensed, key = id, id =
 CAPABILITIES(/datum/sense_sub)
 	ref_one(nameof(owner), /datum)
 	ref_one(nameof(gas), /datum/gas_mixture, weak = TRUE)
+
+/// `handler` is a made subscription's proc of its owner (a proc-ref slot; null for a declared one).
+/datum/sense_sub/New(handler)
+	PROC_SLOT(handler)
+	..()
+	src.handler = handler
 
 /datum/sense_sub/on_destroy(force)
 	SSsense.forget(src)
@@ -88,10 +97,13 @@ CAPABILITIES(/datum/sense_sub)
 			SSsense.forget(sub)
 
 /// The subscription of `holder`'s declaration `def`, or null while that sensing has never had anything to arm.
-/proc/sensed_sub(datum/holder, datum/capability/lib/sensed/def)
-	RETURN_TYPE(/datum/sense_sub)
+/proc/sensed_sub(datum/holder, datum/capability/lib/sensed/def) as /datum/sense_sub
 	var/datum/sense_sub/sub = capability_data(holder)?[SENSED_DATA_KEY(def.id)]
 	return istype(sub) ? sub : null
+
+/// The holder's band changed: its declaration's `changed` runs as x(band, was).
+/datum/capability/lib/sensed/proc/heard(atom/holder, band, was)
+	holder_call(holder, changed, list(band, was)) // `changed`: a callback field
 
 /// What `def` senses on `holder` now, as list(watch code, cell, channel, value), or null when there is nothing to sense (no mixture, a SMES not yet in Rust).
 /datum/capability/lib/sensed/proc/target_of(atom/holder)
@@ -109,8 +121,8 @@ CAPABILITIES(/datum/sense_sub)
 /// The levels `def` senses on `holder` now and which of them count only once the value is past them: list(levels, stricts).
 /datum/capability/lib/sensed/proc/limits_of(atom/holder)
 	if(limits_from)
-		return call(holder, limits_from)(reading)
-	var/list/levels = bands_from ? call(holder, bands_from)(reading) : bands
+		return call_named(holder, limits_from, reading)
+	var/list/levels = bands_from ? call_named(holder, bands_from, reading) : bands
 	var/list/stricts = list()
 	for(var/level in levels)
 		stricts += strict ? TRUE : FALSE
@@ -145,7 +157,7 @@ CAPABILITIES(/datum/sense_sub)
 		sub = new
 		LAZYSET(capability_runtime(holder).data, SENSED_DATA_KEY(def.id), sub)
 		rel_set(sub, nameof(sub.owner), holder)
-		sub.handler = def.changed
+		sub.declared = TRUE
 		sub.id = def.id
 		sub.reading = def.reading
 		sub.hysteresis = def.hysteresis
@@ -179,11 +191,10 @@ CAPABILITIES(/datum/sense_sub)
 /// Senses channel `reading` of `mixture` against the increasing `levels` (`stricts`: a list parallel to them, TRUE for a level counted only once the value is
 /// past it): `owner`'s `handler` runs as x(band, was) when the band changes. The subscription is the caller's to hold (owns_many) and to qdel; it follows
 /// the mixture when the turfs register, and is told the band it is in only when that is not the band read here.
-/proc/sense_gas(datum/owner, handler, datum/gas_mixture/mixture, reading, list/levels, list/stricts, hysteresis = -1)
-	RETURN_TYPE(/datum/sense_sub)
-	var/datum/sense_sub/sub = new
+/proc/sense_gas(datum/owner, handler, datum/gas_mixture/mixture, reading, list/levels, list/stricts, hysteresis = -1 as num) as /datum/sense_sub
+	PROC_SLOT(handler)
+	var/datum/sense_sub/sub = new(handler)
 	rel_set(sub, nameof(sub.owner), owner)
-	sub.handler = handler
 	sub.reading = reading
 	sub.hysteresis = hysteresis
 	rel_set(sub, nameof(sub.gas), mixture)
@@ -227,13 +238,13 @@ SYSTEM_DEF(sense)
 
 /datum/system/sense/reactions()
 	. = ..()
-	. += every(1, PROC_REF(flush), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1, PROC_REF(flush), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/sense/proc/key_text(key)
+/datum/system/sense/proc/key_text(key) as text
 	return num2text(key, 12)
 
 /// Subscribers alive.
-/datum/system/sense/proc/live_count()
+/datum/system/sense/proc/live_count() as num
 	return length(subs)
 
 /// Registers (or replaces) `sub`'s levels on `cell`.
@@ -322,7 +333,7 @@ SYSTEM_DEF(sense)
 	return STEP_PARK
 
 /// Rust reported subscriber `key` in `band` (it was in `was`): its owner's handler runs.
-/datum/system/sense/proc/heard(key, band, was)
+/datum/system/sense/proc/heard(key, band as num, was)
 	records_heard++
 	var/datum/sense_sub/sub = handle_get(subs[key_text(key)])
 	var/datum/target = sub?.owner
@@ -330,6 +341,10 @@ SYSTEM_DEF(sense)
 		return
 	sub.band = band
 	handled++
-	holder_call(target, sub.handler, list(band, was))
+	if(sub.declared)
+		var/datum/capability/lib/sensed/def = cap_of(target, CAP_SENSED, sub.id)
+		def?.heard(target, band, was)
+	else
+		holder_call(target, sub.handler, list(band, was))
 
 #undef SENSED_DATA_KEY

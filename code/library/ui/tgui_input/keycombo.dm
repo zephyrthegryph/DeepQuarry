@@ -22,7 +22,7 @@
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 
-/datum/tgui_input_keycombo/New(mob/user, message, title, default, timeout, ui_state)
+/datum/tgui_input_keycombo/New(mob/user, message, title, default, timeout, datum/tgui_state/ui_state)
 	src.default = default
 	src.message = message
 	src.title = title

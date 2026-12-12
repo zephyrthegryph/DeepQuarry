@@ -70,7 +70,7 @@ CAPABILITIES(/datum/system/supply)
 /// The cargo market and department payroll (was SSsupply, 20 s).
 /datum/system/supply/reactions()
 	. = ..()
-	. += every(20 SECONDS, PROC_REF(supply_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(20 SECONDS, PROC_REF(supply_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/supply/initialize()
 	initialized = TRUE

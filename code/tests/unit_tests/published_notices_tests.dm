@@ -21,7 +21,7 @@
 /datum/published_listener/proc/heard_turf_change(datum/act/notice/A)
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/turf_change/event = A
-	event.post_change_callbacks += list(list(src, TYPE_PROC_REF(/datum/published_listener, heard_turf_change)))
+	turf_change_then(event.post_change_callbacks, src, TYPE_PROC_REF(/datum/published_listener, heard_turf_change))
 
 /// A movable that moves tells its observers where it came from and whether it was forced.
 /datum/unit_test/notice_moved_carries_old_loc
@@ -58,7 +58,8 @@
 	TEST_ASSERT(WANTS(T, /datum/notice/turf_change), "the observer makes the notice wanted")
 	PUBLISH(T, turf_change, path = /turf/simulated/floor/plating, new_baseturfs = null, flags = NONE, post_change_callbacks = callbacks)
 	TEST_ASSERT_EQUAL(length(callbacks), 1, "the handler's row is in the list the sender passed")
-	TEST_ASSERT(callbacks[1][1] == L, "and it names the handler's owner")
+	var/datum/post_change_call/row = callbacks[1]
+	TEST_ASSERT(handle_get(row.owner_h) == L, "and it names the handler's owner")
 
 /// A robot's belly overlay fullness comes from its robot belly: a class the sleeper does not show is the chassis' own.
 /datum/unit_test/notice_robot_belly_display_fullness_passes_other_classes

@@ -6,7 +6,7 @@
 /// Can this mob come back? Returns null when it can, or the reason it can't (a short string).
 /// REVIVE_IGNORE_WINDOW skips the revival window (brain decay, brain stem, husk, vital organs);
 /// lethal injuries always refuse.
-/mob/living/proc/can_return_from_death(flags = NONE)
+/mob/living/proc/can_return_from_death(flags = NONE as num)
 	if(QDELETED(src))
 		return "deleted"
 	if(stat != DEAD)
@@ -100,7 +100,7 @@
 /// The only way a dead mob becomes alive. Returns TRUE on success, or the refusal reason (a
 /// string) from can_return_from_death(). `reason` is logged; `source` is what did it (defib,
 /// spell, admin, reagent). `flags` are REVIVE_* (code/defines/content/vital_state.dm).
-/mob/living/proc/return_from_death(reason, datum/source, flags = NONE)
+/mob/living/proc/return_from_death(reason, datum/source, flags = NONE as num)
 	// 0. A refusal has no side effects: what no healing could change is refused before any is done.
 	var/early_refusal = QDELETED(src) ? "deleted" : (stat != DEAD ? "not dead" : null)
 	if(early_refusal)

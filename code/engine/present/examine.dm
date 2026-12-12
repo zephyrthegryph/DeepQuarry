@@ -11,11 +11,12 @@
 // is converted: a type that computes text in code overrides examine_lines() as before, or declares an examine_line(PROC_REF(x)).
 
 /// examine_line(text | PROC_REF | CAP_PROC | MSG(x), when = condition): the holder's examine text gains this line while the condition holds.
-/proc/examine_line(text, when = null, list/reads = null)
+/proc/examine_line(text, when = null, list/reads = null, when_proc = null)
+	PROC_SLOT(when_proc)
 	if(isnull(text))
 		declare_report("examine_line(): give it a text, a MSG(x) or a PROC_REF")
 		return null
-	return entry_make(ENTRY_EXAMINE_LINE, null, list("text" = text, "when" = when, "reads" = reads))
+	return entry_make(ENTRY_EXAMINE_LINE, null, list("text" = text, "when" = cond_with_proc(when, when_proc), "reads" = reads))
 
 /// One present entry in play: the entry, the capability definition that brought it (or null for the type's own), the activation, the when() blocks
 /// it sits in.
@@ -51,8 +52,7 @@
 			. += R
 
 /// A context for evaluating a present row's condition or text proc: holder, capability, activation, and the examiner as the actor.
-/proc/present_context(datum/holder, datum/present_row/R, mob/examiner)
-	RETURN_TYPE(/datum/act/op)
+/proc/present_context(datum/holder, datum/present_row/R, mob/examiner) as /datum/act/op
 	var/datum/act/op/A = take(/datum/act/op)
 	A.holder = holder // ALLOW(ownership): a pooled transient: reset on release
 	A.cap = R?.def
@@ -69,8 +69,7 @@
 	return op_cond(A, R.entry.args["when"])
 
 /// The examine lines the engine adds to `holder` for `examiner`: a list of text, empty when nothing is declared.
-/proc/examine_collect(datum/holder, mob/examiner)
-	RETURN_TYPE(/list)
+/proc/examine_collect(datum/holder, mob/examiner) as /list
 	. = list()
 	if(!holder || QDELETED(holder))
 		return

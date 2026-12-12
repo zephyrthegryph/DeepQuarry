@@ -7,8 +7,7 @@
 
 STATIC_ENTRY(item_rules)
 
-/proc/item_rules(sprite_sheets_obj = null, actions_types = null, storage_cost = null, climbing_delay = null, abstract = null, digestable = null, footprint = null)
-	RETURN_TYPE(/datum/entry)
+/proc/item_rules(sprite_sheets_obj = null, actions_types = null, storage_cost = null, climbing_delay = null, abstract = null, digestable = null, footprint = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_RULES, null, list("sprite_sheets_obj" = sprite_sheets_obj, "actions_types" = actions_types, "storage_cost" = storage_cost, "climbing_delay" = climbing_delay, "abstract" = abstract, "digestable" = digestable, "footprint" = footprint))
 
 /datum/type_trait/item_rules

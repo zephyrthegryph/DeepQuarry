@@ -27,7 +27,7 @@
 CAPABILITIES(/obj/item/gun/energy/clockwork)
 	configure(movable_motion(unacidable = TRUE))
 	configure(item_worn(slots = SLOT_BACK))
-	op("recharge", ai(), claims(), starts(PROC_REF(recharge_started)), wait(5 SECONDS, repeats = PROC_REF(recharge_more), after_step = PROC_REF(recharge_cycle)), on_interrupt(PROC_REF(recharge_end)), then(PROC_REF(recharge_end)))
+	op("recharge", ai(), claims(), starts(PROC_REF(recharge_started)), wait(5 SECONDS, repeats = proc_value(PROC_REF(recharge_more)), after_step = PROC_REF(recharge_cycle)), on_interrupt(PROC_REF(recharge_end)), then(PROC_REF(recharge_end)))
 
 /obj/item/gun/energy/clockwork/unload_ammo(mob/user)
 	perform_op(user, src, "recharge", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)

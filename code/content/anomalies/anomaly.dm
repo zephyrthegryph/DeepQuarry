@@ -189,7 +189,7 @@ CAPABILITIES(/obj/item/gun/energy/anomaly)
 	anomaly_type = /obj/effect/anomaly/flux // Default
 
 CAPABILITIES(/obj/item/assembly/signaler/anomaly/choice)
-	extend("use", asks(/datum/prompt/choice, fields = list("question" = "Choose an anomaly core.", "title" = "Anomaly Core Selection", "choices" = computed(PROC_REF(core_choices)), "timeout" = 0), step = "core", when = PROC_REF(core_wanted)))
+	extend("use", asks(/datum/prompt/choice, fields = list("question" = "Choose an anomaly core.", "title" = "Anomaly Core Selection", "choices" = computed(PROC_REF(core_choices)), "timeout" = 0), step = "core", when_proc = PROC_REF(core_wanted)))
 
 /// The core is asked for only where the self-use got past the signaler's own: a core not yet picked.
 /obj/item/assembly/signaler/anomaly/choice/proc/core_wanted(datum/act/op/A)

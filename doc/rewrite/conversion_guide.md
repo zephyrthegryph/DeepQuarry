@@ -163,9 +163,9 @@ placed finished. Code that makes the thing part-built (the frame item) calls `gr
 
 | Was in `reactions()` | Is in the block |
 |---|---|
-| `. += every(t, PROC_REF(x), when = nameof(v))` handler `x(dt)` | `every(t, then(PROC_REF(x)), when = nameof(v))`, handler `x(datum/act/timer/tick)`; `1 TICK` for the per-tick work; `lane =` stays |
+| `. += work_every(t, PROC_REF(x), when = nameof(v))` handler `x(dt)` (a system's kernel work item; a holder type's periodic work is the entry form) | `every(t, then(PROC_REF(x)), when = nameof(v))`, handler `x(datum/act/timer/tick)`; `1 TICK` for the per-tick work; `lane =` stays |
 | `. += on_change(list(nameof(v)), PROC_REF(x))` handler `x(list/keys)` | `on_change(nameof(v), ANY, then(PROC_REF(x)))`, handler `x(datum/act/A)` |
-| `. += on_change(list(MOB_KEY_X, nameof(v)), PROC_REF(x), at_most = t, when = PROC_REF(g))` (keys a producer publishes) | `on_change(cond_published(MOB_KEY_X, nameof(v)), ANY, when(PROC_REF(g)), coalesce(t), then(PROC_REF(x)))`; the reads the generator finds for `x` (`reaction_reads()`) join the hook's keys; the gate runs per trigger and a gated-out holder opens no window |
+| `. += on_change(list(MOB_KEY_X, nameof(v)), PROC_REF(x), at_most = t, when_proc = PROC_REF(g))` (keys a producer publishes) | `on_change(cond_published(MOB_KEY_X, nameof(v)), ANY, when_proc(PROC_REF(g)), coalesce(t), then(PROC_REF(x)))`; the reads the generator finds for `x` (`reaction_reads()`) join the hook's keys; the gate runs per trigger and a gated-out holder opens no window |
 | `. += before_op(GUARD_X, GLOBAL_PROC_REF(h))` + `guard(src, GUARD_X, ...)` at the call site | the call site is `ACT_ATTEMPT(src, x, ...)` then `act_done()`; the holder says `extend(/datum/act/x, instead(then(PROC_REF(h))))`, handler `h(datum/act/x/A)` answering `HOOK_DECLINE` to leave the action to the next taker (code/datums/behaviours/spontaneous_vore.dm) |
 
 **Links and the night shift.** The area is a link, `links(/obj/machinery/power/apc::area, /area::apc)`: `rel_set(src, nameof(area), A)` writes both ends.
@@ -349,7 +349,7 @@ codemods of `tools/codemods/` (`init_overrides.py`, `qdel_src.py`, `usr_sites.py
 | `qdel(src)` after the last charge, bite, dissolve or break | `spent(src, user)`, `consumed(src, eater)`, `dissolved(src)`, `destroyed(src, user, BRUTE)`; timed: `expire(delay)`, now: `lapsed(x)`; transform: `replace_with(/T)`, or `replaced_by(x, successor)` when the successor exists; an owner's teardown: `ended_with(x, src)` |
 | `Click()` / `MouseDrop()` overrides reading `usr` | `click_on(PROC_REF(x))` / `drag_onto(PROC_REF(x), onto = /T)`; `x(datum/act/input/A)` reads `A.actor`; an op key binds the op |
 | `MouseEntered()` / `MouseExited()` with `openToolTip(usr, ...)` | `tooltip(PROC_REF(x))`, `x(mob/user)` answers `list(title, content)`; `hover(PROC_REF(x))` for anything else |
-| admin or callback code that sets `usr` to call a proc as someone | `with_actor(admin_mob, target, PROC_REF(x), args...)` (or a `CALLBACK` where the core allows one) |
+| admin or callback code that sets `usr` to call a proc as someone | `with_actor(admin_mob, target, PROC_REF(x), list(args...))` (or `with_actor_callback(admin_mob, CALLBACK(...))` where the core allows one) |
 
 What to know:
 
@@ -426,7 +426,7 @@ old proc and the done proc it names; keep behaviour. (4) `bash tools/focused_tes
 
 **Pitfalls found.**
 
-* Two ops on one input (`hand()`) with `when(PROC_REF(a))` / `when(PROC_REF(b))` are an `op_clash` even when the procs exclude each other: give one a tier,
+* Two ops on one input (`hand()`) with `when_proc(PROC_REF(a))` / `when_proc(PROC_REF(b))` are an `op_clash` even when the procs exclude each other: give one a tier,
   `priority(OP_PRIORITY_TAKE_OUT)`, not `priority(above(key))` (that is counted by the `op_order` ceiling).
 * A `req(PROC_REF(x))` that reads a stack's amount fails the `reads` lint (the amount is untracked): use `stack(T, n)`. An `ALLOW(reads)` that no longer triggers is
   itself an error (`allow_annotations --unused`).
@@ -435,7 +435,7 @@ old proc and the done proc it names; keep behaviour. (4) `bash tools/focused_tes
 
 ## 13. Three op forms for questions (rewrite/notices-asks)
 
-* **A step that repeats.** `asks(/datum/prompt/x, fields = ..., step = "job", repeats = PROC_REF(more))`. After each answer and the op's re-checks, `more(datum/act/op/A)` runs (pure,
+* **A step that repeats.** `asks(/datum/prompt/x, fields = ..., step = "job", repeats = proc_value(PROC_REF(more)))`. After each answer and the op's re-checks, `more(datum/act/op/A)` runs (pure,
   reads only); while it returns TRUE the same question is asked again, its `computed()` fields recomputed (`A.step_values("job")` has the answers so far, so the question can name the
   next job). `A.step_values("job")` is the whole list in order, `A.step_value("job")` the latest. A cancel at any round ends the op with nothing written. `when =` composes: a skipped
   step asks nothing. The ban panel is the model (`code/modules/admin/topic/admin_topic_bans.dm`).

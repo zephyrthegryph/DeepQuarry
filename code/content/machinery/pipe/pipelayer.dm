@@ -36,19 +36,19 @@ CAPABILITIES(/obj/machinery/pipelayer)
 	owns_one(nameof(W), starts = /obj/item/tool/wrench)
 	part_replacement()
 	examine_line(PROC_REF(status_text))
-	op("toggle", hand(), label("Toggle"), wait(0), when(PROC_REF(panel_shut)), when(not(req(/obj/item))), needs(req(PROC_REF(can_run), because = MSG(pipelayer/no_metal))),
+	op("toggle", hand(), label("Toggle"), wait(0), when_proc(PROC_REF(panel_shut)), when(not(req(/obj/item))), needs(req(PROC_REF(can_run), because = MSG(pipelayer/no_metal))),
 		says(MSG(pipelayer/switched)), then(PROC_REF(toggled)))
-	op("eject", hand(), label("Eject metal"), priority(OP_PRIORITY_PART), when(PROC_REF(panel_is_open)), when(not(req(/obj/item))), needs(req(PROC_REF(has_metal))),
+	op("eject", hand(), label("Eject metal"), priority(OP_PRIORITY_PART), when_proc(PROC_REF(panel_is_open)), when(not(req(/obj/item))), needs(req(PROC_REF(has_metal))),
 		asks(/datum/prompt/yes_no, fields = list("question" = "Do you want to eject all the metal?", "title" = "Eject?", "timeout" = 0)), then(PROC_REF(eject_answered)))
 	op("recycle", item(/obj/item/pipe), label("Recycle pipe"), wait(0),
 		needs(req(PROC_REF(pipe_has_steel), because = MSG(pipelayer/thin_pipe)), req(PROC_REF(room_for_pipe), because = MSG(pipelayer/full))),
 		says(MSG(pipelayer/recycled)), then(PROC_REF(recycled)))
 	op("load", item(/obj/item/stack/material), label("Load metal"), wait(0), needs(req(PROC_REF(held_steel)), req(PROC_REF(room_for_sheet))),
 		says(MSG(pipelayer/loaded)), then(PROC_REF(loaded)))
-	op("pipe_type", tool(TOOL_WRENCH), label("Choose pipe type"), wait(0), when(PROC_REF(panel_shut)),
+	op("pipe_type", tool(TOOL_WRENCH), label("Choose pipe type"), wait(0), when_proc(PROC_REF(panel_shut)),
 		asks(/datum/prompt/choice, fields = list("question" = "Choose pipe type", "title" = "Pipe type", "choices" = computed(PROC_REF(pipe_choices)), "timeout" = 0)), then(PROC_REF(pipe_type_chosen)))
-	op("auto_dismantle", tool(TOOL_CROWBAR), label("Toggle auto-dismantling"), wait(0), when(PROC_REF(panel_shut)), toggles(nameof(a_dis)), says(MSG(pipelayer/dismantling)))
-	op("dismantle", tool(TOOL_CROWBAR), label("Dismantle"), priority(OP_PRIORITY_TAKE_OUT), when(PROC_REF(panel_is_open)), then(PROC_REF(dismantled)))
+	op("auto_dismantle", tool(TOOL_CROWBAR), label("Toggle auto-dismantling"), wait(0), when_proc(PROC_REF(panel_shut)), toggles(nameof(a_dis)), says(MSG(pipelayer/dismantling)))
+	op("dismantle", tool(TOOL_CROWBAR), label("Dismantle"), priority(OP_PRIORITY_TAKE_OUT), when_proc(PROC_REF(panel_is_open)), then(PROC_REF(dismantled)))
 	default_parts()
 	ref_one(nameof(old_turf))
 

@@ -16,7 +16,7 @@ TYPE_TABLE(/obj/item/implant/reagent_generator/egg, reagent_implant_self_emotes,
 /// Squeezing an egg out of the host takes twelve seconds beside them; with cascading on, the host then lays the rest, one every three seconds.
 CAPABILITIES(/obj/item/implant/reagent_generator/egg)
 	op("squeeze", ai(), takes("host"), wait(12 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(squeeze_done)))
-	op("cascade", ai(), takes("host", "egg"), wait(3 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY, repeats = PROC_REF(cascade_more), after_step = PROC_REF(cascade_lap)))
+	op("cascade", ai(), takes("host", "egg"), wait(3 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY, repeats = proc_value(PROC_REF(cascade_more)), after_step = PROC_REF(cascade_lap)))
 
 /obj/item/implant/reagent_generator/egg/post_implant(mob/living/carbon/source)
 	set_generating(TRUE)

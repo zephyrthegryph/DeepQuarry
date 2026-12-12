@@ -63,7 +63,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 	op("liner", stack(/obj/item/stack/material, 2), label("Install pressure liner"), wait(0),
 		needs(req(PROC_REF(no_liner), because = MSG(canister/has_liner)), req(PROC_REF(drained_for_liner), because = MSG(canister/drain_first))),
 		then(PROC_REF(install_liner)))
-	op("refill_jetpack", item(/obj/item/tank/jetpack), label("Pulse-pressurize jetpack"), wait(0), when(PROC_REF(actor_is_robot)),
+	op("refill_jetpack", item(/obj/item/tank/jetpack), label("Pulse-pressurize jetpack"), wait(0), when_proc(PROC_REF(actor_is_robot)),
 		says(MSG(canister/jetpack)), then(PROC_REF(refill_jetpack)))
 	extend("melee_hit", when(not(req(/obj/item/tank))), when(not(req(/obj/item/analyzer))), when(not(req(/obj/item/pda))))
 	op("weld_apart", tool(TOOL_WELDER), label("Deconstruct"), wait(2 SECONDS), needs(req(PROC_REF(empty_or_wrecked), because = MSG(canister/pressurized))),
@@ -226,7 +226,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 // ---- its work ----
 
 /// The pressure gauge's band for `pressure` (its own gas's when null).
-/obj/machinery/portable_atmospherics/canister/proc/pressure_band(pressure = null)
+/obj/machinery/portable_atmospherics/canister/proc/pressure_band(pressure = null) as num
 	if(isnull(pressure))
 		pressure = air_contents?.return_pressure() || 0
 	if(pressure < 10)

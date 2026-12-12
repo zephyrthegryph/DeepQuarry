@@ -77,7 +77,7 @@ CAPABILITIES(/obj/item/modular_computer)
 	setup(PROC_REF(install_presets))
 	configure(item_handling(center_x = 0, center_y = 0, randpixel = 0))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0),
-		asks(/datum/prompt/choice, fields = list("question" = "Which component do you want to uninstall?", "title" = "Computer maintenance", "choices" = computed(PROC_REF(component_names))), step = "component", when = PROC_REF(has_components)),
+		asks(/datum/prompt/choice, fields = list("question" = "Which component do you want to uninstall?", "title" = "Computer maintenance", "choices" = computed(PROC_REF(component_names))), step = "component", when_proc = PROC_REF(has_components)),
 		then(PROC_REF(screwdriver_used)))
 	ref_many(nameof(paired_uavs))
 	ref_one(nameof(active_program), /datum/computer_file/program)

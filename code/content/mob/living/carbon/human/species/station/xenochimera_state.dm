@@ -552,16 +552,14 @@ CAPABILITIES(/datum/xenochimera)
 	if(xc)
 		return xc.feral
 
-/mob/proc/get_xenochimera_state()
-	RETURN_TYPE(/datum/xenochimera)
+/mob/proc/get_xenochimera_state() as /datum/xenochimera
 	return null
 
 /mob/living/carbon/human/get_xenochimera_state()
 	return xenochimera
 
 /// Gives this human the xenochimera state datum (or returns the existing one). Replaces the old xenochimera component load.
-/mob/living/carbon/human/proc/add_xenochimera()
-	RETURN_TYPE(/datum/xenochimera)
+/mob/living/carbon/human/proc/add_xenochimera() as /datum/xenochimera
 	if(xenochimera)
 		return xenochimera
 	rel_set(src, nameof(xenochimera), new /datum/xenochimera(src))

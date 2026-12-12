@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/clothing/gloves/sterile/thieves)
 	items into the inventories. Be careful about making too much noise.\
 	Touching with Disarm will swap the items in your LEFT pockets. Grab will swap RIGHT pockets."))
 	configure(item_protection(siemens = 0.5, permeability = 0.01))
-	op("pickpocket", ai(), takes("victim", "stance", "victim_loc"), wait(PROC_REF(pickpocket_wait), keeps = STAY | ALIVE, repeats = PROC_REF(pickpocket_more), after_step = PROC_REF(pickpocket_phase_done)), on_interrupt(PROC_REF(pickpocket_interrupted)), then(PROC_REF(pickpocket_finished)))
+	op("pickpocket", ai(), takes("victim", "stance", "victim_loc"), wait(PROC_REF(pickpocket_wait), keeps = STAY | ALIVE, repeats = proc_value(PROC_REF(pickpocket_more)), after_step = PROC_REF(pickpocket_phase_done)), on_interrupt(PROC_REF(pickpocket_interrupted)), then(PROC_REF(pickpocket_finished)))
 
 /// The chain ended; every stage acted as its lap ended.
 /obj/item/clothing/gloves/sterile/thieves/proc/pickpocket_finished(datum/act/op/A)

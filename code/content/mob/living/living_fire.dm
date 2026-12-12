@@ -15,7 +15,7 @@
 		if(FIRE_REACTION_TRIGGER)
 			log_and_message_admins("[living_rules_of(src).fire_trigger_verb] due to exposure to fire.", src)
 			if(living_rules_of(src).fire_trigger_proc)
-				call(src, living_rules_of(src).fire_trigger_proc)()
+				call_named(src, living_rules_of(src).fire_trigger_proc)
 			return
 		if(FIRE_REACTION_IGNITE)
 			// No stacks from hotspots, but a hotspot can still ignite it.
@@ -172,8 +172,7 @@ GLOBAL_LIST_EMPTY(fire_appearances)
 /mob/living/proc/get_fire_icon_state()
 	return "generic"
 
-/mob/living/proc/get_fire_overlay(stacks, on_fire)
-	RETURN_TYPE(/mutable_appearance)
+/mob/living/proc/get_fire_overlay(stacks, on_fire) as /mutable_appearance
 	var/fire_icon = get_fire_icon_state()
 
 	if(!GLOB.fire_appearances[fire_icon])

@@ -59,7 +59,7 @@ CAPABILITIES(/datum/system/server_metrics)
 /// One sample every METRICS_SAMPLE_INTERVAL on the background lane.
 /datum/system/server_metrics/reactions()
 	. = ..()
-	. += every(METRICS_SAMPLE_INTERVAL, PROC_REF(sample_step), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(METRICS_SAMPLE_INTERVAL, PROC_REF(sample_step), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /datum/system/server_metrics/initialize()
 	initialized = TRUE
@@ -107,7 +107,7 @@ CAPABILITIES(/datum/system/server_metrics)
 	return config?.entries && CONFIG_GET(flag/metrics_enabled)
 
 /// Seconds since boot, the time axis of every sample and event.
-/datum/system/server_metrics/proc/now_t()
+/datum/system/server_metrics/proc/now_t() as num
 	return round((REALTIMEOFDAY - boot_realtime) / (1 SECONDS))
 
 // ---------------------------------------------------------------- recording API

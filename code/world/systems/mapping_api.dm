@@ -14,7 +14,7 @@
 	multiz_levels[level] = traits
 
 /// Joins level z to the level above it (linked = TRUE) or parts them. Logged: a stray link joins unrelated levels vertically.
-/datum/system/mapping/proc/link_level_up(z, linked = TRUE)
+/datum/system/mapping/proc/link_level_up(z, linked = TRUE as num)
 	if(!isnum(z) || z < 1)
 		stack_trace("link_level_up: bad level [z]")
 		return

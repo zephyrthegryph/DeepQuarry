@@ -179,7 +179,7 @@ SYSTEM_DEF(garbage)
 /// resuming where it left off) on purpose.
 /datum/system/garbage/reactions()
 	. = ..()
-	. += every(2 SECONDS, PROC_REF(collect), phase = KERNEL_PHASE_G, when = PROC_REF(work_ready), lane = LANE_URGENT)
+	. += work_every(2 SECONDS, PROC_REF(collect), phase = KERNEL_PHASE_G, when_proc = PROC_REF(work_ready), lane = LANE_URGENT)
 
 /datum/system/garbage/proc/collect(dt)
 	HandleQueue(GC_QUEUE_FILTER)
@@ -420,7 +420,7 @@ SYSTEM_DEF(garbage)
 /// Should be treated as a replacement for the 'del' keyword.
 ///
 /// Datums passed to this will be given a chance to clean up references to allow the GC to collect them.
-/proc/qdel(datum/to_delete, force = FALSE)
+/proc/qdel(datum/to_delete, force = FALSE as num)
 	if(!istype(to_delete))
 		if(isnull(to_delete))
 			return

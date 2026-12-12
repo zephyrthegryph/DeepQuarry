@@ -38,7 +38,7 @@ exempt_files = [
 
 [lint."sys/usr_use"]
 # usr_use.py SKIP_PREFIXES: a `#define` in the macro library is read in the caller's context. code/engine/ is the engine's one reader and
-# writer of usr: the generated native input overrides and with_actor() (code/engine/lifeforms/input.dm).
+# writer of usr: the generated native input overrides, with_actor() and with_actor_callback() (code/engine/lifeforms/input.dm).
 exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/__defines/", "code/defines/engine/", "code/defines/library/", "code/defines/host/", "code/defines/base/", "code/defines/content/", "code/engine/"]
 
 [lint.ui_actions]
@@ -2373,7 +2373,8 @@ exempt_files = ["code/defines/host/tgs.dm", "code/world/kernel/membership.dm", "
 # /datum/gear_tweak: a loadout tweak is a stateless flyweight (a colour, a name prompt): a reference to one names behaviour, not a world entity.
 # Engine records and singletons that are never qdel()ed (reviewed): /datum/authority_grant (a skip-authority token; the two globals hold constants), /datum/containment_slot_factory and /datum/transfer_outputs (one lazy singleton each), /datum/serial (one counter per SERIAL_DEF kind). code/engine/refs/slots.dm is the handle table itself: it names a datum strongly until the destroy transaction has released its slot. /datum/activation (a grant's record, dropped by activation_end(); its holder is a slot), /datum/cap_data (an activation's typed data, dropped with it), /datum/entry_engine (one flyweight per entry kind), /datum/link_watcher (the one holds_while listener), /datum/capability_runtime (a holder's capability bits, removed by its lifecycle cleanup).
 # Flyweight definitions built once from their types and kept for the round, never qdel()ed (an abstract or empty instance is spent at once, before it is indexed): /datum/affliction_trigger (the cause index), /datum/property_provider (a property registry's providers), /datum/contract_opportunity_rule (the contracts system's rules). A reference to one cannot pin a deleted object.
-exempt_types = ["/datum/rx_state", "/datum/rx_listener", "/datum/lookup_read_scope", "/datum/every_hop_watch", "/datum/rx_table", "/datum/notice", "/datum/destroy_batch", "/datum/urgent_request", "/datum/system_stats", "/datum/stat_record", "/datum/authority_grant", "/datum/containment_slot_factory", "/datum/transfer_outputs", "/datum/serial", "/datum/activation", "/datum/cap_data", "/datum/entry_engine", "/datum/link_watcher", "/datum/capability_runtime", "/datum/affliction_trigger", "/datum/property_provider", "/datum/contract_opportunity_rule", "/datum/system", "/datum/shared_cache", "/datum/controller", "/datum/world_service", "/datum/capability", "/datum/reaction", "/datum/xform_group", "/datum/entry", "/datum/xform", "/transformation", "/datum/own_entry", "/datum/derived_entry", "/datum/op_def", "/datum/gear_tweak", "/datum/gas_mixture", "/datum/debugger", "/datum/tracy", "/datum/admins", "/datum/persistent_client", "/datum/player_tips", "/datum/announcement", "/mob/dview", "/mob/proccall_handler", "/datum/look", "/datum/dispatch_context", "/datum/materialize_batch", "/datum/counter", "/datum/work_plan", "/datum/qdel_item", "/datum/state_schema"]
+exempt_types = ["/datum/rx_state", "/datum/rx_listener", "/datum/lookup_read_scope", "/datum/every_hop_watch", "/datum/rx_table", "/datum/notice", "/datum/destroy_batch", "/datum/urgent_request", "/datum/system_stats", "/datum/stat_record", "/datum/authority_grant", "/datum/containment_slot_factory", "/datum/transfer_outputs", "/datum/serial", "/datum/activation", "/datum/cap_data", "/datum/entry_engine", "/datum/link_watcher", "/datum/capability_runtime", "/datum/affliction_trigger", "/datum/property_provider", "/datum/contract_opportunity_rule", "/datum/system", "/datum/shared_cache", "/datum/controller", "/datum/world_service", "/datum/capability", "/datum/reaction", "/datum/xform_group", "/datum/entry", "/datum/xform", "/transformation", "/datum/own_entry", "/datum/derived_entry", "/datum/op_def", "/datum/gear_tweak", "/datum/gas_mixture", "/datum/debugger", "/datum/tracy", "/datum/admins", "/datum/persistent_client", "/datum/player_tips", "/datum/announcement", "/mob/dview", "/mob/proccall_handler", "/datum/look", "/datum/dispatch_context", "/datum/materialize_batch", "/datum/counter", "/datum/work_plan", "/datum/qdel_item", "/datum/state_schema", "/datum/next_tick_call"]
+# /datum/next_tick_call (code/world/world.dm): one world_next_tick() row, a global proc ref and nothing else; never qdel()ed, dropped when /world/Tick() runs it.
 # Reviewed non-entity and singleton types (a reference to one cannot pin a deleted world entity; none is ever qdel()led, grep qdel across code/):
 # /datum/gas_mixture: an opaque handle to the native arena (meter::watched_air, the air system's mix caches).
 # /datum/counter: a diagnostic count (code/engine/state/counter.dm) holds one number and no reference.
@@ -2477,7 +2478,14 @@ any = 7
 [lint.open_call]
 # open_call.rs: a call of a proc named at run time is bounded (runtime/docs/typed_contracts.md section 8): text2path() only in
 # code/host/helpers/text2type.dm (text2type() / path_text_exists() elsewhere), typesof() of a text only for a literal "/type/proc"
-# branch, and a built call name starts with the literal its targets share. Test code is held too. No exceptions.
+# branch, and a built call name starts with the literal its targets share; a call by a computed name goes through call_named()
+# (code/engine/kernel/named_calls.dm, the guard). Test code is held too. The vendored tgstation-server DMAPI is kept verbatim (its
+# call(dll, function) is a library call, not a proc call).
+exempt_prefixes = ["code/world/tgs/"]
+
+[lint.open_call.ceilings]
+# The game's calls through the run-time-named guard (code/engine/kernel/named_calls.dm; unit tests not counted): only shrinks. A new one is a call by a literal.
+guarded = 179
 
 [lint.typed_stores]
 # typed_stores.rs: a store into a typed field must be proven to fit (doc/rewrite/proposals/typed_fields.md). A shrink-only ratchet over

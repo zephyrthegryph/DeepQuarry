@@ -79,12 +79,12 @@ CAPABILITIES(/obj/engine_layering_bay)
 	var/mob/before = input_actor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human)
 	var/datum/engine_layering_actor_probe/probe = allocate(/datum/engine_layering_actor_probe)
-	TEST_ASSERT_EQUAL(with_actor(actor, probe, TYPE_PROC_REF(/datum/engine_layering_actor_probe, capture)), actor, "The callback executes with its explicit actor")
+	TEST_ASSERT_EQUAL(with_actor(actor, probe, TYPE_PROC_REF(/datum/engine_layering_actor_probe, capture), list()), actor, "The callback executes with its explicit actor")
 	TEST_ASSERT_EQUAL(input_actor(), before, "Normal completion restores the prior actor")
 	probe.observed = null
 	var/exception/caught
 	try
-		with_actor(actor, probe, TYPE_PROC_REF(/datum/engine_layering_actor_probe, fail_after_capture))
+		with_actor(actor, probe, TYPE_PROC_REF(/datum/engine_layering_actor_probe, fail_after_capture), list())
 	catch(var/exception/fault)
 		caught = fault
 	TEST_ASSERT_NOTNULL(caught, "The intentionally throwing handler really ran")

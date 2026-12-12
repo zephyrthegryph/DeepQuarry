@@ -18,7 +18,7 @@
 	resends = new /list(CHAT_HISTORY_SIZE)
 
 /// Keeps message `sequence` (its encoded `text`); the slot's older message goes.
-/datum/chat_history/proc/keep(sequence, text)
+/datum/chat_history/proc/keep(sequence as num, text)
 	var/slot = (sequence % CHAT_HISTORY_SIZE) + 1
 	sequences[slot] = sequence
 	messages[slot] = text
@@ -27,7 +27,7 @@
 		newest = sequence
 
 /// The slot of kept message `sequence`, or 0 when it has been overwritten or was never kept.
-/datum/chat_history/proc/slot_of(sequence)
+/datum/chat_history/proc/slot_of(sequence) as num
 	if(!isnum(sequence) || sequence < 0)
 		return 0
 	var/slot = (sequence % CHAT_HISTORY_SIZE) + 1
@@ -39,7 +39,7 @@
 	return slot ? messages[slot] : null
 
 /// Counts one resend of `sequence`; FALSE when it is not kept or was resent CHAT_RELIABILITY_MAX_RESENDS times already.
-/datum/chat_history/proc/take_resend(sequence)
+/datum/chat_history/proc/take_resend(sequence) as num
 	var/slot = slot_of(sequence)
 	if(!slot || resends[slot] > CHAT_RELIABILITY_MAX_RESENDS)
 		return FALSE
@@ -47,7 +47,7 @@
 	return TRUE
 
 /// The encoded texts of the kept messages newer than `after` (a sequence; -1 for all), oldest first.
-/datum/chat_history/proc/since(after = -1)
+/datum/chat_history/proc/since(after = -1 as num)
 	. = list()
 	if(newest < 0)
 		return

@@ -139,7 +139,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 /datum/contract_definition/proc/amend_impossible_contract(datum/contract/contract, reason)
 	return FALSE
 
-/datum/contract_definition/proc/create_contract(list/context)
+/datum/contract_definition/proc/create_contract(list/context) as /datum/contract
 	if(!is_available(context))
 		return null
 	var/datum/contract/contract = new contract_type
@@ -174,7 +174,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 
 /datum/contract
 	var/id as text|null
-	var/definition_id
+	var/definition_id as text|null
 	var/title = "Untitled contract" as text
 	var/description = "" as text
 	var/scope = CONTRACT_SCOPE_STATION as text
@@ -421,7 +421,7 @@ CAPABILITIES(/datum/contract)
 		return "Contracts require at least one requirement or child milestone."
 	return null
 
-/datum/contract/proc/accept(datum/money_account/accepting_account, mob/living/user, atom/source)
+/datum/contract/proc/accept(datum/money_account/accepting_account, mob/living/user, atom/source) as num
 	var/datum/contract_definition/definition = SScontracts?.definitions[definition_id]
 	if(state != CONTRACT_OFFERED || (definition && !definition.prepare_accept(src, accepting_account, user, source)) || validate())
 		return FALSE

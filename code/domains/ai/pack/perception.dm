@@ -27,7 +27,7 @@ GLOBAL_LIST_EMPTY(ai_pack_stage_ms)
 #define PACK_STAGE(name) if(GLOB.ai_pack_profile) { GLOB.ai_pack_stage_ms[name] += TICK_USAGE_TO_MS(stage_t); stage_t = TICK_USAGE }
 
 /// Perception passes by all packs, line-of-sight lookups they made, and view() builds behind them (tests count these).
-GLOBAL_VAR_INIT(ai_pack_perceptions, 0)
+GLOBAL_VAR_INIT(ai_pack_perception_count, 0)
 GLOBAL_VAR_INIT(ai_pack_los_checks, 0)
 GLOBAL_VAR_INIT(ai_pack_view_builds, 0)
 
@@ -76,7 +76,7 @@ GLOBAL_VAR_INIT(ai_pack_view_builds, 0)
 	return !!seen[L]
 
 /// One perception pass for every member. `force` runs it even where no player could see (tests, a hand-driven brain).
-/datum/ai_pack/proc/perceive(force = FALSE)
+/datum/ai_pack/proc/perceive(force = FALSE as num)
 	if(QDELETED(src))
 		return
 	var/list/live = live_members()
@@ -88,7 +88,7 @@ GLOBAL_VAR_INIT(ai_pack_view_builds, 0)
 	var/started = TICK_USAGE
 	var/stage_t = started
 	perceptions++
-	GLOB.ai_pack_perceptions++
+	GLOB.ai_pack_perception_count++
 	STAMP(src, last_perceived_at, CLOCK_WORLD)
 
 	// 1. candidates: the living mobs in the chunks that cover the members' vision (each mob is in exactly one chunk)

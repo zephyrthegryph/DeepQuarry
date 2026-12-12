@@ -100,7 +100,7 @@ MSG_DEF_SELF(papershredder/empty, "it is empty")
 	else
 		to_chat(user, span_notice("You empty \the [src]."))
 
-/obj/machinery/papershredder/proc/get_shredded_paper()
+/obj/machinery/papershredder/proc/get_shredded_paper() as /obj/item/shreddedp
 	if(!paperamount)
 		return
 	set_paperamount(paperamount - 1)

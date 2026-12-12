@@ -86,7 +86,7 @@ GLOBAL_LIST_EMPTY(limb_icon_cache) // ALLOW(cache): mutable /icon values, condit
 /// Builds the limb's picture on a body (mob_icon, icon_cache_key) and returns it. `item_layers` also writes the layers the limb shows as an item (shown_layers):
 /// the body's own icon builder runs inside the human's draw, where nothing may write tracked state, so it passes FALSE; the limb gets them when it is made
 /// and when it leaves the body (removed()), which is the only time they are seen.
-/obj/item/organ/external/proc/get_icon(skeletal, can_apply_transparency = TRUE, item_layers = TRUE)
+/obj/item/organ/external/proc/get_icon(skeletal, can_apply_transparency = TRUE as num, item_layers = TRUE as num)
 	var/digitigrade = 0
 	var/list/layers // what the limb shows when it is not on a body (shown_layers)
 	// preferentially take digitigrade value from owner if available, THEN DNA.

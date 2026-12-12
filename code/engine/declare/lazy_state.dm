@@ -215,7 +215,7 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 
 // ---- By name (View Variables, SDQL, the state serializer) ---------------------------------------------------------------------------------
 
-/// The lazy features `D` can hold: list(list(holder type, feature, state type, "table" or "var", write proc, clear proc), ...).
+/// The lazy features `D` can hold: list(list(holder type, feature, state type, "table" or "var"), ...).
 /proc/lazy_rows_of(datum/D)
 	var/list/out = list()
 	if(!isdatum(D))
@@ -242,18 +242,18 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 /proc/lazy_field_read(datum/D, list/row, field)
 	var/datum/S = lazy_row_peek(D, row)
 	if(S && hascall(S, field))
-		return call(S, field)() // a weak reference field: the datum it names
+		return weak_get(S.get_var_by_name(field)) // a weak reference field holds a handle: the datum it names (its accessor reads the same)
 	return S ? S.get_var_by_name(field) : lazy_state_defaults(row[3])[field]
 
 /// Writes field `field` of the state `row` names on `D` (null is the default), through the feature's write proc: no state is made for a default value.
 /proc/lazy_field_write(datum/D, list/row, field, value)
 	var/default = lazy_state_defaults(row[3])[field]
 	if(lazy_field_is_weak(row[3], field))
-		call(row[7])(D, field, value) // a weak reference field
+		lazy_state_write_named(row[2], D, field, value, null, TRUE) // a weak reference field
 		return
 	if(isnull(value))
 		value = default
-	call(row[5])(D, value, default, "set_[field]")
+	lazy_state_write_named(row[2], D, field, value, default, FALSE)
 
 /// Whether a lazy field's value is plain data the state serializer can keep (a number, text, path or list): not a datum, image or particle set.
 /proc/lazy_value_saveable(value)

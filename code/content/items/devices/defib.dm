@@ -309,8 +309,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 /obj/item/shockpaddles/proc/checked_use(charge_amt)
 	return 0
 
-/obj/item/shockpaddles/proc/get_power_cell()
-	RETURN_TYPE(/obj/item/cell)
+/obj/item/shockpaddles/proc/get_power_cell() as /obj/item/cell
 	return null
 
 /obj/item/shockpaddles/proc/power_output_envelope(charge_amt)

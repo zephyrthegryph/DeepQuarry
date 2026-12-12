@@ -12,7 +12,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/wishsoup)
 	configure(item_handling(center_x = 16, center_y = 11))
 	rolls(nameof(wished), chance(25))
 	rolls(nameof(desc), PROC_REF(roll_wish_desc), from = list(nameof(wished)))
-	configure(reagents(add = list(REAGENT_ID_WATER = 10, REAGENT_ID_NUTRIMENT = PROC_REF(wish_nutriment)), data = list(REAGENT_ID_NUTRIMENT = list("something good" = 8))))
+	configure(reagents(add = list(REAGENT_ID_WATER = 10, REAGENT_ID_NUTRIMENT = proc_value(PROC_REF(wish_nutriment))), data = list(REAGENT_ID_NUTRIMENT = list("something good" = 8))))
 
 /// Rolled before init: one wish soup in four came true.
 /obj/item/reagent_containers/food/snacks/wishsoup/var/wished = FALSE as num

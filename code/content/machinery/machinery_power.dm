@@ -22,8 +22,7 @@
 STATIC_ENTRY(uses_power)
 
 /// A machine's draw: the channel it draws on (EQUIP, LIGHT, ENVIRON), its idle draw and its active draw, in watts. Null inherits.
-/proc/uses_power(channel = null, idle = null, active = null)
-	RETURN_TYPE(/datum/entry)
+/proc/uses_power(channel = null, idle = null, active = null) as /datum/entry
 	return entry_make(ENTRY_USES_POWER, null, list("channel" = channel, "idle" = idle, "active" = active))
 
 /datum/type_trait/power
@@ -207,7 +206,7 @@ READS_AS(/proc/power_of, USES_POWER_KEY)
 //
 
 // Sets the use_power var. The draw is a contribution to the area's demand that reads it, so the write is the whole update.
-/obj/machinery/proc/set_use_power(new_use_power)
+/obj/machinery/proc/set_use_power(new_use_power as num)
 	if(use_power == new_use_power)
 		return
 	use_power = new_use_power

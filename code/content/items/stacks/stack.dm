@@ -42,7 +42,7 @@ CAPABILITIES(/obj/item/stack)
 	op("make", ui_act("make", arg("multiplier", num()), arg("ref", schema_ref(/datum/xform))), then(PROC_REF(ui_act_make)))
 	op("consolidate", item(/obj/item/gripper), passes(), then(PROC_REF(consolidated)))
 	op("combine", item(/obj/item/stack), passes(), when(req(PROC_REF(held_is_another))), then(PROC_REF(combined)))
-	op("split", hand(), ungated(), label("Split"), when(PROC_REF(split_askable)),
+	op("split", hand(), ungated(), label("Split"), when_proc(PROC_REF(split_askable)),
 		asks(/datum/prompt/number, fields = list("title" = "Split stacks", "question" = computed(PROC_REF(split_question)), "default" = 1, "max_value" = computed(PROC_REF(split_max)), "min_value" = 1, "step" = 0.01, "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "amount"),
 		then(PROC_REF(split_asked)))
 	// A recipe takes its build time (none: at once); the stack is claimed meanwhile, and what the recipe asked for comes from produce_recipe().

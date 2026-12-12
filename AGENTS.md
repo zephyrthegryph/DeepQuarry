@@ -439,7 +439,7 @@ Prefixes: `rscadd`, `rscdel`, `bugfix`, `qol`, `balance`, `soundadd`, `sounddel`
   input inbox, simulation sync, native frame, urgent, deadlines, lanes, presentation, garbage). What it hosts
   is `/datum/system`s declared with `SYSTEM_DEF(x)` (the `SSx` global): `needs`, `phase`, `roles`, and
   `every()` items in `reactions()`. A system's periodic handler is `x(dt)`, gated by
-  `when = PROC_REF(work_ready)`; one that walks a list saves its cursor and returns `STEP_YIELD` when
+  `when_proc = PROC_REF(work_ready)`; one that walks a list saves its cursor and returns `STEP_YIELD` when
   `KERNEL_OVER_BUDGET`. There is no `SUBSYSTEM_DEF`, `fire()`, `SS_*` flag, `Recover()` or `PreInit()` (a
   system's `preinit()` runs from `New()`). A new world-level periodic is a system.
 - **Input, requests, jobs.** Every client entry point builds a typed `/datum/input_event` and calls

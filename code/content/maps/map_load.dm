@@ -52,6 +52,7 @@ GLOBAL_DATUM(map_load_active, /datum/map_load)
 	var/origin_y = 0 as num
 	var/origin_z = 0 as num
 	/// Run as after(then_owner, 0, then, with = then_with + result) once the load is over (the result is the new z, TRUE, or FALSE); null: nothing.
+	/// A proc-ref slot field: New()'s slot `then` fills it.
 	var/then
 	var/datum/then_owner
 	var/list/then_with
@@ -88,6 +89,7 @@ CAPABILITIES(/datum/map_load)
 	owns_one(nameof(init_job), /datum/atom_init_job)
 
 /datum/map_load/New(datum/map_template/template, mode, centered, turf/at, then, datum/then_owner, list/then_with)
+	PROC_SLOT(then)
 	rel_set(src, nameof(template), template)
 	src.mode = mode
 	src.centered = centered

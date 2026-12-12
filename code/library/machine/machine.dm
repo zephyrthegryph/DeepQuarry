@@ -80,8 +80,8 @@ CAPABILITY_TYPE(breakable, CAP_BREAKABLE, /datum/capability/lib/breakable, key =
 
 /datum/capability/lib/breakable/entries()
 	var/list/entries = list(
-		look_layer(LOOK_BROKEN, when = TYPE_PROC_REF(/obj/machinery, stat_is_broken), reads = list("stat")),
-		examine_line(MSG(breakable/examine), when = TYPE_PROC_REF(/obj/machinery, stat_is_broken), reads = list("stat")))
+		look_layer(LOOK_BROKEN, when_proc = TYPE_PROC_REF(/obj/machinery, stat_is_broken), reads = list("stat")),
+		examine_line(MSG(breakable/examine), when_proc = TYPE_PROC_REF(/obj/machinery, stat_is_broken), reads = list("stat")))
 	if(repair && repair != NONE)
 		entries += op("repair", tool(repair), needs(req(CAP_PROC(is_broken))), fixes(), says(MSG(breakable/repaired)))
 	return entries
@@ -151,7 +151,7 @@ CAPABILITY_DEF(machine_basics, CAP_MACHINE_BASICS, key = NONE, board = null, rep
 	var/list/entries = list(
 		breakable(repair),
 		op("slash", hand(), label("Slash"), priority(OP_PRIORITY_CLAW), \
-			when(TYPE_PROC_REF(/atom, claw_slash_offered)), \
+			when_proc(TYPE_PROC_REF(/atom, claw_slash_offered)), \
 			then(TYPE_PROC_REF(/atom, claw_slash)), says(MSG(machine/slash))),
 		extend(TAG_CONTROL, needs(req_operable())))
 	if(powered)
@@ -170,7 +170,7 @@ CAPABILITY_DEF(wall_machine, CAP_WALL_MACHINE, key = NONE, board = null, repair 
 	return list(machine_basics(board, repair, frame, powered, area_power), wall_mount(offset, offset_ns))
 
 /// The actor has claws that tear machines open (a species that can_shred() at `force`: a windoor asks 15).
-/proc/req_can_shred(force = 14, fails = null)
+/proc/req_can_shred(force = 14 as num, fails = null)
 	return req_fails_wrap(part_make(/datum/entry/part/req/can_shred, list("force" = force)), fails)
 
 /datum/entry/part/req/can_shred
@@ -187,7 +187,7 @@ CAPABILITY_DEF(wall_machine, CAP_WALL_MACHINE, key = NONE, board = null, repair 
 	return isnull(A.held) && istype(H) && H.species?.can_shred(H, FALSE, 14) && op_notice_wanted(A.target, /datum/notice/slashed)
 
 /// The slash's work: its cooldown, the noise, the prints, and the holder hears it (a type that listens, on_notice(/datum/notice/slashed), decides what gives).
-/atom/proc/claw_slash(datum/act/op/A)
+/atom/proc/claw_slash(datum/act/op/A) as num
 	var/mob/living/carbon/human/user = A.actor
 	user.setClickCooldown(user.get_attack_speed())
 	play_sfx(src, SFX_WEAPONS_SLASH, 2)

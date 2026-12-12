@@ -21,7 +21,7 @@
 	var/obj/veto_fixture/target = allocate(/obj/veto_fixture)
 	var/datum/veto_listener/listener = new
 	TEST_ASSERT_EQUAL(ACT_ATTEMPT(target, veto_strike, 10, 0), ACT_PASS, "nothing hooks the action yet")
-	TEST_ASSERT_NOTNULL(observe(target, /datum/act/veto_strike, listener, instead(when(TYPE_PROC_REF(/datum/veto_listener, blocks)), then(TYPE_PROC_REF(/datum/veto_listener, take)))), "observe on an act returns the activation")
+	TEST_ASSERT_NOTNULL(observe(target, /datum/act/veto_strike, listener, instead(when_proc(TYPE_PROC_REF(/datum/veto_listener, blocks)), then(TYPE_PROC_REF(/datum/veto_listener, take)))), "observe on an act returns the activation")
 	var/datum/act/veto_strike/strike = ACT_ATTEMPT(target, veto_strike, 10, 0)
 	TEST_ASSERT(ACT_REFUSED_BY(strike), "the listener's instead took the strike over")
 	TEST_ASSERT(ACT_TAKEN_OVER(strike), "taken over, not refused")
@@ -45,7 +45,7 @@
 /datum/unit_test/veto/the_hook_ends_with_either_side/run_veto()
 	var/obj/veto_fixture/target = allocate(/obj/veto_fixture)
 	var/datum/veto_listener/listener = new
-	observe(target, /datum/act/veto_strike, listener, instead(when(TYPE_PROC_REF(/datum/veto_listener, blocks))))
+	observe(target, /datum/act/veto_strike, listener, instead(when_proc(TYPE_PROC_REF(/datum/veto_listener, blocks))))
 	var/vetoed = ACT_ATTEMPT(target, veto_strike, 10, 0)
 	TEST_ASSERT(ACT_REFUSED_BY(vetoed), "the hook vetoes")
 	act_cancel(vetoed)
@@ -54,7 +54,7 @@
 	TEST_ASSERT(!length(target.rx?.activations), "and its activation is gone from the source")
 	var/obj/veto_fixture/doomed = allocate(/obj/veto_fixture)
 	var/datum/veto_listener/survivor = new
-	observe(doomed, /datum/act/veto_strike, survivor, instead(when(TYPE_PROC_REF(/datum/veto_listener, blocks))))
+	observe(doomed, /datum/act/veto_strike, survivor, instead(when_proc(TYPE_PROC_REF(/datum/veto_listener, blocks))))
 	TEST_ASSERT(length(survivor.rx?.sourced), "the listener is the source of the hook")
 	qdel(doomed)
 	TEST_ASSERT(!length(survivor.rx?.sourced), "the observed entity died: the hook went with it, and the listener keeps nothing of it")
@@ -113,7 +113,7 @@
 	var/obj/veto_fixture/other = allocate(/obj/veto_fixture)
 	var/datum/veto_listener/listener = new
 	var/datum/veto_listener/second = new
-	observe(target, /datum/act/veto_strike, listener, instead(when(TYPE_PROC_REF(/datum/veto_listener, blocks))))
+	observe(target, /datum/act/veto_strike, listener, instead(when_proc(TYPE_PROC_REF(/datum/veto_listener, blocks))))
 	observe(other, /datum/act/veto_strike, listener, adjusts_with(TYPE_PROC_REF(/datum/veto_listener, add_flag)))
 	observe(target, /datum/act/veto_strike, second, adjusts_with(TYPE_PROC_REF(/datum/veto_listener, add_flag)))
 	TEST_ASSERT_EQUAL(observer_count(target, /datum/act/veto_strike), 2, "two listeners observe the action on the target")

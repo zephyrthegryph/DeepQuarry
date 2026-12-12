@@ -14,7 +14,7 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed)
 	setup(PROC_REF(configure_initial_ratings))
 	owns_one(nameof(manipulator), /obj/item/stock_parts/manipulator, starts = nameof(manipulator))
 	// Loading sheets from a stack, one every 1.5 seconds, until full or the stack runs out.
-	op("load_sheets", ai(), wait(1.5 SECONDS, repeats = PROC_REF(sheets_more), after_step = PROC_REF(sheet_loaded)), on_interrupt(PROC_REF(sheets_done)), then(PROC_REF(sheets_done)))
+	op("load_sheets", ai(), wait(1.5 SECONDS, repeats = proc_value(PROC_REF(sheets_more)), after_step = PROC_REF(sheet_loaded)), on_interrupt(PROC_REF(sheets_done)), then(PROC_REF(sheets_done)))
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
 
 /obj/item/gun/magnetic/matfed/proc/update_rating_mod()
@@ -185,7 +185,7 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed/phoronbore)
 	configure(item_rules(actions_types = list(/datum/action/item_action/toggle_internal_generator)))
 	owns_one(nameof(soundloop), /datum/looping_sound/small_motor, starts = /datum/looping_sound/small_motor)
 	// Pulls the cord (2 seconds a pull) until the motor starts.
-	op("pull_cord", ai(), takes("pulls"), wait(2 SECONDS, repeats = PROC_REF(pull_more), after_step = PROC_REF(pull_lap)), on_interrupt(PROC_REF(pull_abandoned)), then(PROC_REF(start_motor)))
+	op("pull_cord", ai(), takes("pulls"), wait(2 SECONDS, repeats = proc_value(PROC_REF(pull_more)), after_step = PROC_REF(pull_lap)), on_interrupt(PROC_REF(pull_abandoned)), then(PROC_REF(start_motor)))
 
 /// Generator stage (GEN_OFF/STARTING/IDLE/ACTIVE).
 /obj/item/gun/magnetic/matfed/phoronbore/var/generator_state = GEN_OFF as num

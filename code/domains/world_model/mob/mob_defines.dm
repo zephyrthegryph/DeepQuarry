@@ -190,13 +190,13 @@ CAPABILITIES(/mob)
 	ref_many(nameof(embedded), /obj/item) // Items embedded in a mob with no organs to hold them: a deleted item leaves the list.
 	on_notice(/datum/notice/belly_changed, then(PROC_REF(belly_changed)))
 	// The Abilities tab lists the item actions the player can do now: a stat or status change (unconscious, stunned: AB_CHECK_*) lists or hides them (content/abilities/ability_panel.dm).
-	on_change(cond_published(MOB_KEY_STATUS, nameof(stat)), ANY, when(PROC_REF(abilities_state_wanted)), then(PROC_REF(abilities_state_changed)))
+	on_change(cond_published(MOB_KEY_STATUS, nameof(stat)), ANY, when_proc(PROC_REF(abilities_state_wanted)), then(PROC_REF(abilities_state_changed)))
 	// Pulling an embedded object out (mob.dm): the one pulling stays next to the body for three seconds.
 	op("yank_out", ai(), needs(req_capable()), takes("selection", "self"), wait(3 SECONDS), then(PROC_REF(yank_out_done)))
 	// A timed move between levels: diving, swimming, climbing a lattice or flying up (multiz/movement.dm).
 	op("zmove", ai(), needs(req_capable()), takes("time", "direction", "start", "destination", "done", "failed", "flight"), wait(PROC_REF(zmove_time)), on_interrupt(PROC_REF(zmove_timed_failed)), then(PROC_REF(zmove_timed_done)))
 	// A spin (animations.dm): a quarter turn every lap, whatever the mob does meanwhile; not an action, so it keeps nothing and holds nothing.
-	op("spin", ai(), claims(0), takes("left", "speed", "facing"), wait(PROC_REF(spin_lap_time), keeps = 0, repeats = PROC_REF(spin_more), after_step = PROC_REF(spin_step)))
+	op("spin", ai(), claims(0), takes("left", "speed", "facing"), wait(PROC_REF(spin_lap_time), keeps = 0, repeats = proc_value(PROC_REF(spin_more)), after_step = PROC_REF(spin_step)))
 	mob_state()
 	telekinetic_reach()
 	godmode_immunities()
@@ -268,7 +268,7 @@ CAPABILITIES(/mob)
 
 // Tracked inputs of the Life presentation reactions (HUD, sight, canmove; living_systems.dm): their setters publish.
 /// A mob's stat: set_stat() is its setter (always use it, never write the var) and publishes the stat key on a real change.
-/mob/proc/set_stat(value)
+/mob/proc/set_stat(value as num)
 	if(TRACKED_UNCHANGED(stat, value))
 		return FALSE
 	stat = value
@@ -277,7 +277,7 @@ CAPABILITIES(/mob)
 SETTER(/mob, stat)
 
 
-/mob/proc/set_mob_size(value)
+/mob/proc/set_mob_size(value as num)
 	if(mob_size == value)
 		return FALSE
 	mob_size = value

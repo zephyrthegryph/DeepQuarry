@@ -98,13 +98,15 @@ impl LookupRead {
 }
 /// One link of a chain rooted at global state: a var (`news_network`), a call with no arguments (`wanted_issue()`), and whether the walk
 /// iterates the list the link names (`network_channels[]`). `watch` is what a call reads on its receiver: a change of one of those re-resolves the
-/// chain past it.
+/// chain past it. `on` is the receiver's declared type for a call (empty for a var): the generated `lookup_chain_call()` calls the proc on it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct GlobalStep {
     pub name: String,
     pub call: bool,
     pub each: bool,
     pub watch: Vec<String>,
+    #[serde(default)]
+    pub on: String,
 }
 /// A chain from a global var (`GLOB`, a `var/global`) through vars and calls with declared types: `GLOB.news_network.wanted_issue()`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
@@ -2005,7 +2007,7 @@ impl<'a, 'e> Walk<'a, 'e> {
         let rel = fr.rel.clone();
         let line = self.line;
         let path = chain.display();
-        let child_chain = chain.with(GlobalStep { name: name.to_string(), call: false, each: false, watch: Vec::new() });
+        let child_chain = chain.with(GlobalStep { name: name.to_string(), call: false, each: false, watch: Vec::new(), on: String::new() });
         let child = child_chain.display();
         let Some(ty) = v.ty.clone() else {
             self.unresolved_global(&rel, line, format!("{child}: the type of {path} is not declared (give the var a type or the proc `as /type`)"));
@@ -2307,7 +2309,7 @@ impl<'a, 'e> Walk<'a, 'e> {
                 w.dedup();
                 w
             };
-            let child = chain.with(GlobalStep { name: name.to_string(), call: true, each: false, watch });
+            let child = chain.with(GlobalStep { name: name.to_string(), call: true, each: false, watch, on: ty.clone() });
             let list = ret.as_deref().map(|t| t == "/list" || t.starts_with("/list/")).unwrap_or(false);
             return Val { ty: ret, root: Root::Global(Box::new(child)), hops: Vec::new(), hop_ok: true, list, blame: None };
         }

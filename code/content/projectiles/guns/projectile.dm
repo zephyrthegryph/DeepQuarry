@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/gun/projectile)
 	// Working the bolt of a manual-chambered gun.
 	op("bolt_work", ai(), takes("stance"), wait(0.4 SECONDS), then(PROC_REF(bolt_handle)))
 	// Feeding rounds from a handful, one per reload_time, until the gun is full or the handful out.
-	op("feed_rounds", ai(), wait(PROC_REF(feed_time), repeats = PROC_REF(feed_more), after_step = PROC_REF(feed_round)), on_interrupt(PROC_REF(feed_ended)), then(PROC_REF(feed_ended)))
+	op("feed_rounds", ai(), wait(PROC_REF(feed_time), repeats = proc_value(PROC_REF(feed_more)), after_step = PROC_REF(feed_round)), on_interrupt(PROC_REF(feed_ended)), then(PROC_REF(feed_ended)))
 	// A round slid into the chamber by hand.
 	op("chamber_round", ai(), takes("duration", "message"), wait(PROC_REF(chamber_time)), then(PROC_REF(chamber_round)))
 	owns_one(nameof(ammo_magazine), starts = PROC_REF(make_magazine), on_destroy = ON_DESTROY_CONTAINED)

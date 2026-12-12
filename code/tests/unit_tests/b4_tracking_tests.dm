@@ -4,13 +4,13 @@
 /datum/b4_key_probe
 	var/hits = 0
 
-/datum/b4_key_probe/proc/on_key(list/keys)
+/datum/b4_key_probe/proc/on_key(datum/source, list/keys)
 	hits++
 
 /// Observes `key` on `source` with a fresh probe (dropped with the test's allocations).
 /datum/unit_test/proc/b4_probe(datum/source, key)
 	var/datum/b4_key_probe/P = allocate(/datum/b4_key_probe)
-	observe(source, on_change(list(key), TYPE_PROC_REF(/datum/b4_key_probe, on_key)), P, TYPE_PROC_REF(/datum/b4_key_probe, on_key))
+	observe_reaction(source, reaction_on_change(list(key), TYPE_PROC_REF(/datum/b4_key_probe, on_key)), P, TYPE_PROC_REF(/datum/b4_key_probe, on_key))
 	return P
 
 /// anchored, density and opacity are tracked base vars: a setter change publishes the var key once, a no-op publishes

@@ -82,7 +82,7 @@
 		if(copytext("[proc_ref]", 1, 7) == "/proc/")
 			result = call(proc_ref)(user, holder, held)
 		else
-			result = call(holder, proc_ref)(user, held)
+			result = call_named(holder, proc_ref, user, held)
 		if(istext(result))
 			return result
 		if(!result)

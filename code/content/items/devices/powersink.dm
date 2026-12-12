@@ -56,7 +56,7 @@ CAPABILITIES(/obj/item/powersink)
 	configure(item_thrown(force = 5))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	// Drains the attached powernet while operating.
-	every(2 SECONDS, then(PROC_REF(powersink_step)), when = PROC_REF(operating))
+	every(2 SECONDS, then(PROC_REF(powersink_step)), when_proc = PROC_REF(operating))
 	op("interaction_hand", hand(), then(PROC_REF(interaction_hand)))
 	// 0 loose, 1 attached to a cable, 2 draining (turned on by hand); the screwdriver attaches it and takes it off again
 	stages(nameof(mode),

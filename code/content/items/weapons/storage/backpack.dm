@@ -504,10 +504,10 @@ MSG_DEF(parachute/packed, "You finish packing %T%!", "%U% finishes packing %T%!"
 MSG_DEF(parachute/unpacked, "You finish unpacking %T%!", "%U% finishes unpacking %T%!")
 
 CAPABILITIES(/obj/item/storage/backpack/parachute)
-	op("pack", menu(button = "Pack Parachute"), when(PROC_REF(is_unpacked)), label("Pack Parachute"),
+	op("pack", menu(button = "Pack Parachute"), when_proc(PROC_REF(is_unpacked)), label("Pack Parachute"),
 		needs(carried(), req_not_worn(SLOT_ID_BACK, because = MSG(parachute/worn))), wait(5 SECONDS),
 		then(PROC_REF(pack_it)), says(MSG(parachute/packed), blind = span_infoplain("You hear the shuffling of cloth.")))
-	op("unpack", menu(button = "Unpack Parachute"), when(PROC_REF(is_packed)), label("Unpack Parachute"),
+	op("unpack", menu(button = "Unpack Parachute"), when_proc(PROC_REF(is_packed)), label("Unpack Parachute"),
 		needs(carried(), req_not_worn(SLOT_ID_BACK, because = MSG(parachute/worn))), wait(2.5 SECONDS),
 		then(PROC_REF(unpack_it)), says(MSG(parachute/unpacked), blind = span_infoplain("You hear the shuffling of cloth.")))
 

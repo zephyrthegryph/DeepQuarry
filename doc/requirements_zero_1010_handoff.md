@@ -11,7 +11,7 @@ resolver behavior or operation priorities were added or changed.
 Actual requirement callbacks now return null on success and their original
 refusal on failure. Paired Boolean adapters were removed in air alarms, cell
 chargers, rechargers, airlocks and tape recorders; their existing reason providers
-are used directly. Pure selection conditions use native `when(PROC_REF(...))`,
+are used directly. Pure selection conditions use native `when_proc(PROC_REF(...))`,
 whose Boolean evaluation matches the former requirement wrapper. Boolean
 selectors and unrelated same-named callbacks were retained.
 

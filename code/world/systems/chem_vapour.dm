@@ -41,7 +41,7 @@ CAPABILITIES(/datum/system/chem_vapour)
 
 /datum/system/chem_vapour/reactions()
 	. = ..()
-	. += every(VAPOUR_STEP_SECONDS SECONDS, PROC_REF(vapour_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(VAPOUR_STEP_SECONDS SECONDS, PROC_REF(vapour_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/chem_vapour/stat_entry(msg)
 	return "[..()]Tiles: [length(cells)]/[max_tiles] peak:[peak_tiles] refused:[round(units_refused, 0.1)]u condensed:[round(units_condensed, 0.1)]u burnt:[round(units_burnt, 0.1)]u"
@@ -65,7 +65,7 @@ CAPABILITIES(/datum/system/chem_vapour)
 
 /// Adds `amount` units of reagent `id` at `kelvin` to the tile. Returns the units taken (less than asked when the tile is full, none when the layer is at its
 /// cap and no adjacent tile holds vapour to merge into).
-/datum/system/chem_vapour/proc/add_vapour(turf/T, id, amount, kelvin)
+/datum/system/chem_vapour/proc/add_vapour(turf/T, id, amount as num, kelvin as num)
 	if(!T || amount <= 0)
 		return 0
 	var/datum/vapour_cell/cell = cell_at(T)
@@ -102,7 +102,7 @@ CAPABILITIES(/datum/system/chem_vapour)
 	return taken
 
 /// At the cap: the vapour of a tile with no cell joins the cell of an adjacent tile, if one holds vapour.
-/datum/system/chem_vapour/proc/merge_target(turf/T)
+/datum/system/chem_vapour/proc/merge_target(turf/T) as /datum/vapour_cell
 	for(var/turf/N in range(1, T))
 		var/datum/vapour_cell/cell = cell_at(N)
 		if(cell)
@@ -219,7 +219,7 @@ CAPABILITIES(/datum/system/chem_vapour)
 			received.stepped = TRUE
 
 /// Flammable vapour in the cell burns: its fuel is used up, its heat goes into the tile's air and a flash fire starts. Needs oxygen. Returns TRUE when it burned.
-/datum/system/chem_vapour/proc/ignite_cell(datum/vapour_cell/cell, turf/T)
+/datum/system/chem_vapour/proc/ignite_cell(datum/vapour_cell/cell, turf/T) as num
 	var/datum/gas_mixture/air = T.return_air()
 	if(!air || air.get_moles(/datum/gas/oxygen) < 0.5)
 		return FALSE

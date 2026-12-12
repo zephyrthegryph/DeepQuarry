@@ -900,7 +900,7 @@ CAPABILITIES(/obj/item/implanter/compliance)
 	with the shape of a star on it, the letters 'KE' in black text on it."))
 	without("toggle")
 	op("compliance_implanter_self", in_hand(), label("Set laws"),
-		asks(/datum/prompt/text/compliance_laws, fields = list("implant" = computed(PROC_REF(compliance_implant))), step = "laws", when = PROC_REF(has_compliance_implant)),
+		asks(/datum/prompt/text/compliance_laws, fields = list("implant" = computed(PROC_REF(compliance_implant))), step = "laws", when_proc = PROC_REF(has_compliance_implant)),
 		then(PROC_REF(laws_entered)))
 	owns_one(nameof(imp), starts = /obj/item/implant/compliance, on_destroy = ON_DESTROY_CONTAINED)
 

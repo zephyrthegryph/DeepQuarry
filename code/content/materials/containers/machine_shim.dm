@@ -17,8 +17,7 @@ CAPABILITIES(/datum/using_machine_shim)
 	ref_one(nameof(owner), /mob)
 
 /// The mob's shim (LK_MACHINE_SHIM, gone with the mob), or null.
-/mob/proc/machine_shim()
-	RETURN_TYPE(/datum/using_machine_shim)
+/mob/proc/machine_shim() as /datum/using_machine_shim
 	return link_get(src, LK_MACHINE_SHIM)
 
 /datum/using_machine_shim/New(mob/new_owner, obj/machine)
@@ -80,8 +79,7 @@ CAPABILITIES(/datum/using_machine_shim)
 // To be removed helper procs
 /////////////////////////////////////////////////////////////////////////////////
 /// deprecated, do not use
-/mob/proc/get_current_machine()
-	RETURN_TYPE(/obj)
+/mob/proc/get_current_machine() as /obj
 	var/datum/using_machine_shim/shim = machine_shim()
 	if(!shim)
 		return
@@ -120,7 +118,9 @@ CAPABILITIES(/datum/using_machine_shim)
 	user.unset_machine()
 
 /// Life: release the machine when the user leaves it (a step this shim contributes while it exists).
-/datum/using_machine_shim/proc/life_steps()
+/datum/using_machine_shim/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_trait_using_machine_shim), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_using_machine_shim"))
 
 /datum/using_machine_shim/proc/life_trait_using_machine_shim(mob/living/user, datum/seq_frame/life/F)

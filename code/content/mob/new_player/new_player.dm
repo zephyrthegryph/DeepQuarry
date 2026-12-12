@@ -337,7 +337,7 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 		rel_set(src, nameof(late_choices_dialog), new /datum/tgui_module/late_choices(src))
 	late_choices_dialog.tgui_interact(src)
 
-/mob/new_player/proc/create_character(turf/T)
+/mob/new_player/proc/create_character(turf/T) as /mob/living/carbon/human
 	SHOULD_NOT_SLEEP(TRUE)
 	set_spawning(1)
 	close_spawn_windows()

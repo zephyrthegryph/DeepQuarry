@@ -40,7 +40,7 @@
 	var/datum/native_watch/world/W = gas_world_watch(ear, air, mask, TYPE_PROC_REF(/datum/gas_watch_test_ear, heard))
 	gas_watch_test_deliver()
 	ear.masks.Cut()
-	call(src, change)(air)
+	call_named(src, change, air)
 	gas_watch_test_deliver()
 	. = ear.masks.Copy()
 	qdel(W)

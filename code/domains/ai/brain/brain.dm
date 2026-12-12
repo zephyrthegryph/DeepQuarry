@@ -136,8 +136,7 @@ CAPABILITIES(/datum/ai_brain)
 	manage_processing(0)
 	return ..()
 
-/datum/ai_brain/proc/get_owner()
-	RETURN_TYPE(/mob/living)
+/datum/ai_brain/proc/get_owner() as /mob/living
 	return holder
 
 /datum/ai_brain/proc/get_leader()
@@ -217,7 +216,7 @@ CAPABILITIES(/datum/ai_brain)
 		park_calm()
 
 /// Records the ms since `t` against stage `name` of this run (the first stage of a run clears the last run's) and returns the new "since".
-/datum/ai_brain/proc/strategic_stage(name, t)
+/datum/ai_brain/proc/strategic_stage(name, t) as num
 	if(name == "rebuild" || !strategic_stage_ms)
 		strategic_stage_ms = list()
 	strategic_stage_ms[name] = TICK_USAGE_TO_MS(t)
@@ -540,7 +539,7 @@ CAPABILITIES(/datum/ai_brain)
 /// TRUE if being struck by `attacker` should make us hostile to them. Same-faction
 /// mobs and table-declared allies don't feud over friendly fire / splash damage;
 /// an explicit personal grudge (already HOSTILE) always counts.
-/datum/ai_brain/proc/should_retaliate_against(mob/attacker)
+/datum/ai_brain/proc/should_retaliate_against(mob/attacker) as num
 	if(!attacker || !holder || attacker == holder)
 		return FALSE
 	var/grudge = grudge_value(attacker)
@@ -583,7 +582,7 @@ CAPABILITIES(/datum/ai_brain)
 	var/datum/behavior_state/state = behavior_state_of(btype)
 	return state && ELAPSED(state, cooldown_started_at, CLOCK_WORLD) < state.cooldown_duration
 
-/datum/ai_brain/proc/set_cooldown(btype, atom/source, duration)
+/datum/ai_brain/proc/set_cooldown(btype, atom/source, duration as num)
 	if(source)
 		return
 	var/datum/behavior_state/state = behavior_state_of(btype)

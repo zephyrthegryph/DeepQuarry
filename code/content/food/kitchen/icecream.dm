@@ -29,7 +29,7 @@ GLOBAL_LIST_INIT(icecream_ingredients, list( 	list(REAGENT_ID_MILK, REAGENT_ID_I
 		type = ICECREAM_VANILLA
 	return GLOB.icecream_ingredients[type]
 
-/obj/machinery/icecream_vat/proc/get_flavour_name(flavour_type)
+/obj/machinery/icecream_vat/proc/get_flavour_name(flavour_type) as text
 	switch(flavour_type)
 		if(ICECREAM_CHOCOLATE)
 			return "chocolate"

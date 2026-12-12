@@ -49,8 +49,7 @@
 /// Deleted arguments resolve_captured_value() replaced with null during the current resolution.
 GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 
-/proc/timer_global_owner()
-	RETURN_TYPE(/datum/timer_owner)
+/proc/timer_global_owner() as /datum/timer_owner
 	var/datum/time_scheduler/sched = time_scheduler()
 	if(!sched.global_owner)
 		sched.global_owner = sched.make_timer_owner()
@@ -62,13 +61,15 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 /// global proc (/proc/x) gets `call_args`; a type proc is called on E. Returns the timer id
 /// (for timer_cancel()), or 0 if E or an argument is already gone. E null: the global owner.
 /proc/timer_schedule(datum/E, delay, proc_ref, ...)
+	PROC_SLOT(proc_ref)
 	return rx_after(E, delay, proc_ref, null, CLOCK_OWN, length(args) > 3 ? args.Copy(4) : null, FALSE)
 
 /// timer_schedule()'s body. nulls_for_gone (after()'s keeps_dead = TRUE): a captured datum argument
 /// deleted before the timer fires, or already deleted when it is scheduled, is passed as null and the
 /// call runs. FALSE (the default): the call is dropped, and an already-deleted argument is
 /// refused up front (returns 0).
-/proc/timer_schedule_list(datum/E, delay, proc_ref, list/call_args, nulls_for_gone = FALSE, owner_first = FALSE)
+/proc/timer_schedule_list(datum/E, delay, proc_ref, list/call_args, nulls_for_gone = FALSE as num, owner_first = FALSE as num)
+	PROC_SLOT(proc_ref)
 	if(isnull(E))
 		E = timer_global_owner()
 	else if(!isdatum(E))
@@ -91,6 +92,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 
 /// Adds a timer row to `rec`: due `delay` deciseconds of its timer clock from now, calling `proc_ref` with the already captured arguments. Returns the timer id.
 /proc/timer_row_add(datum/scheduler_record/rec, delay, proc_ref, list/captured, list/positions, flags)
+	PROC_SLOT(proc_ref)
 	var/local = timer_local(rec)
 	var/id = ++rec.timer_seq
 	var/due = local + max(delay, 0)
@@ -141,6 +143,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 /// Schedules `proc_ref` after `delay` into E's slot `slot` (an after() key), replacing any timer pending there.
 /// Returns TRUE if scheduled. E null: the global owner.
 /proc/after_slot(datum/E, slot, delay, proc_ref, ...)
+	PROC_SLOT(proc_ref)
 	return !!rx_after(E, delay, proc_ref, slot, CLOCK_OWN, length(args) > 4 ? args.Copy(5) : null, FALSE)
 
 /// TRUE while a timer is pending in E's slot `slot`.
@@ -339,7 +342,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 	var/datum/clock_definition/C = definition_registry().clock_by_id[clock_id]
 	return C ? clock_rate(rec, C.idx) : 1
 
-/proc/timer_local(datum/scheduler_record/rec)
+/proc/timer_local(datum/scheduler_record/rec) as num
 	var/list/K = rec.tclock
 	if(!K)
 		rec.tclock = K = list(OWN_CLOCK_START, rec.sched.now(), timer_rate(rec))
@@ -379,7 +382,8 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 		return
 	deadline_deadline(rec.owner(), CEILING(max(soonest - timer_local(rec), 0) / rate, 1), B)
 
-/// Calls a stored proc: a global proc with the arguments, or a type proc on `E`.
+/// Calls a stored proc: a global proc with the arguments, or a type proc on `E`. proc_ref is a timer row's, written only by the proc-ref
+/// slots of timer_schedule_list() / timer_row_add() (an IO job's callback runs through io_callback_fire(), io/jobs.dm, behind the guard).
 /// `is_global`: deferred_proc_is_global(proc_ref), when the caller recorded it; null decides here.
 /proc/deferred_invoke(datum/E, proc_ref, list/call_args, is_global = null)
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
@@ -388,9 +392,11 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 #endif
 	if(isnull(is_global))
 		is_global = deferred_proc_is_global(proc_ref)
+	if(!call_args)
+		call_args = list()
 	if(is_global)
-		return call(proc_ref)(arglist(call_args || list()))
-	return call(E, proc_ref)(arglist(call_args || list()))
+		return PLANNED_CALL_GLOBAL(proc_ref)(arglist(call_args))
+	return PLANNED_CALL(E, proc_ref)(arglist(call_args))
 
 // ---------------------------------------------------------------- sleep guard
 
@@ -425,10 +431,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 /proc/deferred_trampoline(list/state, datum/E, proc_ref, list/call_args, is_global = null)
 	set waitfor = FALSE // ALLOW(scheduler): scheduler sleep-guard trampoline (detects callees that sleep)
 	try
-		if(E)
-			state[2] = deferred_invoke(E, proc_ref, call_args, is_global)
-		else
-			state[2] = call(proc_ref)(arglist(call_args || list()))
+		state[2] = deferred_invoke(E, proc_ref, call_args, E ? is_global : TRUE)
 	catch(var/exception/e)
 		// Still synchronous: deferred_guarded_call() rethrows it. After a sleep the
 		// caller is gone and would never look, so report it here -- a silent
@@ -573,30 +576,32 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 
 /// timer_schedule(), unless the same call (owner, proc, arguments) is already pending: then
 /// nothing, and the pending timer's id is returned. (Was TIMER_UNIQUE.)
-/datum/time_scheduler/proc/after_unique(datum/E, delay, proc_ref, ...)
+/datum/time_scheduler/proc/after_unique(datum/E, delay, proc_ref, list/call_args = null)
+	PROC_SLOT(proc_ref)
 	if(isnull(E))
 		E = timer_global_owner()
-	var/list/call_args = length(args) > 3 ? args.Copy(4) : list()
+	call_args ||= list()
 	var/datum/scheduler_record/rec = scheduler_record_of(E)
 	var/i = timer_find(rec, proc_ref, call_args)
 	if(i)
 		return rec.timers[i]
-	return timer_schedule(arglist(list(E, delay, proc_ref) + call_args))
+	return rx_after(E, delay, proc_ref, null, CLOCK_OWN, length(call_args) ? call_args : null, FALSE)
 
 /// timer_schedule(), replacing the same call if it is pending: the delay restarts. (Was
 /// TIMER_UNIQUE | TIMER_OVERRIDE.)
-/datum/time_scheduler/proc/after_replace(datum/E, delay, proc_ref, ...)
+/datum/time_scheduler/proc/after_replace(datum/E, delay, proc_ref, list/call_args = null)
+	PROC_SLOT(proc_ref)
 	if(isnull(E))
 		E = timer_global_owner()
-	var/list/call_args = length(args) > 3 ? args.Copy(4) : list()
+	call_args ||= list()
 	var/datum/scheduler_record/rec = scheduler_record_of(E)
 	var/i = timer_find(rec, proc_ref, call_args)
 	if(i)
 		timer_cancel(E, rec.timers[i])
-	return timer_schedule(arglist(list(E, delay, proc_ref) + call_args))
+	return rx_after(E, delay, proc_ref, null, CLOCK_OWN, length(call_args) ? call_args : null, FALSE)
 
 /// Cancels every pending timer on E that calls `proc_ref`, whatever its arguments.
-/datum/time_scheduler/proc/cancel_calls(datum/E, proc_ref)
+/datum/time_scheduler/proc/cancel_calls(datum/E, proc_ref) as num
 	var/datum/scheduler_record/rec = E?.sched_rec
 	var/list/T = rec?.timers
 	. = 0
@@ -609,30 +614,8 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 			timers_clear(rec)
 		timers_reschedule(rec)
 
-// ---------------------------------------------------------------- real time
-//
-// Client-facing delays (a flicked overlay, a UI fade) follow the wall clock, not game time,
-// which slows under time dilation. They go on the global owner. The wheel runs in game
-// time, so a real-time timer is due at a REALTIMEOFDAY, and re-arms for what is left when the
-// wheel fires it early. (Was TIMER_CLIENT_TIME.)
-
-/proc/timer_realtime_fire(due, proc_ref, ...)
-	var/list/call_args = length(args) > 2 ? args.Copy(3) : list()
-	var/left = due - REALTIMEOFDAY
-	if(left > 0)
-		timer_schedule(arglist(list(null, left, /proc/timer_realtime_fire, due, proc_ref) + call_args))
-		return
-	if(deferred_proc_is_global(proc_ref))
-		call(proc_ref)(arglist(call_args))
-	else if(length(call_args))
-		// A type proc: the first argument is the datum it runs on.
-		var/target = call_args[1]
-		if(target) // a client that has disconnected is null
-			call(target, proc_ref)(arglist(call_args.Copy(2)))
-
-
 /// The timer owner is extensible so downstream compatibility-owned relations survive.
-/datum/time_scheduler/proc/make_timer_owner()
+/datum/time_scheduler/proc/make_timer_owner() as /datum/timer_owner
 	return new /datum/timer_owner
 
 /// Set by an every() fire that ran none of its holder's work (its gate skipped the run, or it only queued it): the timer that fired it does not

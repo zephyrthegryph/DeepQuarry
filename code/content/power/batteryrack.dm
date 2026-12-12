@@ -233,7 +233,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 			return
 
 // Helper procs to get most/least charged cells.
-/obj/machinery/power/smes/batteryrack/proc/get_most_charged_cell()
+/obj/machinery/power/smes/batteryrack/proc/get_most_charged_cell() as /obj/item/cell
 	var/obj/item/cell/CL = null
 	for(var/obj/item/cell/C in internal_cells)
 		if(CL == null)
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 		else if(CL.percent() < C.percent())
 			CL = C
 	return CL
-/obj/machinery/power/smes/batteryrack/proc/get_least_charged_cell()
+/obj/machinery/power/smes/batteryrack/proc/get_least_charged_cell() as /obj/item/cell
 	var/obj/item/cell/CL = null
 	for(var/obj/item/cell/C in internal_cells)
 		if(CL == null)

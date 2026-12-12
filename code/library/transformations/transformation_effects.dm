@@ -264,7 +264,7 @@
 					subject.visible_message(span_danger("\The [subject] begins to vibrate violently!"), chat_type = MESSAGE_TYPE_WARNING)
 				if(row.sfx)
 					xform_play_sfx(subject, row.sfx, row.sfx_volume)
-				after(subject, row.delay, row.handler, with = list(subject))
+				after(subject, row.delay, GLOBAL_PROC_REF(xform_later_fire), with = list(subject, row.handler))
 			if(XFORM_FX_AREA)
 				for(var/mob/living/L in range(row.range, subject))
 					for(var/effect_path in row.body_effects)
@@ -293,7 +293,7 @@
 				xform_effect_slick(subject, row)
 
 /// The kinds that need no vessel (a fixed EMP, a lightning strike, a radiation pulse): the audit line, message and sound now, then the effect now or `delay` later.
-/proc/xform_effect_timed(atom/subject, datum/xform_effect/row, made = 0, datum/reagents/holder = null)
+/proc/xform_effect_timed(atom/subject, datum/xform_effect/row, made = 0 as num, datum/reagents/holder = null)
 	if(row.audit)
 		log_and_message_admins("[row.audit] has been activated in [get_area(subject)].  Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
 	if(row.tell)
@@ -306,7 +306,7 @@
 		xform_effect_fire(subject, row, made, holder)
 
 /// Does the effect of a timed row on `subject`: the EMP, the strike or the pulse.
-/proc/xform_effect_fire(atom/subject, datum/xform_effect/row, made = 0, datum/reagents/holder = null)
+/proc/xform_effect_fire(atom/subject, datum/xform_effect/row, made = 0 as num, datum/reagents/holder = null)
 	if(!subject || QDELETED(subject))
 		return
 	var/turf/location = get_turf(subject)
@@ -412,6 +412,13 @@
 			D.Neuter()
 		if(CONTAGION_FALTER)
 			D.Falter()
+
+/// An XFORM_FX_LATER effect's delay is over: its handler (a GLOBAL_PROC_REF carried as a sets_off() part argument, so read at
+/// run time and called through the guard) runs on the subject.
+/proc/xform_later_fire(atom/subject, handler)
+	if(QDELETED(subject))
+		return
+	call_global_named(handler, list(subject))
 
 /// Plays a sound at `volume_mult` times its usual volume (null: the usual volume).
 /proc/xform_play_sfx(atom/subject, sfx, volume_mult = null)

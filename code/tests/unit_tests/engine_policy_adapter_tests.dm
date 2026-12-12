@@ -13,7 +13,7 @@
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human)
 	var/datum/engine_policy_callback_probe/probe = allocate(/datum/engine_policy_callback_probe)
 	var/datum/callback/callback = allocate(/datum/callback, probe, TYPE_PROC_REF(/datum/engine_policy_callback_probe, capture), "stored")
-	TEST_ASSERT_EQUAL(with_actor(actor, callback, "extra"), "captured", "Compatibility callbacks preserve the handler result")
+	TEST_ASSERT_EQUAL(with_actor_callback(actor, callback, list("extra")), "captured", "Compatibility callbacks preserve the handler result")
 	TEST_ASSERT_EQUAL(probe.seen_actor, actor, "The legacy callback runs with the explicit actor")
 	TEST_ASSERT_EQUAL(probe.seen_args[1], "stored", "Stored arguments precede invocation arguments")
 	TEST_ASSERT_EQUAL(probe.seen_args[2], "extra", "Invocation arguments are forwarded")

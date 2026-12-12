@@ -18,8 +18,8 @@
 
 CAPABILITIES(/obj/structure/casino_table/board_game)
 	owns_one(nameof(game_ui), /datum/board_game, starts = nameof(game_ui_type))
-	op("hand", hand(), label("Use"), asks(/datum/prompt/choice, fields = list("question" = "Pick the game to play", "title" = "Choose Game", "choices" = nameof(possible_games), "timeout" = 0), step = "k42", when = PROC_REF(hand_picks_game)), then(PROC_REF(interaction_hand)))
-	op("alt", hand(), ungated(), gesture(GESTURE_ALT), label("Alternate use"), asks(/datum/prompt/choice, fields = list("question" = "Pick the game to play", "title" = "Choose Game", "choices" = nameof(possible_games), "timeout" = 0), step = "k42", when = PROC_REF(alt_picks_game)), then(PROC_REF(interaction_alt)))
+	op("hand", hand(), label("Use"), asks(/datum/prompt/choice, fields = list("question" = "Pick the game to play", "title" = "Choose Game", "choices" = nameof(possible_games), "timeout" = 0), step = "k42", when_proc = PROC_REF(hand_picks_game)), then(PROC_REF(interaction_hand)))
+	op("alt", hand(), ungated(), gesture(GESTURE_ALT), label("Alternate use"), asks(/datum/prompt/choice, fields = list("question" = "Pick the game to play", "title" = "Choose Game", "choices" = nameof(possible_games), "timeout" = 0), step = "k42", when_proc = PROC_REF(alt_picks_game)), then(PROC_REF(interaction_alt)))
 
 
 /// Old attack_hand.

@@ -64,7 +64,7 @@ SYSTEM_DEF(sqlite)
 // General error checking for SQLite.
 // Returns true if something went wrong. Also writes a log.
 // The desc parameter should be unique for each call, to make it easier to track down where the error occured.
-/datum/system/sqlite/proc/sqlite_check_for_errors(database/query/query_used, desc)
+/datum/system/sqlite/proc/sqlite_check_for_errors(database/query/query_used, desc) as num
 	if(query_used && query_used.ErrorMsg())
 		log_sql("SQLite Error: [desc] : [query_used.ErrorMsg()]")
 		return TRUE
@@ -105,7 +105,7 @@ SYSTEM_DEF(sqlite)
 	query.Execute(sqlite_object)
 	return !sqlite_check_for_errors(query, "Insert Feedback")
 
-/datum/system/sqlite/proc/can_submit_feedback(client/C)
+/datum/system/sqlite/proc/can_submit_feedback(client/C) as num
 	if(!CONFIG_GET(flag/sqlite_enabled))
 		return FALSE
 	if(CONFIG_GET(number/sqlite_feedback_min_age) && !is_old_enough(C))
@@ -115,14 +115,14 @@ SYSTEM_DEF(sqlite)
 	return TRUE
 
 // Returns TRUE if the player is 'old' enough, according to the config.
-/datum/system/sqlite/proc/is_old_enough(client/C)
+/datum/system/sqlite/proc/is_old_enough(client/C) as num
 	if(!isnum(C.player_age) || C.player_age < CONFIG_GET(number/sqlite_feedback_min_age)) // loaded by the login gate
 		return FALSE
 	return TRUE
 
 
 // Returns how many days someone has to wait, to submit more feedback, or 0 if they can do so right now.
-/datum/system/sqlite/proc/get_feedback_cooldown(player_ckey, cooldown, database/sqlite_object)
+/datum/system/sqlite/proc/get_feedback_cooldown(player_ckey, cooldown, database/sqlite_object) as num
 	player_ckey = sql_sanitize_text(ckey(lowertext(player_ckey)))
 	var/potential_hashed_ckey = sql_sanitize_text(md5(player_ckey + SSsqlite.get_feedback_pepper()))
 

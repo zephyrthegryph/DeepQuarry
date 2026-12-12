@@ -350,8 +350,8 @@ fn lookup_descriptor(read: &LookupRead) -> String {
         LookupArgument::Literal(value) => ("holder".to_string(), Vec::new(), value.clone(), "TRUE"),
         LookupArgument::Path { root, path } => (root.clone(), path.clone(), "null".to_string(), "FALSE"),
     };
-    format!("list(\"key\" = {}, \"registry\" = GLOBAL_PROC_REF({}), \"identity_key\" = GLOBAL_PROC_REF({}), \"lookup\" = GLOBAL_PROC_REF({}), \"root\" = {}, \"path\" = list({}), \"literal\" = {}, \"is_literal\" = {}, \"field\" = {})",
-        dm_text(&read.key()), read.binding.registry, read.binding.identity_key, read.binding.lookup,
+    format!("list(\"key\" = {}, \"registry\" = {}, \"identity_key\" = {}, \"lookup\" = {}, \"root\" = {}, \"path\" = list({}), \"literal\" = {}, \"is_literal\" = {}, \"field\" = {})",
+        dm_text(&read.key()), dm_text(&read.binding.registry), dm_text(&read.binding.identity_key), dm_text(&read.binding.lookup),
         dm_text(&root), path.iter().map(|p| dm_text(p)).collect::<Vec<_>>().join(", "), literal, is_literal, dm_text(&read.field))
 }
 /// A read through a chain rooted at global state, as the runtime binds it (code/engine/change/lookup_reads.dm `rebind_global()`): the global var,
@@ -455,6 +455,72 @@ fn emit_lookup_methods(out: &mut GenOut, rows: &BTreeMap<String, Vec<Row>>, test
         }
         if test_only { out.line("#endif"); }
     }
+    emit_chain_calls(out, rows, test_types);
+    emit_lookup_calls(out, rows);
+}
+
+/// `lookup_binding_call(name, argument)`: the registry, identity-key and lookup procs a lookup read's descriptor names (by name), called directly, so
+/// binding one (code/engine/change/lookup_reads.dm `rebind()`) names no proc at run time. A registry proc takes no argument.
+fn emit_lookup_calls(out: &mut GenOut, rows: &BTreeMap<String, Vec<Row>>) {
+    // proc name -> whether it takes the read's argument
+    let mut procs: BTreeMap<String, bool> = BTreeMap::new();
+    for reads in rows.values() {
+        for r in reads {
+            if let ReadKind::Lookup(read) = &r.1 {
+                procs.insert(read.binding.registry.clone(), false);
+                procs.insert(read.binding.identity_key.clone(), true);
+                procs.insert(read.binding.lookup.clone(), true);
+            }
+        }
+    }
+    out.blank();
+    out.doc("The registry, identity-key and lookup procs a lookup read names, called directly (lookup_reads.dm rebind()).");
+    out.line("/proc/lookup_binding_call(name, argument)");
+    if !procs.is_empty() {
+        out.line("\tswitch(name)");
+    }
+    for (name, takes) in &procs {
+        out.line(format!("\t\tif({})", dm_text(name)));
+        out.line(format!("\t\t\treturn {}({})", name, if *takes { "argument" } else { "" }));
+    }
+    out.line("\tCRASH(\"lookup_binding_call(): no lookup read names [name]()\")");
+}
+
+/// `lookup_chain_call(D, name)`: the getter a call link of a global chain read names (`GLOB.news_network.wanted_issue()`), called directly on
+/// the receiver's declared type, so binding a chain (code/engine/change/lookup_reads.dm `rebind_global()`) names no proc at run time.
+fn emit_chain_calls(out: &mut GenOut, rows: &BTreeMap<String, Vec<Row>>, test_types: &BTreeSet<String>) {
+    let mut calls: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for reads in rows.values() {
+        for r in reads {
+            if let ReadKind::Global(read) = &r.1 {
+                for st in read.chain.steps.iter().filter(|st| st.call && st.on.len() > 1 && st.on.starts_with('/') && !st.on.starts_with("/list")) {
+                    calls.entry(st.name.clone()).or_default().insert(st.on.clone());
+                }
+            }
+        }
+    }
+    let test_type = |t: &str| test_types.iter().any(|x| t == x || (t.starts_with(x.as_str()) && t.as_bytes().get(x.len()) == Some(&b'/')));
+    out.blank();
+    out.doc("The getter a call link of a global chain read names, called on the receiver's declared type (lookup_reads.dm rebind_global()).");
+    out.line("/proc/lookup_chain_call(datum/D, name)");
+    if !calls.is_empty() {
+        out.line("\tswitch(name)");
+    }
+    for (name, types) in &calls {
+        let all_test = types.iter().all(|t| test_type(t));
+        if all_test { out.line(crate::sem::gen::TEST_GUARD); }
+        out.line(format!("\t\tif({})", dm_text(name)));
+        for t in types {
+            let guard = !all_test && test_type(t);
+            if guard { out.line(crate::sem::gen::TEST_GUARD); }
+            out.line(format!("\t\t\tif(istype(D, {t}))"));
+            out.line(format!("\t\t\t\tvar{t}/R = D"));
+            out.line(format!("\t\t\t\treturn R.{name}()"));
+            if guard { out.line("#endif"); }
+        }
+        if all_test { out.line("#endif"); }
+    }
+    out.line("\tCRASH(\"lookup_chain_call(): no global chain read calls [name]() on [D?.type]\")");
 }
 
 
@@ -556,8 +622,8 @@ mod tests {
             let text = super::lookup_descriptor(&read);
             assert!(text.contains(&format!("\"root\" = \"{root}\"")));
             assert!(text.contains("\"path\" = list(\"terminal\", \"power_region\")"));
-            assert!(text.contains("\"registry\" = GLOBAL_PROC_REF(grid_registry)"));
-            assert!(text.contains("\"identity_key\" = GLOBAL_PROC_REF(grid_identity)"));
+            assert!(text.contains("\"registry\" = \"grid_registry\""));
+            assert!(text.contains("\"identity_key\" = \"grid_identity\""));
             assert!(text.contains("\"is_literal\" = FALSE"));
             assert!(!read.key().contains('.') && !read.key().contains(':'));
             assert_eq!(read.key(), read.clone().key());
@@ -651,6 +717,7 @@ TRACKED(/datum/invalid_output, grid_id)
         assert!(out.text().contains("/datum/standalone/generated_lookup_output_reads()"));
         assert!(out.text().contains(". += drawn_from(\"lookup_read_"));
         assert!(out.text().contains(". += ui_from(\"lookup_read_"));
+        assert!(out.text().contains("/proc/lookup_chain_call(datum/D, name)"));
         std::fs::remove_dir_all(root).unwrap();
     }
 

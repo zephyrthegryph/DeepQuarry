@@ -131,6 +131,14 @@ impl Scopes {
         LintScope::default()
     }
 
+    /// Tests: give `lint` a ceiling of `count` on `rule`, as a `[lint.<name>.ceilings]` row would.
+    #[cfg(test)]
+    pub fn set_ceiling_for_test(&mut self, lint: &str, rule: &str, count: i64) {
+        let mut scope = self.for_lint(lint, "");
+        scope.ceilings.insert(rule.to_string(), count);
+        self.lints.insert(lint.to_string(), scope);
+    }
+
     pub fn has(&self, name: &str) -> bool {
         self.lints.contains_key(name)
     }

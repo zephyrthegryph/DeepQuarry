@@ -86,7 +86,7 @@ CAPABILITIES(/datum/n_Interpreter)
 	e.stack.Push(curFunction())
 	src.HandleError(e)
 
-/datum/n_Interpreter/proc/CreateScope(datum/node/BlockDefinition/B)
+/datum/n_Interpreter/proc/CreateScope(datum/node/BlockDefinition/B) as /datum/scope
 	var/datum/scope/S = new(B, curScope())
 	scopes.Push(curScope())
 	rel_set(src, nameof(curScope_ref), S)
@@ -267,7 +267,7 @@ Runs a function block or a proc with the arguments specified in the script.
 			if( !hascall(def, stmt.func_name) )
 				RaiseError(new/datum/runtimeError/UndefinedFunction("[def].[stmt.func_name]"))
 				return
-			return call(def, stmt.func_name)(arglist(params))
+			return call_named_list(def, stmt.func_name, params)
 		else										//def is a path to a global proc
 			return call(def)(arglist(params))
 

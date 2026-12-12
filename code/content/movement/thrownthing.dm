@@ -72,6 +72,7 @@ CAPABILITIES(/datum/thrownthing)
 	return subject
 
 /datum/thrownthing/New(atom/movable/thrownthing, atom/target, init_dir, maxrange, speed, mob/thrower, diagonals_first, force, gentle, then, datum/then_owner, list/then_with, target_zone)
+	PROC_SLOT(then)
 	. = ..()
 	rel_set(src, nameof(subject), thrownthing)
 	rel_set(src, nameof(starting_turf), get_turf(thrownthing))

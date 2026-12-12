@@ -16,7 +16,7 @@ SYSTEM_DEF(planets)
 
 /datum/system/planets/reactions()
 	. = ..()
-	. += every(2 SECONDS, PROC_REF(apply_updates), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(2 SECONDS, PROC_REF(apply_updates), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /datum/system/planets/initialize()
 	if(initialized)

@@ -46,8 +46,8 @@ Possible to do for anyone motivated enough:
 CAPABILITIES(/obj/machinery/hologram/holopad)
 	configure(obj_rules(show_messages = 1))
 	configure(uses_power(idle = 5))
-	op("holopad_request_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Request AI presence"), asks(/datum/prompt/yes_no, fields = list("title" = "Request AI", "question" = "Would you like to request an AI's presence?", "timeout" = 0), when = PROC_REF(holopad_human_actor)), then(PROC_REF(ai_request_answered)))
-	op("holopad_request_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Request AI presence"), asks(/datum/prompt/yes_no, fields = list("title" = "Request AI", "question" = "Would you like to request an AI's presence?", "timeout" = 0), when = PROC_REF(holopad_human_actor)), then(PROC_REF(ai_request_answered)))
+	op("holopad_request_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Request AI presence"), asks(/datum/prompt/yes_no, fields = list("title" = "Request AI", "question" = "Would you like to request an AI's presence?", "timeout" = 0), when_proc = PROC_REF(holopad_human_actor)), then(PROC_REF(ai_request_answered)))
+	op("holopad_request_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Request AI presence"), asks(/datum/prompt/yes_no, fields = list("title" = "Request AI", "question" = "Would you like to request an AI's presence?", "timeout" = 0), when_proc = PROC_REF(holopad_human_actor)), then(PROC_REF(ai_request_answered)))
 	op("holopad_project", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Project"), then(PROC_REF(holopad_silicon_use)))
 	started_work(step = PROC_REF(work_step))
 	ref_many(nameof(masters))
@@ -88,8 +88,7 @@ CAPABILITIES(/obj/machinery/hologram/holopad)
 
 /// The hologram this pad projects for `user`, or null. (Replaces LAZYACCESS(masters, user): masters
 /// is now a plain list of AIs, and the pad owns the holograms.)
-/obj/machinery/hologram/holopad/proc/hologram_of(mob/living/silicon/ai/user)
-	RETURN_TYPE(/obj/effect/overlay/aiholo)
+/obj/machinery/hologram/holopad/proc/hologram_of(mob/living/silicon/ai/user) as /obj/effect/overlay/aiholo
 	if(!user)
 		return null
 	for(var/obj/effect/overlay/aiholo/H as anything in holograms)

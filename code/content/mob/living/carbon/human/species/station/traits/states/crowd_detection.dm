@@ -71,10 +71,9 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 	if(discomfort >= warning_cap && human_parent.status_units(STAT_HALLUCINATING) < hallucination_cap)
 		human_parent.status_set(STAT_HALLUCINATING, min(hallucination_cap,human_parent.status_units(STAT_HALLUCINATING)+2.5*escalation_speed))
 
-/datum/trait_state/crowd_detection/proc/check_contents(atom/item, max_layer = 3, current_layer = 1)
+/datum/trait_state/crowd_detection/proc/check_contents(atom/item, max_layer = 3, current_layer = 1) as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PROTECTED_PROC(TRUE)
-	RETURN_TYPE(/list)
 	var/list/in_range = list()
 	if(!item || !istype(item) || current_layer > max_layer)
 		return in_range
@@ -86,10 +85,9 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 			in_range |= check_contents(content,max_layer,current_layer+1)
 	return in_range
 
-/datum/trait_state/crowd_detection/proc/check_mob_company(mob/living/M)
+/datum/trait_state/crowd_detection/proc/check_mob_company(mob/living/M) as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PROTECTED_PROC(TRUE)
-	RETURN_TYPE(/list)
 	var/list/in_range = list()
 	if(!istype(M))
 		return in_range
@@ -126,10 +124,9 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 			is_calm = TRUE
 		COOLDOWN_START(src, next_message_time, 50 SECONDS)
 
-/datum/trait_state/crowd_detection/proc/find_held_by(atom/item)
+/datum/trait_state/crowd_detection/proc/find_held_by(atom/item) as /atom
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PROTECTED_PROC(TRUE)
-	RETURN_TYPE(/atom)
 	if(!item || !istype(item))
 		return null
 	else if(istype(item,/mob/living))
@@ -268,10 +265,9 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 		message = span_infoplain("You feel calmer with noone around...")
 	. = ..(amount, message)
 
-/datum/trait_state/crowd_detection/agoraphobia/proc/holder_check(obj/item/holder/H_holder)
+/datum/trait_state/crowd_detection/agoraphobia/proc/holder_check(obj/item/holder/H_holder) as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
-	RETURN_TYPE(/list)
 	var/list/in_range = list()
 	if(istype(H_holder))
 		var/mob/living/held_by = find_held_by(H_holder)
@@ -280,10 +276,9 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 		in_range |= holder_check(human_parent,held_by)
 	return in_range
 
-/datum/trait_state/crowd_detection/agoraphobia/proc/belly_check(obj/belly/B)
+/datum/trait_state/crowd_detection/agoraphobia/proc/belly_check(obj/belly/B) as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
-	RETURN_TYPE(/list)
 	var/list/in_range = list()
 	if(istype(B))
 		in_range |= check_mob_company(B.owner)
@@ -295,5 +290,7 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 
 /// Trait system: crowd and loneliness effects.
 /// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
-/datum/trait_state/crowd_detection/life_steps()
+/datum/trait_state/crowd_detection/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_crowd_detection"))

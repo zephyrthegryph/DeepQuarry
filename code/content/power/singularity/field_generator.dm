@@ -57,7 +57,7 @@ CAPABILITIES(/obj/machinery/field_generator)
 	floor_weld(busy = nameof(active))
 	ref_many(nameof(fields), /obj/machinery/containment_field)
 	links(/obj/machinery/field_generator::connected_gens, /obj/machinery/field_generator::connected_gens, a_many = TRUE, b_many = TRUE)
-	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(field_step)), when = PROC_REF(fields_running))
+	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(field_step)), when_proc = PROC_REF(fields_running))
 	op("activate", hand(), when(req_empty_hand()), label("Activate"), ungated(), wait(0),
 		needs(req(PROC_REF(is_secured)), req(PROC_REF(is_off))),
 		says(MSG(fieldgen/activated)), then(PROC_REF(activated)))

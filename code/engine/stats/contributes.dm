@@ -69,7 +69,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_contrib)
 	var/row_key as text|null
 
 /// Gives the entry its serial and the texts built from it.
-/datum/stat_contrib/proc/set_serial(number)
+/datum/stat_contrib/proc/set_serial(number as num)
 	serial = number
 	serial_text = "[number]"
 	row_key = "ct:[number]"
@@ -141,13 +141,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_type_info)
 	return entry_make("contributes_to", key, list("rel" = rel_var, "stat" = stat_id, "value" = value, "priority" = priority, "reads" = reads))
 
 /// factors(table, scale =, stacks =, rel =, part =): see the header. `rel` is nameof(rel), the var naming the entity that receives the table.
-/proc/factors(table, scale = 1, stacks = 1, rel = null, part = null, priority = PRIORITY_DEFAULT, list/reads = null, key = null)
+/proc/factors(table, scale = 1 as num, stacks = 1 as num, rel = null, part = null, priority = PRIORITY_DEFAULT, list/reads = null, key = null)
 	if(isnull(rel))
 		declare_report("factors(): `rel` names the relation var of the entity that receives the table (rel = nameof(owner))")
 	return entry_make("factors", key, list("table" = table, "scale" = scale, "stacks" = stacks, "rel" = rel, "part" = part, "priority" = priority, "reads" = reads))
 
 /// immune_to(STATUS_X, when = cond): a contribution that zeroes the status (TRUE on its companion immunity stat).
-/proc/immune_to(status_id, when = null)
+/proc/immune_to(status_id, when = null, when_proc = null)
+	PROC_SLOT(when_proc)
+	when = cond_with_proc(when, when_proc)
 	if(isnull(when))
 		return entry_make("contributes", null, list("stat" = STAT_IMMUNE(status_id), "value" = TRUE, "priority" = PRIORITY_DEFAULT))
 	return entry_make("contributes", null, list("stat" = STAT_IMMUNE(status_id), "value" = when, "priority" = PRIORITY_DEFAULT))
@@ -284,14 +286,12 @@ PROC_SUMMARY(/proc/stat_type_build) // vars[] / call() dispatcher: the walk cann
 	var/list/kinds = list()
 	for(var/datum/entry/W as anything in contrib.whens)
 		var/cond = W.args["cond"]
-		if(!istext(cond))
-			kinds += CG_OTHER
-		else if(cond in E.vars)
+		if(islist(cond) && length(cond) == 2 && cond[1] == COND_PROC && istext(cond[2]) && copytext(cond[2], 1, 5) != "cap:")
+			kinds += CG_PROC // proc_value() / when_proc =: the holder's proc (the evaluator calls cond[2])
+		else if(istext(cond) && (cond in E.vars))
 			kinds += CG_VAR
-		else if(copytext(cond, 1, 5) == "cap:")
-			kinds += CG_OTHER // a capability's proc: the evaluator resolves the capability
 		else
-			kinds += CG_PROC
+			kinds += CG_OTHER // a tree, an id, a capability's proc (the evaluator resolves the capability)
 	contrib.gate_kinds = kinds
 
 /// The compiled contribution of one contributes() / contributes_to() entry. null (reported) when it is malformed.
@@ -328,7 +328,7 @@ PROC_SUMMARY(/proc/stat_contrib_from) // vars[] / call() dispatcher: the walk ca
 	return contrib
 
 /// How an argument of factors() (the table, scale or stacks) is read: a constant (a list or a number), a var of the holder, or a holder proc.
-/proc/stat_factors_kind(datum/E, spec)
+/proc/stat_factors_kind(datum/E, spec) as num
 	if(istext(spec))
 		return (spec in E.vars) ? CV_VAR : CV_PROC
 	return CV_CONST
@@ -769,7 +769,7 @@ PROC_SUMMARY(/proc/stat_formula_types) // vars[] / call() dispatcher: the walk c
 			var/list/row = D.spec()
 			if(length(row) < 2)
 				continue
-			var/list/made = call(row[2])()
+			var/list/made = row[2]
 			if(length(made) >= 2 && made[2] == STAT_RULE_FORMULA)
 				types |= row[1]
 	return types

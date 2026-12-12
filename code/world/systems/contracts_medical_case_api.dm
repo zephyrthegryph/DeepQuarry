@@ -25,7 +25,7 @@
 			"condition_name" = condition.name,
 		), "A qualifying rare clinical presentation was detected", "medical_rare_case_report:[subject_id]:[condition.type]", 90)
 
-/datum/system/contracts/proc/rare_case_contract_exists(subject_ref, condition_type)
+/datum/system/contracts/proc/rare_case_contract_exists(subject_ref, condition_type) as num
 	for(var/datum/contract/medical_case_report/report in offered_contracts)
 		if(report.target_ref == subject_ref && report.target_condition_type == condition_type)
 			return TRUE

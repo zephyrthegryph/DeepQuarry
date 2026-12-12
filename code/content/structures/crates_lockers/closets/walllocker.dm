@@ -33,7 +33,7 @@ CAPABILITIES(/obj/structure/closet/walllocker/emerglocker)
 	without("stuff_grab")
 	without("set_down")
 	without("empty_basket")
-	op("take_supplies", hand(), label("Take supplies"), when(PROC_REF(actor_is_no_ai)), needs(req(PROC_REF(has_supplies))),
+	op("take_supplies", hand(), label("Take supplies"), when_proc(PROC_REF(actor_is_no_ai)), needs(req(PROC_REF(has_supplies))),
 		then(PROC_REF(supplies_taken)), says(MSG(emerglocker/taken)))
 
 /// The AI cannot reach in.

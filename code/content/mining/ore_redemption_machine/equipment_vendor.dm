@@ -231,8 +231,8 @@ CAPABILITIES(/obj/machinery/mineral/equipment_vendor)
 		needs(req(PROC_REF(voucher_powered), silent = TRUE)),
 		starts(PROC_REF(voucher_inserted)),
 		asks(/datum/prompt/choice, fields = list("question" = "Pick your equipment.", "title" = "Mining Voucher Redemption", "choices" = list("Kinetic Accelerator + KA Addon", "Resonator + Advanced Ore Scanner", "Survival Pistol & Machete + Survival Addon","1000 Points"), "timeout" = 0), step = "k346"),
-		asks(/datum/prompt/choice, fields = list("question" = "Pick your addon", "title" = "Mining Voucher Redemption", "choices" = list("Cooldown", "Range","Holster"), "timeout" = 0), step = "k362", when = PROC_REF(voucher_wants_ka_addon)),
-		asks(/datum/prompt/choice, fields = list("question" = "Pick your survival addon", "title" = "Mining Voucher Redemption", "choices" = list("Shelter Capsule", "Glucose", "Panacea", "Trauma", "Medipens"), "timeout" = 0), step = "k383", when = PROC_REF(voucher_wants_survival_addon)),
+		asks(/datum/prompt/choice, fields = list("question" = "Pick your addon", "title" = "Mining Voucher Redemption", "choices" = list("Cooldown", "Range","Holster"), "timeout" = 0), step = "k362", when_proc = PROC_REF(voucher_wants_ka_addon)),
+		asks(/datum/prompt/choice, fields = list("question" = "Pick your survival addon", "title" = "Mining Voucher Redemption", "choices" = list("Shelter Capsule", "Glucose", "Panacea", "Trauma", "Medipens"), "timeout" = 0), step = "k383", when_proc = PROC_REF(voucher_wants_survival_addon)),
 		then(PROC_REF(redeem_voucher)))
 	op("insert_id", item(/obj/item/card/id), priority(OP_PRIORITY_DEFAULT - 1), label("Insert ID"), then(PROC_REF(interaction_insert_id)))
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(vendor_blast_sparks)))

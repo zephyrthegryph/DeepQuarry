@@ -138,7 +138,7 @@ MSG_DEF_SELF(custom/recursive, "Sorry, no recursive food.")
 
 // A slice of bread closes it.
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/customizable/sandwich)
-	op("top", item(/obj/item/reagent_containers/food/snacks/slice/bread), priority(OP_PRIORITY_PART + 1), when(PROC_REF(open_topped)), label("Close it"), then(PROC_REF(topped)))
+	op("top", item(/obj/item/reagent_containers/food/snacks/slice/bread), priority(OP_PRIORITY_PART + 1), when_proc(PROC_REF(open_topped)), label("Close it"), then(PROC_REF(topped)))
 
 /obj/item/reagent_containers/food/snacks/customizable/sandwich/proc/open_topped(datum/act/op/A)
 	return !addTop
