@@ -672,6 +672,18 @@ impl<'a, 's> ProcCx<'a, 's> {
         type_path(self.owner)
     }
 
+    /// Only a direct constructor gets its type from this assignment. A declared
+    /// var/list/T constructs /list too. A schema or inferred kind alone cannot
+    /// supply that type, and a nested new may have a different target.
+    fn eval_field_rhs(&self, fi: usize, rhs: &Expression) -> Vec<St> {
+        if matches!(self.c.fields[fi].shape, Shape::ListNoElem | Shape::ListElem)
+            && matches!(rhs.as_term(), Some(Term::NewImplicit { .. }))
+        {
+            return vec![St::List(None)];
+        }
+        self.eval(rhs)
+    }
+
     fn eval<'e>(&self, e: &'e Expression) -> Vec<St> {
         match e {
             Expression::Base { term, follow } => {
@@ -1796,7 +1808,7 @@ impl<'s> Census<'s> {
                 let owner = if v.declaration.is_some() { tpath.clone() } else { sem.var_owner(&tpath, name).unwrap_or_default() };
                 let Some(&fi) = self.index.get(&(owner, name.clone())) else { continue };
                 let cx = ProcCx { c: self, owner: t, proc_name: String::new(), ordinal: 0, locals: HashMap::new(), memo: Default::default(), busy: Default::default(), narrow: Default::default() };
-                let alts = cx.eval(expr);
+                let alts = cx.eval_field_rhs(fi, expr);
                 let origin = if v.declaration.is_some() { "initializer" } else { "override" };
                 let mut elem_bad = Vec::new();
                 if self.strict.is_some() {
@@ -2038,7 +2050,10 @@ impl<'s> Census<'s> {
                             }
                         }
                     }
-                    let alts = cx.eval(rhs);
+                    let alts = match (&target, op) {
+                        (StoreTarget::Field(fi), AssignOp::Assign) => cx.eval_field_rhs(*fi, rhs),
+                        _ => cx.eval(rhs),
+                    };
                     let keyed = match &target {
                         StoreTarget::FieldIndex(_) => Some((cx.index_key(lhs), alts.clone())),
                         _ => None,

@@ -9,7 +9,8 @@
 //!   share one list, so the types must be equal);
 //! - every element store proves: `L[i] = v` with a number index judges `v`; with another index the key becomes an element and is judged
 //!   (the associated value is not an element and reads as unknown); `L += v`, `L |= v`, `L ^= v`, `L.Add(v)`, `L.Insert(i, v)`,
-//!   `L.Splice(a, b, v)` judge `v`, and a list `v` adds its elements, so it must be a trusted list of a fitting element type;
+//!   `L.Splice(a, b, v)` judge `v`, and a list `v` adds its elements, so it must be a trusted list of a fitting element type
+//!   or an unkeyed literal whose members fit;
 //! - the list never escapes: a read of the location as a whole value anywhere but as the receiver of an index, `.len` or a list
 //!   method the rules above cover, an `in` operand, a condition, an operand of an operator that makes a new value, or a whole store into a
 //!   location of the same element type, hands the list to code that may add anything to it, so the location is not trusted.
@@ -126,6 +127,32 @@ impl<'a, 's> ProcCx<'a, 's> {
         })
     }
 
+    /// List addition flattens one level. Check a literal member by member, including when
+    /// a conditional selects a single element on one branch and a list on the other.
+    fn addition_fits(&self, elem: &str, value: &Expression) -> bool {
+        match value {
+            Expression::TernaryOp { if_, else_, .. } => return self.addition_fits(elem, if_) && self.addition_fits(elem, else_),
+            Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
+                Term::Expr(inner) => return self.addition_fits(elem, inner),
+                Term::List(_) => return self.whole_store_ok(elem, value),
+                _ => {}
+            },
+            _ => {}
+        }
+        let v = self.eval(value);
+        !v.is_empty() && v.iter().all(|s| match s {
+            St::List(_) => self.lists_fit(elem, std::slice::from_ref(s)),
+            _ => self.elem_fits(elem, std::slice::from_ref(s)),
+        })
+    }
+
+    /// Aliases share mutations in both directions. The source must lose its trust if
+    /// the previous pass found that the destination escapes or accepts a bad store.
+    fn alias_escapes(&self, dest: &ElemLoc, elem: &str, value: &Expression) -> bool {
+        !self.elem_loc(value).is_some_and(|(_, e)| e == elem)
+            || self.c.strict.as_ref().is_some_and(|st| st.elems.contains(dest))
+    }
+
     /// Whether storing `rhs` as the whole list of a location of `elem` keeps its elements `elem`.
     fn whole_store_ok(&self, elem: &str, rhs: &Expression) -> bool {
         match rhs {
@@ -220,11 +247,11 @@ impl<'a, 's> ProcCx<'a, 's> {
         let f = &self.c.fields[fi];
         match &f.decl {
             Decl::List(Some(elem)) => {
+                let loc = ElemLoc::Field(f.owner.clone(), f.name.clone());
                 if !self.whole_store_ok(elem, value) {
-                    bad.push((ElemLoc::Field(f.owner.clone(), f.name.clone()), Why::WholeStore));
+                    bad.push((loc.clone(), Why::WholeStore));
                 }
-                let same = self.elem_loc(value).is_some_and(|(_, e)| &e == elem);
-                self.elem_expr(value, !same, bad);
+                self.elem_expr(value, self.alias_escapes(&loc, elem, value), bad);
             }
             _ => self.elem_expr(value, true, bad),
         }
@@ -254,8 +281,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                 if !self.whole_store_ok(&elem, value) {
                     bad.push((loc.clone(), Why::WholeStore));
                 }
-                let held = self.c.strict.as_ref().is_some_and(|st| st.elems.contains(&loc));
-                escaping = held || !self.elem_loc(value).is_some_and(|(_, e)| e == elem);
+                escaping = self.alias_escapes(&loc, &elem, value);
             }
             self.elem_expr(value, escaping, bad);
         }
@@ -266,10 +292,9 @@ impl<'a, 's> ProcCx<'a, 's> {
         match self.elem_loc(&var) {
             Some((loc, elem)) => {
                 if !self.whole_store_ok(&elem, value) {
-                    bad.push((loc, Why::WholeStore));
+                    bad.push((loc.clone(), Why::WholeStore));
                 }
-                let same = self.elem_loc(value).is_some_and(|(_, e)| e == elem);
-                self.elem_expr(value, !same, bad);
+                self.elem_expr(value, self.alias_escapes(&loc, &elem, value), bad);
             }
             None => self.elem_expr(value, true, bad),
         }
@@ -288,7 +313,15 @@ impl<'a, 's> ProcCx<'a, 's> {
                 self.elem_expr(if_, escaping, bad);
                 self.elem_expr(else_, escaping, bad);
             }
-            Expression::AssignOp { op, lhs, rhs } => self.elem_assign(*op, lhs, rhs, bad),
+            Expression::AssignOp { op, lhs, rhs } => {
+                // A retained assignment result is another alias of the destination.
+                if escaping {
+                    if let Some((loc, _)) = self.elem_loc(lhs) {
+                        bad.push((loc, Why::Escapes));
+                    }
+                }
+                self.elem_assign(*op, lhs, rhs, bad);
+            }
             Expression::Base { term, follow } => self.elem_base(e, term, follow, escaping, bad),
         }
     }
@@ -300,19 +333,16 @@ impl<'a, 's> ProcCx<'a, 's> {
             match op {
                 AssignOp::Assign | AssignOp::AndAssign | AssignOp::OrAssign => {
                     if !self.whole_store_ok(&elem, rhs) {
-                        bad.push((loc, Why::WholeStore));
+                        bad.push((loc.clone(), Why::WholeStore));
                     }
-                    let same = self.elem_loc(rhs).is_some_and(|(_, e)| e == elem);
-                    self.elem_expr(rhs, !same, bad);
+                    self.elem_expr(rhs, self.alias_escapes(&loc, &elem, rhs), bad);
                 }
                 AssignOp::AddAssign | AssignOp::BitOrAssign | AssignOp::BitXorAssign => {
-                    let v = self.eval(rhs);
-                    let ok = if v.iter().any(|s| matches!(s, St::List(_))) { self.lists_fit(&elem, &v) } else { self.elem_fits(&elem, &v) };
-                    if !ok {
+                    if !self.addition_fits(&elem, rhs) {
                         bad.push((loc, Why::ElementStore));
                     }
                     // A list operand gives its elements, not itself; anything else is kept as an element.
-                    self.elem_expr(rhs, !v.iter().all(|s| matches!(s, St::List(_) | St::Null)), bad);
+                    self.elem_expr(rhs, !self.eval(rhs).iter().all(|s| matches!(s, St::List(_) | St::Null)), bad);
                 }
                 AssignOp::SubAssign | AssignOp::BitAndAssign => self.elem_expr(rhs, false, bad),
                 _ => {
@@ -435,9 +465,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                         }
                     };
                     for a in added {
-                        let v = self.eval(a);
-                        let ok = if v.iter().any(|s| matches!(s, St::List(_))) { self.lists_fit(&elem, &v) } else { self.elem_fits(&elem, &v) };
-                        if !ok {
+                        if !self.addition_fits(&elem, a) {
                             bad.push((loc.clone(), Why::ElementStore));
                         }
                     }
@@ -448,12 +476,71 @@ impl<'a, 's> ProcCx<'a, 's> {
             }
         }
         // Indexes and method arguments: the receiver is not always a list, and a proc may keep what it is given.
-        for f in follow.iter() {
+        for (i, f) in follow.iter().enumerate() {
             match &f.elem {
                 Follow::Index(_, ix) => self.elem_expr(ix, true, bad),
+                Follow::Call(PropertyAccessKind::Dot | PropertyAccessKind::SafeDot, m, args)
+                    if matches!(m.as_str(), "Add" | "Insert" | "Remove" | "RemoveAll") =>
+                {
+                    // A built-in list method consumes elements. A user proc with the same
+                    // name could retain the actual list, so require a proven list receiver.
+                    let recv = Expression::Base { term: term.clone(), follow: follow[..i].to_vec().into_boxed_slice() };
+                    if matches!(&self.eval(&recv)[..], [St::List(_)]) {
+                        for a in args.iter() {
+                            self.elem_expr(a, false, bad);
+                        }
+                    } else {
+                        self.elem_args(m.as_str(), args, bad);
+                    }
+                }
                 Follow::Call(_, m, args) => self.elem_args(m.as_str(), args, bad),
                 _ => {}
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::sem::{Sem, field_census::typed_locations};
+    use crate::tree::{SourceFile, Tree};
+
+    #[test]
+    fn flattened_arguments_do_not_escape_but_mutable_aliases_share_distrust() {
+        let source = concat!(
+            "/datum/element_probe/proc/Add(value)\n",
+            "\treturn value\n",
+            "/datum/element_probe/proc/probe(flag)\n",
+            "\tvar/list/mob/source = list()\n",
+            "\tvar/list/mob/destination = list()\n",
+            "\tdestination.Add(source)\n",
+            "\tdestination.Insert(1, list(new /mob, null))\n",
+            "\tdestination.Add(flag ? new /mob : list(new /mob))\n",
+            "\tvar/list/mob/nested = list()\n",
+            "\tnested.Add(list(list(new /mob)))\n",
+            "\tvar/list/mob/keyed = list()\n",
+            "\tkeyed.Add(list(bad = new /mob))\n",
+            "\tvar/list/mob/original = list()\n",
+            "\tvar/list/mob/alias = original\n",
+            "\talias.Add(new /obj)\n",
+            "\tvar/list/mob/kept = list()\n",
+            "\tsrc.Add(kept)\n",
+        );
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("code")).unwrap();
+        std::fs::write(root.path().join("code/probe.dm"), source).unwrap();
+        let tree = Tree::from_files(vec![SourceFile::from_text("code/probe.dm", source)]);
+        let sem = Sem::build(root.path(), &tree).unwrap();
+        let text = typed_locations(&sem, true).text;
+        let has = |name: &str| {
+            let row = format!("E\tL\t/datum/element_probe\tprobe\t0\t{name}\t/mob");
+            text.lines().any(|line| line == row)
+        };
+        for name in ["source", "destination"] {
+            assert!(has(name), "missing proof for {name}: {text}");
+        }
+        for name in ["nested", "keyed", "original", "alias", "kept"] {
+            assert!(!has(name), "unexpected proof for {name}: {text}");
         }
     }
 }
