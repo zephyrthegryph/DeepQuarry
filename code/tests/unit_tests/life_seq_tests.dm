@@ -780,12 +780,18 @@
 /mob/living/carbon/human/fixture_test_hud_probe
 	var/pretend_client = FALSE
 	var/hud_runs = 0
+	/// The place part of the HUD (a move's own reaction, life_hud_place_changed()).
+	var/place_runs = 0
 
 /mob/living/carbon/human/fixture_test_hud_probe/life_hud_wanted(datum/act/A)
 	return pretend_client
 
 /mob/living/carbon/human/fixture_test_hud_probe/life_hud()
 	hud_runs++
+	return ..()
+
+/mob/living/carbon/human/fixture_test_hud_probe/life_hud_place()
+	place_runs++
 	return ..()
 
 /// The HUD reaction's `when` is the has_client gate: without one a HUD key runs nothing; with one the next drain draws it.
@@ -817,21 +823,21 @@
 	life_test_drain()
 	life_test_advance(LIFE_PRESENT_MIN_INTERVAL / 10 + 0.1)
 	life_test_drain()
-	H.hud_runs = 0
+	H.place_runs = 0
 	life_test_raise(H, MOB_KEY_LOC)
 	life_test_drain()
-	TEST_ASSERT_EQUAL(H.hud_runs, 1, "the first change draws at the drain")
+	TEST_ASSERT_EQUAL(H.place_runs, 1, "the first change draws at the drain")
 	for(var/i in 1 to 4)
 		life_test_raise(H, MOB_KEY_LOC)
 		life_test_raise(H, MOB_KEY_HEALTH)
 		life_test_drain()
-	TEST_ASSERT_EQUAL(H.hud_runs, 1, "changes inside the window are held")
+	TEST_ASSERT_EQUAL(H.place_runs, 1, "changes inside the window are held")
 	life_test_advance(LIFE_PRESENT_MIN_INTERVAL / 10 + 0.1)
 	life_test_drain()
-	TEST_ASSERT_EQUAL(H.hud_runs, 2, "and drawn once when it ends")
+	TEST_ASSERT_EQUAL(H.place_runs, 2, "and drawn once when it ends")
 	life_test_advance(LIFE_PRESENT_MIN_INTERVAL / 10 + 0.1)
 	life_test_drain()
-	TEST_ASSERT_EQUAL(H.hud_runs, 2, "nothing more was held")
+	TEST_ASSERT_EQUAL(H.place_runs, 2, "nothing more was held")
 
 /// The step profiler samples by a sequence-wide frame counter, so every mob is sampled at the same rate (Codex bug:
 /// sampling bias from a run list that restarted each cycle), and a sampled frame records the steps it ran.
