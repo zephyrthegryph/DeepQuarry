@@ -791,7 +791,16 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 
 /// `handler` is a GLOBAL_PROC_REF taking no arguments.
 /proc/world_next_tick(handler)
-	GLOB.world_next_tick_callbacks += handler
+	PROC_SLOT(handler)
+	GLOB.world_next_tick_callbacks += new /datum/next_tick_call(handler)
+
+/// One world_next_tick() callback: the global proc (a proc-ref slot field: New() fills it).
+/datum/next_tick_call
+	var/handler
+
+/datum/next_tick_call/New(handler)
+	PROC_SLOT(handler)
+	src.handler = handler
 
 /// The last DM code of every tick: the MC and every sleeping proc due this tick have run, the map send
 /// has not. The tick frame (metrics_capture.dm) splits the tick's time at the MC here.
@@ -805,8 +814,8 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 	var/started = TICK_USAGE
 	var/list/due = GLOB.world_next_tick_callbacks
 	GLOB.world_next_tick_callbacks = list()
-	for(var/handler in due)
-		call(handler)()
+	for(var/datum/next_tick_call/next as anything in due)
+		PLANNED_CALL_GLOBAL(next.handler)()
 	if(frame)
 		frame.callbacks += max(TICK_USAGE - started, 0)
 
