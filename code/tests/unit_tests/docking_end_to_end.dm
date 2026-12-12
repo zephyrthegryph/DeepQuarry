@@ -261,6 +261,7 @@
 				var/obj/structure/cable/ender/berth/socket = locate() in port
 				TEST_ASSERT(plug && socket && plug.get_power_region(), "Both shore contacts are registered")
 				TEST_ASSERT_EQUAL(plug.get_power_region(), socket.get_power_region(), "Power topology paired this berth")
+				TEST_ASSERT(hatch.Adjacent(port) && port.Adjacent(hatch), "Open hatch permits interaction across backing grids")
 				actor.forceMove(hatch)
 				actor.Move(get_step(hatch, NORTH), NORTH)
 				TEST_ASSERT_EQUAL(actor.loc, port, "Passenger stepped onto berth")

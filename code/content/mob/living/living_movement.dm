@@ -314,8 +314,8 @@ default behaviour is:
 			stop_pulling()
 
 		else if(get_dist(src, pulling) > 1 || (moving_diagonally != SECOND_DIAG_STEP && ((pull_dir - 1) & pull_dir))) // puller and pullee more than one tile away or in diagonal position
-			// If it is too far away or across z-levels from old location, stop pulling.
-			if(get_dist(pulling.loc, oldloc) > 1 || pulling.loc.z != oldloc?.z)
+			// A valid pull can cross levels only through a still-open movement edge.
+			if(get_dist(pulling.loc, oldloc) > 1 || (pulling.loc.z != oldloc?.z && !pulling.loc.Adjacent(oldloc)))
 				stop_pulling()
 
 			// living might take damage from drags

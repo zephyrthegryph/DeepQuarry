@@ -31,10 +31,16 @@
 		return 1
 	if(get_dist(src,T0) > 1)
 		return 0
-	if(T0.z != z) return 0
-	if(T0.x == x || T0.y == y)
+	// A cardinal dock seam can connect two different backing levels. Never accept a
+	// projected overlap or a coincident XY on another deck as evidence of reach.
+	if(!T0)
+		return FALSE
+	var/edge = get_dir(src, T0)
+	if(T0.z != z && (!edge || !IS_CARDINAL(edge) || get_step(src, edge) != T0))
+		return FALSE
+	if(IS_CARDINAL(edge))
 		// Check for border blockages
-		return T0.ClickCross(get_dir(T0,src), border_only = 1) && src.ClickCross(get_dir(src,T0), border_only = 1, target_atom = target)
+		return T0.ClickCross(get_dir(T0,src), border_only = 1) && src.ClickCross(edge, border_only = 1, target_atom = target)
 
 	// Not orthagonal
 	var/in_dir = get_dir(neighbor,src) // eg. northwest (1+8)
