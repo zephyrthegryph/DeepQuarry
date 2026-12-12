@@ -183,7 +183,7 @@ the other engines write their generators against. Three lints (`sem/reads`, `sem
 generators (`reads`, `system_accessors`), one oracle (the reads spike).
 
 ```
-analyze sem reads /obj/machinery/power/apc cell_low     what a handler reads (key, kind, declaring type, diagnostics)
+analyze sem reads /obj/machinery/power/apc cell_low     what a handler reads (key, kind, declaring type, the line each read is first found on, diagnostics)
 analyze sem oracle [--all]                              the reads spike: generated reads vs the hand-written lists
 analyze gen [--check] [NAME...]                         write (or check) code/engine/_generated/*.dm
 analyze fixture sem/keys [--bless]                      findings with messages on fixtures/sem__keys; --bless writes expected.txt

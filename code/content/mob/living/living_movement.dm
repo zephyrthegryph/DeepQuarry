@@ -287,6 +287,8 @@ default behaviour is:
 	MOVE_COST_BEGIN(air_started)
 	air_check_moved()
 	MOVE_COST_END(MOVE_COST_LIVING_AIR, air_started)
+	// The flat light takes the light of the turf it now stands on, or goes while it is in a container (client_flat_light.dm).
+	client_flat_light_update(src)
 	// A low-priority mob placed after it was made in nullspace joins its z-level's presence
 	// (z-level changes after that come through onTransitZ()).
 	if(low_priority && !STATE_GET(src, living_misc, life_z))

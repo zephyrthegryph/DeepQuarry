@@ -63,7 +63,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 
 /// The device record of `holder`, or null.
 /proc/area_air_data(datum/holder, create = TRUE as num) as /datum/cap_data/area_air_device
-	var/datum/activation/act = cap_activation(holder, CAP_AREA_AIR_DEVICE, null, create)
+	var/datum/activation/act = create ? cap_activation_make(holder, CAP_AREA_AIR_DEVICE, null) : cap_activation(holder, CAP_AREA_AIR_DEVICE, null)
 	return act ? activation_data(act) : null
 
 /// Registers `holder` in area `A` under its tag; the area names it.

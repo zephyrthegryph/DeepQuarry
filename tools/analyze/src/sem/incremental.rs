@@ -8,7 +8,9 @@
 //!
 //! * per included file: its content key, a digest of the structure it contributes (the **shape**:
 //!   every var declaration, proc definition and parameter list, no bodies, no line numbers), the
-//!   var names its procs write, and whether it holds a preprocessor definition;
+//!   var names its procs write, a digest of what its procs do with name values (the typed lists
+//!   reached by name follow from these alone: `field_census::by_name`), and whether it holds a
+//!   preprocessor definition;
 //! * the footprint, and the set of types with where each is located.
 //!
 //! A later run reuses the stored results when everything the model could have answered from is
@@ -17,8 +19,8 @@
 //! 1. the environment: `fluffstation.dme`, the declaration text ([`Decls::key`]), every
 //!    `#include`d `.dm` the tree does not hold, and every file under `code/__defines/`;
 //! 2. the file set; and every file whose content changed is
-//! 3. outside the footprint, free of `#define`/`#undef`/`#include` (before and after), and its shape and
-//!    written names, read back from a parse of just that file plus the defines, equal the stored
+//! 3. outside the footprint, free of `#define`/`#undef`/`#include` (before and after), and its shape,
+//!    written names and name-value digest, read back from a parse of just that file plus the defines, equal the stored
 //!    ones, and the set of types it creates neither gains an unknown type nor loses one it was the
 //!    location of.
 //!
@@ -41,6 +43,9 @@ pub struct FileFacts {
     pub fkey: Hash,
     pub shape: Hash,
     pub writes: Vec<String>,
+    /// Digest of what the file's procs do with name values and their own parameters (`field_census::by_name::ProcSummary`): the typed
+    /// lists reached by name follow from these alone, so the by-name generators never footprint the bodies.
+    pub names: Hash,
     pub directive: bool,
     /// Digest of the comment-stripped, blank-line-free text: equal means the parse is unchanged but for line numbers.
     pub tokens: Hash,
@@ -59,6 +64,8 @@ pub struct Record {
     #[serde(skip)]
     pub type_loc: BTreeMap<String, String>,
     pub footprint: Vec<String>,
+    /// The filter every file's `names` digest was taken through (the typed-list names and the parameters they flow into).
+    pub name_filter: super::field_census::by_name::NameFilter,
     pub sinks: BTreeMap<String, Sink>,
     /// Generator name -> (text, diagnostics) of a generator that used the full model.
     pub gens: BTreeMap<String, GenCache>,
@@ -230,28 +237,27 @@ pub(crate) fn environment(tree: &Tree) -> Option<(Hash, BTreeMap<String, Hash>)>
 pub(crate) struct Collected {
     pub(crate) shape: HashMap<String, Vec<String>>,
     pub(crate) writes: HashMap<String, BTreeSet<String>>,
+    /// File -> its procs' by-name summaries, one line each, sorted.
+    pub(crate) names: HashMap<String, Vec<String>>,
     pub(crate) types: HashMap<String, BTreeSet<String>>,
 }
 
-fn collect(sem: &Sem) -> Collected {
-    collect_with(sem, true)
+fn collect(sem: &Sem, filter: &NameFilter) -> Collected {
+    collect_in(sem, None, filter)
 }
 
 /// [`collect`] for the files in `only` (the rest come out empty).
-fn collect_files(sem: &Sem, only: &HashSet<String>) -> Collected {
-    collect_in(sem, true, Some(only))
+fn collect_files(sem: &Sem, only: &HashSet<String>, filter: &NameFilter) -> Collected {
+    collect_in(sem, Some(only), filter)
 }
 
-/// `with_writes` false skips the proc-body walk (the names each file's procs write), for a consumer that only needs the
-/// structure (shapes and located types).
-pub(crate) fn collect_with(sem: &Sem, with_writes: bool) -> Collected {
-    collect_in(sem, with_writes, None)
-}
+use super::field_census::by_name::NameFilter;
 
-fn collect_in(sem: &Sem, with_writes: bool, only: Option<&HashSet<String>>) -> Collected {
+/// `filter`: the name filter each file's `names` digest is taken through.
+fn collect_in(sem: &Sem, only: Option<&HashSet<String>>, filter: &NameFilter) -> Collected {
     // `file_of`, restricted to `only` when given: what lies outside is not collected.
     let file_of = |loc: dreammaker::Location| -> Option<&str> { sem.file_of(loc).filter(|f| only.is_none_or(|o| o.contains(*f))) };
-    let mut c = Collected { shape: HashMap::new(), writes: HashMap::new(), types: HashMap::new() };
+    let mut c = Collected { shape: HashMap::new(), writes: HashMap::new(), names: HashMap::new(), types: HashMap::new() };
     let mut procs: Vec<(dreammaker::objtree::ProcRef, &str)> = Vec::new();
     for ty in sem.objtree.iter_types() {
         let t = ty.get();
@@ -297,14 +303,27 @@ fn collect_in(sem: &Sem, with_writes: bool, only: Option<&HashSet<String>>) -> C
         }
     }
     // The bodies of every proc, walked on plain threads (this runs under a memo init).
-    if !with_writes {
-        procs.clear();
-    }
     let sets: Vec<HashSet<String>> = super::par_map(&procs, |(p, _)| super::reads::proc_writes(*p));
     for ((_, f), w) in procs.iter().zip(sets) {
         if !w.is_empty() {
             c.writes.entry(f.to_string()).or_default().extend(w);
         }
+    }
+    let root = sem.objtree.root();
+    let builtin = |n: &str| root.get_proc(n).is_some_and(|p| p.is_builtin());
+    let summaries: Vec<Option<String>> = super::par_map(&procs, |(p, f)| {
+        if super::field_census::by_name::boundary_file(f) {
+            return None;
+        }
+        filter.line(&p.ty().get().path, &super::field_census::by_name::summarize(p.name(), p.ty().get().path.is_empty(), p.get(), &builtin))
+    });
+    for ((_, f), line) in procs.iter().zip(summaries) {
+        if let Some(line) = line {
+            c.names.entry(f.to_string()).or_default().push(line);
+        }
+    }
+    for v in c.names.values_mut() {
+        v.sort();
     }
     for v in c.shape.values_mut() {
         v.sort();
@@ -371,7 +390,7 @@ fn validate(tree: &Tree) -> Option<Record> {
     let Some(type_loc) = load_types(&rec.stamp, rec.env) else { return miss(10) };
     rec.type_loc = type_loc;
     let sem = Sem::build_partial(&tree.root, tree, &changed).ok()?;
-    let got = collect(&sem);
+    let got = collect(&sem, &rec.name_filter);
     for rel in &changed {
         let old = &rec.files[rel];
         if shape_hash(got.shape.get(rel)) != old.shape {
@@ -380,6 +399,9 @@ fn validate(tree: &Tree) -> Option<Record> {
         let w: Vec<String> = got.writes.get(rel).map(|s| s.iter().cloned().collect()).unwrap_or_default();
         if w != old.writes {
             return miss(6);
+        }
+        if shape_hash(got.names.get(rel)) != old.names {
+            return miss(11);
         }
         let made = got.types.get(rel).cloned().unwrap_or_default();
         if hostio::var("ANALYZE_TRACE").is_ok() {
@@ -465,12 +487,16 @@ fn capture_unlocked(tree: &Tree, sem: &Sem, footprint: Vec<String>) {
     // A record of the same environment keeps the facts of every file whose content is unchanged (each is a function of the file in
     // that environment): only the edited files are collected again, not the whole model.
     let previous = load().filter(|r| r.env == env && r.stamp == stamp);
+    // Each file's `names` digest went through the record's filter: a new filter (a typed list declared, or a name now flowing into
+    // another parameter) collects every file again.
+    let filter = sem.name_facts().filter.clone();
+    let previous = previous.filter(|r| r.name_filter == filter);
     let changed: Option<HashSet<String>> = previous.as_ref().map(|r| {
         now.iter().filter(|(rel, k)| r.files.get(*rel).map(|f| f.fkey) != Some(**k)).map(|(rel, _)| rel.clone()).collect()
     });
     let col = match &changed {
-        Some(c) => collect_files(sem, c),
-        None => collect(sem),
+        Some(c) => collect_files(sem, c, &filter),
+        None => collect(sem, &filter),
     };
     let mut files = BTreeMap::new();
     for (rel, fkey) in now {
@@ -488,6 +514,7 @@ fn capture_unlocked(tree: &Tree, sem: &Sem, footprint: Vec<String>) {
                 fkey,
                 shape: shape_hash(col.shape.get(&rel)),
                 writes: col.writes.get(&rel).map(|s| { let mut v: Vec<String> = s.iter().cloned().collect(); v.sort(); v }).unwrap_or_default(),
+                names: shape_hash(col.names.get(&rel)),
                 directive: has_directive(&text_of(tree, &rel)),
                 bare: bare_hash(tree, &rel),
                 tokens: token_hash(tree, &rel),
@@ -496,10 +523,10 @@ fn capture_unlocked(tree: &Tree, sem: &Sem, footprint: Vec<String>) {
     }
     // SEM_RECORD_VERIFY=1: collect the whole model as well and require the same facts.
     if changed.is_some() && hostio::var_os("SEM_RECORD_VERIFY").is_some() {
-        let full = collect(sem);
+        let full = collect(sem, &filter);
         let bad: Vec<&String> = files
             .iter()
-            .filter(|(rel, f)| f.shape != shape_hash(full.shape.get(*rel)) || { let mut a = f.writes.clone(); a.sort(); let mut b: Vec<String> = full.writes.get(*rel).map(|s| s.iter().cloned().collect()).unwrap_or_default(); b.sort(); a != b })
+            .filter(|(rel, f)| f.shape != shape_hash(full.shape.get(*rel)) || f.names != shape_hash(full.names.get(*rel)) || { let mut a = f.writes.clone(); a.sort(); let mut b: Vec<String> = full.writes.get(*rel).map(|s| s.iter().cloned().collect()).unwrap_or_default(); b.sort(); a != b })
             .map(|(rel, _)| rel)
             .collect();
         eprintln!("analyze: sem record verify: {} file(s) differ{}", bad.len(), bad.first().map(|r| format!(" (first {r})")).unwrap_or_default());
@@ -507,7 +534,7 @@ fn capture_unlocked(tree: &Tree, sem: &Sem, footprint: Vec<String>) {
     }
     let type_loc: BTreeMap<String, String> = sem.type_loc.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     save_types(&stamp, env, &type_loc);
-    *pending(tree).lock().unwrap() = Some(Record { stamp, env, files, type_loc: BTreeMap::new(), footprint, sinks: BTreeMap::new(), gens: BTreeMap::new() });
+    *pending(tree).lock().unwrap() = Some(Record { stamp, env, files, type_loc: BTreeMap::new(), footprint, name_filter: filter, sinks: BTreeMap::new(), gens: BTreeMap::new() });
 }
 
 /// The stored output of a generator that used the full model, when the record is valid.

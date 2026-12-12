@@ -8,7 +8,8 @@
 //!
 //! Rows (tab-separated; `#` lines are comments): `F <declaring type> <var> <kind>`, `G <name> <kind>`,
 //! `L <owner type> <proc> <ordinal> <local> <kind>`, `A <owner type> <proc> <ordinal> <parameter> <kind>`, `R <owner type> <proc> <ordinal>
-//! <kind>`. `kind`: `num`, `text`, `path`, a type
+//! <kind>`, and the element rows of proven typed lists (each element is the type or null): `E F <declaring type> <var> <element type>`,
+//! `E G <name> <element type>`, `E L <owner type> <proc> <ordinal> <local> <element type>`, `E A <owner type> <proc> <ordinal> <parameter> <element type>`. `kind`: `num`, `text`, `path`, a type
 //! path, or several joined by `|`. The ordinal is the definition's place among the owner's procs of that name in image order (`/` owns the
 //! global procs).
 
@@ -29,6 +30,17 @@ pub struct Typed {
     /// Parameters every call that can reach them gives a proven value (`ParamStatic` in the sidecar's writer).
     pub params: Vec<((String, String, u32, String), String)>,
     pub returns: Vec<((String, String, u32), String)>,
+    /// List locations whose elements are proven (read, not yet seeded): the location (as in its F/G/L row) and the element type.
+    pub elements: Vec<(ElemRow, String)>,
+}
+
+/// The list location of an `E` row.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ElemRow {
+    Field(String, String),
+    Global(String),
+    Local(String, String, u32, String),
+    Param(String, String, u32, String),
 }
 
 impl Typed {
@@ -51,6 +63,13 @@ impl Typed {
                 ("L", 6) => t.locals.push(((f[1].into(), f[2].into(), ord(f[3])?, f[4].into()), f[5].into())),
                 ("A", 6) => t.params.push(((f[1].into(), f[2].into(), ord(f[3])?, f[4].into()), f[5].into())),
                 ("R", 5) => t.returns.push(((f[1].into(), f[2].into(), ord(f[3])?), f[4].into())),
+                ("E", n) if n >= 2 => match (f[1], n) {
+                    ("F", 5) => t.elements.push((ElemRow::Field(f[2].into(), f[3].into()), f[4].into())),
+                    ("G", 4) => t.elements.push((ElemRow::Global(f[2].into()), f[3].into())),
+                    ("L", 7) => t.elements.push((ElemRow::Local(f[2].into(), f[3].into(), ord(f[4])?, f[5].into()), f[6].into())),
+                    ("A", 7) => t.elements.push((ElemRow::Param(f[2].into(), f[3].into(), ord(f[4])?, f[5].into()), f[6].into())),
+                    _ => return Err(bad()),
+                },
                 _ => return Err(bad()),
             }
         }
@@ -294,12 +313,13 @@ mod tests {
 
     #[test]
     fn parses_the_five_row_classes() {
-        let t = Typed::parse("#fluff-typed-locations 1\n#proven fields 1 of 2\nF\t/obj/item\tw_class\tnum\nG\tround_id\ttext\nL\t/obj\tpush\t0\tT\t/turf\nA\t/\tslot_of_turf\t0\tT\t/turf\nR\t/\tget_area\t0\t/area\n").unwrap();
+        let t = Typed::parse("#fluff-typed-locations 1\n#proven fields 1 of 2\nF\t/obj/item\tw_class\tnum\nG\tround_id\ttext\nL\t/obj\tpush\t0\tT\t/turf\nA\t/\tslot_of_turf\t0\tT\t/turf\nR\t/\tget_area\t0\t/area\nE\tF\t/mob\tactions\t/datum/action\nE\tL\t/\tf\t0\tL\t/obj\n").unwrap();
         assert_eq!(t.fields, vec![(("/obj/item".into(), "w_class".into()), "num".into())]);
         assert_eq!(t.globals, vec![("round_id".into(), "text".into())]);
         assert_eq!(t.locals, vec![(("/obj".into(), "push".into(), 0, "T".into()), "/turf".into())]);
         assert_eq!(t.params, vec![(("/".into(), "slot_of_turf".into(), 0, "T".into()), "/turf".into())]);
         assert_eq!(t.returns, vec![(("/".into(), "get_area".into(), 0), "/area".into())]);
+        assert_eq!(t.elements, vec![(ElemRow::Field("/mob".into(), "actions".into()), "/datum/action".into()), (ElemRow::Local("/".into(), "f".into(), 0, "L".into()), "/obj".into())]);
     }
 
     #[test]

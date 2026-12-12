@@ -19,6 +19,11 @@
 //! variable from a deep type (an `/atom` var on a human, past about 350 cases and 6 calls) cost 6.4-8.0 us against 0.39-0.50 us
 //! for `vars[k]` (bworld 8.0-9.8 us against 0.33-0.38 us), and 4.4 % of a profiled boot ran inside the readers. The guarded
 //! host read gives the analysis the same bound at about the cost of `vars[k]` plus one call.
+//!
+//! A typed list whose elements the census may trust (`var/list/T` that nothing reaches by name, `sem::field_census::by_name`) is handed
+//! out as a copy by `get_var_by_name()` / `global_var_by_name()`, so no by-name reader can add to the live list: an editor changes its
+//! copy and writes it back with `set_var_by_name()`, which tests the elements and stores a copy (`gens::var_setters`). One static
+//! table maps each such name to the types that declare it (one keyed lookup per read); every other var is the host read as before.
 
 use crate::sem::gen::{GenCx, GenOut, Generator};
 
@@ -42,6 +47,11 @@ struct Reader {
     missing: &'static str,
 }
 
+/// The builds a declaration is in, each a superset of the one before: production, the unit-test build, the benchmark build.
+const PROD: u8 = 0;
+const TEST: u8 = 1;
+const BENCH: u8 = 2;
+
 const TYPE_READERS: &[Reader] = &[
     Reader { proc_name: "get_var_by_name", expr: "{}", missing: "null" },
     Reader { proc_name: "initial_var_by_name", expr: "initial({})", missing: "null" },
@@ -61,19 +71,98 @@ impl Generator for VarGetters {
         "var_getters.dm"
     }
 
-    fn generate(&self, _cx: &GenCx, out: &mut GenOut) {
-        let emit = |out: &mut GenOut, head: String, missing: &str, read: String| {
+    fn generate(&self, cx: &GenCx, out: &mut GenOut) {
+        // name -> the types declaring it as an element-trusted typed list (the root `/` for a global), each with the build that has the
+        // declaration: PROD, TEST (its type, its file or a `#if defined(UNIT_TESTS)` branch) or BENCH (a benchmark file: only the bench build).
+        let mut copied: std::collections::BTreeMap<String, std::collections::BTreeSet<(String, u8)>> = std::collections::BTreeMap::new();
+        if let Some(sem) = cx.sem() {
+            let test_types = crate::sem::gen::test_only_types(cx.tree);
+            let bench_types = crate::sem::gen::bench_only_types(cx.tree);
+            let mut guarded: std::collections::HashMap<String, Vec<bool>> = std::collections::HashMap::new();
+            for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+                let path = if t.get().path.is_empty() { "/".to_string() } else { t.get().path.clone() };
+                for (n, v) in &t.get().vars {
+                    let Some(d) = &v.declaration else { continue };
+                    if !sem.reached_by_name(&path, n) && d.var_type.type_path.len() > 1 && d.var_type.type_path[0] == "list" {
+                        let file = (!d.location.is_builtins()).then(|| sem.file_of(d.location)).flatten();
+                        let bench = bench_types.contains(&path) || file.is_some_and(crate::sem::gen::bench_only);
+                        let test = test_types.contains(&path)
+                            || file.is_some_and(|f| {
+                                crate::sem::gen::test_only(f)
+                                    || guarded
+                                        .entry(f.to_string())
+                                        .or_insert_with(|| cx.tree.get(f).map(|sf| crate::sem::gen::test_guarded_lines(sf.text())).unwrap_or_default())
+                                        .get((d.location.line as usize).wrapping_sub(1))
+                                        .copied()
+                                        .unwrap_or(false)
+                            });
+                        copied.entry(n.clone()).or_default().insert((path.clone(), if bench { BENCH } else if test { TEST } else { PROD }));
+                    }
+                }
+            }
+        }
+        // The table's rows for the roots `roots` admits, with the owners a build of level `upto` has.
+        let table = |roots: &dyn Fn(&str) -> bool, upto: u8| -> Vec<String> {
+            copied
+                .iter()
+                .filter_map(|(n, ts)| {
+                    let ts: Vec<&str> = ts.iter().filter(|(t, level)| roots(t) && *level <= upto).map(|(t, _)| t.as_str()).collect();
+                    if ts.is_empty() {
+                        None
+                    } else {
+                        Some(format!("\"{n}\" = list({})", ts.join(", ")))
+                    }
+                })
+                .collect()
+        };
+        let tables = |roots: &dyn Fn(&str) -> bool| [table(roots, PROD), table(roots, TEST), table(roots, BENCH)];
+        let emit = |out: &mut GenOut, head: String, missing: &str, read: String, copies: Option<([Vec<String>; 3], bool)>| {
             out.line(head);
             // The guard is what bounds the read: past it the name is not "vars", so no reader returns a vars list.
             out.line("	if(name == \"vars\")");
             out.line(format!("		return {missing}"));
+            if let Some(([prod, test, bench], global)) = copies.filter(|([_, _, bench], _)| !bench.is_empty()) {
+                // Filled on the first read, not by a static initializer: the readers run during preboot (a system's New()), before the
+                // world's static initializers have all run, and an unset table must not fail the read.
+                out.line("	var/static/list/copied // the element-trusted typed lists, handed out as copies");
+                out.line("	if(!copied)");
+                let decl = |rows: &[String]| format!("		copied = list({})", rows.join(", "));
+                if prod == bench {
+                    out.line(decl(&prod));
+                } else {
+                    // A test-only owner exists only in the test build, a benchmark's only in the bench build (`sem::gen::test_only`, `bench_only`).
+                    if test != bench {
+                        out.line(crate::sem::gen::BENCH_GUARD);
+                        out.line(decl(&bench));
+                        out.line("#elif defined(UNIT_TESTS) || defined(SPACEMAN_DMM)");
+                    } else {
+                        out.line("#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)");
+                    }
+                    out.line(decl(&test));
+                    out.line("#else");
+                    out.line(decl(&prod));
+                    out.line("#endif");
+                }
+                out.line("	var/list/owners = copied[name]");
+                out.line("	if(owners)");
+                if global {
+                    out.line(format!("		var/list/held = {read}"));
+                    out.line("		return islist(held) ? held.Copy() : held");
+                } else {
+                    out.line("		for(var/owner in owners)");
+                    out.line("			if(istype(src, owner))");
+                    out.line(format!("				var/list/held = {read}"));
+                    out.line("				return islist(held) ? held.Copy() : held");
+                }
+            }
             out.line(format!("	return {read}"));
             out.blank();
         };
         for root in ROOTS {
             for r in TYPE_READERS {
                 out.doc(&format!("`{}` by a computed name, never the vars list (tools/analyze/src/gens/var_getters.rs).", r.proc_name));
-                emit(out, format!("{root}/proc/{}(name)", r.proc_name), r.missing, r.expr.replace("{}", "vars[name]"));
+                let copies = (r.proc_name == "get_var_by_name").then(|| (tables(&|t: &str| t != "/"), false));
+                emit(out, format!("{root}/proc/{}(name)", r.proc_name), r.missing, r.expr.replace("{}", "vars[name]"), copies);
             }
         }
         out.doc("`initial_var_by_name` of a type path by a computed name, never the vars list (tools/analyze/src/gens/var_getters.rs).");
@@ -85,7 +174,7 @@ impl Generator for VarGetters {
         out.line("	return initial(proto.vars[name])");
         out.blank();
         out.doc("A real global by name, never `global.vars` itself (tools/analyze/src/gens/var_getters.rs); `GLOB` globals are `GLOB.get_var_by_name()`.");
-        emit(out, "/proc/global_var_by_name(name)".to_string(), "null", "global.vars[name]".to_string());
+        emit(out, "/proc/global_var_by_name(name)".to_string(), "null", "global.vars[name]".to_string(), Some((tables(&|t: &str| t == "/"), true)));
     }
 }
 

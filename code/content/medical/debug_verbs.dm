@@ -188,7 +188,7 @@ ADMIN_VERB(dump_conditions, R_DEBUG, "FluffStation Inspect Medical Conditions", 
 		var/sym_list = ""
 		for(var/datum/affliction_symptom/S as anything in affliction_symptoms_of(C))
 			sym_list += "[S.name], "
-		to_chat(user, span_notice("  <b>[C.name]</b> on [C.location?.name] — severity [round(C.severity, 1)]"))
+		to_chat(user, span_notice("  <b>[C.name]</b> on [C.location_name()] — severity [round(C.severity, 1)]"))
 		if(sym_list)
 			to_chat(user, span_notice("    symptoms: [sym_list]"))
 	to_chat(user, span_notice("<b>Vitals:</b>"))
