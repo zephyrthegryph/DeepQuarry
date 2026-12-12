@@ -250,9 +250,10 @@ CAPABILITIES(/obj/turbolift_map_holder)
 			return
 
 		var/area_path = LAZYACCESS(areas_to_use, az)
-		for(var/thing in floor_turfs)
-			new area_path(thing)
-		var/area/A = locate(area_path)
+		// Each floor exchanges its whole shaft as one area. Exterior doors stay in the surrounding area.
+		var/area/A = new area_path
+		for(var/turf/floor_turf as anything in floor_turfs)
+			ChangeArea(floor_turf, A)
 		cfloor.set_area_ref(handle_of(A))
 		az++
 

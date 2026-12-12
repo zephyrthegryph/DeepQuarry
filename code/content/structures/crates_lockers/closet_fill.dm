@@ -70,6 +70,10 @@ CAPABILITIES(/datum/closet_fill)
 			C.set_starts_with(left.Copy(2))
 			what = "[path] in [C.type]"
 			variant_new(path, C)
+			// Construction skips movement notifications. A draw can run between
+			// budgeted steps, before the final loose-item pass syncs the slots.
+			if(!QDELETED(C))
+				ledger_peek(C)
 			items_made++
 		else
 			what = "loose items of [C.type]"
