@@ -557,7 +557,7 @@ pub struct Refusal {
     pub owner: String,
     pub proc_name: String,
     pub name: String,
-    /// The call it is passed to.
+    /// The chain of parameters it takes to the guarded call (`f(p) -> g(q) -> call_named(name)`).
     pub callee: String,
 }
 
@@ -571,6 +571,8 @@ pub struct GuardedNames {
     pub named: usize,
     /// A parameter some name value written elsewhere flows into (its callers may also pass stored names).
     pub through_params: usize,
+    /// Name values that reach a guarded call's parameter chain but name a declared var: taken as var names, not judged.
+    pub var_names: usize,
     /// Fed only from stores (a local, a list element, a field, a call's result, or a parameter no written name reaches): what the flow
     /// cannot judge.
     pub from_stores: usize,
@@ -648,75 +650,160 @@ pub fn name_facts(sem: &Sem) -> NameFacts {
     let plain: Vec<&ProcSummary> = summaries.iter().map(|(_, s)| s).collect();
     let carrying = carrying_from(&plain, &names);
     let (callable, _) = crate::dm::value_procs::callable_names(sem);
-    let guarded = guarded_names(&summaries, &locs, &|n| callable.contains_key(n));
+    let mut var_names: HashSet<String> = HashSet::new();
+    for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+        var_names.extend(t.get().vars.keys().cloned());
+    }
+    let guarded = guarded_names(&summaries, &locs, &|n| callable.contains_key(n), &|n| var_names.contains(n), &|a, b| {
+        sem.is_subtype(a, b) || sem.is_subtype(b, a)
+    });
     NameFacts { reached, filter: NameFilter { names: names.into_iter().collect(), carrying }, how, guarded }
 }
 
 /// The name values that reach a guarded call's name (`GUARDED_NAME_CALLS`, through any chain of parameters) and are not `callable`,
-/// with where each is passed; and how the guarded calls are fed. `locs[i]` is the file and line of `summaries[i]`'s definition.
-fn guarded_names(summaries: &[(&str, ProcSummary)], locs: &[(&str, u32)], callable: &dyn Fn(&str) -> bool) -> GuardedNames {
-    let po = params_of(summaries.iter().map(|(_, s)| s));
-    // The parameters a name passes through to a guarded call's name: backward from the guarded calls' second parameter.
-    let mut feeds: HashSet<(String, String)> = HashSet::new();
-    let mut queue: Vec<(String, String)> = Vec::new();
+/// with where each is passed and the chain it takes; and how the guarded calls are fed. `locs[i]` is the file and line of
+/// `summaries[i]`'s definition. A call on `src` lands only in the definitions of the callee on types related to the caller's (`related`:
+/// either is a subtype of the other) or global ones; any other call, in every definition of the name. A text that names a declared var
+/// (`is_var`) is a var name: the dispatchers that take a var or a proc through one parameter (`condition_holds()`) read a var by it, and
+/// this flow does not see that branch.
+fn guarded_names(
+    summaries: &[(&str, ProcSummary)],
+    locs: &[(&str, u32)],
+    callable: &dyn Fn(&str) -> bool,
+    is_var: &dyn Fn(&str) -> bool,
+    related: &dyn Fn(&str, &str) -> bool,
+) -> GuardedNames {
+    // proc name -> the summaries defining it.
+    let mut defs: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (k, (_, s)) in summaries.iter().enumerate() {
+        defs.entry(s.proc_name.as_str()).or_default().push(k);
+    }
+    // Whether a call made by summary `j` at `site` can run definition `k`, and the parameter of `k` an argument at `pos` lands in.
+    let lands_in = |j: usize, site: &Site, pos: &Pos, k: usize| -> Option<String> {
+        let caller = summaries[j].0;
+        let owner = summaries[k].0;
+        if site.recv == Recv::Src && caller != "/" && owner != "/" && owner != caller && !related(owner, caller) {
+            return None;
+        }
+        let ps = &summaries[k].1.params;
+        match pos {
+            Pos::At(i) => ps.get(*i),
+            Pos::Named(n) => ps.iter().find(|p| *p == n),
+        }
+        .cloned()
+    };
+    // callee name -> the parameter edges and the name edges of calls to it: (caller summary, its parameter or the name, site, position).
+    // Only the callees on a path to the guard are ever looked up, so the walk costs the edges into those, not every call in the program.
+    let mut param_calls: HashMap<&str, Vec<(usize, &String, &Site, &Pos)>> = HashMap::new();
+    let mut name_calls: HashMap<&str, Vec<(usize, &String, &Site, &Pos)>> = HashMap::new();
+    for (j, (_, s)) in summaries.iter().enumerate() {
+        for (p, i, pos) in &s.param_edges {
+            if let Some(site) = s.sites.get(*i) {
+                param_calls.entry(site.callee.as_str()).or_default().push((j, p, site, pos));
+            }
+        }
+        for (n, i, pos) in &s.name_edges {
+            if let Some(site) = s.sites.get(*i) {
+                name_calls.entry(site.callee.as_str()).or_default().push((j, n, site, pos));
+            }
+        }
+    }
+    // The parameters a name passes through to a guarded call's name, backward from the guarded calls' second parameter, each with the
+    // next step toward it.
+    let mut next: HashMap<(usize, String), Option<(usize, String)>> = HashMap::new();
+    let mut queue: Vec<(usize, String)> = Vec::new();
     for g in GUARDED_NAME_CALLS {
-        for d in po.get(g).into_iter().flatten() {
-            if let Some(p) = d.get(1) {
-                if feeds.insert((g.to_string(), p.clone())) {
-                    queue.push((g.to_string(), p.clone()));
+        for &k in defs.get(g).into_iter().flatten() {
+            if let Some(p) = summaries[k].1.params.get(1) {
+                if next.insert((k, p.clone()), None).is_none() {
+                    queue.push((k, p.clone()));
                 }
             }
         }
     }
-    // (callee, parameter) -> (proc, its parameter) for each parameter passed on there.
-    let mut into: HashMap<(String, String), Vec<(String, String)>> = HashMap::new();
-    for (_, s) in summaries {
-        for (p, i, pos) in &s.param_edges {
-            let Some(site) = s.sites.get(*i) else { continue };
-            for (_, q) in targets(&po, &site.callee, pos).unwrap_or_default() {
-                into.entry((site.callee.clone(), q.clone())).or_default().push((s.proc_name.clone(), p.clone()));
+    // (summary, parameter) -> the parameters passed into it (on a path to the guard).
+    let mut into: HashMap<(usize, String), Vec<(usize, String)>> = HashMap::new();
+    let mut at = 0;
+    while at < queue.len() {
+        let key = queue[at].clone();
+        at += 1;
+        let callee = summaries[key.0].1.proc_name.as_str();
+        for &(j, p, site, pos) in param_calls.get(callee).into_iter().flatten() {
+            if lands_in(j, site, pos, key.0).as_ref() != Some(&key.1) {
+                continue;
+            }
+            let from = (j, p.clone());
+            into.entry(key.clone()).or_default().push(from.clone());
+            if !next.contains_key(&from) {
+                next.insert(from.clone(), Some(key.clone()));
+                queue.push(from);
             }
         }
     }
-    while let Some(k) = queue.pop() {
-        for from in into.get(&k).into_iter().flatten() {
-            if feeds.insert(from.clone()) {
-                queue.push(from.clone());
+    let chain = |mut key: (usize, String)| -> String {
+        let mut out = Vec::new();
+        loop {
+            let (k, p) = &key;
+            out.push(format!("{}({})", summaries[*k].1.proc_name, p));
+            match next.get(&key) {
+                Some(Some(n)) => key = n.clone(),
+                _ => break,
             }
         }
-    }
+        out.join(" -> ")
+    };
     let mut out = GuardedNames::default();
     let mut seen: BTreeSet<Refusal> = BTreeSet::new();
-    for ((owner, s), (file, line)) in summaries.iter().zip(locs) {
-        for (n, i, pos) in &s.name_edges {
+    // The path parameters some written name value is passed to.
+    let mut written: HashSet<(usize, String)> = HashSet::new();
+    for key in queue.iter() {
+        let callee = summaries[key.0].1.proc_name.as_str();
+        for &(j, n, site, pos) in name_calls.get(callee).into_iter().flatten() {
+            if lands_in(j, site, pos, key.0).as_ref() != Some(&key.1) {
+                continue;
+            }
+            written.insert(key.clone());
             if callable(n) {
                 continue;
             }
-            let Some(site) = s.sites.get(*i) else { continue };
-            let lands = targets(&po, &site.callee, pos).unwrap_or_default();
-            if lands.iter().any(|(_, q)| feeds.contains(&(site.callee.clone(), (*q).clone()))) {
-                seen.insert(Refusal {
-                    file: file.to_string(),
-                    line: *line,
-                    owner: owner.to_string(),
-                    proc_name: s.proc_name.clone(),
-                    name: n.clone(),
-                    callee: site.callee.clone(),
-                });
+            if is_var(n) {
+                out.var_names += 1;
+                continue;
             }
+            let (owner, s) = &summaries[j];
+            let (file, line) = locs[j];
+            seen.insert(Refusal {
+                file: file.to_string(),
+                line,
+                owner: owner.to_string(),
+                proc_name: s.proc_name.clone(),
+                name: n.clone(),
+                callee: chain(key.clone()),
+            });
         }
     }
     out.refused = seen.into_iter().collect();
-    // The parameters some written name value reaches, forward through the calls.
-    let plain: Vec<&ProcSummary> = summaries.iter().map(|(_, s)| s).collect();
-    let every: HashSet<String> = summaries.iter().flat_map(|(_, s)| s.name_edges.iter().map(|(n, _, _)| n.clone())).collect();
-    let written = carrying_from(&plain, &every);
-    for (_, s) in summaries {
+    // A guarded call through a parameter is seen when a written name reaches that parameter through the path (backward over `into`).
+    let reached_by_written = |start: (usize, String)| -> bool {
+        let mut seen: HashSet<(usize, String)> = HashSet::new();
+        let mut stack = vec![start];
+        while let Some(k) = stack.pop() {
+            if !seen.insert(k.clone()) {
+                continue;
+            }
+            if written.contains(&k) {
+                return true;
+            }
+            stack.extend(into.get(&k).into_iter().flatten().cloned());
+        }
+        false
+    };
+    for (j, (_, s)) in summaries.iter().enumerate() {
         for g in &s.guarded {
             out.calls += 1;
             match g {
                 Guarded::Named => out.named += 1,
-                Guarded::Param(p) if written.contains(&(s.proc_name.clone(), p.clone())) => out.through_params += 1,
+                Guarded::Param(p) if reached_by_written((j, p.clone())) => out.through_params += 1,
                 _ => out.from_stores += 1,
             }
         }
@@ -914,4 +1001,62 @@ fn reached_how(summaries: &[(&str, ProcSummary)], names: &HashSet<String>) -> (B
         }
     }
     (out, how)
+}
+
+#[cfg(test)]
+mod guarded_names_tests {
+    use super::*;
+
+    fn def(name: &str, params: &[&str]) -> ProcSummary {
+        ProcSummary { proc_name: name.to_string(), params: params.iter().map(|p| p.to_string()).collect(), ..Default::default() }
+    }
+
+    fn call(callee: &str, recv: Recv) -> Site {
+        Site { callee: callee.to_string(), recv, args: Vec::new() }
+    }
+
+    /// The power plant test's shape: a helper passes its parameter to call_named()'s name, and callers hand it text names. A name no code
+    /// takes as a value is refused, with its chain; a callable one and a declared var's name are not; a name only another type's helper
+    /// of the same name would forward (a call on src) does not reach.
+    #[test]
+    fn a_text_name_reaching_the_guard_is_refused() {
+        let guard = def("call_named", &["target", "name"]);
+        let mut step = def("pp_step", &["D", "step"]);
+        step.sites = vec![call("call_named", Recv::Any)];
+        step.param_edges.insert(("step".into(), 0, Pos::At(1)));
+        step.guarded.push(Guarded::Param("step".into()));
+        // An unrelated type's own pp_step that never reaches the guard.
+        let other = def("pp_step", &["D", "step"]);
+        let mut test = def("Run", &[]);
+        test.sites = vec![call("pp_step", Recv::Any)];
+        for n in ["field_react", "sm_step", "injecting"] {
+            test.name_edges.insert((n.into(), 0, Pos::At(1)));
+        }
+        let mut unrelated = def("Run", &[]);
+        unrelated.sites = vec![call("pp_step", Recv::Src)];
+        unrelated.name_edges.insert(("not_a_proc".into(), 0, Pos::At(1)));
+        let summaries = vec![("/", guard), ("/", step), ("/datum/other", other), ("/datum/unit_test/pp", test), ("/datum/far", unrelated)];
+        let locs = vec![("a.dm", 1), ("b.dm", 2), ("c.dm", 3), ("t.dm", 4), ("f.dm", 5)];
+        // pp_step's guard-reaching definition is global, so the src call from /datum/far lands there too: only an unrelated type's
+        // own definition is skipped, which the second case pins below.
+        let g = guarded_names(&summaries, &locs, &|n| n == "sm_step", &|n| n == "injecting", &|a, b| a == b);
+        let names: Vec<&str> = g.refused.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, vec!["not_a_proc", "field_react"], "{:?}", g.refused);
+        assert_eq!(g.refused[1].callee, "pp_step(step) -> call_named(name)");
+        assert_eq!(g.var_names, 1);
+        assert_eq!((g.calls, g.through_params, g.from_stores), (1, 1, 0));
+
+        // A src call lands only in related types' definitions: a typed helper on /datum/a does not take /datum/b's names.
+        let guard = def("call_named", &["target", "name"]);
+        let mut helper = def("press", &["key"]);
+        helper.sites = vec![call("call_named", Recv::Any)];
+        helper.param_edges.insert(("key".into(), 0, Pos::At(1)));
+        let mut caller = def("Run", &[]);
+        caller.sites = vec![call("press", Recv::Src)];
+        caller.name_edges.insert(("changeLabel".into(), 0, Pos::At(0)));
+        let summaries = vec![("/", guard), ("/datum/a", helper), ("/datum/b", caller)];
+        let locs = vec![("a.dm", 1), ("b.dm", 2), ("c.dm", 3)];
+        let g = guarded_names(&summaries, &locs, &|_| false, &|_| false, &|a, b| a == b);
+        assert!(g.refused.is_empty(), "{:?}", g.refused);
+    }
 }
