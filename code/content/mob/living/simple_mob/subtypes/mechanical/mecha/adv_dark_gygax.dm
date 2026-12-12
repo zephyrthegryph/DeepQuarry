@@ -110,7 +110,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced)
 	icon_state = "force_missile"
 	damage = 20
 
-/obj/item/projectile/energy/homing_bolt/launch_projectile(atom/target, target_zone, mob/user, params, angle_override, forced_spread = 0)
+/obj/item/projectile/energy/homing_bolt/launch_projectile(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread = 0)
 	..()
 	if(target)
 		set_homing_target(target)

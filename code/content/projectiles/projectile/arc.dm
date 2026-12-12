@@ -49,7 +49,7 @@ CAPABILITIES(/obj/item/projectile/arc)
 		on_impact(loc)
 	return ..()
 
-/obj/item/projectile/arc/launch_projectile(atom/target, target_zone, mob/user, params, angle_override, forced_spread = 0)
+/obj/item/projectile/arc/launch_projectile(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread = 0)
 	fired_dir = get_dir(user, target) // Used to determine if the projectile should turn in the air.
 	distance_to_fly = calculate_initial_pixel_distance(user, target) // Calculates how many pixels to travel before hitting the ground.
 	..() // Does the actual launching. The projectile will be out after this.
