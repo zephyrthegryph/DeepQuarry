@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/projectile/energy/hook)
 /obj/item/projectile/energy/hook/receive_firer_stance(stance)
 	launcher_intent = stance
 
-/obj/item/projectile/energy/hook/launch_projectile(atom/target, target_zone, mob/user, params, angle_override, forced_spread = 0)
+/obj/item/projectile/energy/hook/launch_projectile(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread = 0)
 	var/expected_distance = get_dist(target, loc)
 	range = expected_distance // So the hook hits the ground if no mob is hit.
 	target_distance = expected_distance
@@ -103,7 +103,8 @@ CAPABILITIES(/obj/item/projectile/energy/hook)
 			return
 
 		else
-			if(H.break_all_grabs(firer))
+			var/atom/movable/puller = firer
+			if(iscarbon(puller) && H.break_all_grabs(puller))
 				play_sfx(src, SFX_WEAPONS_THUDSWOOSH)
 				return
 

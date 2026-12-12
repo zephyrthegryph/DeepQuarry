@@ -71,7 +71,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/tesla)
 	set_ready(TRUE)
 	to_chat(user, span_notice("\The [src] is ready to protect you once more."))
 
-/obj/item/clothing/suit/armor/tesla/proc/shoot_lightning(mob/target, power)
+/obj/item/clothing/suit/armor/tesla/proc/shoot_lightning(atom/movable/target, power)
 	var/obj/item/projectile/beam/lightning/lightning = new(get_turf(src))
 	lightning.power = power
 	lightning.old_style_target(target)

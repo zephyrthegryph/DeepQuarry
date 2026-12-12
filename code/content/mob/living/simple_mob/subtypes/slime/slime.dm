@@ -197,7 +197,7 @@ TYPE_TABLE(/mob/living/simple_mob/slime, ventcrawl_get_item_whitelist, list( \
 
 // Called when hit with an active slimebaton (or xeno taser).
 // Subtypes react differently.
-/mob/living/simple_mob/slime/proc/slimebatoned(mob/living/user, amount)
+/mob/living/simple_mob/slime/proc/slimebatoned(atom/movable/user, amount)
 	return
 
 /mob/living/simple_mob/slime/speech_bubble_appearance()

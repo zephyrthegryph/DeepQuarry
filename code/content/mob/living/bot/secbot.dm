@@ -184,7 +184,9 @@ CAPABILITIES(/mob/living/bot/secbot)
 	var/mob/attacker
 	if(istype(injury_source, /obj/item/projectile))
 		var/obj/item/projectile/P = injury_source
-		attacker = P.firer
+		var/atom/movable/shooter = P.firer
+		if(ismob(shooter))
+			attacker = shooter
 		//if we already have a target just ignore to avoid lots of checking
 		if(target || !attacker || !(attacker in view(world.view, src)))
 			return

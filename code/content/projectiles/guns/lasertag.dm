@@ -9,10 +9,14 @@
  * returns TRUE if damage was (theoretically) dealt. FALSE if not.
  *
 */
-/proc/handle_lasertag_attack(target, mob/living/carbon/human/attacker, tag_damage, vest_override, required_vest, list/allowed_suits)
+/proc/handle_lasertag_attack(target, atom/movable/attacker, tag_damage, vest_override, required_vest, list/allowed_suits)
 	//So, attacker should ALWAYS be true, but there's a problem. The code doesn't actually set 'thrower' which we used for thrown laser knives.
 	//Instead of this PR getting massively out of scope and refactoring throwing code, we're just going to have thrown knives do vest override.
-	if(vest_override || (attacker && istype(attacker) && (!required_vest || istype(attacker.get_equipped_item(SLOT_ID_SUIT), required_vest))))
+	// The attacker is whoever fired (a projectile's firer: a turret too); only a human wears a vest.
+	var/mob/living/carbon/human/wearer = null
+	if(ishuman(attacker))
+		wearer = attacker
+	if(vest_override || (wearer && (!required_vest || istype(wearer.get_equipped_item(SLOT_ID_SUIT), required_vest))))
 		if(ishuman(target))
 			var/mob/living/carbon/human/human_target = target
 			if(!allowed_suits) //Wasn't fed a suit. Let's just affect everything.
