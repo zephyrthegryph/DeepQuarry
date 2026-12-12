@@ -4,35 +4,57 @@
 /proc/op_plan_text(datum/op_plan/P)
 	return "[P.key]|[P.base_key]|[P.origin]|[P.owner]|[P.seq]|[P.tier]|[P.claim_mask]|[P.priority_tier]|[length(P.bindings)]|[length(P.needs)]|[length(P.effects)]|[length(P.steps)]|[length(P.conds)]|[jointext(P.provenance || list(), ";")]|[jointext(P.problems || list(), ";")]|[json_encode(P.click_below)]"
 
-/// Every compiled table's op index, built by the compiler (inherited plans shared), equals one built from scratch over the same items.
+/// Every compiled table's op index, built by the compiler (inherited plans shared), equals one built from scratch over the same items. A world
+/// reads its tables from the declaration bake (code/engine/declare/baked_tables.dm), whose op indexes are rebuilt from scratch on first use, so
+/// the test compiles the tables of a family itself, each block on its parent's fresh table as table_build_chain() does in the bake world.
 /datum/unit_test/op_index_inherit_parity
 
 /datum/unit_test/op_index_inherit_parity/Run()
-	var/list/seen = list()
+	var/list/procs = declared_entries_procs()
+	// block type -> its table compiled here (kept out of the world's caches).
+	var/list/compiled = list()
 	var/tables = 0
-	for(var/type in type_table_cache())
-		var/datum/type_table/T = type_table_cache()[type]
-		if(!T || seen[T] || !T.op_index)
+	var/inherited_before = GLOB.op_plans_inherited
+	for(var/type in procs)
+		if(!ispath(type, /obj/machinery) || compiled[type])
 			continue
-		seen[T] = TRUE
-		var/list/extends = list()
-		for(var/datum/centry/C as anything in T.items)
-			var/datum/entry/E = C.item
-			if(istype(E) && E.kind == ENTRY_EXTEND)
-				extends += C
-		var/datum/op_index/fresh = op_index_build(T, T.items, extends, FALSE)
-		var/datum/op_index/built = T.op_index
-		tables++
-		TEST_ASSERT_EQUAL(length(built.ordered), length(fresh.ordered), "[T.owner_type]: the number of ops")
-		TEST_ASSERT_EQUAL(built.has_clicks, fresh.has_clicks, "[T.owner_type]: has_clicks")
-		for(var/i in 1 to length(fresh.ordered))
-			TEST_ASSERT_EQUAL(op_plan_text(built.ordered[i]), op_plan_text(fresh.ordered[i]), "[T.owner_type]: op [i]")
-		for(var/key in fresh.by_key)
-			TEST_ASSERT(built.by_key[key], "[T.owner_type]: op [key] missing")
-			TEST_ASSERT_EQUAL(op_plan_text(built.by_key[key]), op_plan_text(fresh.by_key[key]), "[T.owner_type]: by_key [key]")
+		var/list/chain = list()
+		try
+			call(procs[type])(chain)
+		catch
+			continue // a block that reads its instance: the bake world builds it from a throwaway one
+		var/datum/type_table/T = null
+		for(var/list/block in table_split_blocks(chain))
+			var/datum/entry/block/B = block[1]
+			var/datum/type_table/known = compiled[B.block_type]
+			if(!known)
+				known = table_compile(B.block_type, T, block[2], entry_origin_text(B.file, B.line), B.file)
+				compiled[B.block_type] = known
+				tables += op_index_inherit_check(known)
+			T = known
 	TEST_ASSERT(tables > 100, "tables checked ([tables])")
-	TEST_ASSERT(GLOB.op_plans_inherited > 0, "no plan was shared from a parent table")
-	log_world("op_index_inherit_parity: [tables] tables; plans built [GLOB.op_plans_built], inherited [GLOB.op_plans_inherited]")
+	TEST_ASSERT(GLOB.op_plans_inherited > inherited_before, "no plan was shared from a parent table")
+	log_world("op_index_inherit_parity: [tables] tables; plans built [GLOB.op_plans_built], inherited [GLOB.op_plans_inherited - inherited_before] here")
+
+/// Checks one compiled table's op index against one built from scratch over its items: 1 when it had one, else 0.
+/datum/unit_test/op_index_inherit_parity/proc/op_index_inherit_check(datum/type_table/T)
+	var/datum/op_index/built = T.op_index
+	if(!built)
+		return 0
+	var/list/extends = list()
+	for(var/datum/centry/C as anything in T.items)
+		var/datum/entry/E = C.item
+		if(istype(E) && E.kind == ENTRY_EXTEND)
+			extends += C
+	var/datum/op_index/fresh = op_index_build(T, T.items, extends, FALSE)
+	TEST_ASSERT_EQUAL(length(built.ordered), length(fresh.ordered), "[T.owner_type]: the number of ops")
+	TEST_ASSERT_EQUAL(built.has_clicks, fresh.has_clicks, "[T.owner_type]: has_clicks")
+	for(var/i in 1 to length(fresh.ordered))
+		TEST_ASSERT_EQUAL(op_plan_text(built.ordered[i]), op_plan_text(fresh.ordered[i]), "[T.owner_type]: op [i]")
+	for(var/key in fresh.by_key)
+		TEST_ASSERT(built.by_key[key], "[T.owner_type]: op [key] missing")
+		TEST_ASSERT_EQUAL(op_plan_text(built.by_key[key]), op_plan_text(fresh.by_key[key]), "[T.owner_type]: by_key [key]")
+	return 1
 
 /// The one override rule (table_add_item()): a later declaration of a key replaces the earlier entry at its position, a new key appends. A
 /// subtype's re-declared op keeps its parent's place in the op index (the menu and click order), and a re-declared relation keeps its place
