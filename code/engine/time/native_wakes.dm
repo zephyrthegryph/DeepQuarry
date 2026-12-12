@@ -12,6 +12,7 @@
 	var/token
 
 /datum/native_watch/world/New(datum/owner, callback, lane = LANE_SIMULATION as num)
+	PROC_SLOT(callback)
 	..(owner, callback)
 	src.lane = lane
 

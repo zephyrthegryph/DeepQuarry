@@ -101,6 +101,7 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 /// watch is on the mixture's gas handle: a turf's cell, a pipe region or a main-owned slot. A watch armed before the turfs register waits for them
 /// (a turf's air moves into its cell then, so the handle is read once they have): the watch object exists at once, Rust learns of it at registration.
 /proc/gas_world_watch(datum/owner, datum/gas_mixture/mixture, mask, callback, lane = LANE_SIMULATION) as /datum/native_watch/world
+	PROC_SLOT(callback)
 	var/channels = gas_dependency_channels(mask)
 	if(!mixture || !channels)
 		return null
@@ -120,6 +121,7 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 
 /// Arms `holder`'s watches (its list var `watches_var`) on each of `mixtures`, replacing the ones it had.
 /proc/gas_watch_many(datum/holder, watches_var, list/mixtures, mask, callback)
+	PROC_SLOT(callback)
 	gas_watch_many_clear(holder, watches_var)
 	var/list/seen = list()
 	for(var/datum/gas_mixture/air as anything in mixtures)
@@ -133,6 +135,7 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 
 /// gas_watch_many() over arena ids (a holder that keeps the ids it watches, not the mixtures).
 /proc/gas_watch_ids(datum/holder, watches_var, list/ids, mask, callback)
+	PROC_SLOT(callback)
 	gas_watch_many_clear(holder, watches_var)
 	var/channels = gas_dependency_channels(mask)
 	if(!channels)
