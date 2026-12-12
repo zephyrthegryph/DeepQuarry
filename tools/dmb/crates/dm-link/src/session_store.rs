@@ -336,12 +336,15 @@ impl LinkSession {
         }
         let mut spellings: Vec<Arc<[u8]>> = Vec::with_capacity(spelling_count);
         let mut through = 0usize;
-        for (id, length) in parts.spelling_ids.iter().zip(&parts.spelling_lengths) {
+        for ((id, length), refs) in parts.spelling_ids.iter().zip(&parts.spelling_lengths).zip(&parts.spelling_refs) {
             let end = through
                 .checked_add(*length as usize)
                 .filter(|end| *end <= parts.spelling_bytes.len())
                 .ok_or("spelling past its blob")?;
             let bytes = &parts.spelling_bytes[through..end];
+            if *refs == 0 {
+                return Err("stored spelling without references".into());
+            }
             if SymbolId::of_bytes(bytes) != *id {
                 return Err(format!("spelling {id:?} does not spell its id"));
             }
@@ -439,7 +442,22 @@ impl LinkSession {
         if session.spellings.len() != spelling_count {
             return Err("duplicate stored spelling".into());
         }
-        let mut slot_counts: FxHashMap<SymbolId, u32> = FxHashMap::default();
+        if session.slots.len() != parts.slots.len() || session.slot_targets.len() != parts.slot_targets.len() {
+            return Err("duplicate stored slot or target".into());
+        }
+        // Targets can linger at zero after their last alias leaves. Aliases cannot.
+        let mut targets: FxHashMap<_, _> = parts.slot_targets.into_iter().collect();
+        for (_, (owner, name), refs) in &parts.slots {
+            if *refs == 0 || session.refs.get(&Key::Variable { owner: *owner, name: *name }).is_none() {
+                return Err("stored slot without references or a live variable".into());
+            }
+            let remaining = targets.get_mut(&(*owner, *name)).ok_or("missing stored slot target")?;
+            *remaining = remaining.checked_sub(*refs).ok_or("stored slot target count too low")?;
+        }
+        if targets.into_values().any(|remaining| remaining != 0) {
+            return Err("stored slot target count too high".into());
+        }
+        let mut slot_counts: FxHashMap<_, _> = parts.slots.into_iter().map(|(symbol, target, refs)| (symbol, (target, refs))).collect();
         let mut order = Vec::with_capacity(parts.contributors.len());
         for stored in parts.contributors {
             let id = stored.id.ok_or("a contributor without an id")?;
@@ -460,7 +478,11 @@ impl LinkSession {
             }
             let mut slots = Vec::with_capacity(stored.slots.len());
             for (symbol, owner, name) in stored.slots {
-                *slot_counts.entry(symbol).or_default() += 1;
+                let (target, remaining) = slot_counts.get_mut(&symbol).ok_or("missing stored slot")?;
+                if *target != (owner, name) {
+                    return Err("stored slot target differs from the stored rows".into());
+                }
+                *remaining = remaining.checked_sub(1).ok_or("stored slot count too low")?;
                 slots.push(SlotAlias { symbol, owner, name });
             }
             let source: Arc<dyn ContributorSource> = Arc::new(StoredSource { digest: stored.digest, entries, spellings: spelled, slots });
@@ -477,7 +499,7 @@ impl LinkSession {
         if parts.spelling_refs.iter().any(|&n| n != 0) {
             return Err("stored spelling counts differ from the stored rows".into());
         }
-        if slot_counts.iter().any(|(symbol, count)| session.slots.get(symbol).map(|(_, refs)| refs) != Some(count)) {
+        if slot_counts.into_values().any(|(_, remaining)| remaining != 0) {
             return Err("stored slot counts differ from the stored rows".into());
         }
         Ok(session)

@@ -789,15 +789,40 @@ fn a_session_read_back_from_its_parts_numbers_like_the_session_never_stored() {
 #[test]
 fn parts_that_disagree_with_their_rows_are_refused() {
     let mut world = World {
-        base: Base { types: (0..3).collect(), variables: (0..2).collect(), engine_strings: 2, fields: vec![1] },
+        base: Base { types: (0..3).collect(), variables: (0..3).collect(), engine_strings: 2, fields: vec![1] },
         units: Vec::new(),
     };
     for name in 1..6 {
-        world.units.push(Unit { owner: name % 2, name, body: 0, strings: vec![name], helper: false, static_var: false });
+        world.units.push(Unit { owner: name % 2, name, body: 0, strings: vec![name], helper: false, static_var: true });
     }
     let mut session = LinkSession::seeded(None);
     session_step(&mut session, &world.input());
     let parts = session.to_parts().unwrap();
+    assert_eq!(LinkSession::from_parts(parts.clone()).unwrap().to_parts().unwrap(), parts);
+    let mut unused = parts.clone();
+    unused.spelling_refs[0] = 0;
+    for contributor in &mut unused.contributors {
+        contributor.spellings.retain(|at| *at != 0);
+    }
+    assert!(LinkSession::from_parts(unused).is_err(), "unused spelling");
+    let mut orphan = parts.clone();
+    for contributor in &mut orphan.contributors {
+        contributor.slots.clear();
+    }
+    assert!(LinkSession::from_parts(orphan).is_err(), "slot without contributor rows");
+    let mut wrong = parts.clone();
+    let slot = wrong.contributors.iter_mut().flat_map(|c| &mut c.slots).next().unwrap();
+    slot.2 = slot.1;
+    assert!(LinkSession::from_parts(wrong).is_err(), "slot with a different target");
+    let mut duplicate = parts.clone();
+    duplicate.slots.push(duplicate.slots[0]);
+    assert!(LinkSession::from_parts(duplicate).is_err(), "duplicate slot");
+    let mut targets = parts.clone();
+    targets.slot_targets[0].1 += 1;
+    assert!(LinkSession::from_parts(targets).is_err(), "incorrect slot target count");
+    let mut lingering = parts.clone();
+    lingering.slot_targets.push(((parts.slots[0].0, parts.slots[0].0), 0));
+    assert!(LinkSession::from_parts(lingering).is_ok(), "unused targets may linger at zero");
     let mut counted = parts.clone();
     let at = counted.refs.iter().position(|refs| *refs != u32::MAX).unwrap();
     counted.refs[at] += 1;
