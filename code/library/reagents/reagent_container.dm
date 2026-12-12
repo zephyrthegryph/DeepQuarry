@@ -136,7 +136,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 
 /// The amount one transfer moves as the user chose it (the type's own default until they choose).
 /datum/capability/lib/reagent_container/proc/chosen_amount(atom/holder)
-	var/datum/activation/act_state = cap_activation(holder, CAP_REAGENT_CONTAINER, null, FALSE) // a read never makes the activation (it may run inside a condition)
+	var/datum/activation/act_state = cap_activation(holder, CAP_REAGENT_CONTAINER, null) // a read never makes the activation (it may run inside a condition)
 	var/datum/cap_data/reagent_container/D = act_state?.data
 	if(D?.transfer_amount)
 		return D.transfer_amount
@@ -173,7 +173,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 /// What set_amount answered.
 /datum/capability/lib/reagent_container/proc/apply_amount(datum/act/op/A) as num
 	var/value = answered_amount(A)
-	var/datum/activation/act_state = cap_activation(A.holder, CAP_REAGENT_CONTAINER, null, TRUE)
+	var/datum/activation/act_state = cap_activation_make(A.holder, CAP_REAGENT_CONTAINER, null)
 	var/datum/cap_data/reagent_container/D = activation_data(act_state)
 	D.transfer_amount = value
 	return OP_OK

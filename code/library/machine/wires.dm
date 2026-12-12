@@ -364,7 +364,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 
 /// The holder goes: the signalers on its wires drop out of it.
 /datum/capability/lib/wires/on_holder_destroy(datum/act/eval/A)
-	var/datum/activation/act = cap_activation(A.holder, CAP_WIRES, null, FALSE)
+	var/datum/activation/act = cap_activation(A.holder, CAP_WIRES, null)
 	var/datum/cap_data/wires/W = act?.data
 	if(!istype(W))
 		return
@@ -385,7 +385,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 	READS_FROM(holder)
 	if(!holder)
 		return null
-	var/datum/activation/act = cap_activation(holder, CAP_WIRES, null, FALSE)
+	var/datum/activation/act = cap_activation(holder, CAP_WIRES, null)
 	var/datum/cap_data/wires/W = act?.data
 	return istype(W) ? W : null
 
@@ -404,7 +404,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 		real += wire
 	var/count = def.holder_value(holder, def.count)
 	var/randomize = def.holder_value(holder, def.randomize)
-	var/datum/activation/act = cap_activation(holder, CAP_WIRES, null, TRUE)
+	var/datum/activation/act = cap_activation_make(holder, CAP_WIRES, null)
 	var/record_type = def.record
 	W = new record_type
 	rel_set(W, nameof(W.owner), holder)

@@ -124,6 +124,8 @@ pub struct Sem {
     placement: std::sync::OnceLock<u128>,
     globals: std::sync::OnceLock<globals::GlobalIndex>,
     writes: std::sync::OnceLock<reads::WriteIndex>,
+    /// What the program does with names (`field_census::by_name`), built once for the census, both by-name generators and the record.
+    name_facts: std::sync::OnceLock<field_census::by_name::NameFacts>,
 }
 
 impl Sem {
@@ -317,7 +319,7 @@ impl Sem {
                 })
             })
             .collect();
-        Ok(Sem { objtree, files, layering_type_defs, layering_owner_defs, root: root.to_path_buf(), errors, def_index, type_loc, touched: Default::default(), touched_rel: Default::default(), full: real, env_key, file_keys, structure: structure.map(std::sync::OnceLock::from).unwrap_or_default(), types_only: Default::default(), proc_names: Default::default(), placement: Default::default(), globals: Default::default(), writes: Default::default() })
+        Ok(Sem { objtree, files, layering_type_defs, layering_owner_defs, root: root.to_path_buf(), errors, def_index, type_loc, touched: Default::default(), touched_rel: Default::default(), full: real, env_key, file_keys, structure: structure.map(std::sync::OnceLock::from).unwrap_or_default(), types_only: Default::default(), proc_names: Default::default(), placement: Default::default(), globals: Default::default(), writes: Default::default(), name_facts: Default::default() })
     }
 
     pub fn rel(&self, loc: Location) -> &str {
@@ -378,7 +380,17 @@ impl Sem {
         self.var_decl_unrecorded(ty, name)
     }
 
-    /// Which global vars change after boot: a function of the model, built once for every engine.
+    /// Whether the program reaches the `var/list/T` var `name` declared on `owner` (`/` for a global) by name, test code included
+    /// (`field_census::by_name`): a function of the model.
+    pub fn reached_by_name(&self, owner: &str, name: &str) -> bool {
+        self.name_facts().reaches(self, owner, name)
+    }
+
+    /// The reached set with the semantic record's name filter (`field_census::by_name::name_facts`).
+    pub fn name_facts(&self) -> &field_census::by_name::NameFacts {
+        self.name_facts.get_or_init(|| field_census::by_name::name_facts(self))
+    }
+
     pub fn global_index(&self) -> &globals::GlobalIndex {
         self.globals.get_or_init(|| globals::GlobalIndex::build(self))
     }

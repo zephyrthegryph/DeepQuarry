@@ -578,7 +578,7 @@ GLOBAL_LIST_EMPTY(medical_trial_no_target_types)
 			"name" = condition.name,
 			"type" = condition.type,
 			"severity" = round(condition.severity, 0.1),
-			"organ" = condition.location?.name || "systemic",
+			"organ" = condition.location_name() || "systemic",
 			"symptoms" = symptoms,
 		)))
 	var/list/bp = subject.get_bp_reading()

@@ -44,10 +44,12 @@ pub fn run(args: &[String], root: &Path) -> ExitCode {
             // The closed walk (what the generated reads come from): engine bodies, virtual calls and global state are followed.
             let set = if args.iter().any(|a| a == "--open") { eng.analyze(ty, name) } else { ReadsEngine::new(&sem, &decls, &ann).closed().analyze(ty, name) };
             eprintln!("analysis: {:.2?}", t.elapsed());
+            // Each read with the first line the walk found it on (`ReadSet::sites`): where a draw's dependency comes from.
             for r in &set.reads {
+                let site = set.sites.get(r).map(|(rel, line)| format!("{rel}:{line}")).unwrap_or_default();
                 match &r.kind {
-                    ReadKind::Global(g) => println!("{}\tGlobal\t{}.{}\t{}", r.key(), g.chain.display(), g.field, g.owner),
-                    _ => println!("{}\t{:?}\t{}", r.key(), r.kind, r.owner),
+                    ReadKind::Global(g) => println!("{}\tGlobal\t{}.{}\t{}\t{site}", r.key(), g.chain.display(), g.field, g.owner),
+                    _ => println!("{}\t{:?}\t{}\t{site}", r.key(), r.kind, r.owner),
                 }
             }
             for d in &set.diags {

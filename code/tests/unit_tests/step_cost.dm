@@ -130,14 +130,14 @@
 	var/list/stat_by = GLOB.stat_value_trace.Copy()
 	GLOB.stat_value_trace = null
 	for(var/key in stat_by)
-		log_test("STEP_COST stat_value [key]: [round(stat_by[key] / max(traced[3], 1), 2)] a step")
+		log_test("STEP_COST stat_value [key]: [round(stat_by[key] / max(traced[3], 1), 0.01)] a step")
 	var/turf/simulated/floor_here = T
 	var/datum/turfslip/slide = H.current_turfslip()
 	log_test("STEP_COST walker: turfslip [slide ? "yes (dirtslip [slide.dirtslip], slip_dist [slide.slip_dist])" : "none"], floor wet [floor_here.wet], species dirtslip [H.species.dirtslip], dirt [floor_here.dirt]")
 	var/list/wanted_by = sortTim(GLOB.notice_wanted_trace.Copy(), GLOBAL_PROC_REF(cmp_numeric_desc), associative = TRUE)
 	GLOB.notice_wanted_trace = null
 	for(var/i in 1 to min(16, length(wanted_by)))
-		log_test("STEP_COST notice_wanted #[i] [wanted_by[i]]: [round(wanted_by[wanted_by[i]] / max(traced[3], 1), 2)] a step")
+		log_test("STEP_COST notice_wanted #[i] [wanted_by[i]]: [round(wanted_by[wanted_by[i]] / max(traced[3], 1), 0.01)] a step")
 	// Unprofiled, for the number that is reported.
 	for(var/run in 1 to 5)
 		var/list/plain = step_walk(H, 300, T)

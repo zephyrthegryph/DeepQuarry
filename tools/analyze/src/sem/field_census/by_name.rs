@@ -1,0 +1,753 @@
+//! Which typed lists (`var/list/T/x`) the program reaches by name. A var reached by name is read with `get_var_by_name()` / `vars[name]`
+//! or written with `set_var_by_name()`, and the list read that way is held under an untyped name that the element census does not
+//! follow: the engine's relation, ownership, list-state and per-type writers fetch the list by name and add to it, and a by-name
+//! store shares the caller's list. Such a list's elements are never trusted, and its by-name setter branch stores what it is given,
+//! shared, as before (`gens::var_setters`). Every other typed list is written by name only through its branch, which tests the
+//! elements and stores a copy, so its trust is the census's.
+//!
+//! A name reaches a var when it is taken as a value: a string literal or a `nameof(x)` whose text is the var's name. Its use decides:
+//! compared, switched on, interpolated, an index read (but `vars[...]`) or an argument of a built-in proc that reads it leaves it a
+//! text; passed to a proc, it reaches what that parameter reaches; stored, returned, put in a list or used anywhere else it may reach
+//! any by-name access later, so the var counts as reached. A parameter reaches a var by name when its value is used the same way
+//! (`set_var_by_name(name, ...)` is the writer, `vars[name]` the reader), to a fixed point over the calls.
+//!
+//! Reach is by owner where the receiver is proven, fail-closed otherwise. A by-name access has a receiver: `src` (a bare `vars[...]` or
+//! `set_var_by_name(...)`, or `src.vars[...]`) is an instance of the proc's own type, `global.vars` the globals, and a parameter is
+//! whatever each caller passes there, followed through the calls like the name. A name used at such an access reaches only the vars of
+//! that name whose owner is related to the receiver's type (either way: the var may be inherited, or declared on the subtype the
+//! receiver is). Any other receiver, a `src` of a global proc, and a name kept where no receiver goes with it (stored, returned, put in
+//! a list) reach every var of the name, as a name alone did before.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+use dreammaker::ast::{AssignOp, Case, Expression, Follow, Statement, Term};
+
+use crate::sem::Sem;
+
+/// Whose vars a by-name access reaches, in the terms of the proc that makes it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+pub enum Recv {
+    /// Any object's: an unproven receiver, or a name kept with no receiver.
+    Any,
+    /// This proc's `src`: an instance of its type.
+    Src,
+    /// The globals (`global.vars`).
+    Global,
+    /// Whatever the caller passes as this parameter.
+    Param(String),
+}
+
+/// Where a name value goes.
+#[derive(Clone)]
+enum Use {
+    /// Read as a text only.
+    Text,
+    /// Used where it reaches the vars of the receiver.
+    Kept(Recv),
+    /// An argument of a call: (the call's index in [`ProcSummary::sites`], position or parameter name).
+    Arg(usize, Pos),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+pub enum Pos {
+    At(usize),
+    Named(String),
+}
+
+/// One call that may take a name: the proc called, the object it is called on, and each argument as a receiver.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct Site {
+    pub callee: String,
+    pub recv: Recv,
+    pub args: Vec<(Pos, Recv)>,
+}
+
+/// The list methods that keep an argument (as an element); every other list method reads it.
+const KEEPING_METHODS: &[&str] = &["Add", "Insert", "Splice"];
+const READING_METHODS: &[&str] = &["Find", "Remove", "RemoveAll", "Cut", "Copy", "Swap", "Join"];
+
+struct Walk<'a> {
+    /// The parameters of the proc being walked.
+    params: HashSet<String>,
+    proc_name: String,
+    /// Whether the proc is a global one: its `src` is no object of a type, so a by-name access on it reaches any owner.
+    global_proc: bool,
+    builtin: &'a dyn Fn(&str) -> bool,
+    kept_params: BTreeSet<(String, Recv)>,
+    param_edges: BTreeSet<(String, usize, Pos)>,
+    kept_names: BTreeSet<(String, Recv)>,
+    name_edges: BTreeSet<(String, usize, Pos)>,
+    sites: Vec<Site>,
+}
+
+impl Walk<'_> {
+    fn note_param(&mut self, p: &str, u: &Use) {
+        match u {
+            Use::Text => {}
+            Use::Kept(r) => {
+                self.kept_params.insert((p.to_string(), r.clone()));
+            }
+            Use::Arg(site, pos) => {
+                self.param_edges.insert((p.to_string(), *site, pos.clone()));
+            }
+        }
+    }
+
+    /// A text value: every name it spells ([`names_in`]) goes where the text goes.
+    fn note_text(&mut self, s: &str, u: &Use) {
+        for n in names_in(s) {
+            self.note_name(n, u);
+        }
+    }
+
+    fn note_name(&mut self, n: &str, u: &Use) {
+        if !name_like(n) {
+            return;
+        }
+        match u {
+            Use::Text => {}
+            Use::Kept(r) => {
+                self.kept_names.insert((n.to_string(), r.clone()));
+            }
+            Use::Arg(site, pos) => {
+                self.name_edges.insert((n.to_string(), *site, pos.clone()));
+            }
+        }
+    }
+
+    /// This proc's `src` as a receiver.
+    fn src(&self) -> Recv {
+        if self.global_proc { Recv::Any } else { Recv::Src }
+    }
+
+    /// What a term followed by nothing is as the receiver of a by-name access.
+    fn recv_of_term(&self, t: &Term) -> Recv {
+        match t {
+            Term::Ident(n) if n.as_str() == "src" => self.src(),
+            Term::Ident(n) if n.as_str() == "global" => Recv::Global,
+            Term::Ident(n) if self.params.contains(n.as_str()) => Recv::Param(n.to_string()),
+            Term::Expr(inner) => self.recv_of(inner),
+            _ => Recv::Any,
+        }
+    }
+
+    fn recv_of(&self, e: &Expression) -> Recv {
+        match e {
+            Expression::Base { term, follow } if follow.is_empty() => self.recv_of_term(&term.elem),
+            _ => Recv::Any,
+        }
+    }
+
+    /// The receiver of what follows `term` at `follow[i]`: proven only right after the term.
+    fn recv_at(&self, term: &Term, i: usize) -> Recv {
+        if i == 0 { self.recv_of_term(term) } else { Recv::Any }
+    }
+
+    fn args(&mut self, callee: &str, args: &[Expression], method: bool, recv: Recv) {
+        let builtin = if method { READING_METHODS.contains(&callee) } else { (self.builtin)(callee) };
+        let keeping = method && KEEPING_METHODS.contains(&callee);
+        let pairs: Vec<(Pos, &Expression)> = args
+            .iter()
+            .enumerate()
+            .map(|(i, a)| match a {
+                Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } => match lhs.as_term() {
+                    Some(Term::Ident(n)) => (Pos::Named(n.to_string()), &**rhs),
+                    Some(Term::String(n)) => (Pos::Named(n.to_string()), &**rhs),
+                    _ => (Pos::At(i), a),
+                },
+                _ => (Pos::At(i), a),
+            })
+            .collect();
+        let site = if keeping || builtin {
+            None
+        } else {
+            let args = pairs.iter().map(|(p, v)| (p.clone(), self.recv_of(v))).collect();
+            self.sites.push(Site { callee: callee.to_string(), recv, args });
+            Some(self.sites.len() - 1)
+        };
+        for (pos, value) in pairs {
+            let u = match site {
+                Some(s) => Use::Arg(s, pos),
+                None if keeping => Use::Kept(Recv::Any),
+                None => Use::Text,
+            };
+            self.expr(value, &u);
+        }
+    }
+
+    fn expr(&mut self, e: &Expression, u: &Use) {
+        match e {
+            Expression::Base { term, follow } => {
+                // The term is the receiver of what follows it: read, unless it is the value itself.
+                let tu = if follow.is_empty() { u.clone() } else { Use::Text };
+                self.term(&term.elem, &tu);
+                // Whose vars the `vars` read so far is: a bare `vars` is src's, `global.vars` the globals', `x.vars` x's.
+                let mut on_vars: Option<Recv> = match &term.elem {
+                    Term::Ident(n) if n.as_str() == "vars" => Some(self.src()),
+                    Term::GlobalIdent(n) if n.as_str() == "vars" => Some(Recv::Global),
+                    _ => None,
+                };
+                for (i, f) in follow.iter().enumerate() {
+                    match &f.elem {
+                        Follow::Index(_, ix) => {
+                            let iu = match &on_vars {
+                                Some(r) => Use::Kept(r.clone()),
+                                None => Use::Text,
+                            };
+                            self.expr(ix, &iu);
+                        }
+                        Follow::Call(_, m, args) => {
+                            let recv = self.recv_at(&term.elem, i);
+                            self.args(m.as_str(), args, true, recv);
+                        }
+                        _ => {}
+                    }
+                    on_vars = match &f.elem {
+                        Follow::Field(_, n) if n.as_str() == "vars" => Some(self.recv_at(&term.elem, i)),
+                        _ => None,
+                    };
+                }
+            }
+            Expression::BinaryOp { op, lhs, rhs } => {
+                // `a || b` and `a && b` are one of their operands; every other operator makes a new value.
+                let v = if matches!(op, dreammaker::ast::BinaryOp::Or | dreammaker::ast::BinaryOp::And) { u.clone() } else { Use::Text };
+                self.expr(lhs, &v);
+                self.expr(rhs, &v);
+            }
+            Expression::AssignOp { lhs, rhs, .. } => {
+                self.store_target(lhs);
+                self.expr(rhs, &Use::Kept(Recv::Any));
+            }
+            Expression::TernaryOp { cond, if_, else_ } => {
+                self.expr(cond, &Use::Text);
+                self.expr(if_, u);
+                self.expr(else_, u);
+            }
+        }
+    }
+
+    /// A store's target: an index there is a key kept in the list.
+    fn store_target(&mut self, lhs: &Expression) {
+        if let Expression::Base { term, follow } = lhs {
+            self.term(&term.elem, &Use::Text);
+            for (i, f) in follow.iter().enumerate() {
+                match &f.elem {
+                    Follow::Index(_, ix) => self.expr(ix, &Use::Kept(Recv::Any)),
+                    Follow::Call(_, m, args) => {
+                        let recv = self.recv_at(&term.elem, i);
+                        self.args(m.as_str(), args, true, recv);
+                    }
+                    _ => {}
+                }
+            }
+        } else {
+            self.expr(lhs, &Use::Kept(Recv::Any));
+        }
+    }
+
+    fn term(&mut self, t: &Term, u: &Use) {
+        match t {
+            Term::Ident(n) => {
+                if self.params.contains(n.as_str()) {
+                    self.note_param(n.as_str(), u);
+                }
+            }
+            Term::String(s) => self.note_text(s, u),
+            Term::Expr(inner) => self.expr(inner, u),
+            Term::Call(n, args) if n.as_str() == "nameof" && args.len() == 1 => {
+                if let Some(name) = last_name(&args[0]) {
+                    self.note_name(&name, u);
+                }
+            }
+            // A bare call is made on src (a global proc it names has no src: its `Src` uses reach any owner, see `summarize`).
+            Term::Call(n, args) => {
+                let recv = self.src();
+                self.args(n.as_str(), args, false, recv)
+            }
+            Term::GlobalCall(n, args) => self.args(n.as_str(), args, false, Recv::Any),
+            Term::SelfCall(args) | Term::ParentCall(args) => {
+                let p = self.proc_name.clone();
+                let recv = self.src();
+                self.args(&p, args, false, recv);
+            }
+            Term::NewImplicit { args: Some(args) } | Term::NewPrefab { args: Some(args), .. } | Term::NewMiniExpr { args: Some(args), .. } => {
+                self.args("New", args, false, Recv::Any)
+            }
+            Term::InterpString(first, parts) => {
+                // Its fixed pieces are text it carries (`"[T]::v"` names v); what it embeds is only read.
+                self.note_text(first, u);
+                for (e, piece) in parts.iter() {
+                    if let Some(e) = e {
+                        self.expr(e, &Use::Text);
+                    }
+                    self.note_text(piece, u);
+                }
+            }
+            Term::Input { args, in_list, .. } | Term::Locate { args, in_list } => {
+                for a in args.iter() {
+                    self.expr(a, &Use::Text);
+                }
+                if let Some(l) = in_list {
+                    self.expr(l, &Use::Text);
+                }
+            }
+            Term::Null | Term::Int(_) | Term::Float(_) | Term::Resource(_) | Term::As(_) | Term::Prefab(_) => {}
+            // A list literal, `pick()`, a dynamic or external call and anything else: every name in it is kept, for any owner.
+            _ => {
+                let wrapped = Expression::Base { term: Box::new(dreammaker::ast::Spanned::new(Default::default(), t.clone())), follow: Box::new([]) };
+                let mut params: Vec<String> = Vec::new();
+                let mut names: Vec<String> = Vec::new();
+                crate::sem::ast::walk_expr(&wrapped, &mut |x| {
+                    if let Some(term) = x.as_term() {
+                        match term {
+                            Term::Ident(n) if self.params.contains(n.as_str()) => params.push(n.to_string()),
+                            Term::String(s) => names.extend(names_in(s).into_iter().filter(|n| name_like(n)).map(str::to_string)),
+                            Term::InterpString(first, parts) => {
+                                let pieces = std::iter::once(first.as_str()).chain(parts.iter().map(|(_, p)| &**p));
+                                names.extend(pieces.flat_map(names_in).filter(|n| name_like(n)).map(str::to_string));
+                            }
+                            Term::Call(n, a) if n.as_str() == "nameof" && a.len() == 1 => {
+                                if let Some(name) = last_name(&a[0]).filter(|n| name_like(n)) {
+                                    names.push(name);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                });
+                self.kept_params.extend(params.into_iter().map(|p| (p, Recv::Any)));
+                self.kept_names.extend(names.into_iter().map(|n| (n, Recv::Any)));
+            }
+        }
+    }
+
+    fn block(&mut self, b: &dreammaker::ast::Block) {
+        for s in b.iter() {
+            self.stmt(&s.elem);
+        }
+    }
+
+    fn stmt(&mut self, s: &Statement) {
+        match s {
+            Statement::Return(Some(e)) | Statement::Throw(e) => self.expr(e, &Use::Kept(Recv::Any)),
+            Statement::Var(v) => {
+                if let Some(e) = &v.value {
+                    self.expr(e, &Use::Kept(Recv::Any));
+                }
+            }
+            Statement::Vars(vs) => {
+                for v in vs.iter() {
+                    if let Some(e) = &v.value {
+                        self.expr(e, &Use::Kept(Recv::Any));
+                    }
+                }
+            }
+            Statement::Switch { input, cases, .. } => {
+                self.expr(input, &Use::Text);
+                for (conds, _) in cases.iter() {
+                    for c in conds.elem.iter() {
+                        match c {
+                            Case::Exact(e) => self.expr(e, &Use::Text),
+                            Case::Range(a, b) => {
+                                self.expr(a, &Use::Text);
+                                self.expr(b, &Use::Text);
+                            }
+                        }
+                    }
+                }
+            }
+            other => {
+                for e in crate::sem::ast::stmt_exprs(other) {
+                    self.expr(e, &Use::Text);
+                }
+            }
+        }
+        for b in crate::sem::ast::stmt_blocks(s) {
+            self.block(b);
+        }
+    }
+}
+
+/// The last name of `nameof(a.b.c)` / `nameof(x)` / `nameof(/T::v)`.
+fn last_name(e: &Expression) -> Option<String> {
+    match e {
+        Expression::Base { term, follow } => match follow.last().map(|f| &f.elem) {
+            Some(Follow::Field(_, n)) => Some(n.to_string()),
+            Some(Follow::StaticField(n)) => Some(n.to_string()),
+            None => match &term.elem {
+                Term::Ident(n) => Some(n.to_string()),
+                Term::Expr(inner) => last_name(inner),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The var names a text spells: the whole text when it is one name, and each name after a `::` (`"/obj/machinery/telecomms::bs_rx_listeners"`:
+/// a relation end as `gen declare` writes it, split by `link_end()`). A message or a key with a space is no name.
+fn names_in(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    if name_like(s) {
+        out.push(s);
+    }
+    let mut rest = s;
+    while let Some(at) = rest.find("::") {
+        rest = &rest[at + 2..];
+        let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len());
+        if end > 0 {
+            out.push(&rest[..end]);
+        }
+    }
+    out
+}
+
+/// A text that could be a var name: only these are name values (a message or a key with a space never names a var).
+fn name_like(s: &str) -> bool {
+    let mut c = s.chars();
+    c.next().is_some_and(|f| f.is_ascii_alphabetic() || f == '_') && c.all(|x| x.is_ascii_alphanumeric() || x == '_')
+}
+
+/// What one proc definition does with name values and with its own parameters: a function of its body, its parameters and whether it
+/// is a global proc only, so the semantic record keeps one digest of them per file (`sem::incremental`, `names`) and an edit that
+/// changes none leaves the reached set (and the by-name generators reading it) as stored. Receivers are in the definition's own terms
+/// ([`Recv`]); the owner type that `Src` stands for is the definition's, joined in by [`name_facts`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct ProcSummary {
+    pub proc_name: String,
+    pub params: Vec<String>,
+    /// Its parameters used where they reach a var, with whose.
+    pub kept_params: BTreeSet<(String, Recv)>,
+    /// (its parameter, call site, position) for each parameter passed on.
+    pub param_edges: BTreeSet<(String, usize, Pos)>,
+    /// Name values used where they reach a var, with whose.
+    pub kept_names: BTreeSet<(String, Recv)>,
+    /// (name, call site, position) for each name value passed as an argument.
+    pub name_edges: BTreeSet<(String, usize, Pos)>,
+    /// The calls the edges index.
+    pub sites: Vec<Site>,
+}
+
+/// The summary of one definition; `global_proc`: whether it is a global proc. `builtin`: whether a global proc name is a built-in.
+pub fn summarize(proc_name: &str, global_proc: bool, v: &dreammaker::objtree::ProcValue, builtin: &dyn Fn(&str) -> bool) -> ProcSummary {
+    let params: Vec<String> = v.parameters.iter().map(|p| p.name.to_string()).collect();
+    let mut w = Walk {
+        params: params.iter().cloned().collect(),
+        proc_name: proc_name.to_string(),
+        global_proc,
+        builtin,
+        kept_params: BTreeSet::new(),
+        param_edges: BTreeSet::new(),
+        kept_names: BTreeSet::new(),
+        name_edges: BTreeSet::new(),
+        sites: Vec::new(),
+    };
+    if let Some(code) = v.code.as_ref() {
+        w.block(code);
+    }
+    // Only the calls an edge uses are kept.
+    let used: BTreeSet<usize> = w.param_edges.iter().map(|(_, i, _)| *i).chain(w.name_edges.iter().map(|(_, i, _)| *i)).collect();
+    let renumber: HashMap<usize, usize> = used.iter().enumerate().map(|(new, old)| (*old, new)).collect();
+    let sites = used.iter().map(|i| w.sites[*i].clone()).collect();
+    ProcSummary {
+        proc_name: proc_name.to_string(),
+        params,
+        kept_params: w.kept_params,
+        param_edges: w.param_edges.into_iter().map(|(p, i, pos)| (p, renumber[&i], pos)).collect(),
+        kept_names: w.kept_names,
+        name_edges: w.name_edges.into_iter().map(|(n, i, pos)| (n, renumber[&i], pos)).collect(),
+        sites,
+    }
+}
+
+/// The by-name writer and readers themselves are the boundary: their branches name every var (`gens::var_setters`, `gens::var_getters`).
+pub fn boundary_file(f: &str) -> bool {
+    f == super::BYNAME_SETTERS || f == crate::gens::var_getters::OUTPUT_REL
+}
+
+/// Which name facts can move the reached set: the `var/list/T` names, and the parameters a name value of one of them can flow into
+/// (`carrying`, forward through the calls). The semantic record digests each file's summaries through this filter only, so an edit that
+/// adds a literal naming no typed list, or passes a parameter no such name reaches, keeps the record (`sem::incremental`). Both sets are
+/// functions of the whole program: the record keeps them and collects every file again when they change.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NameFilter {
+    pub names: BTreeSet<String>,
+    pub carrying: BTreeSet<(String, String)>,
+}
+
+impl NameFilter {
+    /// One summary as the record digests it, or None when nothing in it can move the reached set. An edge is spelled with its call
+    /// (callee, receiver, the arguments as receivers), which decides whose vars it reaches.
+    pub fn line(&self, owner: &str, s: &ProcSummary) -> Option<String> {
+        let kept: Vec<&(String, Recv)> = s.kept_names.iter().filter(|(n, _)| self.names.contains(n)).collect();
+        let edges: Vec<(&String, Option<&Site>, &Pos)> =
+            s.name_edges.iter().filter(|(n, _, _)| self.names.contains(n)).map(|(n, i, pos)| (n, s.sites.get(*i), pos)).collect();
+        let carried = |p: &String| self.carrying.contains(&(s.proc_name.clone(), p.clone()));
+        let kept_params: Vec<&(String, Recv)> = s.kept_params.iter().filter(|(p, _)| carried(p)).collect();
+        let param_edges: Vec<(&String, Option<&Site>, &Pos)> =
+            s.param_edges.iter().filter(|(p, _, _)| carried(p)).map(|(p, i, pos)| (p, s.sites.get(*i), pos)).collect();
+        if kept.is_empty() && edges.is_empty() && kept_params.is_empty() && param_edges.is_empty() {
+            return None;
+        }
+        Some(format!("{owner}|{}|{kept:?}|{edges:?}|{kept_params:?}|{param_edges:?}", s.proc_name))
+    }
+}
+
+/// Which owners' vars of one name the program reaches by name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reach {
+    /// Every var of the name (an unproven receiver somewhere).
+    pub any: bool,
+    /// The proven receivers' types (`/` for the globals).
+    pub owners: BTreeSet<String>,
+}
+
+/// What the program does with names: the typed lists it reaches by name, and the record's filter.
+pub struct NameFacts {
+    pub reached: BTreeMap<String, Reach>,
+    pub filter: NameFilter,
+    /// For each reached name, the first way found in (`kept in P`: a definition of P uses the name value itself where it reaches; `to P`:
+    /// it is handed to a parameter of P that reaches): the first way that reaches every var of the name, marked `(any owner)`, else the
+    /// first owner-bound way. The sidecar's `#reached names` counts.
+    pub how: BTreeMap<String, String>,
+}
+
+impl NameFacts {
+    /// Whether the var `name` declared on `owner` (`/` for a global) is reached by name: by an unproven receiver, or by one whose type
+    /// is `owner`, a subtype (the var is inherited) or a supertype (the receiver may be an instance of `owner`).
+    pub fn reaches(&self, sem: &Sem, owner: &str, name: &str) -> bool {
+        let Some(r) = self.reached.get(name) else { return false };
+        let owner = if owner.is_empty() { "/" } else { owner };
+        r.any || r.owners.iter().any(|o| o == owner || (o != "/" && owner != "/" && (sem.is_subtype(o, owner) || sem.is_subtype(owner, o))))
+    }
+}
+
+/// The `var/list/T` var names the program reaches by name, each with the owners it reaches (see the module doc), and the record's
+/// filter. Test code counts.
+pub fn name_facts(sem: &Sem) -> NameFacts {
+    // Every name a `var/list/T` declares.
+    let mut names: HashSet<String> = HashSet::new();
+    for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+        for (n, v) in &t.get().vars {
+            if let Some(d) = &v.declaration {
+                if matches!(super::decl_of_vartype(&d.var_type, d.var_type.input_type), super::Decl::List(Some(_))) {
+                    names.insert(n.clone());
+                }
+            }
+        }
+    }
+    let root = sem.objtree.root();
+    let builtin = |n: &str| root.get_proc(n).is_some_and(|p| p.is_builtin());
+    // Each file's definitions (`iter_types` includes the root), summarized per file and cached in the `incr` store by the file's content
+    // in the macro environment (`Sem::location_key`), as `sem::procs::per_file` does: after an edit only the edited files' bodies are decoded
+    // and walked, so `analyze gen` pays for the files it changed, not for every body. A summary reads only its own body, whether it is a
+    // global proc and the fixed set of built-in proc names; the owner type is joined in after the cache.
+    type Def<'d> = (&'d str, &'d str, &'d dreammaker::objtree::ProcValue);
+    let mut by_file: BTreeMap<&str, (u128, Vec<Def<'_>>)> = BTreeMap::new();
+    for t in sem.objtree.iter_types() {
+        let path = t.get().path.as_str();
+        for (pname, procs) in &t.get().procs {
+            for v in &procs.value {
+                if !v.location.is_builtins() {
+                    let rel = sem.file_of(v.location).unwrap_or("");
+                    by_file.entry(rel).or_insert_with(|| (sem.location_key(v.location), Vec::new())).1.push((path, pname.as_str(), v));
+                }
+            }
+        }
+    }
+    let groups: Vec<(&str, &Vec<Def<'_>>)> = by_file.iter().map(|(rel, (_, defs))| (*rel, defs)).collect();
+    // The by-name writer and readers, and a definition with no file, take part with their parameters only.
+    let of_file = |i: usize| -> Vec<ProcSummary> {
+        let (rel, defs) = groups[i];
+        let skipped = rel.is_empty() || boundary_file(rel);
+        defs.iter()
+            .map(|(path, n, v)| {
+                if skipped {
+                    ProcSummary { proc_name: n.to_string(), params: v.parameters.iter().map(|p| p.name.to_string()).collect(), ..Default::default() }
+                } else {
+                    summarize(n, path.is_empty(), v, &builtin)
+                }
+            })
+            .collect()
+    };
+    let per_file: Vec<Vec<ProcSummary>> = if sem.cacheable() {
+        let keys: Vec<u128> = by_file.values().map(|(k, _)| *k).collect();
+        crate::incr::keyed_by("byname-summaries-v3", 0, &keys, of_file)
+    } else {
+        crate::sem::par_map(&(0..groups.len()).collect::<Vec<_>>(), |i| of_file(*i))
+    };
+    // Each summary with the type its `src` is (`/` for a global proc), in the order the files were grouped.
+    let owners = by_file.values().flat_map(|(_, defs)| defs.iter().map(|(path, _, _)| if path.is_empty() { "/" } else { *path }));
+    let summaries: Vec<(&str, ProcSummary)> = owners.zip(per_file.into_iter().flatten()).collect();
+    let (reached, how) = reached_how(&summaries, &names);
+    let plain: Vec<&ProcSummary> = summaries.iter().map(|(_, s)| s).collect();
+    let carrying = carrying_from(&plain, &names);
+    NameFacts { reached, filter: NameFilter { names: names.into_iter().collect(), carrying }, how }
+}
+
+/// Proc name -> the parameter names of each of its definitions.
+fn params_of<'s>(summaries: impl Iterator<Item = &'s ProcSummary>) -> HashMap<&'s str, Vec<&'s [String]>> {
+    let mut out: HashMap<&str, Vec<&[String]>> = HashMap::new();
+    for s in summaries {
+        out.entry(s.proc_name.as_str()).or_default().push(&s.params);
+    }
+    out
+}
+
+/// The parameters an argument at `pos` of `callee` lands in, each with its definition's parameter list; None when no definition takes it.
+fn targets<'d>(params_of: &HashMap<&str, Vec<&'d [String]>>, callee: &str, pos: &Pos) -> Option<Vec<(&'d [String], &'d String)>> {
+    let defs = params_of.get(callee)?;
+    let out: Vec<(&[String], &String)> = defs
+        .iter()
+        .filter_map(|d| match pos {
+            Pos::At(i) => d.get(*i).map(|p| (*d, p)),
+            Pos::Named(n) => d.iter().find(|p| *p == n).map(|p| (*d, p)),
+        })
+        .collect();
+    if out.is_empty() { None } else { Some(out) }
+}
+
+/// A callee's receiver `r`, in the terms of a definition with parameters `d`, in the caller's terms at `site`. A parameter the call
+/// does not pass reaches any owner (fail closed).
+fn translate(r: &Recv, site: &Site, d: &[String]) -> Recv {
+    match r {
+        Recv::Any => Recv::Any,
+        Recv::Global => Recv::Global,
+        Recv::Src => site.recv.clone(),
+        Recv::Param(p) => {
+            let at = d.iter().position(|x| x == p);
+            site.args
+                .iter()
+                .find(|(pos, _)| match pos {
+                    Pos::At(i) => Some(*i) == at,
+                    Pos::Named(n) => n == p,
+                })
+                .map(|(_, r)| r.clone())
+                .unwrap_or(Recv::Any)
+        }
+    }
+}
+
+/// The parameters a name in `names` can flow into, forward through the calls.
+fn carrying_from(summaries: &[&ProcSummary], names: &HashSet<String>) -> BTreeSet<(String, String)> {
+    let po = params_of(summaries.iter().copied());
+    let mut out: BTreeSet<(String, String)> = BTreeSet::new();
+    let land = |out: &mut BTreeSet<(String, String)>, s: &ProcSummary, i: usize, pos: &Pos| {
+        if let Some(site) = s.sites.get(i) {
+            out.extend(targets(&po, &site.callee, pos).unwrap_or_default().into_iter().map(|(_, p)| (site.callee.clone(), p.clone())));
+        }
+    };
+    for s in summaries {
+        for (n, i, pos) in &s.name_edges {
+            if names.contains(n) {
+                land(&mut out, s, *i, pos);
+            }
+        }
+    }
+    loop {
+        let before = out.len();
+        for s in summaries {
+            for (p, i, pos) in &s.param_edges {
+                if out.contains(&(s.proc_name.clone(), p.clone())) {
+                    land(&mut out, s, *i, pos);
+                }
+            }
+        }
+        if out.len() == before {
+            break;
+        }
+    }
+    out
+}
+
+/// The fixed point over the summaries (each with the type its `src` is), kept to the names in `names`: each reached name with the
+/// owners it reaches, and the first way it gets in ([`NameFacts::how`]).
+fn reached_how(summaries: &[(&str, ProcSummary)], names: &HashSet<String>) -> (BTreeMap<String, Reach>, BTreeMap<String, String>) {
+    let po = params_of(summaries.iter().map(|(_, s)| s));
+    // (proc, parameter) -> whose vars it reaches, in the terms of the proc's definitions.
+    let mut kept: HashMap<(String, String), BTreeSet<Recv>> = HashMap::new();
+    for (_, s) in summaries {
+        for (p, r) in &s.kept_params {
+            kept.entry((s.proc_name.clone(), p.clone())).or_default().insert(r.clone());
+        }
+        // The by-name writer's name is the one sink no read shows (it switches on the name and stores its src's var of that name).
+        if s.proc_name == "set_var_by_name" || s.proc_name.starts_with("set_var_by_name_part") {
+            if let Some(first) = s.params.first() {
+                kept.entry((s.proc_name.clone(), first.clone())).or_default().insert(Recv::Src);
+            }
+        }
+    }
+    // What an argument at `pos` of `site` reaches, in the caller's terms. A callee no definition takes the argument of keeps it, for any
+    // owner (fail closed).
+    let reach_at = |kept: &HashMap<(String, String), BTreeSet<Recv>>, site: &Site, pos: &Pos| -> BTreeSet<Recv> {
+        match targets(&po, &site.callee, pos) {
+            Some(ts) => ts
+                .iter()
+                .flat_map(|(d, p)| kept.get(&(site.callee.clone(), (*p).clone())).into_iter().flatten().map(|r| translate(r, site, d)))
+                .collect(),
+            None => BTreeSet::from([Recv::Any]),
+        }
+    };
+    loop {
+        let mut changed = false;
+        for (_, s) in summaries {
+            for (p, i, pos) in &s.param_edges {
+                let Some(site) = s.sites.get(*i) else { continue };
+                let add = reach_at(&kept, site, pos);
+                if add.is_empty() {
+                    continue;
+                }
+                let set = kept.entry((s.proc_name.clone(), p.clone())).or_default();
+                for r in add {
+                    changed |= set.insert(r);
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    // A receiver in a definition's terms as an owner: `src` is its type, `global` the globals; a parameter is whatever its callers pass,
+    // which this point does not pair with the name, so it is any owner, as is an unproven receiver.
+    let owner_of = |owner: &str, r: &Recv| -> Option<String> {
+        match r {
+            Recv::Src if owner != "/" => Some(owner.to_string()),
+            Recv::Global => Some("/".to_string()),
+            _ => None,
+        }
+    };
+    let mut out: BTreeMap<String, Reach> = BTreeMap::new();
+    let mut how: BTreeMap<String, String> = BTreeMap::new();
+    let mut note = |n: &String, owner: Option<String>, way: String| {
+        let e = out.entry(n.clone()).or_default();
+        match owner {
+            Some(o) => {
+                e.owners.insert(o);
+                how.entry(n.clone()).or_insert(way);
+            }
+            // The way that reaches every owner is the one that blocks the name's lists: it replaces an owner-bound one.
+            None => {
+                if !e.any {
+                    how.insert(n.clone(), format!("{way} (any owner)"));
+                }
+                e.any = true;
+            }
+        }
+    };
+    for (owner, s) in summaries {
+        for (n, r) in s.kept_names.iter().filter(|(n, _)| names.contains(n)) {
+            note(n, owner_of(owner, r), format!("kept in {}", s.proc_name));
+        }
+        for (n, i, pos) in &s.name_edges {
+            if !names.contains(n) {
+                continue;
+            }
+            let Some(site) = s.sites.get(*i) else { continue };
+            for r in reach_at(&kept, site, pos) {
+                note(n, owner_of(owner, &r), format!("to {}", site.callee));
+            }
+        }
+    }
+    (out, how)
+}

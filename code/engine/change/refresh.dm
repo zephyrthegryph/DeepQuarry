@@ -268,7 +268,7 @@ GLOBAL_VAR_INIT(refresh_marks_raised, 0)
 /proc/refresh_mark(datum/E, mask, channel = 0 as num)
 	GLOB.refresh_marks_raised++ // the MOVE_COST trace diffs it over a step
 	if(GLOB.refresh_mark_probe_type && istype(E, GLOB.refresh_mark_probe_type))
-		refresh_mark_probe_note(mask)
+		refresh_mark_probe_note(mask, E)
 	var/datum/D = E
 	for(var/depth in 1 to 8)
 		if(D.datum_flags & DF_BOOT_HELD)
@@ -430,11 +430,16 @@ GLOBAL_VAR_INIT(refresh_mark_probe_type, null)
 /// "caller <- caller's caller" -> marks.
 GLOBAL_LIST_EMPTY(refresh_mark_probe_sources)
 
-/proc/refresh_mark_probe_note(mask)
+/proc/refresh_mark_probe_note(mask, datum/E)
 	var/chain = (mask & DEP_DRAW) ? "DRAW: " : ""
+	// What was marked, and the var whose write marked it (a state_changed() frame's var_name; none for a whole mark such as a relation watcher's).
+	chain += "[E?.type] "
 	var/n = 0
 	for(var/callee/frame = caller?.caller; frame && n < 4; frame = frame.caller)
 		chain += "[n ? " <- " : ""][frame.proc]"
+		if(frame.proc == /proc/state_changed && length(frame.args) >= 3 && frame.args[3])
+			var/datum/written = frame.args[1]
+			chain += "([frame.args[3]] of [isdatum(written) ? written.type : written])"
 		n++
 	GLOB.refresh_mark_probe_sources[chain] += 1
 /// Refreshes run so far (the dx_refresh benchmark reads it).

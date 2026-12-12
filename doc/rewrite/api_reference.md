@@ -224,7 +224,7 @@ Notes: fix a finding by typing the value's source: an `as` return on the proc (`
 
 #### The typed-locations sidecar (`analyze sem typed-locations`)
 Need: hand the native runtime the declared types it may trust (the type-infer solve, the AOT generator): fields, globals, locals and returns whose every store the rule proves.
-Defined: `typed_locations` at `tools/analyze/src/sem/field_census/typed_locations.rs:476`; the reader `Typed` at `runtime/crates/type-infer/src/typed.rs:24`
+Defined: `typed_locations` at `tools/analyze/src/sem/field_census/typed_locations.rs:482`; the reader `Typed` at `runtime/crates/type-infer/src/typed.rs:24`
 Example: `analyze sem typed-locations --with-tests --out typed-locations.tsv`, then `type-infer fluffstation.test.dmb --typed typed-locations.tsv` (seeds the solve: each row caps its location; `--typed-check` solves unseeded and only compares; `runtime/tools/type_infer_runs.sh` does both and its `today.table` is seeded)
 Replaces / bans: `declared.rs`'s source scan as a source of declared types for anything the runtime relies on (the scan stays a report).
 Notes: typed_fields.md section 7b, decision 7. Only proven rows are written; every row allows null. The census runs in a strict mode to a fixed point: a read trusts only the locations the previous pass proved, a parameter is never trusted (a call by a name the program does not spell passes any value), a typed list's elements are never trusted. A field is also unproven when its by-name or tracked setter body does not prove its store, a `:` or unknown-receiver store names it, or the host writes it (`F["x"] >> v`, `&v`, `v++` into a non-number). Keys: a field by its declaring type and name, a proc by owner, name and ordinal among that owner's definitions of the name. A typed loop variable that filters (`for (var/T/x in L)`) has no row: the image stores every element before the test. Seeded, `type-infer` meets every value written to a row's location with its kind (`Model::caps`, `typed::seed`); the store check on the seeded table is the proof (0 violations, typed_fields.md 7b). It reports each row as agrees, narrows or disjoint (a disjoint row is a bug in the rule or the solve). The sidecar comes from `analyze` until the rule moves into `dmbc` (decision 8).
@@ -289,6 +289,13 @@ Defined: `code/engine/declare/activation.dm:151`, `revoke` at `code/engine/decla
 Example: `grant(Tar, granted_verb(/mob/living/proc/ventcrawl), Tar)`, `code/content/admin/player_effects.dm:603`
 Replaces / bans: `om_grant`, `DECLARE_VERB`.
 Notes: `what` is a capability id or `granted_verb(path)`.
+
+#### `cap_activation(holder, cap_id, selector)` and `cap_activation_make(holder, cap_id, selector)`
+Need: the type-level activation of a capability on one holder, to reach its state or its `/datum/cap_data`.
+Defined: `code/engine/declare/activation.dm:528`, `cap_activation_make` at `code/engine/declare/activation.dm:534`
+Example: `cap_activation(src, CAP_WRAPPED_SPECIES_FORM, null)` (a read), `cap_activation_make(src, CAP_WRAPPED_SPECIES_FORM, null)` (a write), `code/content/mob/living/carbon/human/species/species_shapeshift.dm:32`
+Replaces / bans: a `create` flag on the lookup.
+Notes: `cap_activation()` never attaches: a read (a draw, a condition, a getter) uses it and gets null while there is none. A writer that needs the record uses `cap_activation_make()`, which attaches it. A read through the making form takes in everything an attach reads, such as the holder's container ledger, so a draw would redraw on every move.
 
 ### Time as a value
 
@@ -1062,6 +1069,7 @@ Macros are in `code/defines/host/` and `code/defines/engine/`; procs in `code/ho
 | Weighted pick from `list(item = weight)` | `pickweight(L)` (read-only, null-safe) | `code/host/helpers/_lists.dm:226` |
 | Take a random element out | `pick_n_take(list)` | `code/host/helpers/_lists.dm:252` |
 | "Is this one of these types" | `typecacheof()` into a `var/static/list`, then `is_type_in_typecache()` | `code/host/helpers/_lists.dm:139` |
+| "Is every element of this list a `T`" (a boundary storing a typed list) | `list_elements_are(L, /T)`, then store `L.Copy()` | `code/host/helpers/_lists.dm:889` |
 | Player text | `sanitize()`; names `reject_bad_name()` | `code/host/helpers/text.dm:42` |
 | Time constants | `5 SECONDS`, `TICKS` (postfix macros) | `code/defines/engine/time.dm:19` |
 | Constants in a global | `GLOBAL_LIST_INIT` / `GLOBAL_DATUM_INIT`, read as `GLOB.x` | `code/defines/host/__globals.dm:40` |

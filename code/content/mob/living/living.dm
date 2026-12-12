@@ -1089,7 +1089,7 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 	var/client/C = asked.actor()?.client
 	var/list/choices = list()
 	for(var/datum/affliction/A as anything in body.afflictions)
-		choices["[A.name][A.location ? " ([A.location.name])" : ""] - severity [round(A.severity, 0.1)] [REF(A)]"] = A
+		choices["[A.name][A.location ? " ([A.location_name()])" : ""] - severity [round(A.severity, 0.1)] [REF(A)]"] = A
 	if(!length(choices))
 		to_chat(C, span_notice("[src] has no afflictions."), confidential = TRUE)
 		return ASK_STOP

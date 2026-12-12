@@ -457,10 +457,12 @@ TYPE_TABLE(/datum/affliction/burn_shock, affliction_stages, list( \
 // shows on the thermometer, not just on the readout.
 /datum/affliction/wound_infection/tick()
 	. = ..()
-	if(!location || !owner)
+	// Germs grow on an organ: systemic or on a robot component, nothing feeds the infection.
+	if(!istype(location, /obj/item/organ) || !owner)
 		return
+	var/obj/item/organ/O = location
 	// Its modest fever is the STAT_TEMPERATURE factor (the set point), not a write here.
-	var/germ_level = location.germ_level
+	var/germ_level = O.germ_level
 	// Above INFECTION_LEVEL_ONE the wound is actively feeding the
 	// condition. The extra delta scales with how far past threshold
 	// we are: each 1000 germs over threshold = +1.0/tick (on top of
