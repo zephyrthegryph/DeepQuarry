@@ -1391,7 +1391,7 @@ fn lifeform_type_extras(cx: &GenCx, out: &mut GenOut, in_half: &dyn Fn(&str) -> 
         // A type's blocks (root and parts) are one declaration: the flag is written once.
         let Some(m) = blocks.iter().copied().find(|m| {
             FORMS.iter().any(|f| !block_calls(&m.args, f).is_empty())
-                || [("owns_one", "starts"), ("owns_many", "starts"), ("hud_element", "when")].iter().any(|(owns, key)| block_calls(&m.args, owns).iter().any(|a| a.iter().any(|x| split_opt(x).map(|(k, _)| k == *key).unwrap_or(false))))
+                || [("owns_one", "starts"), ("owns_many", "starts"), ("hud_element", "when"), ("hud_element", "when_proc")].iter().any(|(owns, key)| block_calls(&m.args, owns).iter().any(|a| a.iter().any(|x| split_opt(x).map(|(k, _)| k == *key).unwrap_or(false))))
         }) else { continue };
         if !is_atom_path(ty) && ty.starts_with("/datum") {
             out.doc(format!("{} declares a lifecycle form ({}:{}): /datum/New() runs it.", ty, m.rel, m.line));
