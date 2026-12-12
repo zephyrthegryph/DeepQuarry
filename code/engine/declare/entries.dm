@@ -254,6 +254,12 @@
 /proc/when(cond, ENTRY_SLOTS, list/reads = null)
 	return entry_make(ENTRY_WHEN, null, list("cond" = cond, "reads" = reads), entry_flatten(ENTRY_SLOT_LIST))
 
+/// when() whose condition is a proc of the holder: when_proc(PROC_REF(x), ...) (x(datum/act/A) returns TRUE or FALSE; CAP_PROC(x) runs on the
+/// capability). The condition is kept as cond_proc(x), so a text condition of when() is always a var.
+/proc/when_proc(handler, ENTRY_SLOTS, list/reads = null)
+	PROC_SLOT(handler)
+	return entry_make(ENTRY_WHEN, null, list("cond" = cond_proc(handler), "reads" = reads), entry_flatten(ENTRY_SLOT_LIST))
+
 /// extend(key | CAP_X | TAG_X | /datum/act/x, parts...): changes what the type inherits. `parts` are opaque to E1: the engine that owns
 /// the addressed thing reads them (E2 for an op key, E4 for an act). drop = "id" relaxes a named requirement.
 /proc/extend(key_or_id, ENTRY_SLOTS, drop = null)

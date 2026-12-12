@@ -89,6 +89,8 @@ PROC_SUMMARY(/proc/op_cond_eval) // vars[] / call() dispatcher: the walk cannot 
 				return FALSE
 			if("config") // cond_config(): the server's config flag (constant in a round)
 				return !!global.config?.Get(L[2])
+			if(COND_PROC) // cond_proc() / when_proc =: the holder's proc answers
+				return !!op_call(A, L[2])
 		return FALSE
 	if(istype(cond, /datum/simulation_condition))
 		return FALSE // Simulation trees are evaluated by their rule consumer, not opaque op conditions.
@@ -130,7 +132,7 @@ GLOBAL_LIST_EMPTY(op_type_var_names)
 		for(var/cond in P.conds)
 			if(isnum(cond) || (istext(cond) && copytext(cond, 1, 5) != "cap:"))
 				LAZYADD(cheap, list(cond))
-			else if(istext(cond))
+			else if(istext(cond) || (islist(cond) && length(cond) && cond[1] == COND_PROC))
 				LAZYADD(calls, list(cond))
 			else
 				LAZYADD(rest, list(cond))

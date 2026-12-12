@@ -261,6 +261,21 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 /proc/cond_config(entry_type)
 	return list("config", entry_type)
 
+/// cond_proc(PROC_REF(x)): a condition a proc of the holder answers (x(datum/act/A) returns TRUE or FALSE; CAP_PROC(x) runs on the capability). It is
+/// the proc leaf of not()/all_of()/any_of() and what a constructor's `when_proc =` carries; a text condition is always a var or a hop path.
+/proc/cond_proc(handler)
+	PROC_SLOT(handler)
+	return list(COND_PROC, handler)
+
+/// A constructor's `when` (a var, an id, a tree) and `when_proc` (a proc) as the one condition it keeps: either alone, or all_of() both.
+/proc/cond_with_proc(cond, handler)
+	PROC_SLOT(handler)
+	if(isnull(handler))
+		return cond
+	if(isnull(cond))
+		return list(COND_PROC, handler)
+	return list("all", cond, list(COND_PROC, handler))
+
 /// cond_published(key, ...): the condition of an on_change(..., ANY, ...) that is an event, not a value: it runs after any of the keys was published
 /// (a PUBLISH_CHANGE(E, key) fact, or a var's name) and compares nothing (change.dm). Not a condition anything asks: condition_holds() is FALSE for it.
 /proc/cond_published(...)

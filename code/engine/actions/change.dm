@@ -130,6 +130,14 @@ DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_re
 /// A condition (a var, an id, a tree, a proc of the holder) evaluated now. A proc gets a pooled eval context.
 PROC_SUMMARY(/proc/change_condition) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/change_condition(datum/E, cond, datum/act/eval/shared = null)
+	if(islist(cond) && length(cond) && cond[1] == COND_PROC) // cond_proc() / when_proc =
+		cond = cond[2]
+		if(shared)
+			return op_pure_call(E, cond, shared)
+		var/datum/act/eval/proc_context = change_eval_context(E)
+		. = op_pure_call(E, cond, proc_context)
+		proc_context.release()
+		return
 	if(istext(cond) && !(cond in E.vars) && !findtext(cond, "."))
 		if(shared) // the caller's context for this holder (a baseline of every hook it has): one take and release for the run
 			return op_pure_call(E, cond, shared)
