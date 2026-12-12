@@ -44,20 +44,8 @@
 	log_test("declare_bake_round_trip: wrote the world's tables again in [rustg_time_milliseconds("declare_bake")] ms")
 	if(again == text)
 		return
-	// Where the texts part: the first differing 4096-character chunk, then the character.
-	var/at = 1
-	while(at <= length(text) && copytext(again, at, at + 4096) == copytext(text, at, at + 4096))
-		at += 4096
-	while(at <= length(text) && copytext(again, at, at + 1) == copytext(text, at, at + 1))
-		at++
-	log_test("declare_bake_round_trip: the texts part at [at]: bake ...[copytext(text, max(1, at - 300), at + 300)]... world ...[copytext(again, max(1, at - 300), at + 300)]...")
-	var/list/differing = list()
-	for(var/type in types)
-		var/datum/type_table/read_fresh = declare_bake_table(fresh, type)
-		var/datum/type_table/read_world = declare_bake_table(world_bake, type)
-		if(read_fresh && read_world && table_dump(read_fresh) != table_dump(read_world))
-			differing += "[type]"
-			if(length(differing) >= 10)
-				break
-	var/named = length(differing) ? jointext(differing, ", ") : "none (the difference is below the dump: a var, sharing or an interning key)"
-	TEST_FAIL("the world's tables bake to another text than its bake ([length(again)] characters against [length(text)]); tables that dump differently: [named]")
+	// The world's text beside the bake, to compare outside the world (copytext() of a text this long is linear in its offset, so the world
+	// cannot search it).
+	var/again_path = "[path].world.json"
+	rustg_file_write(again, again_path)
+	TEST_FAIL("the world's tables bake to another text than its bake ([length(again)] characters against [length(text)]); the world's is [again_path]")
