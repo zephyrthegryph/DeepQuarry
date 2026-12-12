@@ -52,7 +52,10 @@
 	for(var/list/row as anything in op_menu(H, C, null, hidden))
 		TEST_ASSERT(row["key"] != key, "an empty hand is not offered [key]")
 	var/count = 0
+	var/list/found
 	for(var/list/row as anything in hidden)
 		if(row["key"] == key)
 			count++
+			found = row
 	TEST_ASSERT_EQUAL(count, 1, "[key] is in the hidden view once")
+	TEST_ASSERT_EQUAL(found?["hidden_by"], "req", "[key] is hidden by its item type match (req), not by anything else")

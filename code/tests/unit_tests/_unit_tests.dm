@@ -542,6 +542,7 @@
 #include "glide_tests.dm"
 #include "roundstart_regression_tests.dm"
 #include "state_tests.dm"
+#include "static_entries_purity_tests.dm"
 #include "sys_loot_tests.dm"
 #include "lifecycle_unit_tests.dm"
 #include "lifecycle_declared_kinds_tests.dm"

@@ -1159,9 +1159,14 @@ CAPABILITIES(/obj/machinery/fixture_native_emag_storage)
 			keys += "[row["key"]]"
 		TEST_ASSERT(!(key in keys), "[path]: an empty hand is not offered [key] (menu: [jointext(keys, ", ")])")
 		var/list/hidden_keys = list()
+		var/list/hidden_row
 		for(var/list/row as anything in hidden)
 			hidden_keys += "[row["key"]]"
-		TEST_ASSERT(key in hidden_keys, "[path]: [key] is in the hidden view (hidden: [jointext(hidden_keys, ", ")])")
+			if(row["key"] == key)
+				hidden_row = row
+		TEST_ASSERT_EQUAL(hidden_keys.Find(key) ? 1 : 0, 1, "[path]: [key] is in the hidden view (hidden: [jointext(hidden_keys, ", ")])")
+		TEST_ASSERT_EQUAL(length(hidden_keys) - length(hidden_keys - key), 1, "[path]: [key] is in the hidden view once")
+		TEST_ASSERT_EQUAL(hidden_row?["hidden_by"], "req", "[path]: [key] is hidden by its item type match")
 		qdel(M)
 
 /datum/unit_test/hc_struct/emag_menus_follow_integrator_policy
@@ -1234,6 +1239,7 @@ CAPABILITIES(/obj/machinery/fixture_native_emag_storage)
 		if(row["key"] == "inject_cell")
 			hidden_row = row
 	TEST_ASSERT_NOTNULL(hidden_row, "the cell's item-use row is in the hidden view")
+	TEST_ASSERT_EQUAL(hidden_row?["hidden_by"], "req", "the cell's item-use row is hidden by its item type match")
 
 /// Real machine operation and exact-refusal regressions for declarative requirements.
 /datum/unit_test/hc_struct/cablelayer_declarative_requirement
