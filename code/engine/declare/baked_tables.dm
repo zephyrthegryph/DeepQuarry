@@ -240,9 +240,9 @@
 			by_sig[E.sig] = i
 	// cap_intern() interns by datum_signature(): the reached capabilities, in the order the store (or the read bake) holds them.
 	var/list/cap_store = from ? declare_bake_all_sigs(from, "caps") : GLOB.caps_interned
-	var/list/from_made = from?["made"]
+	var/list/cap_made = from?["made"]
 	for(var/sig in cap_store)
-		var/datum/cap = from ? from_made[cap_store[sig]] : cap_store[sig]
+		var/datum/cap = from ? cap_made[cap_store[sig]] : cap_store[sig]
 		var/i = index[cap]
 		if(i)
 			var/list/bucket = sigs[declare_bake_sig_bucket(sig)]
@@ -525,6 +525,9 @@ GLOBAL_REAL_VAR(declare_tables_mode)
 	if(launch_tod)
 		log_world("declaration bake: world start [(world.timeofday - launch_tod) * 100] ms (global variables [(boot_globals_done_tod - boot_globals_started_tod) * 100] ms)")
 	var/guards_before = declare_bake_guard_lookups()
+	// The proc profile of the building, beside the bake ([path].profile.json), and its heaviest procs in the log: where a table's cost goes.
+	world.Profile(PROFILE_CLEAR)
+	world.Profile(PROFILE_START)
 	// The block types first: the instance-free chain of each, then the few whose block reads its instance (a throwaway instance).
 	var/list/blocks = declared_block_types()
 	var/list/need_instance = list()
@@ -548,6 +551,10 @@ GLOBAL_REAL_VAR(declare_tables_mode)
 			declare_bake_build_table(type)
 	log_world("declaration bake: the other [length(types) - length(blocks)] types' tables ([length(type_table_cache()) - own] cached) in [rustg_time_milliseconds("declare_bake")] ms")
 	log_world("declaration bake: test-build shared cache checks while building: [declare_bake_guard_lookups() - guards_before] guarded lookups")
+	var/profile = world.Profile(PROFILE_REFRESH, format = "json")
+	world.Profile(PROFILE_STOP)
+	rustg_file_write(profile, "[path].profile.json")
+	declare_bake_log_profile(json_decode(profile))
 	rustg_time_reset("declare_bake")
 	var/list/data = declare_bake_data(types)
 	log_world("declaration bake: collected [length(data["records"])] records in [rustg_time_milliseconds("declare_bake")] ms")
@@ -566,6 +573,20 @@ GLOBAL_REAL_VAR(declare_tables_mode)
 		rustg_file_write(files[name], "[path]/[name]")
 	log_world("declaration bake: wrote [length(data["types"])] tables, [length(data["records"])] records, [length(problems)] problems to [path] in [rustg_time_milliseconds("declare_bake")] ms")
 	spent(world)
+
+/// The 25 procs with the most self time in a world.Profile() json list, one log line each.
+/proc/declare_bake_log_profile(list/rows)
+	var/list/top = list()
+	for(var/list/row in rows)
+		var/i = 1
+		while(i <= length(top) && top[i]["self"] >= row["self"])
+			i++
+		if(i <= 25)
+			top.Insert(i, list(row))
+			if(length(top) > 25)
+				top.len = 25
+	for(var/list/row in top)
+		log_world("declaration bake profile: [row["name"]]: self [row["self"]] s, total [row["total"]] s, [row["calls"]] calls")
 
 /// The test build's guarded shared-cache lookups so far (CACHED() verifies every hit there), for the bake world's split.
 /proc/declare_bake_guard_lookups() as num
