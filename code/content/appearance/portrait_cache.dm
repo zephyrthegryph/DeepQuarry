@@ -53,7 +53,7 @@ CAPABILITIES(/datum/portrait_cache)
 	var/list/jobs
 	/// The frame delays of an animated picture (null: one frame).
 	var/list/delays
-	/// list(list(handle of the asker, proc name)) called back with this portrait when it lands.
+	/// The /datum/portrait_waiter rows called back with this portrait when it lands.
 	var/list/waiters
 	var/polling = FALSE as num
 	COOLDOWN_DECLARE(timeout_at)
@@ -74,6 +74,7 @@ CAPABILITIES(/datum/portrait)
 /// The portrait of `A` facing `dir`: a /datum/portrait whose b64/picture are set when it is ready (now, from the cache or the getFlatIcon
 /// fallback) or null while it renders, in which case `asker`'s `callback` (a proc name: callback(datum/portrait/P)) is called when it lands.
 /proc/portrait_request(atom/A, dir = SOUTH, datum/asker = null, callback = null, animated = FALSE) as /datum/portrait
+	PROC_SLOT(callback)
 	if(!A)
 		return null
 	var/datum/portrait_cache/cache = GLOB.portrait_cache
@@ -104,7 +105,7 @@ CAPABILITIES(/datum/portrait)
 	/// What portrait_key_of() answers until this lands, and what the finished picture answers to (datum/portrait/asked_as).
 	var/token as text|null
 	var/described as text|null
-	/// list(list(handle of the asker, proc name)) called back with the portrait this becomes.
+	/// The /datum/portrait_waiter rows called back with the portrait this becomes.
 	var/list/waiters
 	var/datum/preview_flattener/flattener
 	var/datum/flatten_frame/frame
@@ -119,13 +120,14 @@ CAPABILITIES(/datum/portrait_translation)
 	lifecycle_decls_init(src) // a non-atom has no materialize
 
 /datum/portrait_translation/proc/add_waiter(datum/asker, callback)
+	PROC_SLOT(callback)
 	if(!asker || !callback)
 		return
 	var/handle = handle_of(asker)
-	for(var/list/waiter as anything in waiters)
-		if(waiter[1] == handle && waiter[2] == callback)
+	for(var/datum/portrait_waiter/waiter as anything in waiters)
+		if(waiter.asker_h == handle && waiter.callback == callback)
 			return
-	LAZYADD(waiters, list(list(handle, callback)))
+	LAZYADD(waiters, new /datum/portrait_waiter(handle, callback))
 
 /// One job step: opens the translation, then draws one layer of the appearance per step.
 /datum/portrait_translation/proc/translate_step(datum/act/timer/A)
@@ -153,11 +155,11 @@ CAPABILITIES(/datum/portrait_translation)
 	LAZYADD(P.asked_as, token)
 	if(P.key)
 		cache.set_by_appearance_at(token, P.key)
-	for(var/list/waiter as anything in asked)
+	for(var/datum/portrait_waiter/waiter as anything in asked)
 		if(P.b64)
-			var/datum/asker = handle_get(waiter[1])
+			var/datum/asker = handle_get(waiter.asker_h)
 			if(asker && !QDELETED(asker))
-				call_named(asker, waiter[2], P)
+				PLANNED_CALL(asker, waiter.callback)(P)
 		else
 			P.add_waiter_entry(waiter)
 	own_remove(cache, nameof(/datum/portrait_cache::translations), src)
@@ -220,6 +222,7 @@ CAPABILITIES(/datum/portrait_translation)
 
 /// `P` from the cache: ready (returned), or still rendering (the asker waits for it; null).
 /proc/portrait_serve(datum/portrait_cache/cache, datum/portrait/P, datum/asker, callback)
+	PROC_SLOT(callback)
 	cache.remove_use_order(P.key)
 	cache.add_use_order(P.key)
 	if(P.b64)
@@ -230,20 +233,31 @@ CAPABILITIES(/datum/portrait_translation)
 
 /// `asker` is called back with this portrait when it lands: once, however many times it asked.
 /datum/portrait/proc/add_waiter(datum/asker, callback)
+	PROC_SLOT(callback)
 	if(!asker || !callback)
 		return
 	var/handle = handle_of(asker)
-	for(var/list/waiter as anything in waiters)
-		if(waiter[1] == handle && waiter[2] == callback)
+	for(var/datum/portrait_waiter/waiter as anything in waiters)
+		if(waiter.asker_h == handle && waiter.callback == callback)
 			return
-	LAZYADD(waiters, list(list(handle, callback)))
+	LAZYADD(waiters, new /datum/portrait_waiter(handle, callback))
 
 /// A waiter entry from a translation, kept once per asker and proc.
-/datum/portrait/proc/add_waiter_entry(list/waiter)
-	for(var/list/known as anything in waiters)
-		if(known[1] == waiter[1] && known[2] == waiter[2])
+/datum/portrait/proc/add_waiter_entry(datum/portrait_waiter/waiter)
+	for(var/datum/portrait_waiter/known as anything in waiters)
+		if(known.asker_h == waiter.asker_h && known.callback == waiter.callback)
 			return
-	LAZYADD(waiters, list(waiter))
+	LAZYADD(waiters, waiter)
+
+/// One asker waiting for a picture: its handle (handle_of()) and its proc called with the picture (`callback`, a proc-ref slot field).
+/datum/portrait_waiter
+	var/asker_h
+	var/callback
+
+/datum/portrait_waiter/New(asker_h, callback)
+	PROC_SLOT(callback)
+	src.asker_h = asker_h
+	src.callback = callback
 
 /// Is `asked` (a key or a portrait_key_of() token) this picture?
 /datum/portrait/proc/answers(asked)
@@ -291,10 +305,10 @@ CAPABILITIES(/datum/portrait_translation)
 		fdel(path)
 	var/list/called = waiters
 	waiters = null
-	for(var/list/waiter as anything in called)
-		var/datum/asker = handle_get(waiter[1])
+	for(var/datum/portrait_waiter/waiter as anything in called)
+		var/datum/asker = handle_get(waiter.asker_h)
 		if(asker && !QDELETED(asker))
-			call_named(asker, waiter[2], src)
+			PLANNED_CALL(asker, waiter.callback)(src)
 
 /// The frame delays of the animated picture `tree` (a flattener translation): null when nothing in it animates, the delays when every
 /// animated state in it has the same ones. Two states with different frames (which getFlatIcon blends frame by frame its own way) set the
