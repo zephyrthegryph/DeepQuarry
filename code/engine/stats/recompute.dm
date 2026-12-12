@@ -430,6 +430,9 @@ PROC_SUMMARY(/proc/stat_recompute) // vars[] / call() dispatcher: the walk canno
 		GLOB.stat_writing = outer_writing
 	else
 		op_changed(E)
+		// A stat with no var is published by its key, not through state_changed(): a cached Menu row that read it (a when(req_is(STAT_X))) is stale.
+		op_menu_key_changed(E, def.name)
+		op_menu_key_changed(E, def.stat_key)
 		if(READERS(E, def.stat_key))
 			publish_change(E, def.stat_key)
 	// A status started or ended: its holder's hooks and presentation follow at once (code/library/mob/statuses.dm).

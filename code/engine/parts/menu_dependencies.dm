@@ -32,6 +32,13 @@
 			else
 				deps[id] = list(handle_of(D), S.act_gen)
 		frame = frame[1]
+/// E's `key` changed: a cached Menu row that read it (op_menu_record_reads()) is stale. A var write (state_changed()) and a stat with no var
+/// (stat_recompute()) both call it.
+/proc/op_menu_key_changed(datum/E, key)
+	var/datum/rx_state/menu_state = E.rx
+	if(menu_state?.menu_keys && !isnull(menu_state.menu_keys[key]))
+		menu_state.menu_keys[key]++
+
 /proc/op_menu_dependencies_valid(list/dependencies)
 	for(var/id in dependencies)
 		var/list/record = dependencies[id]
