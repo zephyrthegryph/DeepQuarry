@@ -1657,7 +1657,8 @@ async function runTestWorld(
   // launch_tod: the spawn stamp (deciseconds since midnight UTC, as world.timeofday counts), so a sampled bench world can split its
   // launch into the .dmb load, the global variables and the compiled map (server_phases startup_spawn_to_globals_s and after).
   const launchTod = sample ? { launch_tod: String(Math.round((Date.now() % 86_400_000) / 100)) } : {};
-  const params = new URLSearchParams({ 'log-directory': 'ci', ...worldParams, ...launchTod }).toString();
+  const declareTables = await ensureDeclareBake(dmbFile, dmVersion, compiled);
+  const params = new URLSearchParams({ 'log-directory': 'ci', 'declare-tables': declareTables, ...worldParams, ...launchTod }).toString();
   const started = Date.now();
   let killedByWatchdog = false;
   let runtimeError: string | null = null;
@@ -1832,29 +1833,71 @@ function declareBakeKey(compiled: CompiledOutput): string {
   return createHash('sha256').update(fs.readFileSync(compiled.dmb)).digest('hex').slice(0, 32);
 }
 
-/** The bake of `compiled`, made by a bake world when this image has none yet; throws when the bake world fails or reports a problem. */
-async function ensureDeclareBake(dmbFile: string, dmVersion: string | null, compiled: CompiledOutput, options: { linkFrom?: string }): Promise<string> {
-  const final = path.resolve(`data/declare-bake/${declareBakeKey(compiled)}.json`);
-  if (fs.existsSync(final)) return final;
-  fs.mkdirSync(path.dirname(final), { recursive: true });
+/** The bakes this process made or is making, by file: concurrent callers (the shards of one run) share one bake world. */
+const declareBakesMade = new Map<string, Promise<string>>();
+
+/**
+ * The bake of `compiled`, made by a bake world when this image has none yet; throws when the bake world fails or reports a problem.
+ * Every launcher of a world calls this first and passes the file as the world param declare-tables (runHostedWorld() in lib/byond.ts
+ * refuses a world started without it); a sharded run calls it once before it takes its shards' slots.
+ */
+function ensureDeclareBake(dmbFile: string, dmVersion: string | null, compiled: CompiledOutput, options: { linkFrom?: string } = {}): Promise<string> {
+  const final = path.resolve(`data/declare-bake/${declareBakeKey(compiled)}`);
+  let made = declareBakesMade.get(final);
+  if (!made) {
+    made = makeDeclareBake(final, dmbFile, dmVersion, compiled, options);
+    declareBakesMade.set(final, made);
+    made.catch(() => declareBakesMade.delete(final));
+  }
+  return made;
+}
+
+/**
+ * Whether the bake directory `dir` holds every file its index names: index.json, records.<k>.json for each chunk and the sigs.<b>.json
+ * buckets. A bake is renamed into place whole, but the disk budget evicts file by file (tools/ci/disk_budget.toml), so a bake missing one
+ * is made again.
+ */
+function declareBakeComplete(dir: string): boolean {
+  const index = path.join(dir, 'index.json');
+  if (!fs.existsSync(index)) return false;
+  try {
+    const { records, chunk } = JSON.parse(fs.readFileSync(index, 'utf-8')) as { records: number; chunk: number };
+    const present = new Set(fs.readdirSync(dir));
+    for (let k = 1; k <= Math.ceil(records / chunk); k++) if (!present.has(`records.${k}.json`)) return false;
+    return [...present].filter(name => /^sigs\.\d+\.json$/.test(name)).length === DECLARE_BAKE_SIG_BUCKETS;
+  } catch {
+    return false;
+  }
+}
+
+/** The sigs.<b>.json buckets of a bake: DECLARE_BAKE_SIG_BUCKETS of code/engine/declare/baked_tables.dm. */
+const DECLARE_BAKE_SIG_BUCKETS = 64;
+
+async function makeDeclareBake(final: string, dmbFile: string, dmVersion: string | null, compiled: CompiledOutput, options: { linkFrom?: string }): Promise<string> {
+  if (declareBakeComplete(final)) return final;
   const partial = `${final}.${process.pid}.partial`;
-  fs.rmSync(partial, { force: true });
+  fs.rmSync(partial, { recursive: true, force: true });
+  fs.mkdirSync(partial, { recursive: true });
   Juke.logger.info(`declaration bake: building every table of this image once (${path.basename(final)})`);
+  const started = Date.now();
   // The guard focus names a test that does not exist: were the bake world ever to go on past world/New, it would run nothing.
   const run = await runIsolatedTestWorld(dmbFile, dmVersion, { 'declare-bake': partial }, ['/datum/unit_test/declare_bake_world_runs_no_tests'],
     { compiledOutput: compiled, label: 'declaration bake', linkFrom: options.linkFrom, watchdogTimeoutMs: 10 * 60 * 1000 });
-  if (!fs.existsSync(partial)) {
+  const index = path.join(partial, 'index.json');
+  if (!fs.existsSync(index)) {
     printLogTails(run.logDir, 60);
     Juke.logger.error('declaration bake: the bake world wrote no tables (see its log above)');
     throw new Juke.ExitCode(1);
   }
-  const problems = (JSON.parse(fs.readFileSync(partial, 'utf-8')).problems ?? []) as string[];
+  const problems = (JSON.parse(fs.readFileSync(index, 'utf-8')).problems ?? []) as string[];
   if (problems.length) {
     for (const problem of problems.slice(0, 40)) Juke.logger.error(`declaration bake: ${problem}`);
-    fs.rmSync(partial, { force: true });
+    fs.rmSync(partial, { recursive: true, force: true });
     throw new Juke.ExitCode(1);
   }
+  fs.rmSync(final, { recursive: true, force: true }); // an incomplete directory of the same name (no index) never stays
   fs.renameSync(partial, final);
+  Juke.logger.info(`declaration bake: made in ${((Date.now() - started) / 1000).toFixed(1)} s, world included (${path.basename(final)})`);
   return final;
 }
 
@@ -1980,7 +2023,8 @@ async function runIsolatedTestWorld(
       // boot_profile=1 (WORLD_PARAMS): the world logs its own launch-to-world/New time from launch_tod, and DreamDaemon profiles
       // global variable initialisation and the compiled map load too (they run before any DM code could start the profiler).
       // BYOND numbers are 32-bit floats, so the stamp is deciseconds since midnight UTC (what world.timeofday counts), not epoch time.
-      if (params.boot_profile) params.launch_tod = String(Math.round((Date.now() % 86_400_000) / 100));
+      // The bake world prints the same split of its own start (baked_tables.dm, declare_bake_world()).
+      if (params.boot_profile || params['declare-bake']) params.launch_tod = String(Math.round((Date.now() % 86_400_000) / 100));
       try {
       const result = await DreamDaemon(
         {
@@ -2840,6 +2884,9 @@ async function runSharded(shardCount: number, get: any): Promise<void> {
     copyWritableRuntimePair(compiledOutput, privateBase);
   }
   let runs: ShardRun[];
+  // The shards' one declaration bake, made before their slots are taken (the bake world takes a test_world slot of its own); each
+  // shard's runIsolatedTestWorld() then finds it made.
+  await ensureDeclareBake(`${DME_NAME}.test.dmb`, get(DmVersionParameter), compiledOutput);
   // All the shards' test_world slots at once (one queue entry): a shard never waits for a slot while its siblings hold theirs, so two
   // sharded runs cannot each hold part of the budget. A slot goes back as its shard's world ends.
   const worldSlots: (HeldSlot | null)[] = await acquireSlotGroup('test_world', shardCount, `dm-test ${shardCount} shards`, (m) => Juke.logger.info(m), { suite: wholeTier ? true : undefined });
@@ -3714,13 +3761,14 @@ export const AutowikiTarget = new Juke.Target({
       dmbFile: `${DME_NAME}.test.dmb`,
       namedDmVersion: get(DmVersionParameter),
     };
+    const declareTables = await ensureDeclareBake(options.dmbFile, options.namedDmVersion, currentCompiledOutput(options.dmbFile, compilerMode() === 'native'));
     await DreamDaemon(
       options,
       '-close',
       ddSecurityFlag(),
       '-verbose',
       '-params',
-      'log-directory=ci',
+      new URLSearchParams({ 'log-directory': 'ci', 'declare-tables': declareTables }).toString(),
     );
     Juke.rm('*.test.*');
     if (!fs.existsSync('data/autowiki_edits.txt')) {
@@ -4135,6 +4183,27 @@ const ServerBuildTarget = new Juke.Target({
   dependsOn: [TguiTarget, DmTarget, VerdigrisServerTarget],
 });
 
+export const DeclareBakeDmbParameter = new Juke.Parameter({ type: 'string', name: 'dmb' });
+
+/**
+ * The declaration bake of a compiled world already on disk, for a launcher outside this file (runtime/tools: the pair and RustyDream
+ * boots, tools/declare_bake.sh): makes it when the image has none yet and prints `DECLARE_TABLES=<file>`, the file to pass as the world
+ * param declare-tables. Keyed by the .dmb's own bytes (conventional output).
+ */
+export const DeclareBakeTarget = new Juke.Target({
+  parameters: [DmVersionParameter, DeclareBakeDmbParameter],
+  dependsOn: [VerdigrisLaneTarget],
+  executes: async ({ get }) => {
+    const dmb = get(DeclareBakeDmbParameter) || `${DME_NAME}.test.dmb`;
+    if (!fs.existsSync(dmb)) {
+      Juke.logger.error(`declare-bake: ${dmb} does not exist (compile it first)`);
+      throw new Juke.ExitCode(1);
+    }
+    const file = await ensureDeclareBake(dmb, get(DmVersionParameter), currentCompiledOutput(dmb, false));
+    console.log(`DECLARE_TABLES=${file}`);
+  },
+});
+
 export const ServerTarget = new Juke.Target({
   parameters: [DmVersionParameter, PortParameter],
   dependsOn: [ServerBuildTarget],
@@ -4145,6 +4214,8 @@ export const ServerTarget = new Juke.Target({
       namedDmVersion: get(DmVersionParameter),
       playerFacing: true,
     };
+    // The bake world runs before the asset webroot starts and before the server takes its port.
+    const declareTables = await ensureDeclareBake(options.dmbFile, options.namedDmVersion, currentCompiledOutput(options.dmbFile, compilerMode() === 'native'));
     const webroot = startAssetWebroot();
     try {
       await DreamDaemon(
@@ -4156,7 +4227,7 @@ export const ServerTarget = new Juke.Target({
         // dd_log=1: an -invisible world has no console, so the world writes world.log (every runtime) to the round's dd.log.
         // SERVER_CONFIG_DIR picks another config folder (a local copy with AUTO_PROFILE on profiles the boot, for example);
         // WORLD_PARAMS=key=value&key=value adds world params (boot_phase_timers=1 prints the per-phase atom init times).
-        `config-directory=${process.env.SERVER_CONFIG_DIR || 'config/example'}&dd_log=1${process.env.WORLD_PARAMS ? `&${process.env.WORLD_PARAMS}` : ''}`,
+        `config-directory=${process.env.SERVER_CONFIG_DIR || 'config/example'}&dd_log=1&declare-tables=${encodeURIComponent(declareTables)}${process.env.WORLD_PARAMS ? `&${process.env.WORLD_PARAMS}` : ''}`,
       );
     } finally {
       webroot.stop();

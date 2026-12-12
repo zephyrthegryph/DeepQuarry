@@ -1,6 +1,8 @@
-// Every CAPABILITIES block compiles clean. A type's table is built lazily, on its first instance (code/engine/declare/table.dm), so a
-// declaration error in a type nobody spawns in a test world would never be reported. This builds the table of every block type
-// (declared_block_types(), generated) with table_of_type(), which makes no instance, and fails on any declaration report.
+// Every CAPABILITIES block compiles clean. The bake world builds every type's table once per image and the build refuses a bake with any
+// declaration report (code/engine/declare/baked_tables.dm, tools/build/build.ts ensureDeclareBake()), so a declaration error fails the
+// build before any test runs. This world reads the tables: the sweep checks that every block type (declared_block_types(), generated)
+// has one through table_of_type(), which makes no instance, that they hold entries, and that an instance reads the same table; a report
+// made here (a table read that compiled something) still fails it.
 
 /datum/unit_test/declare_every_block_compiles
 
