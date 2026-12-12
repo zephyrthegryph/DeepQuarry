@@ -1008,14 +1008,11 @@
 	hold(user, W)
 	return W
 
-/// Clicks `target` with `tool` as a player does. A legacy *_act() override is not reached by the driver's click: it is called directly while the
-/// op named `op_key` does not exist yet.
-/datum/unit_test/timed_pin_w6/proc/click_tool(mob/living/carbon/human/user, atom/target, obj/item/tool, op_key, act_proc)
+/// Clicks `target` with `tool` as a player does: the op named `op_key` (the legacy *_act() procs it replaced are gone).
+/datum/unit_test/timed_pin_w6/proc/click_tool(mob/living/carbon/human/user, atom/target, obj/item/tool, op_key)
 	test_chat_clear()
-	if(op_known_anywhere(user, target, tool, op_key))
-		test_click(user, target, tool)
-	else
-		call_named(target, act_proc, user, tool)
+	TEST_ASSERT(op_known_anywhere(user, target, tool, op_key), "[target.type] or [tool.type] declares the [op_key] op")
+	test_click(user, target, tool)
 
 /datum/unit_test/timed_pin_w6/sensors_weld
 
@@ -1059,7 +1056,7 @@
 	var/mob/living/carbon/human/user = person()
 	var/obj/effect/decal/writing/G = allocate(/obj/effect/decal/writing, run_loc_floor_bottom_left)
 	var/obj/item/weldingtool/W = lit_welder(user)
-	click_tool(user, G, W, "clear_graffiti", "welder_act")
+	click_tool(user, G, W, "clear_graffiti")
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the welder starts a timed action")
 	TEST_ASSERT(!QDELETED(G), "the graffiti stands before the end")
@@ -1072,7 +1069,7 @@
 	var/mob/living/carbon/human/user = person()
 	var/obj/effect/decal/writing/G = allocate(/obj/effect/decal/writing, run_loc_floor_bottom_left)
 	var/obj/item/weldingtool/W = lit_welder(user)
-	click_tool(user, G, W, "clear_graffiti", "welder_act")
+	click_tool(user, G, W, "clear_graffiti")
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the welder starts a timed action")
 	user.forceMove(get_step(user, EAST))
@@ -1087,7 +1084,7 @@
 	var/obj/effect/decal/writing/G = allocate(/obj/effect/decal/writing, run_loc_floor_bottom_left)
 	var/obj/item/weldingtool/W = allocate(/obj/item/weldingtool, run_loc_floor_bottom_left)
 	hold(user, W)
-	click_tool(user, G, W, "clear_graffiti", "welder_act")
+	click_tool(user, G, W, "clear_graffiti")
 	TEST_ASSERT_NULL(running(user), "a welder that is off starts nothing")
 	TEST_ASSERT(!QDELETED(G), "and the graffiti stays")
 
@@ -1099,7 +1096,7 @@
 	C.set_bottle(TRUE)
 	var/obj/item/tool/wrench/W = allocate(/obj/item/tool/wrench, run_loc_floor_bottom_left)
 	hold(user, W)
-	click_tool(user, C, W, "unfasten_jug", "wrench_act")
+	click_tool(user, C, W, "unfasten_jug")
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the wrench starts a timed action")
 	test_time(1 SECOND)
@@ -1120,7 +1117,7 @@
 	C.set_bottle(TRUE)
 	var/obj/item/tool/wrench/W = allocate(/obj/item/tool/wrench, run_loc_floor_bottom_left)
 	hold(user, W)
-	click_tool(user, C, W, "unfasten_jug", "wrench_act")
+	click_tool(user, C, W, "unfasten_jug")
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the wrench starts a timed action")
 	user.forceMove(get_step(user, EAST))
