@@ -52,6 +52,8 @@
 	P.set_heat_on(TRUE)
 	test_drain()
 	TEST_ASSERT_EQUAL(length(heat_entries_of(P)), 1, "on: one edge")
+	var/edge_handle = handle_of(GLOB.heat_edge_records_of[P][1])
+	TEST_ASSERT(handle_get(edge_handle), "the active heat edge has a live record")
 	var/list/ids = vg_heat_reservoir_links(HEAT_TARGET_MIXTURE, P.gas)
 	TEST_ASSERT_EQUAL(length(ids), 1, "the gas lists its edge")
 	var/start = P.gas.return_temperature()
@@ -60,6 +62,7 @@
 	P.set_heat_on(FALSE)
 	test_drain()
 	TEST_ASSERT_EQUAL(length(heat_entries_of(P)), 0, "off again: the edge ended with the condition")
+	TEST_ASSERT_NULL(handle_get(edge_handle), "ending the heat edge releases its record slot")
 	TEST_ASSERT_EQUAL(length(vg_heat_reservoir_links(HEAT_TARGET_MIXTURE, P.gas)), 0, "and Rust has no edge left")
 
 /// A while_slotted heat_link(HEAT_HOLDER, ...): the occupant's heat body exchanges with the pod's gas while inside, and conserves.
@@ -74,6 +77,8 @@
 	heat_set(occupant, 350)
 	activations_slot_enter(occupant, pod, "heat_pod")
 	TEST_ASSERT_EQUAL(length(heat_entries_of(pod)), 1, "inside: linked")
+	var/edge_handle = handle_of(GLOB.heat_edge_records_of[pod][1])
+	TEST_ASSERT(handle_get(edge_handle), "the active heat edge has a live record")
 	var/list/body = heat_reservoir_of(occupant)
 	var/c_body = vg_heat_reservoir_state(body[1], body[2])[2]
 	var/e0 = heat_test_energy(list(pod.gas)) + c_body * occupant.get_temperature()
@@ -83,6 +88,7 @@
 	TEST_ASSERT(abs(e1 - e0) < max(1, abs(e0) * 1e-5), "body and gas conserve: [e0] -> [e1]")
 	activations_slot_exit(occupant, pod, "heat_pod")
 	TEST_ASSERT_EQUAL(length(heat_entries_of(pod)), 0, "out: the link ended with the slot")
+	TEST_ASSERT_NULL(handle_get(edge_handle), "ending the heat edge releases its record slot")
 	qdel(occupant)
 
 /// A heat_pump(): cools one gas into the other, the hot side gains the heat plus the work, and its power is read back.

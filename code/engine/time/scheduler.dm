@@ -40,9 +40,15 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	return sched
 
 /proc/scheduler_test_end()
+	var/datum/time_scheduler/sched = GLOB.home_scheduler
 	if(!GLOB.live_scheduler)
 		GLOB.live_scheduler = time_scheduler_factory().make()
 	GLOB.home_scheduler = GLOB.live_scheduler
+	// The test meter owns its own stats. Tear it down on the live clock after handing the scheduler back.
+	if(sched && sched != GLOB.live_scheduler && sched.deterministic && sched.meter != GLOB.live_scheduler.meter)
+		var/datum/tick_meter/test_meter = sched.meter
+		sched.meter = null
+		qdel(test_meter)
 
 /// Advances the current (test) scheduler by `seconds`, one slot at a time.
 /proc/scheduler_advance(seconds)

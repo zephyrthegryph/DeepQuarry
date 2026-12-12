@@ -40,8 +40,7 @@
 /proc/heat_engine(hot, cold, efficiency, conductance, list/reads = null, key = null)
 	return entry_make("heat_edge", key, list("edge" = HEAT_EDGE_ENGINE, "a" = hot, "b" = cold, "p1" = efficiency, "p2" = conductance, "reads" = reads))
 
-LIFECYCLE_KEEP_UNLESS_FORCED(/datum/heat_edge_record)
-/// One live edge an entry made.
+/// The activation owns this record until its entry is removed, even if the Rust edge never bound.
 /datum/heat_edge_record
 	/// The Rust edge id.
 	var/id
@@ -85,6 +84,7 @@ GLOBAL_LIST_EMPTY(heat_entry_edges)
 	GLOB.heat_entry_edges -= "[A.serial]:[E.sig]"
 	heat_entry_unmake(R)
 	heat_records_remove(GLOB.heat_edge_records_of, heat_entry_declarer(A), R)
+	qdel(R)
 
 /// The side that declares an activation's entries: the container of a slotted one, else the holder.
 /proc/heat_entry_declarer(datum/activation/A)
