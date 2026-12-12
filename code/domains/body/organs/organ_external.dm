@@ -680,6 +680,7 @@ CAPABILITIES(/obj/item/organ/external)
 /// completes, `tool_proc` (if any) is called on the tool with `tool_args` (to use up fuel,
 /// cable, ...).
 /obj/item/organ/external/proc/robo_repair(repair_amount, damage_type, damage_desc, obj/item/tool, mob/living/user, tool_proc, list/tool_args) as num
+	PROC_SLOT(tool_proc)
 	if((!src.is_robotic()))
 		return 0
 
@@ -711,7 +712,7 @@ CAPABILITIES(/obj/item/organ/external)
 			return 0
 	*/
 	user.setClickCooldown(user.get_attack_speed(tool))
-	ALAZYSET(robo_repairs, handle_of(user), list(repair_amount, damage_type, damage_desc, damage_amount, tool_proc, tool_args, handle_of(user.loc)))
+	ALAZYSET(robo_repairs, handle_of(user), new /datum/robo_repair_record(repair_amount, damage_type, damage_desc, damage_amount, tool_proc, tool_args, handle_of(user.loc)))
 	var/datum/op_result/R = perform_op(user, src, "robo_repair", tool, ORIGIN_SYSTEM)
 	if(R?.outcome == ACT_REFUSED)
 		LAZYREMOVE(robo_repairs, handle_of(user))
@@ -719,9 +720,34 @@ CAPABILITIES(/obj/item/organ/external)
 	return TRUE
 
 /obj/item/organ/external
-	/// handle_of(repairer) -> list(amount, damage type, description, damage before, tool proc, tool args, handle_of(where the repairer stood)) of the patch
-	/// that repairer has under way.
+	/// handle_of(repairer) -> the /datum/robo_repair_record of the patch that repairer has under way.
 	var/alist/robo_repairs
+
+/// A patch under way (robo_repair()): what it mends, and the tool's proc to call when it is done (`tool_proc`, a proc-ref slot field).
+/datum/robo_repair_record
+	var/repair_amount
+	var/damage_type
+	var/damage_desc
+	var/damage_amount
+	var/tool_proc
+	var/list/tool_args
+	/// handle_of() where the repairer stood: they must stand still for the whole patch.
+	var/where_h
+
+/datum/robo_repair_record/New(repair_amount, damage_type, damage_desc, damage_amount, tool_proc, list/tool_args, where_h)
+	PROC_SLOT(tool_proc)
+	src.repair_amount = repair_amount
+	src.damage_type = damage_type
+	src.damage_desc = damage_desc
+	src.damage_amount = damage_amount
+	src.tool_proc = tool_proc
+	src.tool_args = tool_args
+	src.where_h = where_h
+
+/// Calls the patch's tool proc on `tool` (to use up fuel, cable, ...) with `call_args` (the repairer, then the tool's own arguments).
+/proc/robo_repair_tool_used(obj/item/tool, tool_proc, list/call_args)
+	PROC_SLOT(tool_proc)
+	PLANNED_CALL(tool, tool_proc)(arglist(call_args))
 
 
 /obj/item/organ/external/proc/robo_repair_failed(datum/act/op/A)
@@ -731,17 +757,15 @@ CAPABILITIES(/obj/item/organ/external)
 /obj/item/organ/external/proc/robo_repair_done(datum/act/op/A)
 	var/mob/living/user = A.actor
 	var/obj/item/tool = A.held
-	var/list/record = ALAZYACCESS(robo_repairs, handle_of(user))
+	var/datum/robo_repair_record/record = ALAZYACCESS(robo_repairs, handle_of(user))
 	LAZYREMOVE(robo_repairs, handle_of(user))
 	if(!record)
 		return
-	var/repair_amount = record[1]
-	var/damage_type = record[2]
-	var/damage_desc = record[3]
-	var/damage_amount = record[4]
-	var/tool_proc = record[5]
-	var/list/tool_args = record[6]
-	if(handle_of(user.loc) != record[7]) // the repairer must stand still for the whole patch
+	var/repair_amount = record.repair_amount
+	var/damage_type = record.damage_type
+	var/damage_desc = record.damage_desc
+	var/damage_amount = record.damage_amount
+	if(handle_of(user.loc) != record.where_h) // the repairer must stand still for the whole patch
 		to_chat(user, span_warning("You must stand still to do that."))
 		return
 	// Repair by mechanism: plating for structural damage, wiring for scorching.
@@ -765,8 +789,8 @@ CAPABILITIES(/obj/item/organ/external)
 			act_message(user, null, others = span_infoplain(span_bold("%U%") + " [fix_verb] [damage_desc] on %THEIR% [src.name] with [tool]."))
 		else
 			act_message(user, null, others = span_infoplain(span_bold("%U%") + " [fix_verb] [damage_desc] on [owner]'s [src.name] with [tool]."))
-	if(tool_proc && tool)
-		call_named_list(tool, tool_proc, list(user) + (tool_args || list()))
+	if(record.tool_proc && tool)
+		robo_repair_tool_used(tool, record.tool_proc, list(user) + (record.tool_args || list()))
 
 /*
 This function completely restores a damaged organ to perfect condition.
