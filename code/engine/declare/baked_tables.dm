@@ -6,10 +6,11 @@
 // difference between a baked table and a built one is a fault of the format, and declare_bake_round_trip (code/tests/unit_tests/) proves
 // there is none by writing the read-back tables again and comparing the two texts.
 //
-// Format: a directory of JSON files, so a world decodes only what it reaches. index.json is {"version": N, "types": {"<type>": record
-// index}, "blocks": {"<block type>": record index}, "records": count, "chunk": records per chunk, "problems": [text, ...]}; records.<k>.json
-// is the list of records k*chunk-chunk+1 .. k*chunk, decoded when one of them is first asked for; sigs.<b>.json is {"entries": {sig: index},
-// "parts": {...}, "caps": {...}} for the signatures in hash bucket b (declare_bake_sig_bucket()), decoded on the first lookup there. A record is ["<datum type>", var name, value, var name, value, ...] with the vars that differ
+// Format: a directory of three files, so a world decodes only what it reaches. index.json is {"version": N, "types": {"<type>": record
+// index}, "blocks": {"<block type>": record index}, "records": count, "chunk": records per chunk, "problems": [text, ...]}; line k of
+// records.jsonl is the JSON list of records k*chunk-chunk+1 .. k*chunk, decoded when one of them is first asked for; line b of sigs.jsonl is
+// {"entries": {sig: index}, "parts": {...}, "caps": {...}} for the signatures in hash bucket b (declare_bake_sig_bucket()), decoded on the
+// first lookup there (json_encode() writes no raw line break, so a line is one JSON text). A record is ["<datum type>", var name, value, var name, value, ...] with the vars that differ
 // from the type's initial values (tmp vars and the table memos are left out: they refill). A value is a number, a text, null, or a tagged list:
 // ["o", i] the object of record i (shared objects stay shared), ["p", "/type"] a type path, ["f", "/proc/x"] a proc path, ["n", "text"] a
 // number kept at full precision ("inf" and "-inf" for the infinities, which text2num() does not read), ["x", i, v...] a table's items: the items of table record i followed by these, ["l", v...] a list, ["m", k, v, k, v...] a list with associated values, ["a", k, v, ...] an alist. Lists are
@@ -17,10 +18,10 @@
 
 /// The format's version: a reader refuses any other.
 #define DECLARE_BAKE_VERSION 2
-/// Records per records.<k>.json file. A table's records are numbered together (the writer drains each type's graph before the next), so a
-/// table mostly reads one or two chunks.
-#define DECLARE_BAKE_CHUNK 512
-/// The number of sigs.<b>.json buckets.
+/// Records per line of records.jsonl: small, because what a boot reaches is spread over the records (a boot made 15k of 67k objects
+/// but touched 122 of 132 chunks of 512).
+#define DECLARE_BAKE_CHUNK 64
+/// The number of lines of sigs.jsonl.
 #define DECLARE_BAKE_SIG_BUCKETS 64
 /// The world param naming the bake a world reads its tables from. The build passes it to every world it starts (tools/build/build.ts,
 /// ensureDeclareBake()); a world without it cannot read a table and fails at its first one.
@@ -35,6 +36,8 @@
 #define BAKE_W_PROBLEMS 4
 /// The read bake the writer takes its tables from (the round trip), or null when they are built.
 #define BAKE_W_FROM 5
+/// type -> (var name -> initial value) of the vars a record of that type may write, in vars order: worked out once per type.
+#define BAKE_W_VARS 6
 
 /// The table vars that are memos filled on first use (a pure function of the table), or the builder's own working state: never baked, so a
 /// read table fills the memos again. `keyed` is read only by table_add_item() while a subtype's table is compiled on this one, which only the
@@ -113,13 +116,20 @@
 /proc/declare_bake_record(list/W, datum/D) as /list
 	var/list/R = list("[D.type]")
 	var/is_table = istype(D, /datum/type_table)
-	for(var/name in D.vars)
-		if(name == "vars" || name == "tag" || name == "type" || name == "parent_type" || !D.saved_var_by_name(name))
-			continue
-		if(is_table && declare_bake_memo_var(name))
-			continue
+	var/list/by_type = W[BAKE_W_VARS]
+	var/list/candidates = by_type[D.type]
+	if(!candidates)
+		candidates = list()
+		for(var/name in D.vars)
+			if(name == "vars" || name == "tag" || name == "type" || name == "parent_type" || !D.saved_var_by_name(name))
+				continue
+			if(is_table && declare_bake_memo_var(name))
+				continue
+			candidates[name] = D.initial_var_by_name(name)
+		by_type[D.type] = candidates
+	for(var/name in candidates)
 		var/v = D.get_var_by_name(name)
-		if(!islist(v) && !istype(v, /alist) && v == D.initial_var_by_name(name))
+		if(!islist(v) && !istype(v, /alist) && v == candidates[name])
 			continue
 		R += name
 		if(is_table && name == "items")
@@ -209,7 +219,7 @@
 /// entries, parts and capabilities. The tables are built here by the builder, or, given a read bake `from`, taken from it (the round trip test
 /// writes a read bake again and compares).
 /proc/declare_bake_data(list/types, list/from = null) as /list
-	var/list/W = list(list(), list(), list(), list(), from)
+	var/list/W = list(list(), list(), list(), list(), from, list())
 	var/list/type_index = list()
 	for(var/type in types)
 		var/datum/type_table/T = from ? declare_bake_table(from, type) : declare_bake_build_table(type)
@@ -282,14 +292,18 @@
 		"chunk" = DECLARE_BAKE_CHUNK,
 		"problems" = data["problems"],
 	))
+	var/list/lines = list()
 	for(var/k in 1 to ceil(length(records) / DECLARE_BAKE_CHUNK))
-		files["records.[k].json"] = json_encode(records.Copy((k - 1) * DECLARE_BAKE_CHUNK + 1, min(k * DECLARE_BAKE_CHUNK, length(records)) + 1))
+		lines += json_encode(records.Copy((k - 1) * DECLARE_BAKE_CHUNK + 1, min(k * DECLARE_BAKE_CHUNK, length(records)) + 1))
+	files["records.jsonl"] = jointext(lines, "\n")
+	lines = list()
 	var/list/sigs = data["sigs"]
 	for(var/b in 1 to length(sigs))
-		files["sigs.[b].json"] = json_encode(sigs[b])
+		lines += json_encode(sigs[b])
+	files["sigs.jsonl"] = jointext(lines, "\n")
 	return files
 
-/// The sigs.<b>.json bucket of a signature: a cheap hash of its length and end characters (signatures share their start).
+/// The line of sigs.jsonl of a signature: a cheap hash of its length and end characters (signatures share their start).
 /proc/declare_bake_sig_bucket(sig) as num
 	var/n = length(sig)
 	return (n * 31 + text2ascii(sig, n) * 7 + text2ascii(sig, max(1, n - 1)) + text2ascii(sig, max(1, n - 4))) % DECLARE_BAKE_SIG_BUCKETS + 1
@@ -298,7 +312,7 @@
 /proc/declare_bake_types() as /list
 	return typesof(/datum) | typesof(/atom)
 
-/// A read bake: its decoded index plus "dir", "texts" (file name -> its text, until decoded), "records" (record index -> the decoded record,
+/// A read bake: its decoded index plus "dir", "texts" ("records"/"sigs" -> each line's text, until decoded), "records" (record index -> the decoded record,
 /// filled a chunk at a time), "chunks" (the chunks decoded), "sigs" (the buckets decoded) and "made" (record index -> the object made from it).
 /// Every file's text is read here, so the bake can go from the disk once the world has started (the disk budget evicts file by file); a
 /// chunk or bucket is decoded when one of its rows is first asked for, and an object made when first reached.
@@ -308,16 +322,12 @@
 		CRASH("declaration bake: [dir]: version [data?["version"]] is not [DECLARE_BAKE_VERSION]")
 	var/count = data["records"]
 	var/chunks = ceil(count / data["chunk"])
-	var/list/texts = list()
-	for(var/k in 1 to chunks)
-		texts["records.[k].json"] = file2text("[dir]/records.[k].json")
-	for(var/b in 1 to DECLARE_BAKE_SIG_BUCKETS)
-		texts["sigs.[b].json"] = file2text("[dir]/sigs.[b].json")
-	for(var/name in texts)
-		if(!length(texts[name]))
-			CRASH("declaration bake: [dir]/[name] is missing or empty")
+	var/list/record_texts = splittext(file2text("[dir]/records.jsonl"), "\n")
+	var/list/sig_texts = splittext(file2text("[dir]/sigs.jsonl"), "\n")
+	if(length(record_texts) != chunks || length(sig_texts) != DECLARE_BAKE_SIG_BUCKETS)
+		CRASH("declaration bake: [dir] holds [length(record_texts)] record lines and [length(sig_texts)] signature lines, not [chunks] and [DECLARE_BAKE_SIG_BUCKETS]")
 	data["dir"] = dir
-	data["texts"] = texts
+	data["texts"] = list("records" = record_texts, "sigs" = sig_texts)
 	data["records"] = new /list(count)
 	data["chunks"] = new /list(chunks)
 	data["sigs"] = new /list(DECLARE_BAKE_SIG_BUCKETS)
@@ -325,13 +335,14 @@
 	data["refused"] = list()
 	return data
 
-/// The decoded file `name` of a read bake (its text is dropped once decoded).
-/proc/declare_bake_decode(list/B, name)
+/// Line `n` of a read bake's records.jsonl or sigs.jsonl (`file`: "records", "sigs"), decoded; its text is dropped once decoded.
+/proc/declare_bake_decode(list/B, file, n)
 	var/list/texts = B["texts"]
-	var/text = texts[name]
+	var/list/lines = texts[file]
+	var/text = lines[n]
 	if(!text)
-		CRASH("declaration bake: [B["dir"]]/[name] was decoded already or is not part of the bake")
-	texts[name] = null
+		CRASH("declaration bake: line [n] of [B["dir"]]/[file].jsonl was decoded already")
+	lines[n] = null
 	return json_decode(text)
 
 /// Record `i` of a read bake, decoding its chunk file on first use.
@@ -346,9 +357,9 @@
 	if(chunks[k])
 		CRASH("declaration bake: record [i] is missing from its chunk [k]")
 	chunks[k] = TRUE
-	var/list/rows = declare_bake_decode(B, "records.[k].json")
+	var/list/rows = declare_bake_decode(B, "records", k)
 	if(!islist(rows))
-		CRASH("declaration bake: [B["dir"]]/records.[k].json is not a list")
+		CRASH("declaration bake: line [k] of [B["dir"]]/records.jsonl is not a list")
 	for(var/j in 1 to length(rows))
 		records[(k - 1) * chunk + j] = rows[j]
 	return records[i]
@@ -359,9 +370,9 @@
 	var/list/buckets = B["sigs"]
 	var/list/bucket = buckets[b]
 	if(!bucket)
-		bucket = declare_bake_decode(B, "sigs.[b].json")
+		bucket = declare_bake_decode(B, "sigs", b)
 		if(!islist(bucket))
-			CRASH("declaration bake: [B["dir"]]/sigs.[b].json is not an object")
+			CRASH("declaration bake: line [b] of [B["dir"]]/sigs.jsonl is not an object")
 		buckets[b] = bucket
 	return bucket[store]
 
@@ -371,7 +382,7 @@
 	var/list/buckets = B["sigs"]
 	for(var/b in 1 to DECLARE_BAKE_SIG_BUCKETS)
 		if(!buckets[b])
-			buckets[b] = declare_bake_decode(B, "sigs.[b].json")
+			buckets[b] = declare_bake_decode(B, "sigs", b)
 		var/list/bucket = buckets[b]
 		var/list/by_sig = bucket[store]
 		for(var/sig in by_sig)
@@ -525,7 +536,11 @@ GLOBAL_REAL_VAR(declare_tables_mode)
 	if(launch_tod)
 		log_world("declaration bake: world start [(world.timeofday - launch_tod) * 100] ms (global variables [(boot_globals_done_tod - boot_globals_started_tod) * 100] ms)")
 	var/guards_before = declare_bake_guard_lookups()
-	// The proc profile of the building, beside the bake ([path].profile.json), and its heaviest procs in the log: where a table's cost goes.
+	// What ran before world/New (DreamDaemon -profile: the global variables and the compiled map's atoms), then the building's own profile,
+	// beside the bake ([path].start-profile.json, [path].profile.json) with their heaviest procs in the log.
+	var/start_profile = world.Profile(PROFILE_REFRESH, format = "json")
+	rustg_file_write(start_profile, "[path].start-profile.json")
+	declare_bake_log_profile(json_decode(start_profile), "start")
 	world.Profile(PROFILE_CLEAR)
 	world.Profile(PROFILE_START)
 	// The block types first: the instance-free chain of each, then the few whose block reads its instance (a throwaway instance).
@@ -554,7 +569,7 @@ GLOBAL_REAL_VAR(declare_tables_mode)
 	var/profile = world.Profile(PROFILE_REFRESH, format = "json")
 	world.Profile(PROFILE_STOP)
 	rustg_file_write(profile, "[path].profile.json")
-	declare_bake_log_profile(json_decode(profile))
+	declare_bake_log_profile(json_decode(profile), "build")
 	rustg_time_reset("declare_bake")
 	var/list/data = declare_bake_data(types)
 	log_world("declaration bake: collected [length(data["records"])] records in [rustg_time_milliseconds("declare_bake")] ms")
@@ -575,7 +590,7 @@ GLOBAL_REAL_VAR(declare_tables_mode)
 	spent(world)
 
 /// The 25 procs with the most self time in a world.Profile() json list, one log line each.
-/proc/declare_bake_log_profile(list/rows)
+/proc/declare_bake_log_profile(list/rows, label)
 	var/list/top = list()
 	for(var/list/row in rows)
 		var/i = 1
@@ -586,7 +601,7 @@ GLOBAL_REAL_VAR(declare_tables_mode)
 			if(length(top) > 25)
 				top.len = 25
 	for(var/list/row in top)
-		log_world("declaration bake profile: [row["name"]]: self [row["self"]] s, total [row["total"]] s, [row["calls"]] calls")
+		log_world("declaration bake [label] profile: [row["name"]]: self [row["self"]] s, total [row["total"]] s, [row["calls"]] calls")
 
 /// The test build's guarded shared-cache lookups so far (CACHED() verifies every hit there), for the bake world's split.
 /proc/declare_bake_guard_lookups() as num
@@ -599,6 +614,7 @@ GLOBAL_REAL_VAR(declare_tables_mode)
 #undef BAKE_W_PENDING
 #undef BAKE_W_PROBLEMS
 #undef BAKE_W_FROM
+#undef BAKE_W_VARS
 #undef DECLARE_BAKE_VERSION
 #undef DECLARE_BAKE_CHUNK
 #undef DECLARE_BAKE_SIG_BUCKETS

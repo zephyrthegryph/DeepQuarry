@@ -1853,25 +1853,13 @@ function ensureDeclareBake(dmbFile: string, dmVersion: string | null, compiled: 
 }
 
 /**
- * Whether the bake directory `dir` holds every file its index names: index.json, records.<k>.json for each chunk and the sigs.<b>.json
- * buckets. A bake is renamed into place whole, but the disk budget evicts file by file (tools/ci/disk_budget.toml), so a bake missing one
- * is made again.
+ * Whether the bake directory `dir` holds its three files (index.json, records.jsonl, sigs.jsonl; code/engine/declare/baked_tables.dm). A
+ * bake is renamed into place whole, but the disk budget evicts file by file (tools/ci/disk_budget.toml), so a bake missing one is made
+ * again. The world checks the line counts against the index when it reads them.
  */
 function declareBakeComplete(dir: string): boolean {
-  const index = path.join(dir, 'index.json');
-  if (!fs.existsSync(index)) return false;
-  try {
-    const { records, chunk } = JSON.parse(fs.readFileSync(index, 'utf-8')) as { records: number; chunk: number };
-    const present = new Set(fs.readdirSync(dir));
-    for (let k = 1; k <= Math.ceil(records / chunk); k++) if (!present.has(`records.${k}.json`)) return false;
-    return [...present].filter(name => /^sigs\.\d+\.json$/.test(name)).length === DECLARE_BAKE_SIG_BUCKETS;
-  } catch {
-    return false;
-  }
+  return ['index.json', 'records.jsonl', 'sigs.jsonl'].every(name => fs.existsSync(path.join(dir, name)));
 }
-
-/** The sigs.<b>.json buckets of a bake: DECLARE_BAKE_SIG_BUCKETS of code/engine/declare/baked_tables.dm. */
-const DECLARE_BAKE_SIG_BUCKETS = 64;
 
 async function makeDeclareBake(final: string, dmbFile: string, dmVersion: string | null, compiled: CompiledOutput, options: { linkFrom?: string }): Promise<string> {
   if (declareBakeComplete(final)) return final;
@@ -2045,7 +2033,8 @@ async function runIsolatedTestWorld(
         '-close',
         ddSecurityFlag(),
         '-verbose',
-        ...(params.boot_profile ? ['-profile'] : []),
+        // The bake world profiles its own start too (declare_bake_world() logs what ran before world/New).
+        ...(params.boot_profile || params['declare-bake'] ? ['-profile'] : []),
         '-params',
         new URLSearchParams(params).toString(),
       );
