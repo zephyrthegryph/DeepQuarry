@@ -629,33 +629,41 @@ fn translate(r: &Recv, site: &Site, d: &[String]) -> Recv {
     }
 }
 
-/// The parameters a name in `names` can flow into, forward through the calls.
+/// The parameters a name in `names` can flow into, forward through the calls. A worklist over the parameters: a parameter's edges are
+/// followed once, when it first joins (a sweep over every edge per round cost minutes on the whole program).
 fn carrying_from(summaries: &[&ProcSummary], names: &HashSet<String>) -> BTreeSet<(String, String)> {
     let po = params_of(summaries.iter().copied());
+    // (proc, parameter) -> the param edges that carry it on: (summary, call index, position).
+    let mut onward: HashMap<(&str, &str), Vec<(&ProcSummary, usize, &Pos)>> = HashMap::new();
+    for s in summaries {
+        for (p, i, pos) in &s.param_edges {
+            onward.entry((s.proc_name.as_str(), p.as_str())).or_default().push((s, *i, pos));
+        }
+    }
     let mut out: BTreeSet<(String, String)> = BTreeSet::new();
-    let land = |out: &mut BTreeSet<(String, String)>, s: &ProcSummary, i: usize, pos: &Pos| {
+    let mut queue: Vec<(String, String)> = Vec::new();
+    let land = |out: &mut BTreeSet<(String, String)>, queue: &mut Vec<(String, String)>, s: &ProcSummary, i: usize, pos: &Pos| {
         if let Some(site) = s.sites.get(i) {
-            out.extend(targets(&po, &site.callee, pos).unwrap_or_default().into_iter().map(|(_, p)| (site.callee.clone(), p.clone())));
+            for (_, p) in targets(&po, &site.callee, pos).unwrap_or_default() {
+                let key = (site.callee.clone(), p.clone());
+                if out.insert(key.clone()) {
+                    queue.push(key);
+                }
+            }
         }
     };
     for s in summaries {
         for (n, i, pos) in &s.name_edges {
             if names.contains(n) {
-                land(&mut out, s, *i, pos);
+                land(&mut out, &mut queue, s, *i, pos);
             }
         }
     }
-    loop {
-        let before = out.len();
-        for s in summaries {
-            for (p, i, pos) in &s.param_edges {
-                if out.contains(&(s.proc_name.clone(), p.clone())) {
-                    land(&mut out, s, *i, pos);
-                }
+    while let Some((proc_name, p)) = queue.pop() {
+        if let Some(edges) = onward.get(&(proc_name.as_str(), p.as_str())) {
+            for (s, i, pos) in edges.iter() {
+                land(&mut out, &mut queue, s, *i, pos);
             }
-        }
-        if out.len() == before {
-            break;
         }
     }
     out
@@ -689,23 +697,41 @@ fn reached_how(summaries: &[(&str, ProcSummary)], names: &HashSet<String>) -> (B
             None => BTreeSet::from([Recv::Any]),
         }
     };
-    loop {
-        let mut changed = false;
-        for (_, s) in summaries {
-            for (p, i, pos) in &s.param_edges {
-                let Some(site) = s.sites.get(*i) else { continue };
-                let add = reach_at(&kept, site, pos);
-                if add.is_empty() {
-                    continue;
-                }
-                let set = kept.entry((s.proc_name.clone(), p.clone())).or_default();
-                for r in add {
-                    changed |= set.insert(r);
+    // The fixed point as a worklist over the param edges: an edge is evaluated again only when a parameter it reads from grew (a sweep
+    // over every edge per round cost minutes on the whole program). The kept sets only grow, so this reaches the same point.
+    let edges: Vec<(&ProcSummary, &String, &Site, &Pos)> = summaries
+        .iter()
+        .flat_map(|(_, s)| s.param_edges.iter().filter_map(move |(p, i, pos)| s.sites.get(*i).map(|site| (s, p, site, pos))))
+        .collect();
+    // (callee, parameter) -> the edges whose argument lands there.
+    let mut readers: HashMap<(String, String), Vec<usize>> = HashMap::new();
+    for (e, (_, _, site, pos)) in edges.iter().enumerate() {
+        for (_, p) in targets(&po, &site.callee, pos).unwrap_or_default() {
+            readers.entry((site.callee.clone(), p.clone())).or_default().push(e);
+        }
+    }
+    let mut queued = vec![true; edges.len()];
+    let mut queue: Vec<usize> = (0..edges.len()).rev().collect();
+    while let Some(e) = queue.pop() {
+        queued[e] = false;
+        let (s, p, site, pos) = edges[e];
+        let add = reach_at(&kept, site, pos);
+        if add.is_empty() {
+            continue;
+        }
+        let key = (s.proc_name.clone(), p.clone());
+        let set = kept.entry(key.clone()).or_default();
+        let mut grew = false;
+        for r in add {
+            grew |= set.insert(r);
+        }
+        if grew {
+            for &d in readers.get(&key).into_iter().flatten() {
+                if !queued[d] {
+                    queued[d] = true;
+                    queue.push(d);
                 }
             }
-        }
-        if !changed {
-            break;
         }
     }
     // A receiver in a definition's terms as an owner: `src` is its type, `global` the globals; a parameter is whatever its callers pass,
