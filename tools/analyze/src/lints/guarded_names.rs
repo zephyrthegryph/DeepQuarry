@@ -8,6 +8,10 @@
 //! and a parameter passed on reaches the next, to a fixed point. Write the name with `PROC_REF()` / `TYPE_PROC_REF()` instead, which the
 //! compiler checks.
 //!
+//! Calls on `src` resolve to the callee's definitions on related types (a subtype either way) or global ones; other calls to every
+//! definition of the name. A text that names a declared var is taken as a var name and not judged: dispatchers such as
+//! `condition_holds()` take a var or a proc through one parameter and read the var by it, a branch this flow does not see.
+//!
 //! What it cannot see: a name stored first (in a local, a list, a field, a declaration's argument table) and dispatched later, and a
 //! name built at run time. The note counts the guarded calls by where their name comes from: written at the call, through parameters
 //! that written names reach, and fed only from stores (the blind spot). The flow is path-insensitive: a parameter that a `switch` sends
@@ -63,12 +67,12 @@ impl Lint for GuardedNames {
                 "refused",
                 &r.file,
                 r.line as usize,
-                format!("{}/proc/{} passes \"{}\" to {}(), which reaches a guarded call's name; no code takes {} as a value", owner, r.proc_name, r.name, r.callee, r.name),
+                format!("{}/proc/{} passes \"{}\" along {}: no code takes {} as a value, so the guard refuses it", owner, r.proc_name, r.name, r.callee, r.name),
             );
         }
         out.note(format!(
-            "guarded_names: {} guarded calls: {} name written at the call, {} through parameters written names reach, {} fed only from stores (not judged)",
-            g.calls, g.named, g.through_params, g.from_stores
+            "guarded_names: {} guarded calls: {} name written at the call, {} through parameters written names reach, {} fed only from stores (not judged); {} var names on those paths not judged",
+            g.calls, g.named, g.through_params, g.from_stores, g.var_names
         ));
     }
 }
