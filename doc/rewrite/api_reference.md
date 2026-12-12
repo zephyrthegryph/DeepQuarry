@@ -265,7 +265,7 @@ Notes: `hold_until` (`code/engine/stats/store.dm:112`) and `hold_override` (`cod
 #### `hold_table(E, source, table, scale =, stacks =, part =)`
 Need: place a source's whole table of stat values at once.
 Defined: `code/engine/stats/tables.dm:66`
-Example: tables are keyed by stat id, `alist(STAT_SLOWDOWN = 1)`; the engine applies each `factors()` entry through it at `code/engine/stats/recompute.dm:914`.
+Example: tables are keyed by stat id, `alist(STAT_SLOWDOWN = 1)`; the engine applies each `factors()` entry through it at `code/engine/stats/recompute.dm:925`.
 Replaces / bans: `BF_*`, `factor(`.
 Notes: normally reached through `factors()` rather than called.
 
@@ -279,7 +279,7 @@ Notes: `immune_to(STATUS_X, when =)` (`code/engine/stats/contributes.dm:132`) is
 #### `factors(table, scale =, stacks =, rel =, part =)`
 Need: a source type's stat table, held on the entity its relation names.
 Defined: `code/engine/stats/contributes.dm:125`
-Example: `factors(PROC_REF(factor_table), scale = PROC_REF(factor_scale), rel = nameof(owner))`, `code/content/body/affliction.dm:588`
+Example: `factors(PROC_REF(factor_table), scale = PROC_REF(factor_scale), rel = nameof(owner))`, `code/content/body/affliction.dm:598`
 Replaces / bans: a raw `factors =` var on a converted family (`factors_converted` in `tools/ci/lint_scopes.toml`), `BF_*`, `factor(`.
 Notes: `rel` is required. A `factors = alist(...)` data var on a flyweight or prototype read by that type's one entry is final data and stays.
 
@@ -293,7 +293,7 @@ Notes: `what` is a capability id or `granted_verb(path)`.
 #### `cap_activation(holder, cap_id, selector)` and `cap_activation_make(holder, cap_id, selector)`
 Need: the type-level activation of a capability on one holder, to reach its state or its `/datum/cap_data`.
 Defined: `code/engine/declare/activation.dm:528`, `cap_activation_make` at `code/engine/declare/activation.dm:534`
-Example: `cap_activation(src, CAP_WRAPPED_SPECIES_FORM, null)` (a read), `cap_activation_make(src, CAP_WRAPPED_SPECIES_FORM, null)` (a write), `code/content/mob/living/carbon/human/species/species_shapeshift.dm:32`
+Example: `cap_activation(src, CAP_WRAPPED_SPECIES_FORM, null)` (a read), `cap_activation_make(src, CAP_WRAPPED_SPECIES_FORM, null)` (a write), `code/content/mob/living/carbon/human/species/species_shapeshift.dm:39`
 Replaces / bans: a `create` flag on the lookup.
 Notes: `cap_activation()` never attaches: a read (a draw, a condition, a getter) uses it and gets null while there is none. A writer that needs the record uses `cap_activation_make()`, which attaches it. A read through the making form takes in everything an attach reads, such as the holder's container ledger, so a draw would redraw on every move.
 
