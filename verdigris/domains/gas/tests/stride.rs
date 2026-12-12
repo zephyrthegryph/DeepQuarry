@@ -146,3 +146,86 @@ fn the_implicit_bulk_solve_is_bit_identical_across_thread_counts() {
 	assert_eq!(run(3), one);
 	assert_eq!(run(8), one);
 }
+
+/// The same room embedded in a wider grid exercises the sparse solver index.
+/// It straddles both spatial chunk seams and includes reservoirs at both ends.
+fn pressure_room(width: u32, side: u32) -> Room {
+	let dims = GridDims::new(width, side, 1).unwrap();
+	let layout = ChunkLayout::spatial(dims);
+	let mut cells = CowStore::new(layout);
+	let mut geom = CowStore::new(layout);
+	for y in 0..side {
+		for x in 0..side {
+			let i = y * width + x;
+			if (x == 0 || x == side - 1) && y == side / 2 {
+				geom.set(i, Geom::reservoir(CAPACITY));
+				continue;
+			}
+			let mut c = GasCell::new([0.0; N], 293.0);
+			c.moles[GAS_OXYGEN] = [300.0, 100.0, 30.0][(x * 3 / side) as usize];
+			c.refresh_in(CAPACITY);
+			geom.set(i, Geom::cell(CAPACITY));
+			cells.set(i, c);
+		}
+	}
+	let mut field = FieldState::new(
+		dims,
+		FieldConfig {
+			dt: 1.0,
+			max_substeps: 16,
+		},
+	);
+	field.set_stride_cap(1);
+	Room { cells, geom, field }
+}
+
+#[test]
+fn pressure_dense_and_sparse_indices_match_bit_for_bit() {
+	const SIDE: u32 = 35;
+	const WIDE: u32 = 512;
+	let mut dense = pressure_room(SIDE, SIDE);
+	let mut sparse = pressure_room(WIDE, SIDE);
+	for _ in 0..6 {
+		dense.step();
+		sparse.step();
+		assert_eq!(
+			dense.field.stats().implicit_sweeps,
+			sparse.field.stats().implicit_sweeps
+		);
+		for y in 0..SIDE {
+			for x in 0..SIDE {
+				let a = dense.cells.get(y * SIDE + x).unwrap();
+				let b = sparse.cells.get(y * WIDE + x).unwrap();
+				assert_eq!(a.moles.map(f32::to_bits), b.moles.map(f32::to_bits));
+				assert_eq!(a.temperature.to_bits(), b.temperature.to_bits());
+			}
+		}
+		assert!(dense
+			.field
+			.ledger()
+			.iter()
+			.zip(sparse.field.ledger())
+			.all(|(a, b)| a.to_bits() == b.to_bits()));
+	}
+}
+
+#[test]
+#[ignore = "release pressure solver benchmark, excludes room setup"]
+fn open_pressure_benchmark() {
+	let pool = rayon::ThreadPoolBuilder::new()
+		.num_threads(4)
+		.build()
+		.unwrap();
+	pool.install(|| {
+		for size in [64, 128, 256] {
+			let mut r = pressure_room(size, size);
+			let start = std::time::Instant::now();
+			for _ in 0..8 {
+				r.step();
+			}
+			let elapsed = start.elapsed();
+			let (stats, times) = r.field.stats_and_times();
+			eprintln!("pressure {size}x{size}: {elapsed:?}/8 steps, setup {} us, flux {} us, final edges {}, sweeps {}, center {}", times.setup, times.flux, stats.edges, stats.implicit_sweeps, r.moles(size * size / 2 + size / 2));
+		}
+	});
+}

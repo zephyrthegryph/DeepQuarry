@@ -1,14 +1,19 @@
 //! Binds for the world opacity layer (the grid's [`BlockKind::Opacity`]
 //! faces): DM writes each turf's `directional_opacity` here, and sight users
-//! (lighting, line of sight) read [`view`] over it. Coordinates are DM's
+//! (lighting, line of sight) read [`vg_core::propagate::view::view`] over it. Coordinates are DM's
 //! one-based turf coordinates.
 use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::grid::{BlockKind, Dir};
-use vg_core::propagate::view::{keyed_view, view};
+use vg_core::propagate::view::ViewScratch;
 
 use crate::arg::num;
 use crate::world::with_world;
+
+thread_local! {
+    // Capacity only. Each call reads the live layer, including changes since the previous query.
+    pub(crate) static SIGHT: std::cell::RefCell<ViewScratch> = std::cell::RefCell::default();
+}
 
 /// Writes the opacity of changed turfs: `cells` is a flat list of
 /// `x, y, z, mask` (`mask` is BYOND directions, `ALL_CARDINALS` for a fully
@@ -57,7 +62,7 @@ fn sight_view(center: HostValue, range: HostValue) -> Result<HostValue> {
     }
     let cells = with_world(|w| {
         let grid = w.grid().map_err(|e| eyre!("{e}"))?;
-        Ok(view(&grid, BlockKind::Opacity, cell, range as u32))
+        Ok(SIGHT.with_borrow_mut(|s| s.view(&grid, BlockKind::Opacity, cell, range as u32)))
     })?;
     let items: Vec<HostValue> = cells
         .into_iter()
@@ -89,7 +94,9 @@ fn sight_view_keyed(center: HostValue, range: HostValue, margin: HostValue) -> R
     let margin = margin_text(&margin)?;
     let keyed = with_world(|w| {
         let grid = w.grid().map_err(|e| eyre!("{e}"))?;
-        Ok(keyed_view(&grid, BlockKind::Opacity, cell, range as u32, &margin))
+        Ok(SIGHT.with_borrow_mut(|s| {
+            s.keyed_view(&grid, BlockKind::Opacity, cell, range as u32, &margin, |_, _| {})
+        }))
     })?;
     let Some((key, cells)) = keyed else {
         return Ok(crate::held::hand_list(&[])?);

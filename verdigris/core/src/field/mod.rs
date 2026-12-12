@@ -1065,60 +1065,52 @@ impl<K: FieldKind> FieldState<K> {
         live_edges: &[Vec<LiveEdge>],
         dt: f32,
     ) {
-        let mut ids: Vec<u32> = live_edges
-            .iter()
-            .flatten()
-            .flat_map(|e| [e.a, e.b])
-            .collect();
-        if ids.is_empty() || dt <= 0.0 {
+        let edge_count = live_edges.iter().map(Vec::len).sum::<usize>();
+        if edge_count == 0 || dt <= 0.0 {
             return;
         }
-        ids.sort_unstable();
-        ids.dedup();
-        let pos = |c: u32| ids.binary_search(&c).expect("an edge's cell is listed");
-        let n = ids.len();
+        let index = BulkIndex::new(live_edges.iter().flatten().map(|e| (e.a, e.b)), edge_count);
+        let n = index.ids.len();
         let mut geoms = vec![Geom::default(); n];
-        for e in live_edges.iter().flatten() {
-            geoms[pos(e.a)] = e.ga;
-            geoms[pos(e.b)] = e.gb;
-        }
-        let (mut p0, mut slope) = (vec![0.0f32; n], vec![0.0f32; n]);
-        for (k, &c) in ids.iter().enumerate() {
-            let (p, s) = cells
-                .with(c, |v| K::bulk_potential(side(v, geoms[k], self.faces)))
-                .unwrap_or((0.0, 0.0));
-            p0[k] = p;
-            slope[k] = if geoms[k].reservoir { 0.0 } else { s.max(0.0) };
-        }
-        // Each edge's conductance over the advance, from its gap at the start (a larger gap flows faster).
-        // Store adjacency in one contiguous array. Fill each row in the
-        // original edge order so floating point sweeps stay deterministic.
-        let edge_count = live_edges.iter().map(Vec::len).sum::<usize>();
         let mut edges = Vec::with_capacity(edge_count);
         let mut offsets = vec![0usize; n + 1];
         for e in live_edges.iter().flatten() {
-            let (a, b) = (pos(e.a), pos(e.b));
-            let g = K::bulk_conductance(p0[a] - p0[b]) * dt;
-            offsets[a + 1] += 1;
-            offsets[b + 1] += 1;
-            edges.push((
-                u32::try_from(a).expect("cell index fits u32"),
-                u32::try_from(b).expect("cell index fits u32"),
-                g,
-            ));
+            let (a, b) = (index.position(e.a), index.position(e.b));
+            geoms[a as usize] = e.ga();
+            geoms[b as usize] = e.gb();
+            offsets[a as usize + 1] += 1;
+            offsets[b as usize + 1] += 1;
+            edges.push((a, b, 0.0f32));
         }
+        let BulkIndex { ids, positions, .. } = index;
+        drop(positions);
+        let (mut p0, mut slope) = (vec![0.0f32; n], vec![0.0f32; n]);
+        let mut reservoirs = Vec::with_capacity(n);
+        for (k, (&c, g)) in ids.iter().zip(geoms).enumerate() {
+            let (p, s) = cells
+                .with(c, |v| K::bulk_potential(side(v, g, self.faces)))
+                .unwrap_or((0.0, 0.0));
+            p0[k] = p;
+            slope[k] = if g.reservoir { 0.0 } else { s.max(0.0) };
+            reservoirs.push(g.reservoir);
+        }
+        // Each edge's conductance over the advance, from its gap at the start.
         for i in 1..=n {
             offsets[i] += offsets[i - 1];
         }
         let mut adj = vec![(0u32, 0.0f32); offsets[n]];
-        let mut cursor = offsets[..n].to_vec();
-        for &(a, b, g) in &edges {
+        // Use row starts as write cursors. On completion each is the next
+        // row's start. Restore them without allocating a second cursor table.
+        for (a, b, g) in &mut edges {
+            let (a, b) = (*a, *b);
+            *g = K::bulk_conductance(p0[a as usize] - p0[b as usize]) * dt;
             for (i, j) in [(a as usize, b), (b as usize, a)] {
-                adj[cursor[i]] = (j, g);
-                cursor[i] += 1;
+                adj[offsets[i]] = (j, *g);
+                offsets[i] += 1;
             }
         }
-        drop(cursor);
+        offsets.copy_within(..n, 1);
+        offsets[0] = 0;
         let mut p = p0.clone();
         let mut sweeps = 0u32;
         for _ in 0..IMPLICIT_SWEEPS {
@@ -1163,7 +1155,7 @@ impl<K: FieldKind> FieldState<K> {
             .iter()
             .enumerate()
             .map(|(k, &c)| {
-                if geoms[k].reservoir {
+                if reservoirs[k] {
                     f32::INFINITY
                 } else {
                     cells.with(c, K::bulk_held).unwrap_or(0.0)
@@ -1190,8 +1182,8 @@ impl<K: FieldKind> FieldState<K> {
                 .with(e.a, |va| {
                     cells.with(e.b, |vb| {
                         K::bulk_move(
-                            side(va, e.ga, self.faces),
-                            side(vb, e.gb, self.faces),
+                            side(va, e.ga(), self.faces),
+                            side(vb, e.gb(), self.faces),
                             amount,
                         )
                     })
@@ -1199,22 +1191,22 @@ impl<K: FieldKind> FieldState<K> {
                 .flatten()
                 .unwrap_or_default();
             for (index, delta) in [(a, -flux), (b, flux)] {
-                if !geoms[index].reservoir {
+                if !reservoirs[index] {
                     let page =
                         net[index / PAGE].get_or_insert_with(|| vec![K::Flux::default(); PAGE]);
                     page[index % PAGE] = page[index % PAGE] + delta;
                 }
             }
-            if e.gb.reservoir {
+            if e.gb().reservoir {
                 K::flux_totals(&flux, &mut self.ledger);
-            } else if e.ga.reservoir {
+            } else if e.ga().reservoir {
                 K::flux_totals(&-flux, &mut self.ledger);
             }
         }
         drop((edges, given, held));
         for (block, (cells_in_page, page)) in ids.chunks(PAGE).zip(net).enumerate() {
             for (i, &c) in cells_in_page.iter().enumerate() {
-                if geoms[block * PAGE + i].reservoir {
+                if reservoirs[block * PAGE + i] {
                     continue;
                 }
                 if let Some(mut v) = cells.get(c) {
@@ -1304,7 +1296,7 @@ impl<K: FieldKind> FieldState<K> {
         &self,
         chunk: usize,
         geom: &Geo<'_>,
-        mut f: impl FnMut(usize, usize, u32, Geom, u32, Geom),
+        mut f: impl FnMut(usize, usize, u32, Geom, u32, Geom, usize, usize),
     ) {
         for i in 0..self.layout.chunk_len() {
             let Some(index) = self.layout.index_of(chunk, i) else {
@@ -1318,7 +1310,7 @@ impl<K: FieldKind> FieldState<K> {
                 let Some(nb) = geom.neighbor(self.dims, index, *plus) else {
                     continue;
                 };
-                let Some((nc, _)) = self.layout.locate(nb) else {
+                let Some((nc, ni)) = self.layout.locate(nb) else {
                     continue;
                 };
                 if !(self.active[chunk] || self.active[nc]) {
@@ -1332,7 +1324,7 @@ impl<K: FieldKind> FieldState<K> {
                 {
                     continue;
                 }
-                f(i, axis, index, ga, nb, gb);
+                f(i, axis, index, ga, nb, gb, nc, ni);
             }
         }
     }
@@ -1348,7 +1340,7 @@ impl<K: FieldKind> FieldState<K> {
     ) -> (f32, Vec<LiveEdge>) {
         let mut max = 0.0f32;
         let mut edges = Vec::new();
-        self.for_live_edges(chunk, geom, |i, axis, a, ga, b, gb| {
+        self.for_live_edges(chunk, geom, |i, axis, a, ga, b, gb, nc, ni| {
             let s = cells
                 .with(a, |va| {
                     cells.with(b, |vb| {
@@ -1360,12 +1352,21 @@ impl<K: FieldKind> FieldState<K> {
             let s = if s.is_finite() { s.max(0.0) } else { 0.0 };
             max = max.max(s);
             edges.push(LiveEdge {
-                i: u32::try_from(i).expect("chunk index fits u32"),
+                i: u8::try_from(i).expect("16x16 spatial chunk"),
+                ni: u8::try_from(ni).expect("16x16 spatial chunk"),
+                nc: u32::try_from(nc).expect("chunk count fits u32"),
                 axis: u8::try_from(axis).expect("three axes"),
                 a,
-                ga,
                 b,
-                gb,
+                capacity_a: ga.capacity,
+                capacity_b: gb.capacity,
+                reservoir: if ga.reservoir {
+                    ReservoirEnd::A
+                } else if gb.reservoir {
+                    ReservoirEnd::B
+                } else {
+                    ReservoirEnd::Neither
+                },
                 stiff: s,
                 period: 1,
             });
@@ -1393,21 +1394,21 @@ impl<K: FieldKind> FieldState<K> {
             wake: Vec::new(),
             live: 0,
         };
-        for &LiveEdge {
-            i,
-            axis,
-            a,
-            ga,
-            b,
-            gb,
-            period,
-            ..
-        } in edges
-        {
-            let i = i as usize;
+        let local = old.chunk(chunk);
+        for e in edges {
+            let LiveEdge {
+                i,
+                axis,
+                a,
+                b,
+                period,
+                nc,
+                ni,
+                ..
+            } = *e;
+            let (ga, gb) = (e.ga(), e.gb());
+            let (i, nc) = (usize::from(i), nc as usize);
             let due = step % period == 0;
-            let located = self.layout.locate(b);
-            let nc = located.map_or(chunk, |(c, _)| c);
             // An edge into a sleeping chunk only flows once it is unsettled,
             // so a sleeping chunk is never written until it wakes.
             let boundary = self.active[chunk] != self.active[nc];
@@ -1415,22 +1416,29 @@ impl<K: FieldKind> FieldState<K> {
                 // A slow edge between its turns, nothing to judge: no reads at all (the point of the cadence).
                 continue;
             }
-            let Some((flux, settled)) = old
-                .with(a, |va| {
-                    old.with(b, |vb| {
-                        let (sa, sb) = (side(va, ga, self.faces), side(vb, gb, self.faces));
-                        let settled = (last || boundary) && K::settled(sa, sb);
-                        let flux = if due {
-                            K::flux(sa, sb, dt * period as f32)
-                        } else {
-                            Default::default()
-                        };
-                        (flux, settled || !(last || boundary))
-                    })
-                })
-                .flatten()
-            else {
-                continue;
+            let evaluate = |va: &K::Value, vb: &K::Value| {
+                let (sa, sb) = (side(va, ga, self.faces), side(vb, gb, self.faces));
+                let settled = (last || boundary) && K::settled(sa, sb);
+                let flux = if due {
+                    K::flux(sa, sb, dt * period as f32)
+                } else {
+                    Default::default()
+                };
+                (flux, settled || !(last || boundary))
+            };
+            // Most edges are interior. The cached chunk view covers dense and
+            // uniform storage; with() still supplies implicit default cells.
+            let (flux, settled) = match local {
+                Some(view) if nc == chunk => evaluate(view.get(i), view.get(usize::from(ni))),
+                _ => {
+                    let Some(pair) = old
+                        .with(a, |va| old.with(b, |vb| evaluate(va, vb)))
+                        .flatten()
+                    else {
+                        continue;
+                    };
+                    pair
+                }
             };
             if boundary && settled {
                 continue;
@@ -1448,13 +1456,14 @@ impl<K: FieldKind> FieldState<K> {
             }
             // `a` (here) gives the flux up, `b` receives it.
             out.net.add(len, i, -flux);
-            match located {
-                Some((c, ni)) if c == chunk => out.net.add(len, ni, flux),
-                _ => match axis {
+            if nc == chunk {
+                out.net.add(len, usize::from(ni), flux);
+            } else {
+                match axis {
                     0 => out.east.add(edge, i / edge, flux),
                     1 => out.north.add(edge, i % edge, flux),
                     _ => out.up.add(len, i, flux),
-                },
+                }
             }
             out.live += 1;
             if gb.reservoir {
@@ -1474,19 +1483,109 @@ impl<K: FieldKind> FieldState<K> {
     }
 }
 
-/// One live edge of a chunk (see `for_live_edges`): the owner's cell index within the chunk, the axis, and both ends.
+/// Ascending solver rows. Dense rooms need just one indexed lookup per
+/// endpoint. Distant islands use a sorted vector instead of allocating the
+/// intervening part of the world.
+struct BulkIndex {
+    ids: Vec<u32>,
+    base: u32,
+    positions: Vec<u32>,
+}
+
+impl BulkIndex {
+    fn new(edges: impl Iterator<Item = (u32, u32)> + Clone, count: usize) -> Self {
+        let endpoints = edges.flat_map(|(a, b)| [a, b]);
+        let (base, last) = endpoints
+            .clone()
+            .fold((u32::MAX, 0), |(lo, hi), c| (lo.min(c), hi.max(c)));
+        let span = last.checked_sub(base).and_then(|d| d.checked_add(1));
+        if let Some(len) = span.filter(|&n| n as usize <= count.saturating_mul(4)) {
+            let mut positions = vec![0; len as usize];
+            let mut unique = 0;
+            for c in endpoints {
+                let row = &mut positions[(c - base) as usize];
+                if *row == 0 {
+                    *row = 1;
+                    unique += 1;
+                }
+            }
+            let mut ids = Vec::with_capacity(unique);
+            for (i, row) in positions.iter_mut().enumerate() {
+                if *row != 0 {
+                    *row = u32::try_from(ids.len()).expect("cell index fits u32");
+                    ids.push(base + u32::try_from(i).expect("span fits u32"));
+                }
+            }
+            Self {
+                ids,
+                base,
+                positions,
+            }
+        } else {
+            let mut ids = Vec::with_capacity(count.saturating_mul(2));
+            ids.extend(endpoints);
+            ids.sort_unstable();
+            ids.dedup();
+            ids.shrink_to_fit();
+            Self {
+                ids,
+                base,
+                positions: Vec::new(),
+            }
+        }
+    }
+
+    fn position(&self, c: u32) -> u32 {
+        if self.positions.is_empty() {
+            u32::try_from(self.ids.binary_search(&c).expect("edge endpoint"))
+                .expect("cell index fits u32")
+        } else {
+            self.positions[(c - self.base) as usize]
+        }
+    }
+}
+
+/// Both ends cannot be reservoirs: such an edge is never live.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReservoirEnd {
+    Neither,
+    A,
+    B,
+}
+
+/// Face blocking has already been checked. Store only what side() consumes
+/// and cache the neighbour's spatial chunk and slot for every substep.
 #[derive(Clone, Copy)]
 struct LiveEdge {
-    i: u32,
+    i: u8,
+    ni: u8,
     axis: u8,
+    reservoir: ReservoirEnd,
+    nc: u32,
     a: u32,
-    ga: Geom,
     b: u32,
-    gb: Geom,
+    capacity_a: f32,
+    capacity_b: f32,
     /// The edge's own stiffness (1/s).
     stiff: f32,
-    /// The edge is computed every `period`-th sub-step, over `period` sub-steps' time (1: every one). Set per step from `stiff`.
+    /// The edge is computed every period-th sub-step.
     period: u32,
+}
+
+impl LiveEdge {
+    fn ga(&self) -> Geom {
+        Geom {
+            reservoir: self.reservoir == ReservoirEnd::A,
+            ..Geom::cell(self.capacity_a)
+        }
+    }
+
+    fn gb(&self) -> Geom {
+        Geom {
+            reservoir: self.reservoir == ReservoirEnd::B,
+            ..Geom::cell(self.capacity_b)
+        }
+    }
 }
 
 /// A step's view of the geometry: the per-cell store plus the grid's
@@ -1651,6 +1750,25 @@ const fn prev_power_of_two(n: u32) -> u32 {
 #[cfg(test)]
 mod field_count_tests {
     use super::*;
+
+    #[test]
+    fn bulk_rows_preserve_sorted_order_and_bound_sparse_scratch() {
+        for (edges, dense) in [
+            ([(9, 8), (5, 8), (10, 9), (5, 7)], true),
+            ([(u32::MAX, 8), (5, 8), (10, 9), (0, 7)], false),
+        ] {
+            let index = BulkIndex::new(edges.into_iter(), edges.len());
+            let mut expected: Vec<_> = edges.into_iter().flat_map(|(a, b)| [a, b]).collect();
+            expected.sort_unstable();
+            expected.dedup();
+            assert_eq!(index.ids, expected);
+            assert_eq!(!index.positions.is_empty(), dense);
+            for (pos, &id) in expected.iter().enumerate() {
+                assert_eq!(index.position(id) as usize, pos);
+            }
+        }
+        assert!(std::mem::size_of::<LiveEdge>() <= 32);
+    }
 
     #[test]
     fn a_step_publishes_its_counts_for_the_metrics_reader() {

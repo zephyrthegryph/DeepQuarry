@@ -8,10 +8,10 @@ use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::grid::{BlockKind, Grid};
 use vg_core::propagate::corners::{CornerLayer, CornerLight, Redraw};
-use vg_core::propagate::view::keyed_view;
 
 use crate::arg::num;
 use crate::held::{Held, HeldRead};
+use crate::sight::SIGHT;
 use crate::world::with_world;
 
 thread_local! {
@@ -21,6 +21,7 @@ thread_local! {
 /// Forgets every light, sample, level and queued redraw (the world was made again).
 pub fn reset() {
     LAYER.with_borrow_mut(|l| *l = CornerLayer::new());
+    SIGHT.with_borrow_mut(|s| *s = Default::default());
 }
 
 /// Runs `f` on the layer with the opacity grid, the layer fitted to the grid's size first.
@@ -75,7 +76,13 @@ fn glow_corner_view(
     let tint = [num(&red)?, num(&green)?, num(&blue)?];
     let keyed = with_layer(|layer, grid| {
         let dims = grid.dims();
-        let Some((key, cells)) = keyed_view(grid, BlockKind::Opacity, cell, range as u32, &margin) else {
+        let mut reach = Vec::new();
+        let keyed = SIGHT.with_borrow_mut(|s| {
+            s.keyed_view(grid, BlockKind::Opacity, cell, range as u32, &margin, |dx, dy| {
+                reach.push((dx, dy));
+            })
+        });
+        let Some((key, cells)) = keyed else {
             layer.drop_light(id);
             return Ok(None);
         };
@@ -83,11 +90,6 @@ fn glow_corner_view(
             layer.drop_light(id);
             return Ok(None);
         };
-        let reach = cells
-            .iter()
-            .filter_map(|c| dims.coords(*c))
-            .map(|(cx, cy, _)| ((i64::from(cx) - i64::from(x)) as i32, (i64::from(cy) - i64::from(y)) as i32))
-            .collect();
         layer.put_light(id, CornerLight { x, y, z, half_width, alpha, tint, reach });
         Ok(Some((key, cells)))
     })?;

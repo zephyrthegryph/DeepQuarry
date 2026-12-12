@@ -26,7 +26,9 @@
 //!
 //! Slopes are exact rationals, so the result depends only on the layer and
 //! the inputs.
-use crate::grid::{BlockKind, Dir, Grid};
+#[cfg(test)]
+use crate::grid::Dir;
+use crate::grid::{BlockKind, Grid};
 
 /// A slope `num / den` (`den > 0`), compared exactly.
 #[derive(Clone, Copy)]
@@ -41,38 +43,41 @@ impl Slope {
     }
 }
 
-/// The window around the viewer: cells by offset, `None` off the map.
+// The six face bits leave space for visibility in the same byte.
+const SEEN: u8 = 0x80;
+const FULL: u8 = 0b1111;
+
+#[derive(Default)]
 struct Window {
     r: i64,
-    side: i64,
-    cells: Vec<Option<(u32, bool)>>,
-    seen: Vec<bool>,
+    left: i64,
+    bottom: i64,
+    width: i64,
+    height: i64,
+    cells: Vec<u8>,
 }
 
 impl Window {
     fn idx(&self, dx: i64, dy: i64) -> Option<usize> {
-        (dx.abs() <= self.r && dy.abs() <= self.r)
-            .then(|| ((dy + self.r) * self.side + (dx + self.r)) as usize)
+        let (x, y) = (dx - self.left, dy - self.bottom);
+        ((x as u64) < self.width as u64 && (y as u64) < self.height as u64)
+            .then(|| (y * self.width + x) as usize)
     }
 
-    fn cell(&self, dx: i64, dy: i64) -> Option<(u32, bool)> {
-        self.idx(dx, dy).and_then(|i| self.cells[i])
-    }
-
-    /// Off the map counts as blocking: nothing is seen through the edge.
+    /// Off the map counts as blocking. The viewer's own turf is clear for the cast,
+    /// but keeps its actual faces for the shape key.
     fn blocks(&self, dx: i64, dy: i64) -> bool {
-        if (dx, dy) == (0, 0) {
-            return false;
-        }
-        self.cell(dx, dy).is_none_or(|c| c.1)
+        (dx, dy) != (0, 0) && self.idx(dx, dy).is_none_or(|i| self.cells[i] & !SEEN != 0)
     }
 
     fn reveal(&mut self, dx: i64, dy: i64) {
         if let Some(i) = self.idx(dx, dy) {
-            if self.cells[i].is_some() {
-                self.seen[i] = true;
-            }
+            self.cells[i] |= SEEN;
         }
+    }
+
+    fn seen_floor(&self, dx: i64, dy: i64) -> bool {
+        (dx, dy) == (0, 0) || self.idx(dx, dy).is_some_and(|i| self.cells[i] == SEEN)
     }
 }
 
@@ -161,12 +166,163 @@ pub fn keyed_view(
     range: u32,
     margin: &str,
 ) -> Option<(String, Vec<u32>)> {
-    let cells = view(grid, kind, center, range);
-    let key = key_of(grid, kind, center, &cells, margin)?;
-    Some((key, cells))
+    ViewScratch::default().keyed_view(grid, kind, center, range, margin, |_, _| {})
 }
 
-fn key_of(grid: &Grid, kind: BlockKind, center: u32, cells: &[u32], margin: &str) -> Option<String> {
+/// The cells `center` sees within `range` on its own z-level, the centre
+/// first, then in window order. Empty if `center` is outside the grid.
+#[must_use]
+pub fn view(grid: &Grid, kind: BlockKind, center: u32, range: u32) -> Vec<u32> {
+    ViewScratch::default().view(grid, kind, center, range)
+}
+
+/// Reusable workspace for successive sight and light queries. Only capacity is
+/// reused: the clipped window is filled from the current grid for every walk.
+#[derive(Default)]
+pub struct ViewScratch {
+    window: Window,
+    blocked: String,
+}
+
+impl ViewScratch {
+    /// [`view`] with reusable storage.
+    #[must_use]
+    pub fn view(&mut self, grid: &Grid, kind: BlockKind, center: u32, range: u32) -> Vec<u32> {
+        self.window.walk(grid, kind, center, range, |_, _, _| {})
+    }
+
+    /// [`keyed_view`] with each visible offset also passed to `visit` in output order.
+    /// The corner layer uses those same offsets to index the light's reach.
+    pub fn keyed_view(
+        &mut self,
+        grid: &Grid,
+        kind: BlockKind,
+        center: u32,
+        range: u32,
+        margin: &str,
+        mut visit: impl FnMut(i32, i32),
+    ) -> Option<(String, Vec<u32>)> {
+        self.blocked.clear();
+        // Most light footprints fit single-digit coordinates (four bytes per pair
+        // before signs). Limit the reservation for large or heavily occluded views.
+        let side = range.min(8) as usize * 2 + 1;
+        let mut key = String::with_capacity(margin.len() + 2 + side * side * 4);
+        key.push_str(margin);
+        key.push('|');
+        let prefix = key.len();
+        let cells = self.window.walk(grid, kind, center, range, |dx, dy, wall| {
+            visit(dx as i32, dy as i32);
+            let (text, start) = if wall {
+                (&mut self.blocked, 0)
+            } else {
+                (&mut key, prefix)
+            };
+            if text.len() > start {
+                text.push(',');
+            }
+            coordinate(text, dx);
+            text.push(',');
+            coordinate(text, dy);
+        });
+        if cells.is_empty() {
+            return None;
+        }
+        key.push('|');
+        key.push_str(&self.blocked);
+        Some((key, cells))
+    }
+}
+
+/// Most offsets in the lighting pass need just a sign and one digit.
+fn coordinate(text: &mut String, value: i64) {
+    use std::fmt::Write;
+    if value.unsigned_abs() < 10 {
+        if value < 0 {
+            text.push('-');
+        }
+        text.push(char::from(b'0' + value.unsigned_abs() as u8));
+    } else {
+        write!(text, "{value}").expect("writing to a String");
+    }
+}
+
+impl Window {
+    fn walk(
+        &mut self,
+        grid: &Grid,
+        kind: BlockKind,
+        center: u32,
+        range: u32,
+        mut visit: impl FnMut(i64, i64, bool),
+    ) -> Vec<u32> {
+        let dims = grid.dims();
+        let Some((cx, cy, _)) = dims.coords(center) else {
+            return Vec::new();
+        };
+        let (cx, cy, r) = (i64::from(cx), i64::from(cy), i64::from(range));
+        let stride = i64::from(dims.max_x());
+        self.left = (-cx).max(-r);
+        self.bottom = (-cy).max(-r);
+        let right = (stride - 1 - cx).min(r);
+        let top = (i64::from(dims.max_y()) - 1 - cy).min(r);
+        self.width = right - self.left + 1;
+        self.height = top - self.bottom + 1;
+        self.r = right.max(top).max(-self.left).max(-self.bottom);
+        self.cells.clear();
+        self.cells.reserve((self.width * self.height) as usize);
+        for dy in self.bottom..=top {
+            let row = i64::from(center) + dy * stride;
+            for dx in self.left..=right {
+                self.cells.push(grid.blocked(kind, (row + dx) as u32).0);
+            }
+        }
+        self.reveal(0, 0);
+        for q in 0..4 {
+            cast(
+                self,
+                q,
+                1,
+                Slope { num: -1, den: 1 },
+                Slope { num: 1, den: 1 },
+            );
+        }
+
+        let mut out = Vec::with_capacity(self.cells.len().min(1024));
+        out.push(center);
+        visit(0, 0, self.cells[self.idx(0, 0).unwrap()] & !SEEN == FULL);
+        for (y, row) in self.cells.chunks_exact(self.width as usize).enumerate() {
+            let dy = self.bottom + y as i64;
+            let base = i64::from(center) + dy * stride;
+            for (x, &flags) in row.iter().enumerate() {
+                let dx = self.left + x as i64;
+                if flags == 0 || (dx, dy) == (0, 0) {
+                    continue;
+                }
+                // A wall beside a seen floor shows its face. Do not propagate this
+                // extra visibility to other walls.
+                if flags & SEEN == 0
+                    && ![(1, 0), (-1, 0), (0, 1), (0, -1)]
+                        .into_iter()
+                        .any(|(ax, ay)| self.seen_floor(dx + ax, dy + ay))
+                {
+                    continue;
+                }
+                out.push((base + dx) as u32);
+                visit(dx, dy, flags & !SEEN == FULL);
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+fn key_of(
+    grid: &Grid,
+    kind: BlockKind,
+    center: u32,
+    cells: &[u32],
+    margin: &str,
+) -> Option<String> {
     let dims = grid.dims();
     let (cx, cy, _) = dims.coords(center)?;
     let mut offsets = String::new();
@@ -185,83 +341,6 @@ fn key_of(grid: &Grid, kind: BlockKind, center: u32, cells: &[u32], margin: &str
         list.push_str(&format!("{dx},{dy}"));
     }
     Some(format!("{margin}|{offsets}|{blocked}"))
-}
-
-/// The cells `center` sees within `range` on its own z-level, the centre
-/// first, then in window order. Empty if `center` is outside the grid.
-#[must_use]
-pub fn view(grid: &Grid, kind: BlockKind, center: u32, range: u32) -> Vec<u32> {
-    let dims = grid.dims();
-    let Some((cx, cy, cz)) = dims.coords(center) else {
-        return Vec::new();
-    };
-    let r = i64::from(range);
-    let side = 2 * r + 1;
-    let (max_x, max_y) = (i64::from(dims.max_x()), i64::from(dims.max_y()));
-    let mut cells = vec![None; (side * side) as usize];
-    for dy in -r..=r {
-        for dx in -r..=r {
-            let (x, y) = (i64::from(cx) + dx, i64::from(cy) + dy);
-            if x < 0 || y < 0 || x >= max_x || y >= max_y {
-                continue;
-            }
-            if let Some(cell) = dims.index(x as u32, y as u32, cz) {
-                let i = ((dy + r) * side + (dx + r)) as usize;
-                cells[i] = Some((cell, !grid.blocked(kind, cell).is_empty()));
-            }
-        }
-    }
-    let mut win = Window {
-        r,
-        side,
-        cells,
-        seen: vec![false; (side * side) as usize],
-    };
-    win.reveal(0, 0);
-    for q in 0..4 {
-        cast(
-            &mut win,
-            q,
-            1,
-            Slope { num: -1, den: 1 },
-            Slope { num: 1, den: 1 },
-        );
-    }
-    // Wall faces: a blocking cell beside a seen clear cell is seen.
-    let mut faces = Vec::new();
-    for dy in -r..=r {
-        for dx in -r..=r {
-            let Some(i) = win.idx(dx, dy) else { continue };
-            if win.seen[i] || !win.cell(dx, dy).is_some_and(|c| c.1) {
-                continue;
-            }
-            let beside_seen_floor =
-                [(1, 0), (-1, 0), (0, 1), (0, -1)]
-                    .into_iter()
-                    .any(|(ax, ay)| {
-                        let (nx, ny) = (dx + ax, dy + ay);
-                        win.idx(nx, ny).is_some_and(|j| win.seen[j]) && !win.blocks(nx, ny)
-                    });
-            if beside_seen_floor {
-                faces.push(i);
-            }
-        }
-    }
-    for i in faces {
-        win.seen[i] = true;
-    }
-    let mut out = Vec::with_capacity(win.seen.iter().filter(|s| **s).count());
-    out.push(center);
-    for (i, seen) in win.seen.iter().enumerate() {
-        if *seen {
-            if let Some((cell, _)) = win.cells[i] {
-                if cell != center {
-                    out.push(cell);
-                }
-            }
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -308,6 +387,139 @@ mod tests {
             }
         }
         g
+    }
+
+    #[test]
+    fn reused_light_queries_follow_edits_resizes_and_level_changes() {
+        let mut scratch = ViewScratch::default();
+        let kind = BlockKind::Opacity;
+        let dims = GridDims::new(9, 5, 2).unwrap();
+        let mut g = Grid::new(dims);
+        let c = dims.index(1, 2, 0).unwrap();
+        let door = dims.index(2, 2, 0).unwrap();
+        let behind = dims.index(4, 2, 0).unwrap();
+        for mask in [Dir::NONE, Dir(FULL), Dir::EAST, Dir::NONE] {
+            g.set_blocked(kind, door, mask);
+            let (key, cells) = scratch
+                .keyed_view(&g, kind, c, 4, "3.5", |_, _| {})
+                .unwrap();
+            assert_eq!(cells.contains(&behind), mask.is_empty());
+            assert_eq!(Some(key), key_of(&g, kind, c, &cells, "3.5"));
+            assert_eq!(scratch.view(&g, kind, c, 0), vec![c]);
+            assert!(
+                scratch
+                    .keyed_view(&g, kind, 90, 12, "", |_, _| panic!())
+                    .is_none()
+            );
+            let other = c + dims.layer_len();
+            let expected: Vec<_> = std::iter::once(other)
+                .chain((45..90).filter(|&v| v != other))
+                .collect();
+            assert_eq!(scratch.view(&g, kind, other, u32::MAX), expected);
+        }
+        let small = grid(3);
+        assert_eq!(
+            scratch.view(&small, kind, 0, 12),
+            (0..9).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn clipped_windows_match_a_full_square_with_opaque_padding() {
+        let g = scattered(9, 991, 240);
+        let mut padded = grid(23);
+        let kind = BlockKind::Opacity;
+        let original = |cell| {
+            let (x, y, _) = padded.dims().coords(cell)?;
+            g.dims().index(x.checked_sub(7)?, y.checked_sub(7)?, 0)
+        };
+        let mapping: Vec<_> = (0..23 * 23).map(original).collect();
+        for (cell, &inside) in mapping.iter().enumerate() {
+            let mask = inside.map_or(Dir::ALL, |i| g.blocked(kind, i));
+            padded.set_blocked(kind, cell as u32, mask);
+        }
+        for (cell, &inside) in mapping.iter().enumerate() {
+            if let Some(center) = inside {
+                let expected: Vec<_> = view(&padded, kind, cell as u32, 7)
+                    .into_iter()
+                    .filter_map(|i| mapping[i as usize])
+                    .collect();
+                assert_eq!(view(&g, kind, center, 7), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn fused_shape_and_reach_match_coordinate_walk() {
+        let mut scratch = ViewScratch::default();
+        let kind = BlockKind::Opacity;
+        let mut g = scattered(13, 1111, 195);
+        for i in (0..169).step_by(7) {
+            g.set_blocked(kind, i, Dir(FULL));
+        }
+        for c in 0..169 {
+            let (cx, cy, _) = g.dims().coords(c).unwrap();
+            for r in [0, 1, 3, 7, 15] {
+                let mut reach = Vec::new();
+                let (key, cells) = scratch
+                    .keyed_view(&g, kind, c, r, "9", |dx, dy| {
+                        reach.push((dx, dy));
+                    })
+                    .unwrap();
+                assert_eq!(cells, view(&g, kind, c, r));
+                assert_eq!(Some(key), key_of(&g, kind, c, &cells, "9"));
+                assert_eq!(cells[0], c);
+                assert!(cells[1..].windows(2).all(|pair| pair[0] < pair[1]));
+                let expected: Vec<_> = cells
+                    .iter()
+                    .map(|&cell| {
+                        let (x, y, _) = g.dims().coords(cell).unwrap();
+                        (x as i32 - cx as i32, y as i32 - cy as i32)
+                    })
+                    .collect();
+                assert_eq!(reach, expected);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "release benchmark of lighting shape construction"]
+    fn bench_light_views() {
+        use std::hint::black_box;
+        use std::time::Instant;
+        let g = scattered(64, 23, 130);
+        let kind = BlockKind::Opacity;
+        let mut scratch = ViewScratch::default();
+        for r in [3, 7, 12] {
+            for fused in [false, true] {
+                let start = Instant::now();
+                let mut count = 0;
+                for i in 0..16384 {
+                    let c = i % 4096;
+                    let mut reach = Vec::new();
+                    let (key, cells) = if fused {
+                        scratch
+                            .keyed_view(&g, kind, c, r, "4", |x, y| reach.push((x, y)))
+                            .unwrap()
+                    } else {
+                        let cells = view(&g, kind, c, r);
+                        let key = key_of(&g, kind, c, &cells, "4").unwrap();
+                        let (cx, cy, _) = g.dims().coords(c).unwrap();
+                        for &cell in &cells {
+                            let (x, y, _) = g.dims().coords(cell).unwrap();
+                            reach.push((x as i32 - cx as i32, y as i32 - cy as i32));
+                        }
+                        (key, cells)
+                    };
+                    count += cells.len();
+                    black_box((key, cells, reach));
+                }
+                eprintln!(
+                    "light views range={r} fused={fused} cells={count} elapsed={:?}",
+                    start.elapsed()
+                );
+            }
+        }
     }
 
     #[test]
@@ -466,11 +678,17 @@ mod tests {
         assert_eq!(head, "0");
         let (offsets, blocked) = rest.split_once('|').unwrap();
         assert_eq!(blocked, "1,0", "the wall east is the one blocked cell");
-        assert!(offsets.starts_with("0,0,"), "the centre is listed first: {offsets}");
+        assert!(
+            offsets.starts_with("0,0,"),
+            "the centre is listed first: {offsets}"
+        );
         // A half block (a border object) is not a full wall.
         g.set_blocked(BlockKind::Opacity, door, Dir::EAST);
         let (half, _) = keyed_view(&g, BlockKind::Opacity, c, 1, "0").unwrap();
-        assert!(half.ends_with('|'), "a half block is listed as floor: {half}");
+        assert!(
+            half.ends_with('|'),
+            "a half block is listed as floor: {half}"
+        );
     }
 
     #[test]
@@ -480,6 +698,9 @@ mod tests {
         g.set_blocked(BlockKind::Opacity, c, Dir::NONE);
         let (key, cells) = keyed_view(&g, BlockKind::Opacity, c, 5, "64").unwrap();
         assert_eq!(cells, view(&g, BlockKind::Opacity, c, 5));
-        assert!(key.starts_with("64|0,0"), "the margin, then the centre first: {key}");
+        assert!(
+            key.starts_with("64|0,0"),
+            "the margin, then the centre first: {key}"
+        );
     }
 }
