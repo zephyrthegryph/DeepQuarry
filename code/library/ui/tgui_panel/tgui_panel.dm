@@ -29,7 +29,7 @@ CAPABILITIES(/datum/tgui_panel)
 /datum/tgui_panel/New(client/client, id)
 	rel_set(src, nameof(client), client)
 	rel_set(src, nameof(window), new /datum/tgui_window(client, id))
-	window.subscribe(src, PROC_REF(on_message))
+	window.subscribe_messages(src, PROC_REF(on_message))
 
 /datum/tgui_panel/Del()
 	window?.unsubscribe(src)

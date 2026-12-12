@@ -454,7 +454,8 @@
  * is simpler and therefore faster. If necessary, this can be rewritten
  * to support multiple subscribers.
  */
-/datum/tgui_window/proc/subscribe(datum/object, delegate)
+/datum/tgui_window/proc/subscribe_messages(datum/object, delegate)
+	PROC_SLOT(delegate)
 	rel_set(src, nameof(subscriber_object), object)
 	subscriber_delegate = delegate
 
@@ -722,7 +723,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 			return
 	// Pass message to the subscriber
 	else if(subscriber_object())
-		var/prevent_default = call_named(subscriber_object(), subscriber_delegate, type, payload, href_list)
+		var/prevent_default = PLANNED_CALL(subscriber_object(), subscriber_delegate)(type, payload, href_list)
 		if(prevent_default)
 			return
 	// If not locked, handle these message types
