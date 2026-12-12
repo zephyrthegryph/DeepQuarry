@@ -4,8 +4,8 @@
 /proc/op_plan_text(datum/op_plan/P)
 	return "[P.key]|[P.base_key]|[P.origin]|[P.owner]|[P.seq]|[P.tier]|[P.claim_mask]|[P.priority_tier]|[length(P.bindings)]|[length(P.needs)]|[length(P.effects)]|[length(P.steps)]|[length(P.conds)]|[jointext(op_plan_provenance(P), ";")]|[jointext(P.problems || list(), ";")]|[json_encode(P.click_below)]"
 
-/// Every table's op index, as a world reads it from the declaration bake (code/engine/declare/baked_tables.dm: compiled in the bake world,
-/// inherited plans shared with the parent's index), equals one built from scratch over the same items. Checked over the /obj/machinery family.
+/// Every table's op index, as a world builds it on a table read from the declaration bake (code/engine/declare/baked_tables.dm), on its
+/// parent's index (inherited plans shared), equals one built from scratch over the same items. Checked over the /obj/machinery family.
 /datum/unit_test/op_index_inherit_parity
 
 /datum/unit_test/op_index_inherit_parity/Run()
@@ -19,10 +19,12 @@
 		if(!T || seen[T])
 			continue
 		seen[T] = TRUE
-		TEST_ASSERT_NOTNULL(T.op_index, "[type]: the read table carries its compiled op index")
-		tables += op_index_inherit_check(T)
-		// The plans a subtype inherits are its parent's plan objects, read back shared.
+		// Parents first, as a world reaches them: a subtype's index shares its parent's plan objects.
 		var/datum/type_table/parent = T.parent_owner_type ? table_of_type(T.parent_owner_type) : null
+		if(parent)
+			op_index_of_table(parent)
+		op_index_of_table(T)
+		tables += op_index_inherit_check(T)
 		var/datum/op_index/mine = T.op_index
 		var/datum/op_index/theirs = parent?.op_index
 		if(length(mine?.ordered) && length(theirs?.ordered) && mine.ordered[1] == theirs.ordered[1])

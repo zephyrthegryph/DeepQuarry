@@ -39,29 +39,25 @@
 /// type -> (var name -> initial value) of the vars a record of that type may write, in vars order: worked out once per type.
 #define BAKE_W_VARS 6
 
-/// The vars of a table or an op index that are memos filled on first use (a pure function of their owner), or the builder's own working state:
-/// never baked, so a read table fills the memos again. `keyed` is read only by table_add_item() while a subtype's table is compiled on this
-/// one, which only the bake world does (it was 23 of the bake's 57 MB). A table's op index is baked (op_index_build() is the dearest part of a
-/// table's compile, and a world reads the compiled index, inherited plans shared); the run-time caches an index fills while ops run are not.
+/// The table vars that are memos filled on first use (a pure function of the table), or the builder's own working state: never baked, so a
+/// read table fills the memos again. `keyed` is read only by table_add_item() while a subtype's table is compiled on this one, which only the
+/// bake world does (it was 23 of the bake's 57 MB). The op index is not baked either: baked (2026-12-11) it took the bake from 67k records and
+/// 28 MB to 163k and 98 MB, its collection from 10 s to 36 s and a read of every table from 3 s to 16 s, while a world builds the index of
+/// only the tables it uses, sharing the parent's plans (op_index_of_table()).
 /proc/declare_bake_memo_var(datum/D, name) as num
-	if(istype(D, /datum/type_table))
-		switch(name)
-			if("keyed") // table.dm: the builder's replacement index
-				return TRUE
-			if("entries_by_kind", "entries_items", "entries_items_len", "static_built") // table.dm
-				return TRUE
-			if("own_entries", "owns_scan", "hook_flags_cached") // relations.dm
-				return TRUE
-			if("op_def_indexes") // parts/plan.dm: a granted definition's index, built where it is granted
-				return TRUE
-			if("look_layers_known") // present/look.dm
-				return TRUE
-	else if(istype(D, /datum/op_index))
-		switch(name)
-			if("button_cache") // parts/plan.dm
-				return TRUE
-			if("op_row_cache", "op_dispatch_memo", "op_provider_memo", "op_side_rows") // parts/resolve.dm
-				return TRUE
+	if(!istype(D, /datum/type_table))
+		return FALSE
+	switch(name)
+		if("keyed") // table.dm: the builder's replacement index
+			return TRUE
+		if("entries_by_kind", "entries_items", "entries_items_len", "static_built") // table.dm
+			return TRUE
+		if("own_entries", "owns_scan", "hook_flags_cached") // relations.dm
+			return TRUE
+		if("op_index", "op_def_indexes") // parts/plan.dm
+			return TRUE
+		if("look_layers_known") // present/look.dm
+			return TRUE
 	return FALSE
 
 /// The table every instance of `type` gets, built by the builder: the chain of its CAPABILITIES blocks without an instance (table_of_type()),
