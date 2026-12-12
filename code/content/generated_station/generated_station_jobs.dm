@@ -26,7 +26,7 @@
 	var/now = TRUE as num
 	/// The materializer's phase running (run_phase()) and where it resumes.
 	var/phase_index = 1 as num
-	var/phase_cursor
+	var/phase_cursor //: num|text|null
 	/// materialize_async(): at the end, after(then_owner, 0, then, with = then_with + the materialization (or null)) runs; the caller made it.
 	/// A proc-ref slot field (execute_async()'s slot).
 	var/then

@@ -4,7 +4,7 @@
 //                                             first. Returns the queued row.
 //   SSrunechat.dequeue(row)                                   drop a queued call whose message went away first
 
-/datum/system/runechat/proc/enqueue(datum/chatmessage/message, list/with)
+/datum/system/runechat/proc/enqueue(datum/chatmessage/message, list/with) as /list
 	var/list/row = list(message, with)
 	message_queue += list(row)
 	wake_work_item(PROC_REF(deliver_messages))

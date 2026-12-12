@@ -78,22 +78,27 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 	PROC_SLOT(handler)
 	PROC_SLOT(should_run)
 	PROC_SLOT(rewake)
-	var/datum/seq_step/S = new
+	var/datum/seq_step/S = new(handler, rewake)
 	if(once && should_run)
 		CRASH("[handler]: a once seq step has no should_run (it runs once per wake)")
 	if(rewake && rewake_in)
 		CRASH("[handler]: a seq step's rewake (a proc) and rewake_in (deciseconds) are one setting: give one")
 	S.once = !!once
-	S.handler = handler
 	S.key = isnull(key) ? null : "[key]"
 	S.after = seq_as_list(after)
 	S.when = seq_as_list(when)
 	S.reads = seq_reads(reads)
 	S.should_run = once ? TYPE_PROC_REF(/datum, seq_never) : should_run
-	S.rewake = rewake
 	S.rewake_in = rewake_in
 	S.woken_by = woken_by
 	return S
+
+/// `handler` and `rewake` are the step's procs (proc-ref slots: seq_step() and seq_collect() pass them on).
+/datum/seq_step/New(handler, rewake)
+	PROC_SLOT(handler)
+	PROC_SLOT(rewake)
+	src.handler = handler
+	src.rewake = rewake
 
 /// The should_run of a once step: it has work only when a read woke it, which the wake itself says.
 /datum/proc/seq_never() as num
@@ -311,13 +316,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 
 /// Adds a compiled copy of `D` to the table being built.
 /proc/seq_collect(datum/seq_table/T, list/decls, list/declared, datum/seq_step/D, kind as num, datum/contributor, extra_slot as num)
-	var/datum/seq_step/S = new
-	S.handler = D.handler
+	var/datum/seq_step/S = new(D.handler, D.rewake)
 	S.after = D.after
 	S.when = D.when
 	S.reads = D.reads
 	S.should_run = D.should_run
-	S.rewake = D.rewake
 	S.rewake_in = D.rewake_in
 	S.woken_by = D.woken_by
 	S.once = D.once

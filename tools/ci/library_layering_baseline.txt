@@ -91,7 +91,7 @@ external_dependency	code/library/containers/quickdraw.dm	var/obj/item/storage/S 
 external_dependency	code/library/containers/quickdraw.dm	S.toggle_window(A.actor)
 external_dependency	code/library/containers/space_adapters.dm	return istype(as_item) && put_in_hands(as_item)
 external_dependency	code/library/containers/storage.dm	return list(
-external_dependency	code/library/containers/storage.dm	op("gather", item(/obj/item/storage), when(CAP_PROC(gathers_here)), label("Gather"), \
+external_dependency	code/library/containers/storage.dm	op("gather", item(/obj/item/storage), when_proc(CAP_PROC(gathers_here)), label("Gather"), \
 external_dependency	code/library/containers/storage.dm	return user.get_effective_size(TRUE) <= 0.25
 external_dependency	code/library/containers/storage.dm	if(ismouse(user))
 external_dependency	code/library/containers/storage.dm	return user.get_effective_size(TRUE) <= 1
@@ -617,10 +617,10 @@ external_dependency	code/library/mob/living_abilities.dm	op("body_writing", ai()
 external_dependency	code/library/mob/living_abilities.dm	op("eat_minerals", ai(), needs(req_capable()), takes("snack", "nom", "time"), wait(TYPE_PROC_REF(/mob/living, eat_minerals_time), keeps = HELD | ADJACENT | TARGET_PRESENT | ALIVE), on_interrupt(TYPE_PROC_REF(/mob/living, eat_minerals_interrupted)), then(TYPE_PROC_REF(/mob/living, eat_minerals_done))))
 external_dependency	code/library/mob/living_abilities.dm	op("eat_minerals", ai(), needs(req_capable()), takes("snack", "nom", "time"), wait(TYPE_PROC_REF(/mob/living, eat_minerals_time), keeps = HELD | ADJACENT | TARGET_PRESENT | ALIVE), on_interrupt(TYPE_PROC_REF(/mob/living, eat_minerals_interrupted)), then(TYPE_PROC_REF(/mob/living, eat_minerals_done))))
 external_dependency	code/library/mob/living_abilities.dm	op("eat_minerals", ai(), needs(req_capable()), takes("snack", "nom", "time"), wait(TYPE_PROC_REF(/mob/living, eat_minerals_time), keeps = HELD | ADJACENT | TARGET_PRESENT | ALIVE), on_interrupt(TYPE_PROC_REF(/mob/living, eat_minerals_interrupted)), then(TYPE_PROC_REF(/mob/living, eat_minerals_done))))
-external_dependency	code/library/mob/living_abilities.dm	op("harvest", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("cuts"), wait(TYPE_PROC_REF(/mob/living, harvest_time), repeats = TYPE_PROC_REF(/mob/living, harvest_more), after_step = TYPE_PROC_REF(/mob/living, harvest_cut)), then(TYPE_PROC_REF(/mob/living, harvest_finished))),
-external_dependency	code/library/mob/living_abilities.dm	op("harvest", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("cuts"), wait(TYPE_PROC_REF(/mob/living, harvest_time), repeats = TYPE_PROC_REF(/mob/living, harvest_more), after_step = TYPE_PROC_REF(/mob/living, harvest_cut)), then(TYPE_PROC_REF(/mob/living, harvest_finished))),
-external_dependency	code/library/mob/living_abilities.dm	op("harvest", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("cuts"), wait(TYPE_PROC_REF(/mob/living, harvest_time), repeats = TYPE_PROC_REF(/mob/living, harvest_more), after_step = TYPE_PROC_REF(/mob/living, harvest_cut)), then(TYPE_PROC_REF(/mob/living, harvest_finished))),
-external_dependency	code/library/mob/living_abilities.dm	op("harvest", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("cuts"), wait(TYPE_PROC_REF(/mob/living, harvest_time), repeats = TYPE_PROC_REF(/mob/living, harvest_more), after_step = TYPE_PROC_REF(/mob/living, harvest_cut)), then(TYPE_PROC_REF(/mob/living, harvest_finished))),
+external_dependency	code/library/mob/living_abilities.dm	op("harvest", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("cuts"), wait(TYPE_PROC_REF(/mob/living, harvest_time), repeats = proc_value(TYPE_PROC_REF(/mob/living, harvest_more)), after_step = TYPE_PROC_REF(/mob/living, harvest_cut)), then(TYPE_PROC_REF(/mob/living, harvest_finished))),
+external_dependency	code/library/mob/living_abilities.dm	op("harvest", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("cuts"), wait(TYPE_PROC_REF(/mob/living, harvest_time), repeats = proc_value(TYPE_PROC_REF(/mob/living, harvest_more)), after_step = TYPE_PROC_REF(/mob/living, harvest_cut)), then(TYPE_PROC_REF(/mob/living, harvest_finished))),
+external_dependency	code/library/mob/living_abilities.dm	op("harvest", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("cuts"), wait(TYPE_PROC_REF(/mob/living, harvest_time), repeats = proc_value(TYPE_PROC_REF(/mob/living, harvest_more)), after_step = TYPE_PROC_REF(/mob/living, harvest_cut)), then(TYPE_PROC_REF(/mob/living, harvest_finished))),
+external_dependency	code/library/mob/living_abilities.dm	op("harvest", ai(), claims(CLAIM_TARGET), needs(req_capable()), takes("cuts"), wait(TYPE_PROC_REF(/mob/living, harvest_time), repeats = proc_value(TYPE_PROC_REF(/mob/living, harvest_more)), after_step = TYPE_PROC_REF(/mob/living, harvest_cut)), then(TYPE_PROC_REF(/mob/living, harvest_finished))),
 external_dependency	code/library/mob/living_abilities.dm	op("butcher", ai(), claims(CLAIM_TARGET), needs(req_capable()), wait(TYPE_PROC_REF(/mob/living, butcher_time)), then(TYPE_PROC_REF(/mob/living, butcher_finished))))
 external_dependency	code/library/mob/living_abilities.dm	op("butcher", ai(), claims(CLAIM_TARGET), needs(req_capable()), wait(TYPE_PROC_REF(/mob/living, butcher_time)), then(TYPE_PROC_REF(/mob/living, butcher_finished))))
 external_dependency	code/library/mob/living_abilities.dm	op("melee_swing", ai(), claims(0), needs(req_capable()), takes("target", "weapon", "tiles", "windup"), silent_wait(), wait(TYPE_PROC_REF(/mob/living, melee_swing_windup)), on_interrupt(TYPE_PROC_REF(/mob/living, begin_melee_swing_living_failed)), then(TYPE_PROC_REF(/mob/living, begin_melee_swing_living_done))))
@@ -669,12 +669,12 @@ external_dependency	code/library/mob/statuses.dm	GLOBAL_LIST_INIT(status_policie
 external_dependency	code/library/mob/statuses.dm	GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
 external_dependency	code/library/mob/statuses.dm	GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
 external_dependency	code/library/mob/statuses.dm	GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
-external_dependency	code/library/mob/statuses.dm	list(STAT_STUNNED, "scaled" = TRUE, "announce" = /proc/publish_living_status_stun, "alert" = "stunned", "alert_type" = /atom/movable/screen/alert/stunned, "indicator" = "stunned",
-external_dependency	code/library/mob/statuses.dm	list(STAT_WEAKENED, "scaled" = TRUE, "announce" = /proc/publish_living_status_weaken, "alert" = "weakened", "alert_type" = /atom/movable/screen/alert/weakened, "indicator" = "weakened",
-external_dependency	code/library/mob/statuses.dm	list(STAT_PARALYZED, "scaled" = TRUE, "announce" = /proc/publish_living_status_paralyze, "alert" = "paralyzed", "alert_type" = /atom/movable/screen/alert/paralyzed, "indicator" = "paralysis",
-external_dependency	code/library/mob/statuses.dm	list(STAT_SLEEPING, "scaled" = TRUE, "announce" = /proc/publish_living_status_sleep, "alert" = "asleep", "alert_type" = /atom/movable/screen/alert/asleep, "indicator" = "sleeping",
-external_dependency	code/library/mob/statuses.dm	list(STAT_CONFUSED, "scaled" = TRUE, "alert" = "confused", "alert_type" = /atom/movable/screen/alert/confused, "indicator" = "confused"),
-external_dependency	code/library/mob/statuses.dm	list(STAT_DRUGGED, "alert" = "high", "alert_type" = /atom/movable/screen/alert/high),
+external_dependency	code/library/mob/statuses.dm	new /datum/status_policy(STAT_STUNNED, scaled = TRUE, announce = /proc/publish_living_status_stun, alert = "stunned", alert_type = /atom/movable/screen/alert/stunned, indicator = "stunned",
+external_dependency	code/library/mob/statuses.dm	new /datum/status_policy(STAT_WEAKENED, scaled = TRUE, announce = /proc/publish_living_status_weaken, alert = "weakened", alert_type = /atom/movable/screen/alert/weakened, indicator = "weakened",
+external_dependency	code/library/mob/statuses.dm	new /datum/status_policy(STAT_PARALYZED, scaled = TRUE, announce = /proc/publish_living_status_paralyze, alert = "paralyzed", alert_type = /atom/movable/screen/alert/paralyzed, indicator = "paralysis",
+external_dependency	code/library/mob/statuses.dm	new /datum/status_policy(STAT_SLEEPING, scaled = TRUE, announce = /proc/publish_living_status_sleep, alert = "asleep", alert_type = /atom/movable/screen/alert/asleep, indicator = "sleeping",
+external_dependency	code/library/mob/statuses.dm	new /datum/status_policy(STAT_CONFUSED, scaled = TRUE, alert = "confused", alert_type = /atom/movable/screen/alert/confused, indicator = "confused"),
+external_dependency	code/library/mob/statuses.dm	new /datum/status_policy(STAT_DRUGGED, alert = "high", alert_type = /atom/movable/screen/alert/high),
 external_dependency	code/library/mob/statuses.dm	var/held = has_mutation(mut)
 external_dependency	code/library/mob/wears.dm	holder.equip_to_slot_or_del(worn, slot)
 external_dependency	code/library/operations/actor_policy.dm	return get_active_hand()
@@ -710,33 +710,33 @@ external_dependency	code/library/operations/resource_adapters.dm	var/obj/item/st
 external_dependency	code/library/operations/resource_adapters.dm	return S.use(R.amount) ? OP_OK : OP_FAILED
 external_dependency	code/library/ownership/flyweight.dm	GLOBAL_LIST_INIT(flyweight_types, typecacheof(list(
 external_dependency	code/library/ownership/flyweight.dm	/datum/material,
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/ntnet, GLOBAL_PROC_REF(registry_ntnet))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/transcore_db, GLOBAL_PROC_REF(registry_transcore_db))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/techweb, GLOBAL_PROC_REF(registry_techweb))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/planet, GLOBAL_PROC_REF(registry_planet))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/log_category, GLOBAL_PROC_REF(registry_log_category))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/material, GLOBAL_PROC_REF(registry_material))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/language, GLOBAL_PROC_REF(registry_language))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/species, GLOBAL_PROC_REF(registry_species))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/sprite_accessory, GLOBAL_PROC_REF(registry_sprite_accessory))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/rule, GLOBAL_PROC_REF(registry_rule))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/rule_type_table, GLOBAL_PROC_REF(registry_rule_type_table))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/job, GLOBAL_PROC_REF(registry_job))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/access, GLOBAL_PROC_REF(registry_access))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/ore, GLOBAL_PROC_REF(registry_ore))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/pipe_recipe, GLOBAL_PROC_REF(registry_pipe_recipe))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/uplink_item, GLOBAL_PROC_REF(registry_uplink_item))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/supply_pack, GLOBAL_PROC_REF(registry_supply_pack))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/category_collection, GLOBAL_PROC_REF(registry_category_collection))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/category_group, GLOBAL_PROC_REF(registry_category_group))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/category_item, GLOBAL_PROC_REF(registry_category_item))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/instrument, GLOBAL_PROC_REF(registry_instrument))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/map_template, GLOBAL_PROC_REF(registry_map_template))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/suit_cycler_choice, GLOBAL_PROC_REF(registry_suit_cycler_choice))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/trade_destination, GLOBAL_PROC_REF(registry_trade_destination))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/seed, GLOBAL_PROC_REF(registry_seed))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/robot_sprite, GLOBAL_PROC_REF(registry_robot_sprite))
-external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/ai_icon, GLOBAL_PROC_REF(registry_ai_icon))
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/ntnet, registry_ntnet)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/transcore_db, registry_transcore_db)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/techweb, registry_techweb)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/planet, registry_planet)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/log_category, registry_log_category)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/material, registry_material)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/language, registry_language)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/species, registry_species)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/sprite_accessory, registry_sprite_accessory)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/rule, registry_rule)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/rule_type_table, registry_rule_type_table)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/job, registry_job)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/access, registry_access)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/ore, registry_ore)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/pipe_recipe, registry_pipe_recipe)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/uplink_item, registry_uplink_item)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/supply_pack, registry_supply_pack)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/category_collection, registry_category_collection)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/category_group, registry_category_group)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/category_item, registry_category_item)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/instrument, registry_instrument)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/map_template, registry_map_template)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/suit_cycler_choice, registry_suit_cycler_choice)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/trade_destination, registry_trade_destination)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/seed, registry_seed)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/robot_sprite, registry_robot_sprite)
+external_dependency	code/library/ownership/registry_types.dm	REGISTRY_TYPE(/datum/ai_icon, registry_ai_icon)
 external_dependency	code/library/ownership/registry_types.dm	return GLOB.ntnet_global
 external_dependency	code/library/ownership/registry_types.dm	/proc/registry_transcore_db(datum/transcore_db/D)
 external_dependency	code/library/ownership/registry_types.dm	for(var/key in SStranscore?.databases)
@@ -967,7 +967,7 @@ external_dependency	code/library/requirements/actor_state.dm	return !istype(cand
 external_dependency	code/library/shared_cache/shared_cache.dm	return GLOB.decls_repository.fetched_decls[type] == src
 external_dependency	code/library/shared_cache/shared_cache.dm	/datum/material/shared_cache_stable_identity()
 external_dependency	code/library/structures/buckle.dm	return list(
-external_dependency	code/library/structures/buckle.dm	op("buckle_grab", item(/obj/item/grab), when(CAP_PROC(holds_someone)), label("Buckle"), \
+external_dependency	code/library/structures/buckle.dm	op("buckle_grab", item(/obj/item/grab), when_proc(CAP_PROC(holds_someone)), label("Buckle"), \
 external_dependency	code/library/structures/buckle.dm	var/obj/item/grab/G = held
 external_dependency	code/library/structures/buckle.dm	return istype(A.held, /obj/item/grab)
 external_dependency	code/library/structures/buckle.dm	if(restrained && !victim.restrained())

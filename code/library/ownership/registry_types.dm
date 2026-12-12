@@ -53,7 +53,7 @@ REGISTRY_TYPE(/datum/cadence_ring, registry_cadence_ring)
 /// Enumerators for the DEF freeze (shared.dm): each returns a list (or assoc) of registered
 /// instances whose vars must not change after boot. Services with round state (controllers,
 /// techwebs, transcore, planets, logs) are registries but not frozen.
-/proc/registry_enumerations()
+/datum/controller/global_vars/registry_enumerations()
 	return list(
 		registry_enum_species(),
 		registry_enum_materials(),

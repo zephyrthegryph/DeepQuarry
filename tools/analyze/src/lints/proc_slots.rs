@@ -276,8 +276,8 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                     match with.map(crate::sem::ast::strip_parens) {
                         None => {}
                         Some(w) if is_null(w) => {}
-                        Some(w) => match crate::sem::ast::as_call(w) {
-                            Some(("list", items)) if !items.iter().any(|x| matches!(x, Expression::AssignOp { .. })) => judge(hname, items, line, &mut out),
+                        Some(w) => match list_items(w) {
+                            Some(items) if !items.iter().any(|x| matches!(x, Expression::AssignOp { .. })) => judge(hname, items, line, &mut out),
                             _ => out.push((file.to_string(), line, format!("{tname}(..., {hname}, {wname} = ...) carries the proc-ref slots of {hname}() in a value that is not a list() of positional arguments"))),
                         },
                     }
@@ -327,15 +327,37 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                     // generated dispatcher lists (`planned_dispatchers()`, read only by type-infer) name them without calling them.
                     if let (Term::Prefab(pf), false) = (&term.elem, file == crate::gens::callable_procs::GENERATED_FILE || timer_handlers.contains(&(&term.elem as *const Term as usize))) {
                         let n = pf.path.len();
-                        if n >= 2 && pf.path[n - 2].1 == "proc" && slots.contains_key(pf.path[n - 1].1.as_str()) {
+                        // The type the literal names the proc on (`/datum/x/proc/f`: /datum/x; `/proc/f`: the global proc): a slot proc only
+                        // when one of the same name is declared there or on a related type.
+                        // `.proc/f` (PROC_REF) names the calling type's proc.
+                        let relative = pf.path.first().is_some_and(|(op, _)| *op != dreammaker::ast::PathOp::Slash);
+                        let named_on: String = if relative { path.clone() } else if n >= 2 { pf.path[..n - 2].iter().map(|(_, x)| format!("/{x}")).collect() } else { String::new() };
+                        let is_slot_proc = n >= 2
+                            && pf.path[n - 2].1 == "proc"
+                            && slots.get(pf.path[n - 1].1.as_str()).is_some_and(|w| {
+                                w.owners.iter().any(|o| if o.is_empty() || named_on.is_empty() { o.is_empty() && named_on.is_empty() } else { related(o, &named_on) })
+                            });
+                        if is_slot_proc {
                             out.push((file.to_string(), line, format!("proc {} is taken as a value: a proc-ref slot proc is called only directly", pf.path[n - 1].1)));
                         }
                     }
-                    // `obj.run_step(...)`: a type's slot proc called on another object (the receiver is not resolved: every call judged).
-                    for f in follow.iter() {
+                    // `obj.run_step(...)`: a type's slot proc called on another object. A receiver of a declared type (a typed parameter or
+                    // local, a var of the calling type, a typed global such as `SSinput`) is judged only against the slot procs of related
+                    // types; any other receiver is judged by the name.
+                    for (fi, f) in follow.iter().enumerate() {
                         if let Follow::Call(_, n, a) = &f.elem {
                             if typed_names.contains(n.as_str()) {
-                                judge(n.as_str(), a, line, &mut out);
+                                let receiver = match (&term.elem, fi) {
+                                    (Term::Ident(x), 0) => type_of(x.as_str())
+                                        .or_else(|| (!path.is_empty()).then(|| sem.var_decl(&path, x.as_str())).flatten().map(|d| d.declared))
+                                        .or_else(|| sem.var_decl("/", x.as_str()).map(|d| d.declared))
+                                        .filter(|t| !t.is_empty()),
+                                    _ => None,
+                                };
+                                let fits = receiver.as_ref().is_none_or(|rt| slots.get(n.as_str()).is_some_and(|w| w.owners.iter().any(|o| !o.is_empty() && related(rt, o))));
+                                if fits {
+                                    judge(n.as_str(), a, line, &mut out);
+                                }
                             }
                         }
                     }
@@ -392,6 +414,18 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
     (out, seen)
 }
 
+/// The items of a `list(...)` literal (the parser's Term::List, or a call named list).
+fn list_items(e: &Expression) -> Option<&[Expression]> {
+    match e {
+        Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
+            Term::List(items) => Some(items),
+            Term::Call(n, items) if n.as_str() == "list" => Some(items),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// The timer forms that run a handler with a list of arguments: (name, the handler's position, the list's position, the list's parameter name).
 const TIMER_FORMS: &[(&str, usize, usize, &str)] = &[("after", 2, 5, "with"), ("after_if_alive", 2, 3, "with"), ("after_unique", 2, 3, "with"), ("rx_after", 2, 5, "handler_args")];
 
@@ -418,12 +452,21 @@ fn handler_prefab(e: &Expression) -> Option<(&str, &Term)> {
 /// The slot entry (`New@<type>`) of the `New()` that `new ty(...)` runs, when it declares proc-ref slots: `ty`'s own, else its nearest
 /// ancestor's.
 fn new_slots(slots: &BTreeMap<String, SlotProc>, sem: &crate::sem::Sem, ty: &str) -> Option<String> {
-    slots
-        .keys()
-        .filter_map(|k| k.strip_prefix("New@"))
-        .filter(|o| ty == *o || sem.is_subtype(ty, o))
-        .max_by_key(|o| o.len())
-        .map(|o| format!("New@{o}"))
+    // The New() a `new ty(...)` runs is the nearest definition from ty up: a subtype's own New() (`sched_piece/New(piece, phase, lane)`)
+    // takes its own arguments, whatever its parent's slots are.
+    let mut cur = sem.ty(ty);
+    while let Some(t) = cur {
+        if t.is_root() {
+            break;
+        }
+        let path = t.get().path.clone();
+        if t.get().procs.contains_key("New") {
+            let key = format!("New@{path}");
+            return slots.contains_key(&key).then_some(key);
+        }
+        cur = t.parent_type();
+    }
+    None
 }
 
 /// Each `var/T/x = new(...)` in a block, nested blocks included: (T, the arguments, the line).

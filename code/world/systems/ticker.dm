@@ -213,7 +213,7 @@ SYSTEM_DEF(ticker)
 	setup_stage("round start events")
 	for(var/datum/round_start_call/row as anything in round_start_events)
 		round_start_fire(row)
-	LAZYCLEARLIST(round_start_events)
+	rel_clear(src, nameof(round_start_events))
 
 	//otherwise round_start_time would be 0 for the signals
 	STAMP(src, round_start_time, CLOCK_WORLD)
@@ -298,7 +298,7 @@ SYSTEM_DEF(ticker)
 	PROC_SLOT(handler)
 	var/datum/round_start_call/row = new(owner, handler, with, delay)
 	if(!HasRoundStarted())
-		LAZYADD(round_start_events, row)
+		rel_add(src, nameof(round_start_events), row)
 	else
 		round_start_fire(row)
 
@@ -320,7 +320,7 @@ SYSTEM_DEF(ticker)
 CAPABILITIES(/datum/round_start_call)
 	ref_one(nameof(owner))
 
-/datum/round_start_call/New(datum/owner, handler, list/with, delay)
+/datum/round_start_call/New(datum/owner, handler, list/with, delay = 0 as num)
 	PROC_SLOT(handler)
 	owned = !isnull(owner)
 	if(owner)
@@ -534,6 +534,7 @@ CAPABILITIES(/datum/round_start_call)
 CAPABILITIES(/datum/system/ticker)
 	ref_one(nameof(mode))
 	ref_many(nameof(minds), /datum/mind)
+	owns_many(nameof(round_start_events), /datum/round_start_call)
 
 /// Why the round may not start yet (null: it may): the map's deferred first draws are still being made (boot_draws_pending()).
 /datum/system/ticker/proc/round_start_blocked() as text

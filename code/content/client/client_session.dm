@@ -23,6 +23,7 @@
 // what the matching /client/proc/topic_* proc says.
 CAPABILITIES(/datum/client_session)
 	ref_many(nameof(tgui_windows), /datum/tgui_window)
+	owns_many(nameof(asset_waiters), /datum/asset_waiter)
 	op("priv_msg", topic("priv_msg", arg("priv_msg", schema_text(64), optional = TRUE)), then(PROC_REF(topic_priv_msg)))
 	op("mentorhelp_msg", topic("mentorhelp_msg", arg("mentorhelp_msg", schema_text(64), optional = TRUE)), then(PROC_REF(topic_mentorhelp_msg)))
 	op("discord_reg", topic("discord_reg", arg("discord_reg", schema_text(128), optional = TRUE)), then(PROC_REF(topic_discord_reg)))
@@ -69,7 +70,7 @@ CAPABILITIES(/datum/client_session)
 			var/datum/tgui_window/window = tgui_windows[window_id]
 			if(window)
 				ended_with(window, src)
-	asset_waiters = null
+	rel_clear(src, nameof(asset_waiters))
 	completed_asset_jobs = null
 	client = null
 	..()
@@ -84,16 +85,15 @@ CAPABILITIES(/datum/client_session)
 	client << browse({"<script>window.location.href="byond://?asset_cache_confirm_arrival=[job]"</script>"}, "window=asset_cache_browser&file=asset_cache_send_verify.htm")
 	if(target && proc_ref)
 		// A weak ref (doc/rewrite/proposals/reference_storage.md): a window closed before the ack must not be held by its waiter.
-		LAZYSET(asset_waiters, "[job]", new /datum/asset_waiter(handle_of(target), proc_ref, length(args) > 2 ? args.Copy(3) : list()))
+		rel_add(src, nameof(asset_waiters), new /datum/asset_waiter(handle_of(target), proc_ref, length(args) > 2 ? args.Copy(3) : list()), "[job]")
 		after(src, ASSET_FLUSH_TIMEOUT, PROC_REF(asset_job_finished), with = list(job))
 	return job
 
 /// A job's ack arrived, or its timeout fired: runs the waiter, once.
 /datum/client_session/proc/asset_job_finished(job)
-	var/datum/asset_waiter/waiter = LAZYACCESS(asset_waiters, "[job]")
+	var/datum/asset_waiter/waiter = rel_take(src, nameof(asset_waiters), key = "[job]")
 	if(!waiter)
 		return
-	LAZYREMOVE(asset_waiters, "[job]")
 	var/datum/target = handle_get(waiter.target_h)
 	if(QDELETED(target))
 		return

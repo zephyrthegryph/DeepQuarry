@@ -58,6 +58,12 @@ CAPABILITIES(/datum/sense_sub)
 	ref_one(nameof(owner), /datum)
 	ref_one(nameof(gas), /datum/gas_mixture, weak = TRUE)
 
+/// `handler` is a made subscription's proc of its owner (a proc-ref slot; null for a declared one).
+/datum/sense_sub/New(handler)
+	PROC_SLOT(handler)
+	..()
+	src.handler = handler
+
 /datum/sense_sub/on_destroy(force)
 	SSsense.forget(src)
 
@@ -187,9 +193,8 @@ CAPABILITIES(/datum/sense_sub)
 /// the mixture when the turfs register, and is told the band it is in only when that is not the band read here.
 /proc/sense_gas(datum/owner, handler, datum/gas_mixture/mixture, reading, list/levels, list/stricts, hysteresis = -1 as num) as /datum/sense_sub
 	PROC_SLOT(handler)
-	var/datum/sense_sub/sub = new
+	var/datum/sense_sub/sub = new(handler)
 	rel_set(sub, nameof(sub.owner), owner)
-	sub.handler = handler
 	sub.reading = reading
 	sub.hysteresis = hysteresis
 	rel_set(sub, nameof(sub.gas), mixture)

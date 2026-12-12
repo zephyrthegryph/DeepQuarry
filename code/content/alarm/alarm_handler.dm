@@ -5,10 +5,11 @@
 	var/category = "" as text
 	/// Every active alarm (owned), kept sorted. alarm_for() finds one by origin.
 	var/list/datum/alarm/alarms
-	var/list/listeners				// Each object interested in alarm changes -> its /datum/alarm_listener.
+	var/list/listeners				// handle_text() of each object interested in alarm changes -> its /datum/alarm_listener.
 
 CAPABILITIES(/datum/alarm_handler)
 	owns_many(nameof(alarms))
+	owns_many(nameof(listeners), /datum/alarm_listener)
 	every(2 SECONDS, then(PROC_REF(expire_step)), when = nameof(expiring))
 
 /// TRUE while any alarm is up (a raised alarm sets it); with none left it parks.
@@ -130,22 +131,31 @@ CAPABILITIES(/datum/alarm_handler)
 
 /datum/alarm_handler/proc/register_alarm(object, procName)
 	PROC_SLOT(procName)
-	LAZYSET(listeners, object, new /datum/alarm_listener(procName))
+	var/h = handle_of(object)
+	if(!h)
+		return
+	rel_add(src, nameof(listeners), new /datum/alarm_listener(h, procName), handle_text(h))
 
 /datum/alarm_handler/proc/unregister_alarm(object)
-	LAZYREMOVE(listeners, object)
+	var/h = handle_of(object)
+	if(h)
+		rel_remove(src, nameof(listeners), listeners?[handle_text(h)])
 
 /datum/alarm_handler/proc/notify_listeners(alarm, was_raised)
-	for(var/listener in listeners)
-		var/datum/alarm_listener/row = listeners[listener]
-		PLANNED_CALL(listener, row.proc_name)(src, alarm, was_raised)
+	for(var/key in listeners?.Copy())
+		var/datum/alarm_listener/row = listeners[key]
+		var/datum/listener = handle_get(row.listener_h)
+		if(listener && !QDELETED(listener))
+			PLANNED_CALL(listener, row.proc_name)(src, alarm, was_raised)
 
-/// What an alarm listener is called with (register_alarm()): its proc (`proc_name`, a proc-ref slot field).
+/// One alarm listener (register_alarm()): the object's handle (handle_of()) and its proc (`proc_name`, a proc-ref slot field).
 /datum/alarm_listener
+	var/listener_h
 	var/proc_name
 
-/datum/alarm_listener/New(proc_name)
+/datum/alarm_listener/New(listener_h, proc_name)
 	PROC_SLOT(proc_name)
+	src.listener_h = listener_h
 	src.proc_name = proc_name
 
 /datum/alarm_handler/proc/visible_alarms(z)

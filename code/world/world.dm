@@ -792,7 +792,7 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 /// `handler` is a GLOBAL_PROC_REF taking no arguments.
 /proc/world_next_tick(handler)
 	PROC_SLOT(handler)
-	GLOB.world_next_tick_callbacks += new /datum/next_tick_call(handler)
+	GLOB.world_next_tick_callbacks.Add(new /datum/next_tick_call(handler))
 
 /// One world_next_tick() callback: the global proc (a proc-ref slot field: New() fills it).
 /datum/next_tick_call

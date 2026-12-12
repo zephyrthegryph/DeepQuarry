@@ -119,9 +119,11 @@ PROC_SUMMARY(/proc/rx_call_reaction_band) // vars[] / call() dispatcher: the wal
 			out |= "[read]"
 	return out
 
-/proc/rx_make(kind, key, list/reads, handler)
+/proc/rx_make(kind, key, list/reads, handler, when_proc = null)
 	PROC_SLOT(handler)
+	PROC_SLOT(when_proc)
 	var/datum/reaction/R = new
+	R.when_proc = when_proc
 	R.kind = kind
 	R.key = key
 	R.reads = reads
@@ -160,7 +162,7 @@ PROC_SUMMARY(/proc/rx_call_reaction_band) // vars[] / call() dispatcher: the wal
 	if(when && when_proc)
 		declare_report("reaction_on_change([handler]): a var gate (when =) or a proc gate (when_proc =), not both")
 		return null
-	var/datum/reaction/R = rx_make(RXN_CHANGE, null, rx_reads_of(reads), handler)
+	var/datum/reaction/R = rx_make(RXN_CHANGE, null, rx_reads_of(reads), handler, when_proc)
 	if(at_most > 0)
 		R.at_most = at_most
 		R.sig = "[R.sig]|at_most:[at_most]"
@@ -168,7 +170,6 @@ PROC_SUMMARY(/proc/rx_call_reaction_band) // vars[] / call() dispatcher: the wal
 		R.when = when
 		R.sig = "[R.sig]|when:[when]"
 	if(when_proc)
-		R.when_proc = when_proc
 		R.sig = "[R.sig]|when_proc:[when_proc]"
 	return R
 
@@ -196,7 +197,7 @@ PROC_SUMMARY(/proc/rx_call_reaction_band) // vars[] / call() dispatcher: the wal
 	if(!isnum(interval) && !istext(interval))
 		declare_report("work_every(): the interval must be deciseconds, got [isnull(interval) ? "null" : "[interval]"] for [handler]")
 		return null
-	var/datum/reaction/R = rx_make(RXN_EVERY, null, null, handler)
+	var/datum/reaction/R = rx_make(RXN_EVERY, null, null, handler, when_proc)
 	// The declaring type is the one whose reactions() calls this: a subtype that re-declares a handler replaces the
 	// inherited declaration (rx_table_build) and owns its own work item.
 	var/callee/from = callee?.caller
@@ -205,7 +206,6 @@ PROC_SUMMARY(/proc/rx_call_reaction_band) // vars[] / call() dispatcher: the wal
 		R.declared_by = text2type(copytext(from_proc, 1, -9))
 	R.interval = interval
 	R.when = when
-	R.when_proc = when_proc
 	R.members = members
 	R.phase = phase
 	R.after_of = after

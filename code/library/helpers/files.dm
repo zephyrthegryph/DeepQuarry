@@ -45,6 +45,7 @@
 /datum/prompt/choice/browse_files/proc/set_on_chosen(on_chosen)
 	PROC_SLOT(on_chosen)
 	src.on_chosen = on_chosen
+	tracked_changed(src, nameof(on_chosen))
 
 /// "Download every file in this folder?"; a no goes back to the folder.
 /datum/prompt/yes_no/browse_files_folder
@@ -57,6 +58,7 @@
 /datum/prompt/yes_no/browse_files_folder/proc/set_on_chosen(on_chosen)
 	PROC_SLOT(on_chosen)
 	src.on_chosen = on_chosen
+	tracked_changed(src, nameof(on_chosen))
 
 /datum/prompt/yes_no/browse_files_folder/prepare(datum/act/A)
 	..()

@@ -76,9 +76,7 @@ CAPABILITIES(/datum/search_object)
 /datum/search_object/proc/on_turf_change(datum/act/notice/A)
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/turf_change/event = A
-	var/list/post_change_callbacks = event.post_change_callbacks
-
-	post_change_callbacks += list(list(src, PROC_REF(turf_changed)))
+	turf_change_then(event.post_change_callbacks, src, PROC_REF(turf_changed))
 
 /// The parent tile has changed (post_change_callbacks): this search is stale and goes.
 /datum/search_object/proc/turf_changed(turf/new_turf)

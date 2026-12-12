@@ -61,9 +61,8 @@ CAPABILITIES(/datum/sense_sub/heat)
 		stricts = list()
 		for(var/level in levels)
 			stricts += FALSE
-	var/datum/sense_sub/heat/sub = new sub_type
+	var/datum/sense_sub/heat/sub = new sub_type(handler)
 	rel_set(sub, nameof(sub.owner), owner)
-	sub.handler = handler
 	sub.hysteresis = hysteresis
 	sub.keep_body = keep_body
 	sub.levels = levels.Copy()

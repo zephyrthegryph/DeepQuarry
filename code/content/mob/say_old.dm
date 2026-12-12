@@ -20,6 +20,7 @@
 /datum/prompt/text/chat_line/proc/set_action(action)
 	PROC_SLOT(action)
 	src.action = action
+	tracked_changed(src, nameof(action))
 
 /mob/proc/chat_line_entered(datum/act/request/A)
 	if(!A.answer)

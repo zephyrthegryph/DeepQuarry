@@ -65,6 +65,7 @@ CAPABILITIES(/datum/portrait_cache)
 	var/list/asked_as
 
 CAPABILITIES(/datum/portrait)
+	owns_many(nameof(waiters), /datum/portrait_waiter)
 	every(0.25 SECONDS, then(PROC_REF(poll_step)), when = nameof(polling))
 
 /datum/portrait/New()
@@ -112,6 +113,7 @@ CAPABILITIES(/datum/portrait)
 	var/steps = 0 as num
 
 CAPABILITIES(/datum/portrait_translation)
+	owns_many(nameof(waiters), /datum/portrait_waiter)
 	owns_one(nameof(flattener))
 	owns_one(nameof(frame))
 
@@ -127,7 +129,7 @@ CAPABILITIES(/datum/portrait_translation)
 	for(var/datum/portrait_waiter/waiter as anything in waiters)
 		if(waiter.asker_h == handle && waiter.callback == callback)
 			return
-	LAZYADD(waiters, new /datum/portrait_waiter(handle, callback))
+	rel_add(src, nameof(waiters), new /datum/portrait_waiter(handle, callback))
 
 /// One job step: opens the translation, then draws one layer of the appearance per step.
 /datum/portrait_translation/proc/translate_step(datum/act/timer/A)
@@ -144,8 +146,7 @@ CAPABILITIES(/datum/portrait_translation)
 /datum/portrait_translation/proc/translation_done(datum/act/timer/A)
 	var/datum/portrait_cache/cache = GLOB.portrait_cache
 	cache.set_translated(cache.translated + 1)
-	var/list/asked = waiters
-	waiters = null
+	var/list/asked = rel_take_all(src, nameof(waiters))
 	var/list/flat = frame.result
 	var/datum/portrait/P
 	if(!flat || flattener.unsupported)
@@ -240,14 +241,14 @@ CAPABILITIES(/datum/portrait_translation)
 	for(var/datum/portrait_waiter/waiter as anything in waiters)
 		if(waiter.asker_h == handle && waiter.callback == callback)
 			return
-	LAZYADD(waiters, new /datum/portrait_waiter(handle, callback))
+	rel_add(src, nameof(waiters), new /datum/portrait_waiter(handle, callback))
 
 /// A waiter entry from a translation, kept once per asker and proc.
 /datum/portrait/proc/add_waiter_entry(datum/portrait_waiter/waiter)
 	for(var/datum/portrait_waiter/known as anything in waiters)
 		if(known.asker_h == waiter.asker_h && known.callback == waiter.callback)
 			return
-	LAZYADD(waiters, waiter)
+	rel_add(src, nameof(waiters), waiter)
 
 /// One asker waiting for a picture: its handle (handle_of()) and its proc called with the picture (`callback`, a proc-ref slot field).
 /datum/portrait_waiter
@@ -303,8 +304,7 @@ CAPABILITIES(/datum/portrait_translation)
 	set_b64(icon2base64(picture))
 	for(var/path in pngs)
 		fdel(path)
-	var/list/called = waiters
-	waiters = null
+	var/list/called = rel_take_all(src, nameof(waiters))
 	for(var/datum/portrait_waiter/waiter as anything in called)
 		var/datum/asker = handle_get(waiter.asker_h)
 		if(asker && !QDELETED(asker))

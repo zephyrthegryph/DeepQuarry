@@ -121,6 +121,7 @@
 	PROC_SLOT(handler)
 	batch_yield_probe = owner ? list(owner) : null
 	batch_yield_handler = handler
+	tracked_changed(src, nameof(batch_yield_probe))
 
 /// Suspends a frame at a chunk boundary: while it is suspended no frame is active (rule 5 above).
 /datum/system/atoms/proc/batch_suspend(datum/materialize_batch/batch)

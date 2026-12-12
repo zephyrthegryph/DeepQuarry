@@ -55,11 +55,15 @@
 		return "[V.type]@[ref(V)]"
 	return "[value]"
 
-/// Every registered instance of every enumerable registry (registry_enumerations(),
-/// registry_types.dm).
+/// The enumerable registries' instance lists, for the DEF freeze: each a list (or assoc) of registered instances whose vars must not change
+/// after boot. The engine knows none; the library's registries answer (code/library/ownership/registry_types.dm).
+/datum/controller/global_vars/proc/registry_enumerations()
+	return list()
+
+/// Every registered instance of every enumerable registry (GLOB.registry_enumerations()).
 /proc/def_freeze_instances()
 	. = list()
-	for(var/list/instances as anything in registry_enumerations())
+	for(var/list/instances as anything in GLOB.registry_enumerations())
 		for(var/key in instances)
 			var/datum/D = isdatum(key) ? key : instances[key]
 			if(isdatum(D))

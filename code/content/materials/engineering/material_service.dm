@@ -304,11 +304,10 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = A.target
 	var/datum/notice/turf_change/event = A
-	var/list/post_change_callbacks = event.post_change_callbacks
 	unobserve(source, /datum/notice/turf_change, src)
 	rel_clear(src, nameof(watched_turf))
 	watches_dirty = TRUE
-	post_change_callbacks += list(list(src, PROC_REF(environment_changed)))
+	turf_change_then(event.post_change_callbacks, src, PROC_REF(environment_changed))
 
 /datum/material_service/proc/environment_changed(topology_changed = TRUE)
 	// Sleeping means the previous environment had no continuing effect. Do not

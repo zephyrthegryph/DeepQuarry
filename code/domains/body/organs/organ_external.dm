@@ -194,6 +194,7 @@
 // A limb in hand: what is stuck in it (or in the limbs attached to it) is pulled out first, one thing a use, in any stance, before it
 // can be bitten. A limb on the table: the old bench surgery, one tool per stage.
 CAPABILITIES(/obj/item/organ/external)
+	owns_many(nameof(robo_repairs), /datum/robo_repair_record)
 	setup(PROC_REF(external_setup))
 	variants(nameof(variant), PROC_REF(variant_table))
 	param(nameof(variant), schema_text())
@@ -712,10 +713,10 @@ CAPABILITIES(/obj/item/organ/external)
 			return 0
 	*/
 	user.setClickCooldown(user.get_attack_speed(tool))
-	ALAZYSET(robo_repairs, handle_of(user), new /datum/robo_repair_record(repair_amount, damage_type, damage_desc, damage_amount, tool_proc, tool_args, handle_of(user.loc)))
+	rel_add(src, nameof(robo_repairs), new /datum/robo_repair_record(repair_amount, damage_type, damage_desc, damage_amount, tool_proc, tool_args, handle_of(user.loc)), handle_of(user))
 	var/datum/op_result/R = perform_op(user, src, "robo_repair", tool, ORIGIN_SYSTEM)
 	if(R?.outcome == ACT_REFUSED)
-		LAZYREMOVE(robo_repairs, handle_of(user))
+		rel_remove(src, nameof(robo_repairs), robo_repairs?[handle_of(user)])
 		return FALSE
 	return TRUE
 
@@ -751,14 +752,13 @@ CAPABILITIES(/obj/item/organ/external)
 
 
 /obj/item/organ/external/proc/robo_repair_failed(datum/act/op/A)
-	LAZYREMOVE(robo_repairs, entity_handle_of(A.actor))
+	rel_remove(src, nameof(robo_repairs), robo_repairs?[entity_handle_of(A.actor)])
 	to_chat(A.actor, span_warning("You must stand still to do that."))
 
 /obj/item/organ/external/proc/robo_repair_done(datum/act/op/A)
 	var/mob/living/user = A.actor
 	var/obj/item/tool = A.held
-	var/datum/robo_repair_record/record = ALAZYACCESS(robo_repairs, handle_of(user))
-	LAZYREMOVE(robo_repairs, handle_of(user))
+	var/datum/robo_repair_record/record = rel_take(src, nameof(robo_repairs), key = handle_of(user))
 	if(!record)
 		return
 	var/repair_amount = record.repair_amount
