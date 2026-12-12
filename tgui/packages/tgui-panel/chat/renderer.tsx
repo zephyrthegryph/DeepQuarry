@@ -11,7 +11,7 @@ import { Tooltip } from 'tgui-core/components';
 import { EventEmitter } from 'tgui-core/events';
 import { classes } from 'tgui-core/react';
 import { store } from '../events/store';
-import { scrollTrackingAtom } from './atoms';
+import { currentPageAtom, scrollTrackingAtom } from './atoms';
 import { exportToDisk } from './chatExport';
 import {
   IMAGE_RETRY_DELAY,
@@ -272,6 +272,8 @@ class ChatRenderer {
   }
 
   onStateLoaded() {
+    // Fresh profiles have no stored settings to select a tab during migration.
+    this.page ??= store.get(currentPageAtom);
     this.loaded = true;
     this.tryFlushQueue();
   }

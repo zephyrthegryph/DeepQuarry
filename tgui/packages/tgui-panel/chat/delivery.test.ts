@@ -11,21 +11,21 @@ describe('chat message delivery', () => {
     // Before the chat is ready the message waits in the queue.
     chatMessage(
       JSON.stringify({
-        sequence: 1,
-        content: { type: 'info', html: '<span>queued hello</span>' },
+        sequence: 0,
+        content: { html: '<span class="notice">queued hello</span>' },
       }),
     );
     // No options handed over: with the chat settings gone (fonts, limits, highlights, timestamps), the renderer's own defaults carry it.
     const root = document.createElement('div');
     document.body.appendChild(root);
-    chatRenderer.changePage(mainPage);
+    // A new profile has no stored page to migrate and has not clicked a tab.
     chatRenderer.mount(root);
     chatRenderer.onStateLoaded();
     expect(root.textContent).toContain('queued hello');
     // Once ready it shows at once.
     chatMessage(
       JSON.stringify({
-        sequence: 2,
+        sequence: 1,
         content: { type: 'info', html: '<span>live hello</span>' },
       }),
     );
