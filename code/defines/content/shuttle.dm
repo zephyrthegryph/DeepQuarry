@@ -1,5 +1,6 @@
 // Opt-in RustyDream final approach for the mapped Merchant ferry.
 #define MERCHANT_FLIGHT_PARAMETER "merchant-flight"
+#define MERCHANT_GRID_PARAMETER "merchant-grid"
 #define MERCHANT_APPROACH_TIME (5 SECONDS)
 #define MERCHANT_APPROACH_DISTANCE 32
 

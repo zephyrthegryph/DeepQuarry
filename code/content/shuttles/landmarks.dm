@@ -89,7 +89,7 @@ CAPABILITIES(/obj/effect/shuttle_landmark)
 	if(shuttle.current_location() == src)
 		return FALSE
 	for(var/area/A in shuttle.shuttle_area)
-		var/list/translation = get_turf_translation(get_turf(shuttle.current_location()), get_turf(src), A.contents)
+		var/list/translation = get_turf_translation(shuttle.interior_origin(), get_turf(src), A.contents)
 		if(check_collision(landing_area(), list_values(translation)))
 			return FALSE
 	var/conn = GetConnectedZlevels(z)
@@ -103,7 +103,7 @@ CAPABILITIES(/obj/effect/shuttle_landmark)
 	if(shuttle.current_location() == src)
 		return // TOO LATE!
 	for(var/area/A in shuttle.shuttle_area)
-		var/list/translation = get_turf_translation(get_turf(shuttle.current_location()), get_turf(src), A.contents)
+		var/list/translation = get_turf_translation(shuttle.interior_origin(), get_turf(src), A.contents)
 		for(var/T in list_values(translation))
 			new /obj/effect/temporary_effect/shuttle_landing(T) // It'll delete itself when needed.
 	return

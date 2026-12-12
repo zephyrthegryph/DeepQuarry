@@ -75,7 +75,7 @@
 /// The air the flight to `destination` moves: the shuttle's own turfs and the ones it lands on, put back when the test ends.
 /datum/unit_test/docking_end_to_end/proc/declare_flight_air(datum/shuttle/S, obj/effect/shuttle_landmark/destination)
 	for(var/area/A in S.shuttle_area)
-		var/list/moved = get_turf_translation(get_turf(S.current_location()), get_turf(destination), A.contents)
+		var/list/moved = get_turf_translation(S.interior_origin(), get_turf(destination), A.contents)
 		for(var/turf/T as anything in moved)
 			atmos_test_snapshot_air(T)
 			atmos_test_snapshot_air(moved[T])
@@ -108,7 +108,8 @@
 /// Lets time pass until `S` has flown, arrived and finished docking at `destination` (or the limit passes). Returns the failure text, or null.
 /datum/unit_test/docking_end_to_end/proc/await_docked(datum/shuttle/autodock/S, obj/effect/shuttle_landmark/destination)
 	var/waited = 0
-	var/verify_approach = world.params[MERCHANT_FLIGHT_PARAMETER] == "1" && S.name == "Merchant" && S.current_location() != destination
+	var/resident = world.params[MERCHANT_GRID_PARAMETER] == "1"
+	var/verify_approach = (resident || world.params[MERCHANT_FLIGHT_PARAMETER] == "1") && S.name == "Merchant" && S.current_location() != destination
 	var/saw_motion = FALSE
 	while(waited < DOCK_E2E_FLIGHT_LIMIT)
 		wait_real(2 SECONDS)
@@ -116,11 +117,15 @@
 		if(verify_approach)
 			var/flight = load_ext("rustydream", "flight")
 			var/list/pose = call_ext(flight)("state", S)
-			if(pose)
+			if(pose && (!resident || S.moving_status == SHUTTLE_INTRANSIT))
 				if(S.moving_status != SHUTTLE_INTRANSIT || S.current_location() == destination || pose[10])
 					return "Merchant hull blocked or transferred before arrival"
 				if(pose[7] && abs(text2num(pose[1]) - destination.x) < MERCHANT_APPROACH_DISTANCE)
 					saw_motion = TRUE
+				if(resident)
+					var/turf/hatch = get_step(S.interior_origin(), NORTH)
+					if(get_step(hatch, NORTH))
+						return "Resident hatch still exposes a berth in flight"
 			else if(S.current_location() == destination && !saw_motion)
 				return "Merchant docked without a moving native hull"
 		if(S.current_location() != destination || S.moving_status != SHUTTLE_IDLE || S.process_state != IDLE_STATE)
@@ -200,7 +205,26 @@
 		if(start_failure)
 			return
 		// Leg 1 launches the moment the start port reports docked, while its doors may still be swinging open: a quick pilot.
-		for(var/leg in 1 to 2)
+		var/resident = world.params[MERCHANT_GRID_PARAMETER] == "1" && F.name == "Merchant"
+		var/list/local_cells = list()
+		var/list/machines = list()
+		var/turf/open/cabin = get_turf(console)
+		var/datum/gas_mixture/cabin_air
+		var/obj/item/card/id/passenger_id
+		if(resident)
+			for(var/area/A in F.shuttle_area)
+				for(var/turf/T in contents_of(A))
+					local_cells += T
+				for(var/obj/machinery/M in contents_of(A))
+					machines[M] = M.loc
+			TEST_ASSERT_EQUAL(length(local_cells), 548, "Merchant grid footprint")
+			TEST_ASSERT(console in machines, "The helm is onboard")
+			cabin_air = cabin.turf_air()
+			passenger_id = locate(/obj/item/card/id) in actor
+			TEST_ASSERT(passenger_id, "Actor has a carried ID")
+		var/legs = resident ? 4 : 2
+		for(var/leg in 1 to legs)
+			var/calls_before = GLOB.turf_move_calls
 			var/obj/effect/shuttle_landmark/destination = F.next_location()
 			declare_flight_air(F, destination)
 			var/datum/op_result/pressed = hc_ui(actor, console, "move")
@@ -210,6 +234,27 @@
 			if(failure)
 				return
 			check_docked(F, destination.name)
+			if(resident)
+				TEST_ASSERT_EQUAL(GLOB.turf_move_calls, calls_before, "No bulk turf changes during resident flight")
+				TEST_ASSERT_EQUAL(console.loc, cabin, "Console kept the same backing turf")
+				TEST_ASSERT_EQUAL(actor.loc, cabin, "Passenger kept the same backing turf")
+				TEST_ASSERT_EQUAL(passenger_id.loc, actor, "Passenger retained the same ID")
+				TEST_ASSERT_EQUAL(cabin.turf_air(), cabin_air, "Cabin retained its air handle")
+				for(var/turf/T as anything in local_cells)
+					TEST_ASSERT_EQUAL(locate(T.x, T.y, T.z), T, "A backing turf changed identity")
+				TEST_ASSERT(console.operable(), "Helm retained power")
+				for(var/obj/machinery/M as anything in machines)
+					TEST_ASSERT_EQUAL(M.loc, machines[M], "A fixture left its original turf")
+				var/turf/hatch = get_step(F.interior_origin(), NORTH)
+				var/turf/port = locate(destination.x, destination.y + 2, destination.z)
+				TEST_ASSERT_EQUAL(get_step(hatch, NORTH), port, "Ship hatch leads to this berth")
+				TEST_ASSERT_EQUAL(get_step(port, SOUTH), hatch, "Berth leads to ship hatch")
+				actor.forceMove(hatch)
+				actor.Move(get_step(hatch, NORTH), NORTH)
+				TEST_ASSERT_EQUAL(actor.loc, port, "Passenger stepped onto berth")
+				actor.Move(get_step(port, SOUTH), SOUTH)
+				TEST_ASSERT_EQUAL(actor.loc, hatch, "Passenger boarded via berth")
+				log_test("Merchant resident leg [leg] verified [length(local_cells)] backing turfs, [length(machines)] machines, console [REF(console)], cabin [REF(cabin)], passenger [REF(actor)], bulk changes [GLOB.turf_move_calls - calls_before]")
 			actor.forceMove(get_turf(console)) // the console flew with the shuttle; stay at it
 
 // ---- A passenger rides the arrivals shuttle to the station ----

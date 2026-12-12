@@ -98,11 +98,28 @@
 	landmark_offsite_tag = "merchant_offsite"
 	docking_controller_tag = "trade_shuttle"
 
-/// Both ends have independent map levels. Fly the final approach in the
-/// destination's frame while the closed ship remains at its source.
-/// No physical turf or passenger is moved until attempt_move revalidates.
+/// Trade Station owns the original mapped interior. A flight changes its exterior frame only.
+/datum/shuttle/autodock/ferry/merchant/interior_origin()
+	if(world.params[MERCHANT_GRID_PARAMETER] == "1")
+		return get_turf(landmark_offsite())
+	return ..()
+
+/// The home berth already contains this ship. Validate its own mapped origin instead of checking
+/// occupied hull cells against empty space. The native transaction still verifies ownership.
+/obj/effect/shuttle_landmark/southern_cross/merchant_offsite/is_valid(datum/shuttle/shuttle)
+	if(world.params[MERCHANT_GRID_PARAMETER] != "1" || !istype(shuttle, /datum/shuttle/autodock/ferry/merchant))
+		return ..()
+	return shuttle.current_location() != src && shuttle.interior_origin() == get_turf(src) && (get_area(src) in shuttle.shuttle_area)
+
+/datum/shuttle/autodock/ferry/merchant/create_warning_effect(obj/effect/shuttle_landmark/destination)
+	if(world.params[MERCHANT_GRID_PARAMETER] != "1")
+		return ..()
+	// A projection will not crush anything at the berth. Never create landing effects in the cabin.
+
+/// Both ends have independent map levels. Fly the final approach in the destination's frame.
 /datum/shuttle/autodock/ferry/merchant/short_jump_transfer(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
-	if(world.params[MERCHANT_FLIGHT_PARAMETER] != "1")
+	var/resident = world.params[MERCHANT_GRID_PARAMETER] == "1"
+	if(!resident && world.params[MERCHANT_FLIGHT_PARAMETER] != "1")
 		return ..()
 	if(!start_location || !destination || current_location() != start_location || destination != next_location())
 		abort_approach()
@@ -112,9 +129,19 @@
 	for(var/area/A in shuttle_area)
 		for(var/turf/T in contents_of(A))
 			hull += T
-	var/turf/anchor = get_turf(start_location)
+	var/turf/anchor = interior_origin()
 	var/dx = destination == landmark_station() ? MERCHANT_APPROACH_DISTANCE : -MERCHANT_APPROACH_DISTANCE
-	if(!call_ext(flight)("approach", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME))
+	if(resident)
+		// Only the two outer hatch cells touch the berth. The two inner doors are wholly onboard.
+		var/turf/west = get_step(anchor, NORTH)
+		var/turf/east = get_step(west, EAST)
+		if(!west || !east || !check_undocked() || !destination.is_valid(src) || !destination.docking_controller() || !shuttle_docking_controller)
+			abort_approach()
+			return
+		if(!call_ext(flight)("grid_approach", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME, list(west, NORTH, east, NORTH)))
+			abort_approach()
+			return
+	else if(!call_ext(flight)("approach", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME))
 		abort_approach()
 		return
 	var/list/proxies = list()
@@ -126,6 +153,8 @@
 		section_sprite.set_icon(T.icon)
 		section_sprite.set_icon_state(T.icon_state)
 		call_ext(flight)("proxy", src, section_sprite, T.x - anchor.x, T.y - anchor.y, T.z - anchor.z)
+		if(resident)
+			call_ext(flight)("rotate", section_sprite, TRUE)
 	create_warning_effect(destination)
 	log_world("Merchant flight approaching [destination.name] with [length(hull)] turfs, [length(proxies)] exterior sections")
 	after(src, MERCHANT_APPROACH_TIME, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
@@ -139,18 +168,52 @@
 	make_sounds(HYPERSPACE_END)
 
 /datum/shuttle/autodock/ferry/merchant/proc/complete_approach(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, list/proxies)
+	if(moving_status != SHUTTLE_INTRANSIT)
+		return
 	var/flight = load_ext("rustydream", "flight")
 	var/aligned = !QDELETED(destination) && call_ext(flight)("aligned", src, get_turf(destination), NORTH)
-	call_ext(flight)("unregister", src)
+	var/valid = aligned && !QDELETED(start_location) && current_location() == start_location && destination == next_location()
+	var/committed = FALSE
+	if(world.params[MERCHANT_GRID_PARAMETER] == "1")
+		committed = valid && attempt_move(destination)
+		if(!committed)
+			call_ext(flight)("grid_abort", src)
+	else
+		call_ext(flight)("unregister", src)
+		committed = valid && attempt_move(destination)
 	for(var/obj/effect/merchant_section/section_sprite as anything in proxies)
 		qdel(section_sprite)
-	if(!aligned || QDELETED(start_location) || current_location() != start_location || destination != next_location() || !attempt_move(destination))
+	if(!committed)
 		abort_approach()
 		return
 	set_moving_status(SHUTTLE_IDLE)
 	on_shuttle_arrival(start_location, destination)
 	make_sounds(HYPERSPACE_END)
 	log_world("Merchant flight completed at [destination.name]")
+
+/// There is no physical move on this route, even if a launch is forced. The native claim and
+/// edge transaction must succeed before publishing the DM location or starting a port handshake.
+/datum/shuttle/autodock/ferry/merchant/attempt_move(obj/effect/shuttle_landmark/destination, interim = FALSE)
+	if(world.params[MERCHANT_GRID_PARAMETER] != "1")
+		return ..()
+	var/obj/effect/shuttle_landmark/source = current_location()
+	if(interim || moving_status != SHUTTLE_INTRANSIT || !source || !destination || destination != next_location() || !check_undocked())
+		return FALSE
+	if(!destination.is_valid(src) || source.cannot_depart(src) || !destination.docking_controller() || !shuttle_docking_controller)
+		return FALSE
+	var/flight = load_ext("rustydream", "flight")
+	var/start = TICK_USAGE_REAL
+	if(!call_ext(flight)("grid_dock", src, get_turf(destination), NORTH))
+		return FALSE
+	PUBLISH(src, observer_shuttle_pre_move, old_location = source, destination = destination)
+	source.shuttle_departed(src)
+	force_undock()
+	rel_set(src, nameof(current_location), destination)
+	set_location(destination == landmark_station() ? FERRY_LOCATION_STATION : FERRY_LOCATION_OFFSITE)
+	destination.shuttle_arrived(src)
+	PUBLISH(src, observer_shuttle_moved, old_location = source, destination = destination)
+	log_world("Merchant grid committed at [destination.name] in [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - start), 0.1)] ms")
+	return TRUE
 
 /// Only projected by RustyDream. Nullspace avoids a second physical hull.
 /obj/effect/merchant_section

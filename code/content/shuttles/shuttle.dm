@@ -319,6 +319,10 @@ ACTION(observer_shuttle_moved, old_location, destination, FIXED, notice = /datum
 /// A shuttle is about to move: from old_location to destination.
 ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /datum/notice/observer_shuttle_pre_move)
 
+/// Physical origin of the mapped interior. A resident grid keeps this origin through every docking.
+/datum/shuttle/proc/interior_origin() as /turf
+	return get_turf(current_location())
+
 // Move the shuttle to destination if possible.
 // Returns TRUE if we actually moved, otherwise FALSE.
 /datum/shuttle/proc/attempt_move(obj/effect/shuttle_landmark/destination, interim = FALSE) as num
