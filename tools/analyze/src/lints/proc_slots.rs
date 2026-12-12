@@ -65,7 +65,8 @@ pub fn declared_slots_in(sem: &crate::sem::Sem, text_of: &dyn Fn(&str) -> Option
                 let lines: Vec<&str> = text.lines().collect();
                 let mut i = v.location.line as usize; // the line after the definition (1-based line -> 0-based next)
                 let mut found: Vec<(usize, String)> = Vec::new();
-                while i < lines.len() && (lines[i].starts_with('\t') || lines[i].trim().is_empty()) {
+                // A signature over several lines closes with a `)` line of its own.
+                while i < lines.len() && (lines[i].starts_with('\t') || lines[i].trim().is_empty() || lines[i].starts_with(')')) {
                     let l = lines[i].trim();
                     if let Some(rest) = l.strip_prefix("PROC_SLOT(") {
                         let param = rest.trim_end_matches(')').trim();
@@ -261,7 +262,15 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                 // call of h whose arguments are the `with` list. The handler is not taken unseen, and h's slots are judged in the list.
                 let mut timer_handlers: HashSet<usize> = HashSet::new();
                 crate::sem::ast::walk_block(code, &mut |e, line| {
-                    let Some((tname, targs)) = crate::sem::ast::as_call(e) else { return };
+                    // `after(...)` or a negated `!after(...)` (its result tested): the call term with only unary follows.
+                    let call = match e {
+                        Expression::Base { term, follow } if follow.iter().all(|f| matches!(f.elem, Follow::Unary(_))) => match &term.elem {
+                            Term::Call(n, a) => Some((n.as_str(), &a[..])),
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    let Some((tname, targs)) = call else { return };
                     let Some(&(_, hpos, wpos, wname)) = TIMER_FORMS.iter().find(|(n, _, _, _)| *n == tname) else { return };
                     let Some(h) = targs.get(hpos) else { return };
                     let Some((hname, prefab)) = handler_prefab(h) else { return };

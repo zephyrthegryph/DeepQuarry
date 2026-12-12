@@ -14,7 +14,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 // from code/engine/actions/periodic_dispatch.dm
 /datum/work_item/every_dispatch/test_reset()
 	..()
-	pending = null
+	rel_clear(src, nameof(pending))
 	parked = TRUE
 
 

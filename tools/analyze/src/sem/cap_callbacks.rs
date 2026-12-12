@@ -54,6 +54,26 @@ fn local_types(b: &dreammaker::ast::Block, out: &mut BTreeMap<String, String>) {
     }
 }
 
+/// The name of every local a block declares, nested blocks included.
+fn local_names(b: &dreammaker::ast::Block, out: &mut BTreeSet<String>) {
+    for st in b.iter() {
+        match &st.elem {
+            Statement::Var(v) => {
+                out.insert(v.name.to_string());
+            }
+            Statement::Vars(vs) => {
+                for v in vs.iter() {
+                    out.insert(v.name.to_string());
+                }
+            }
+            _ => {}
+        }
+        for nb in super::ast::stmt_blocks(&st.elem) {
+            local_names(nb, out);
+        }
+    }
+}
+
 fn is_null(e: &Expression) -> bool {
     matches!(super::ast::strip_parens(e).as_term(), Some(Term::Null))
 }
@@ -100,6 +120,9 @@ pub fn callback_fields(sem: &Sem) -> CallbackFields {
                     }
                 }
                 local_types(code, &mut typed);
+                // Every local and parameter name, typed or not: `changed = TRUE` on a local is no store into the field.
+                let mut locals: BTreeSet<String> = v.parameters.iter().map(|p| p.name.to_string()).collect();
+                local_names(code, &mut locals);
                 typed.insert("src".to_string(), if path.is_empty() { "/".to_string() } else { path.clone() });
                 // A named argument (`f(build_time = x)`) is an AssignOp inside a call: not a store.
                 let mut named_args: std::collections::HashSet<*const Expression> = std::collections::HashSet::new();
@@ -137,7 +160,7 @@ pub fn callback_fields(sem: &Sem) -> CallbackFields {
                                 }
                                 None => {
                                     if let Term::Ident(n) = &term.elem {
-                                        if owner.is_some() {
+                                        if owner.is_some() && !locals.contains(n.as_str()) {
                                             assigned.insert(n.to_string());
                                         }
                                     }

@@ -30,3 +30,16 @@
 
 /proc/make_sub()
 	return new /datum/base/sub(1, 2)
+
+/datum/probe/proc/start_tested()
+	if(!after(src, 1 SECONDS, PROC_REF(step_on), with = list(1, PROC_REF(fire))))
+		return 0
+	return 1
+
+/datum/multiline/New(count,
+	handler
+)
+	PROC_SLOT(handler)
+
+/proc/make_multiline()
+	return new /datum/multiline(1, 2)
