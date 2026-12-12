@@ -7,6 +7,7 @@
 /// Browses files under the root one folder at a time and calls `on_chosen` on this client as
 /// (path) with the file picked. Nothing waits: each pick asks the next question.
 /client/proc/browse_files(root_type=BROWSE_ROOT_ALL_LOGS, on_chosen, max_iterations=10 as num, list/valid_extensions=list("txt","log","htm", "html", "gz", "json"))
+	PROC_SLOT(on_chosen)
 	// wow why was this ever a parameter
 	var/root = "data/logs/"
 	switch(root_type)
@@ -14,9 +15,10 @@
 			root = "data/logs/"
 		if(BROWSE_ROOT_CURRENT_LOGS)
 			root = GLOB.log_directory
-	browse_files_ask(list("root" = root, "path" = root, "left" = max_iterations, "extensions" = valid_extensions, "on_chosen" = on_chosen))
+	browse_files_ask(list("root" = root, "path" = root, "left" = max_iterations, "extensions" = valid_extensions), on_chosen)
 
-/client/proc/browse_files_ask(list/state)
+/client/proc/browse_files_ask(list/state, on_chosen)
+	PROC_SLOT(on_chosen)
 	if(state["left"] <= 0)
 		return
 	var/path = state["path"]
@@ -27,20 +29,34 @@
 	var/mob/answerer = mob
 	if(QDELETED(answerer))
 		return
-	open_request(src, /datum/prompt/choice/browse_files, PROC_REF(browse_files_chosen), answerer = answerer, choices = choices, state = state)
+	var/datum/prompt/choice/browse_files/ask = request_new(src, /datum/prompt/choice/browse_files)
+	ask?.set_on_chosen(on_chosen)
+	request_open(ask?.request_set(answerer = answerer, choices = choices, state = state), PROC_REF(browse_files_chosen))
 
-/// One folder level of browse_files(). `state` carries the walk (root, path, steps left, extensions, on_chosen).
+/// One folder level of browse_files(). `state` carries the walk (root, path, steps left, extensions); `on_chosen` is the client proc the
+/// file goes to (a proc-ref slot field: set_on_chosen() fills it).
 /datum/prompt/choice/browse_files
 	title = "Download"
 	question = "Choose a file to access:"
 	timeout = 0
 	var/list/state
+	var/on_chosen
+
+/datum/prompt/choice/browse_files/proc/set_on_chosen(on_chosen)
+	PROC_SLOT(on_chosen)
+	src.on_chosen = on_chosen
 
 /// "Download every file in this folder?"; a no goes back to the folder.
 /datum/prompt/yes_no/browse_files_folder
 	title = "Confirmation"
 	timeout = 0
 	var/list/state
+	/// The walk's browse_files() on_chosen, for going back to the folder (a proc-ref slot field: set_on_chosen() fills it).
+	var/on_chosen
+
+/datum/prompt/yes_no/browse_files_folder/proc/set_on_chosen(on_chosen)
+	PROC_SLOT(on_chosen)
+	src.on_chosen = on_chosen
 
 /datum/prompt/yes_no/browse_files_folder/prepare(datum/act/A)
 	..()
@@ -58,18 +74,20 @@
 	switch(choice)
 		if("/")
 			state["path"] = state["root"]
-			browse_files_ask(state)
+			browse_files_ask(state, ask.on_chosen)
 			return
 		if("Download Folder")
 			var/mob/answerer = mob
 			if(QDELETED(answerer))
 				return
-			open_request(src, /datum/prompt/yes_no/browse_files_folder, PROC_REF(browse_files_folder_confirmed), answerer = answerer, state = state)
+			var/datum/prompt/yes_no/browse_files_folder/confirm = request_new(src, /datum/prompt/yes_no/browse_files_folder)
+			confirm?.set_on_chosen(ask.on_chosen)
+			request_open(confirm?.request_set(answerer = answerer, state = state), PROC_REF(browse_files_folder_confirmed))
 			return
 	path += choice
 	if(copytext_char(path, -1) == "/") //chose a directory: go into it
 		state["path"] = path
-		browse_files_ask(state)
+		browse_files_ask(state, ask.on_chosen)
 		return
 	var/extensions
 	for(var/i in state["extensions"])
@@ -80,7 +98,7 @@
 	if( !fexists(path) || !(valid_ext.Find(path)) )
 		to_chat(src, span_red("Error: browse_files(): File not found/Invalid file([path])."))
 		return
-	call_named(src, state["on_chosen"], path)
+	PLANNED_CALL(src, ask.on_chosen)(path)
 
 /client/proc/browse_files_folder_confirmed(datum/act/request/A)
 	if(!A.answer)
@@ -88,7 +106,7 @@
 	var/datum/prompt/yes_no/browse_files_folder/ask = A.answer
 	var/list/state = ask.state.Copy()
 	if(!ask.value)
-		browse_files_ask(state)
+		browse_files_ask(state, ask.on_chosen)
 		return
 	for(var/file in flist(state["path"]))
 		src << ftp(state["path"] + file)

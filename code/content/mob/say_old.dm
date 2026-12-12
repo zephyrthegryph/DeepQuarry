@@ -3,16 +3,23 @@
 /// Asks for a chat line and hands it to `action` (a proc on the mob taking the message).
 /// `typing` shows the typing indicator while the window is open.
 /mob/proc/ask_chat_line(message, title, action, multiline = FALSE, typing = TRUE)
+	PROC_SLOT(action)
 	if(typing)
 		client?.start_thinking()
 		client?.start_typing()
-	open_request(src, /datum/prompt/text/chat_line, PROC_REF(chat_line_entered), answerer = src, title = title, question = message, multiline = multiline, action = action)
+	var/datum/prompt/text/chat_line/line = request_new(src, /datum/prompt/text/chat_line)
+	line?.set_action(action)
+	request_open(line?.request_set(answerer = src, title = title, question = message, multiline = multiline), PROC_REF(chat_line_entered))
 
-/// An old-style chat line; `action` is the mob proc the line is handed to.
+/// An old-style chat line; `action` is the mob proc the line is handed to (a proc-ref slot field: set_action() fills it).
 /datum/prompt/text/chat_line
 	encode = FALSE
 	timeout = 0
 	var/action
+
+/datum/prompt/text/chat_line/proc/set_action(action)
+	PROC_SLOT(action)
+	src.action = action
 
 /mob/proc/chat_line_entered(datum/act/request/A)
 	if(!A.answer)
@@ -22,7 +29,7 @@
 	var/datum/prompt/text/chat_line/prompt = A.answer
 	client?.stop_thinking()
 	if(A.answer.value)
-		call_named(src, prompt.action, A.answer.value)
+		PLANNED_CALL(src, prompt.action)(A.answer.value)
 
 /mob/proc/me_verb_subtle_custom_old()
 

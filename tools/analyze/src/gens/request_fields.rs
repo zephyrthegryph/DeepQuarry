@@ -11,7 +11,8 @@
 //! text|null`), so a call's arguments are judged against the field's type where they are written (the typed-locations census trusts a
 //! parameter whose every argument it proved: `field_census.rs`, `ParamTrust`), and each body statement is a plain store. A field a relation
 //! declares (`ref_one()`, `owns_one()`) is written through `rel_set()`. The engine's own fields (`owner`, `handler`, `valid`, `outcome`,
-//! `opened_at`, `answerer_expected`, `kept_by_op`) are not parameters: `request_open()` sets them, `valid` from its own argument. A field list
+//! `opened_at`, `answerer_expected`, `kept_by_op`) are not parameters: `request_open()` sets them, `valid` from its own argument. Nor is a
+//! proc-ref slot field (`lints::proc_slots::slot_fields`): the request type's slot proc fills it. A field list
 //! made at run time (an op's `asks()` step, an ask sequence) is written by name through `request_set_by_name()` (`requests.dm`), whose
 //! `set_var_by_name()` is the by-name boundary.
 
@@ -46,6 +47,9 @@ impl Generator for RequestFields {
             return;
         };
         let test_types = crate::sem::gen::test_only_types(cx.tree);
+        // A proc-ref slot field (`lints::proc_slots::slot_fields`, `/datum/prompt/text/chat_line.action`) is filled only by its slot proc: it is
+        // no request_set() parameter, which would write it unproven.
+        let slot_fields = crate::lints::proc_slots::slot_fields(cx.tree, &sem);
         // type -> its own fields (name, parameter declaration, relation), sorted by name.
         let mut own: BTreeMap<String, Vec<(String, Option<String>, bool)>> = BTreeMap::new();
         // var name -> the request types whose CAPABILITIES declare it a relation (`ref_one()`, `owns_one()`).
@@ -60,6 +64,9 @@ impl Generator for RequestFields {
                 let Some(decl) = &v.declaration else { continue };
                 let flags = &decl.var_type.flags;
                 if flags.is_const() || flags.is_static() || decl.location.is_builtins() || ENGINE.contains(&name.as_str()) {
+                    continue;
+                }
+                if slot_fields.iter().any(|(o, f, _)| f == name.as_str() && (path == *o || sem.is_subtype(&path, o))) {
                     continue;
                 }
                 if let Some(f) = sem.file_of(decl.location) {
