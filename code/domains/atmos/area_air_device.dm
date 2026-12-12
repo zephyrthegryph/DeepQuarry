@@ -9,17 +9,17 @@
 //     listener. The tracked var `frequency_var`'s setter is the one place the frequency changes; the capability retunes after it.
 //   - its commands: a table of packet keys and the holder procs they run, in the order they apply. A command runs when its key carries a value;
 //     the handler is x(value, key). "init" (the name the alarm gives) and "status" (report now) are the capability's own.
-//   - its status: the common fields (area, tag, device, power) and the holder's own (`status`, a proc returning a list), kept by the area
+//   - its status: the common fields (area, tag, device, power) and the holder's own (`status_proc`, a proc returning a list), kept by the area
 //     for the alarms' windows and posted to them, 0.2 seconds after a command.
 //
-//   area_air_device(AREA_AIR_VENT, commands = list("power" = PROC_REF(cmd_power), "direction" = PROC_REF(cmd_direction)), status = PROC_REF(status_fields))
+//   area_air_device(AREA_AIR_VENT, commands = list("power" = PROC_REF(cmd_power), "direction" = PROC_REF(cmd_direction)), status_proc = PROC_REF(status_fields))
 //
 // The holder routes its radio to the capability: receive_signal() is area_air_receive(src, signal). Its multitool settings go through the same setters.
 
 /// How far the first status report of a map-loaded device is spread.
 #define AREA_AIR_REPORT_SPREAD (8 SECONDS)
 
-CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area_air_device, key = NONE, kind = null, commands = null, status = null, tag_var = "id_tag", frequency_var = "frequency")
+CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area_air_device, key = NONE, kind = null, commands = null, status_proc = null, tag_var = "id_tag", frequency_var = "frequency")
 
 /datum/capability/lib/area_air_device
 	holder_hooks = HOLDER_HOOK_INIT | HOLDER_HOOK_DESTROY
@@ -136,9 +136,9 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 		return
 	area_air_status_soon(holder)
 
-/// The device's status fields: its `status` proc's answer, or none.
+/// The device's status fields: its `status_proc`'s answer, or none.
 /datum/capability/lib/area_air_device/proc/status_fields(obj/holder)
-	return status ? holder_call(holder, status) : list() // `status`: a callback field
+	return status_proc ? holder_call(holder, status_proc) : list() // `status_proc`: a callback field
 
 /// The device reports its status in 0.2 seconds (a burst of commands answers once); `spread`: at a random moment within AREA_AIR_REPORT_SPREAD.
 /proc/area_air_status_soon(obj/holder, spread = FALSE as num)

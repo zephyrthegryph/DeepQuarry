@@ -33,7 +33,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	on_change(nameof(use_power), ANY, then(TYPE_PROC_REF(/obj/machinery/atmospherics, pipe_port_resync)))
 	setup(PROC_REF(prepare_scrubber_renderer))
 	configure(uses_power(idle = 150))
-	area_air_device(AREA_AIR_SCRUBBER, status = PROC_REF(status_fields), commands = list(
+	area_air_device(AREA_AIR_SCRUBBER, status_proc = PROC_REF(status_fields), commands = list(
 		"power" = PROC_REF(cmd_power),
 		"power_toggle" = PROC_REF(cmd_power_toggle),
 		"panic_siphon" = PROC_REF(cmd_panic),

@@ -46,7 +46,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump)
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_NONE))
 	setup(PROC_REF(prepare_vent_renderer))
 	configure(uses_power(idle = 150))
-	area_air_device(AREA_AIR_VENT, status = PROC_REF(status_fields), commands = list(
+	area_air_device(AREA_AIR_VENT, status_proc = PROC_REF(status_fields), commands = list(
 		"purge" = PROC_REF(cmd_purge),
 		"stabalize" = PROC_REF(cmd_stabilize),
 		"power" = PROC_REF(cmd_power),
