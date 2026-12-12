@@ -28,12 +28,12 @@
 	usage_flags = PROGRAM_ALL
 
 // This is the primary game loop, which handles the logic of being defeated or winning.
-/// Checks for a win or loss half a second from now, then runs `next` (a proc on src): at
+/// Checks for a win or loss half a second from now, then (`enemy_turn`) runs the enemy's turn: at
 /// once, or a second later when the game just ended.
-/datum/computer_file/program/game/proc/game_check(next)
-	after(src, 0.5 SECONDS, PROC_REF(game_evaluate), with = list(next))
+/datum/computer_file/program/game/proc/game_check(enemy_turn = FALSE as num)
+	after(src, 0.5 SECONDS, PROC_REF(game_evaluate), with = list(enemy_turn))
 
-/datum/computer_file/program/game/proc/game_evaluate(next)
+/datum/computer_file/program/game/proc/game_evaluate(enemy_turn)
 	var/ended = TRUE
 	if(boss_hp <= 0)
 		set_heads_up("You have crushed [boss_name]! Rejoice!")
@@ -48,15 +48,15 @@
 		set_program_icon_state("arcade_off")
 	else
 		ended = FALSE
-	if(next)
+	if(enemy_turn)
 		if(ended)
-			after(src, 1 SECOND, next)
+			after(src, 1 SECOND, PROC_REF(enemy_check))
 		else
-			call_named(src, next)
+			enemy_check()
 
 /// A player move resolves a second later: the game check, then the enemy's turn.
 /datum/computer_file/program/game/proc/resolve_player_turn()
-	game_check(PROC_REF(enemy_check))
+	game_check(enemy_turn = TRUE)
 
 // This handles the boss "AI".
 /datum/computer_file/program/game/proc/enemy_check(mob/user)

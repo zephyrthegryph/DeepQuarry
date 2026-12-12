@@ -421,9 +421,16 @@ CAPABILITIES(/datum/io_lane)
 	if(captured)
 		call_args += captured
 	try
-		deferred_guarded_call(E, J.on_done, call_args)
+		// The callback came in as a request's variadic argument, so its name is read at run time: it runs through the guard.
+		deferred_guarded_call(null, GLOBAL_PROC_REF(io_callback_fire), list(E, J.on_done, call_args))
 	catch(var/exception/e)
 		report_caught_exception(e, "io [K.name] callback [J.on_done] on [E]")
+
+/// An IO job's callback on its owner `E` (a PROC_REF name) or a global proc (a GLOBAL_PROC_REF path), through the named-call guard.
+/proc/io_callback_fire(datum/E, on_done, list/call_args)
+	if(istext(on_done))
+		return call_named_list(E, on_done, call_args)
+	return call_global_named(on_done, call_args)
 
 /// Per backend: started, completed, errors, dropped, pending, queued and latency.
 /proc/io_diagnostics()

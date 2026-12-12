@@ -207,10 +207,11 @@
 /// name). The slot owns the timer: firing, cancelling and deletion end it.
 /// `path` and anything after it are handed to `proc_ref` when it fires.
 /mob/living/proc/body_effect_after(datum/body_effect/def, name, delay, proc_ref, path, ...)
+	PROC_SLOT(proc_ref)
 	var/list/arguments = args.Copy(5)
 	if(def.world_clock)
-		return after_slot(arglist(list(null, body_effect_slot(def, name), delay, GLOBAL_PROC_REF(body_effect_world_timer), src, proc_ref) + arguments))
-	return after_slot(arglist(list(src, body_effect_slot(def, name), delay, proc_ref) + arguments))
+		return !!rx_after(null, delay, GLOBAL_PROC_REF(body_effect_world_timer), body_effect_slot(def, name), CLOCK_OWN, list(src, proc_ref, arguments), FALSE)
+	return !!rx_after(src, delay, proc_ref, body_effect_slot(def, name), CLOCK_OWN, arguments, FALSE)
 
 /mob/living/proc/body_effect_cancel(datum/body_effect/def, name)
 	cancel_after(def.world_clock ? null : src, body_effect_slot(def, name))
@@ -230,10 +231,11 @@
 	return name
 
 /// A world-clock body effect timer firing (weak: dropped if the mob is gone).
-/proc/body_effect_world_timer(mob/living/L, proc_ref, ...)
+/// A world-clock body effect timer: proc_ref is body_effect_after()'s proc-ref slot, carried in the timer row.
+/proc/body_effect_world_timer(mob/living/L, proc_ref, list/arguments)
 	if(QDELETED(L))
 		return
-	call_named_list(L, proc_ref, args.Copy(3))
+	PLANNED_CALL(L, proc_ref)(arglist(arguments))
 
 /// The names of the timed stacks of body effect `path`, oldest first (null when none). Each names a `body_effect` timer slot (body_effect_after());
 /// the slot owns the timer. The table is the lazy state field body_effect_timers: body effect type -> list of names.

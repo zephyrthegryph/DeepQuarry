@@ -131,9 +131,7 @@
 	Kernel.sleep_offline_after_initializations = FALSE
 	SSticker.request_immediate_start(TRUE)
 	CONFIG_SET(number/round_end_countdown, 0)
-	var/after_start
 	test_shard_init()
-	after_start = GLOBAL_PROC_REF(start_unit_tests)
 	var/start_delay = 10 SECONDS
 	// The full suite keeps upstream's 10 s round-start settle so CI and local full runs see the same world. A focused run starts at once:
 	// the "1 s" settle really cost 7-9 s, because a timer waits for the first post-init kernel ticks (1 November, the batch train's worlds),
@@ -141,7 +139,7 @@
 	if(unit_test_is_focused_run())
 		start_delay = 0
 		log_world("Unit tests: no round-start settle ([unit_test_is_boot_only_run() ? "boot-only" : "focused"] run).")
-	SSticker.OnRoundstart(null, after_start, delay = start_delay)
+	SSticker.OnRoundstart(null, GLOBAL_PROC_REF(start_unit_tests), delay = start_delay)
 
 /world/proc/FinishTestRun()
 	var/list/fail_reasons

@@ -16,6 +16,7 @@ GLOBAL_VAR_INIT(rx_timer_seq, 0)
  * `key`: names the timer; a pending timer of the same key on the same owner is replaced.
  */
 /proc/rx_after(datum/owner, delay, handler, key, clock = CLOCK_OWN, list/handler_args, keeps_dead = FALSE as num)
+	PROC_SLOT(handler)
 	if(!isnull(owner) && !isdatum(owner))
 		// DM does not check a typed parameter at runtime: a call written after(delay, handler, ...) lands its delay here as the owner.
 		stack_trace("after(): the owner must be a datum or null, got [owner] ([handler]); arguments are after(owner, delay, handler, ...)")
@@ -103,10 +104,13 @@ GLOBAL_VAR_INIT(rx_timer_seq, 0)
 	var/census_start = GLOB.census_on ? TICK_USAGE_REAL : null
 	GLOB.km_attr_a = holder.type // attribution: the handler this keyed timer carries, not this dispatcher
 	GLOB.km_attr_b = handler
+	// handler is rx_after()'s proc-ref slot, carried in the timer row (the slot of after() and its wrappers).
+	if(!handler_args)
+		handler_args = list()
 	if(deferred_proc_is_global(handler))
-		call(handler)(arglist(handler_args || list()))
+		PLANNED_CALL_GLOBAL(handler)(arglist(handler_args))
 	else
-		call_named_list(holder, handler, handler_args || list())
+		PLANNED_CALL(holder, handler)(arglist(handler_args))
 	if(!isnull(census_start))
 		census_timer_note(holder, handler, TICK_DELTA_TO_MS(TICK_USAGE_REAL - census_start))
 
@@ -127,10 +131,12 @@ GLOBAL_VAR_INIT(rx_timer_seq, 0)
  * Returns the timer id (never store it in a var; use a key).
  */
 /proc/after(datum/owner, delay, handler, key = null, clock = CLOCK_OWN, list/with = null, keeps_dead = FALSE as num)
+	PROC_SLOT(handler)
 	return rx_after(owner, delay, handler, key, clock, with, keeps_dead)
 
 /// after() with the default (drop on a deleted datum argument) spelled out; kept for callers that name it.
 /proc/after_if_alive(datum/owner, delay, handler, list/with = null)
+	PROC_SLOT(handler)
 	return timer_schedule_list(owner, delay, handler, with, nulls_for_gone = FALSE)
 
 /// Deciseconds left on the pending timer of `key` on `owner` (on the clock it was armed on), or 0 when none is.
@@ -146,8 +152,9 @@ GLOBAL_VAR_INIT(rx_timer_seq, 0)
 /// after(), unless the same call (owner, handler, `with`) is already pending: then nothing, and the pending timer's id is returned. Keyed by the call itself, not
 /// by a name: for work that many triggers ask for and one run answers (coalesce()). `handler` is a PROC_REF on the owner or a TYPE_PROC_REF.
 /proc/after_unique(datum/owner, delay, handler, list/with = null)
+	PROC_SLOT(handler)
 	var/datum/holder = owner || timer_global_owner()
-	return time_scheduler().after_unique(arglist(list(holder, delay, handler) + (with || list())))
+	return time_scheduler().after_unique(holder, delay, handler, with ? with.Copy() : null)
 
 /// TRUE while a call made by after_unique(owner, ..., handler, with) is pending.
 /proc/after_unique_pending(datum/owner, handler, list/with = null)

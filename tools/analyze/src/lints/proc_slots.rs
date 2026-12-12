@@ -258,9 +258,10 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                     }
                 }
                 crate::sem::ast::walk_block(code, &mut |e, line| {
-                    // A slot field (`/datum/callback.delegate`) is written only by the slot proc that fills it from its slot.
-                    if let Expression::AssignOp { lhs, .. } = e {
-                        let written = match &**lhs {
+                    // A slot field (`/datum/callback.delegate`) is written only by the slot proc that fills it from its slot. Clearing it (null)
+                    // keeps what it may hold: its default or what a slot was given.
+                    if let Expression::AssignOp { lhs, rhs, .. } = e {
+                        let written = if is_null(rhs) { None } else { match &**lhs {
                             Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
                                 Term::Ident(n) => fields.iter().find(|(o, f, by)| f == n.as_str() && *by != *pname && !path.is_empty() && (path == *o || sem.is_subtype(&path, o))).map(|(_, f, _)| f.clone()),
                                 _ => None,
@@ -283,7 +284,7 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                                 _ => None,
                             },
                             _ => None,
-                        };
+                        } };
                         if let Some(f) = written {
                             out.push((file.to_string(), line, format!("the proc-ref slot field {f} is written outside the slot proc that fills it")));
                         }
@@ -432,6 +433,8 @@ pub fn slot_fields(tree: &Tree, sem: &crate::sem::Sem) -> Vec<(String, String, S
                             _ => None,
                         },
                         Expression::Base { term, follow } if follow.len() == 1 => match (&term.elem, &follow[0].elem) {
+                            // `src.then = then` in the slot proc of the field's own type (a parameter that shadows the var).
+                            (Term::Ident(x), Follow::Field(_, f)) if x.as_str() == "src" => (!owner.is_empty() && t.get_value(f).is_some()).then(|| (owner.clone(), f.to_string())),
                             (Term::Ident(x), Follow::Field(_, f)) => locals
                                 .iter()
                                 .find(|(n, _)| n == x.as_str())

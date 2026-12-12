@@ -264,7 +264,7 @@
 					subject.visible_message(span_danger("\The [subject] begins to vibrate violently!"), chat_type = MESSAGE_TYPE_WARNING)
 				if(row.sfx)
 					xform_play_sfx(subject, row.sfx, row.sfx_volume)
-				after(subject, row.delay, row.handler, with = list(subject))
+				after(subject, row.delay, GLOBAL_PROC_REF(xform_later_fire), with = list(subject, row.handler))
 			if(XFORM_FX_AREA)
 				for(var/mob/living/L in range(row.range, subject))
 					for(var/effect_path in row.body_effects)
@@ -414,6 +414,13 @@
 			D.Falter()
 
 /// Plays a sound at `volume_mult` times its usual volume (null: the usual volume).
+/// An XFORM_FX_LATER effect's delay is over: its handler (a GLOBAL_PROC_REF carried as a sets_off() part argument, so read at
+/// run time and called through the guard) runs on the subject.
+/proc/xform_later_fire(atom/subject, handler)
+	if(QDELETED(subject))
+		return
+	call_global_named(handler, list(subject))
+
 /proc/xform_play_sfx(atom/subject, sfx, volume_mult = null)
 	play_sfx(subject, sfx, isnull(volume_mult) ? 1 : volume_mult)
 

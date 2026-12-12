@@ -722,7 +722,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 	log_game("[key_name(creator, creator.client)] just made a new area called [newA.name]")
 	set_charges(charges - (5))
 
-	after(src, 0.5 SECONDS, "interact")
+	after(src, 0.5 SECONDS, PROC_REF(interact))
 	return
 
 /proc/move_turfs_to_area(list/turf/turfs, area/A)

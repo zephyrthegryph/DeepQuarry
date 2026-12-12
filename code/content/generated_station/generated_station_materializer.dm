@@ -285,6 +285,7 @@ CAPABILITIES(/datum/generated_station_materializer)
 /// a time and resume by cursor, so the live game keeps its ticks and nothing sleeps. once it ends,
 /// after(owner, 0, then, with = with + the materialization (or null when it failed)) runs.
 /datum/generated_station_materializer/proc/materialize_async(datum/generated_station_spec/new_spec, new_z, origin_x = 1, origin_y = 1, datum/flight_plan/flight_plan = null, fast_mode = FALSE, then = null, datum/owner = null, list/with = null)
+	PROC_SLOT(then)
 	var/datum/generated_station_materialization_job/job = new(src, flight_plan, fast_mode)
 	job.execute_async(new_spec, new_z, origin_x, origin_y, then, owner, with)
 

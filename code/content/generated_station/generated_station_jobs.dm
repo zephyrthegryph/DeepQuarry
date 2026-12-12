@@ -29,6 +29,7 @@
 	var/phase_index = 1 as num
 	var/phase_cursor
 	/// materialize_async(): at the end, after(then_owner, 0, then, with = then_with + the materialization (or null)) runs; the caller made it.
+	/// A proc-ref slot field (execute_async()'s slot).
 	var/then
 	var/datum/then_owner
 	var/list/then_with
@@ -87,6 +88,7 @@ CAPABILITIES(/datum/generated_station_materialization_job)
 
 /// Materializes as lane work; then, owner and with are run with the materialization (or null) as after() does.
 /datum/generated_station_materialization_job/proc/execute_async(datum/generated_station_spec/spec, z_level, origin_x, origin_y, new_then, datum/new_then_owner, list/new_then_with)
+	PROC_SLOT(new_then)
 	now = FALSE
 	then = new_then
 	if(new_then_owner)
@@ -147,12 +149,10 @@ CAPABILITIES(/datum/generated_station_materialization_job)
 /datum/generated_station_materialization_job/proc/finish_async()
 	var/datum/generated_station_materialization/result = end_run()
 	materializer().record_job_telemetry(src)
-	var/callback = then
-	var/datum/callback_owner = then_owner
-	var/list/callback_with = then_with
+	// `then` is execute_async()'s proc-ref slot field. The continuation is armed before the job is spent (it runs on a later tick either way).
+	if(then)
+		after(then_owner, 0, then, with = (then_with || list()) + list(result))
 	spent(src)
-	if(callback)
-		after(callback_owner, 0, callback, with = (callback_with || list()) + list(result))
 
 #undef GENERATED_STATION_TICK_BUDGET_NORMAL
 #undef GENERATED_STATION_TICK_BUDGET_FAST

@@ -138,6 +138,7 @@ CAPABILITIES(/datum/map_template)
 
 /// A load of this template, owned by it until the load is over (a sync load removes it itself; a job's finished() does).
 /datum/map_template/proc/new_load(mode, centered, turf/at = null, then = null, datum/owner = null, list/with = null) as /datum/map_load
+	PROC_SLOT(then)
 	var/datum/map_load/M = new(src, mode, centered, at, then, owner, with)
 	rel_add(src, nameof(loads), M)
 	return M
@@ -152,6 +153,7 @@ CAPABILITIES(/datum/map_template)
 
 /// load_new_z() as a job: once it has loaded, after(owner, 0, then, with = with + new z (or FALSE)) runs.
 /datum/map_template/proc/load_new_z_async(centered = FALSE, then = null, datum/owner = null, list/with = null)
+	PROC_SLOT(then)
 	var/datum/map_load/M = new_load(MAP_LOAD_NEW_Z, centered, null, then, owner, with)
 	return M.submit()
 
@@ -166,6 +168,7 @@ CAPABILITIES(/datum/map_template)
 
 /// load() as a job: once the template has loaded, after(owner, 0, then, with = with + TRUE or FALSE) runs.
 /datum/map_template/proc/load_async(turf/T, centered = FALSE, then = null, datum/owner = null, list/with = null)
+	PROC_SLOT(then)
 	if(!T)
 		if(then)
 			after(owner, 0, then, with = (with || list()) + list(FALSE))

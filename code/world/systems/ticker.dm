@@ -52,6 +52,7 @@ SYSTEM_DEF(ticker)
 	var/roundend_check_paused = FALSE as num
 
 	var/round_start_time = 0 as num
+	/// The /datum/round_start_call rows OnRoundstart() queued before the round began.
 	var/list/round_start_events
 	var/end_state = "undefined" as text
 
@@ -210,7 +211,7 @@ SYSTEM_DEF(ticker)
 	equip_characters()
 
 	setup_stage("round start events")
-	for(var/list/row as anything in round_start_events)
+	for(var/datum/round_start_call/row as anything in round_start_events)
 		round_start_fire(row)
 	LAZYCLEARLIST(round_start_events)
 
@@ -294,17 +295,39 @@ SYSTEM_DEF(ticker)
 /// Runs `handler` at the start of the round, as after(owner, delay, handler, with = with) does from then on: a PROC_REF on `owner`, or a
 /// GLOBAL_PROC_REF (owner null) called with `with`. Already started: it is scheduled at once.
 /datum/system/ticker/proc/OnRoundstart(datum/owner, handler, list/with = null, delay = 0 as num)
-	var/list/row = list("owner" = owner, "handler" = handler, "with" = with, "delay" = delay)
+	PROC_SLOT(handler)
+	var/datum/round_start_call/row = new(owner, handler, with, delay)
 	if(!HasRoundStarted())
-		LAZYADD(round_start_events, list(row))
+		LAZYADD(round_start_events, row)
 	else
 		round_start_fire(row)
 
-/datum/system/ticker/proc/round_start_fire(list/row)
-	var/datum/owner = row["owner"]
-	if(owner && QDELETED(owner))
+/datum/system/ticker/proc/round_start_fire(datum/round_start_call/row)
+	var/datum/owner = row.owner
+	if(row.owned && !owner)
 		return
-	after(owner, row["delay"], row["handler"], with = row["with"])
+	after(owner, row.delay, row.handler, with = row.with)
+
+/// One OnRoundstart() call waiting for the round to start. `handler` is a proc-ref slot field (New()'s slot).
+/datum/round_start_call
+	var/datum/owner
+	/// TRUE when the call was given an owner: a gone owner drops it.
+	var/owned = FALSE as num
+	var/handler
+	var/list/with
+	var/delay = 0 as num
+
+CAPABILITIES(/datum/round_start_call)
+	ref_one(nameof(owner))
+
+/datum/round_start_call/New(datum/owner, handler, list/with, delay)
+	PROC_SLOT(handler)
+	owned = !isnull(owner)
+	if(owner)
+		rel_set(src, nameof(owner), owner)
+	src.handler = handler
+	src.with = with
+	src.delay = delay
 
 // Formerly the first half of setup() - The part that chooses the game mode.
 // Returns 0 if failed to pick a mode, otherwise 1
