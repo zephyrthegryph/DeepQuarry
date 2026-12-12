@@ -109,7 +109,7 @@ CAPABILITIES(/obj/item/gun/projectile/smartgun)
 CAPABILITIES(/obj/item/projectile/bullet/smartgun)
 	configure(item_combat(embed_chance = 0))
 
-/obj/item/projectile/bullet/smartgun/launch_projectile(atom/target, target_zone, mob/user, params, angle_override, forced_spread)
+/obj/item/projectile/bullet/smartgun/launch_projectile(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread)
 	. = ..()
 	if(ismob(target))
 		Beam(get_turf(target), icon_state = "sniper_beam", time = 0.25 SECONDS, maxdistance = 15)
