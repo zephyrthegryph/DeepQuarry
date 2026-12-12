@@ -823,3 +823,39 @@ fn parts_that_disagree_with_their_rows_are_refused() {
     unsorted.keys.swap(0, 1);
     assert!(LinkSession::from_parts(unsorted).is_err(), "keys out of order");
 }
+
+#[test]
+fn borrowed_and_replayed_contributors_store_and_digest_identically() {
+    let mut world = World {
+        base: Base { types: (0..3).collect(), variables: (0..3).collect(), engine_strings: 2, fields: vec![1] },
+        units: vec![],
+    };
+    for name in 1..64 {
+        world.units.push(Unit { owner: name % 2, name, body: name, strings: vec![1, name, 1], helper: true, static_var: true });
+    }
+    let mut input = world.input();
+    let mut session = LinkSession::seeded(None);
+    session_step(&mut session, &input);
+    let expected = session.to_parts().unwrap();
+    for contributor in &mut input.contributors {
+        let mut inventory = LinkInventory::default();
+        contributor.source.rows(&mut inventory);
+        let reversed = Rows { inventory, sliced: contributor.source.row_slices().is_none() };
+        assert_eq!(rows_digest(contributor.source.as_ref()), rows_digest(&reversed));
+        contributor.source = Arc::new(reversed);
+    }
+    let mut other = LinkSession::seeded(None);
+    session_step(&mut other, &input);
+    assert_eq!(other.to_parts().unwrap(), expected);
+    let restored = LinkSession::from_parts(expected.clone()).unwrap();
+    assert_eq!(restored.to_parts().unwrap(), expected);
+    assert_eq!(restored.refs, session.refs);
+    assert_eq!(restored.indexes, session.indexes);
+    assert_eq!(restored.content, session.content);
+}
+
+#[test]
+fn an_idle_save_can_yield_even_with_an_empty_session() {
+    let session = LinkSession::seeded(None);
+    assert!(session.to_parts_until(&|| true).is_none());
+}

@@ -60,6 +60,19 @@ pub(super) fn same_source(new: &dyn ContributorSource, previous: &dyn Contributo
 /// session takes it as clean without diffing it. Equal rows give equal digests; the digest is compared only between
 /// processes of one compiler (the stored session is keyed by the compiler policy), so `Hash` of a key is a stable encoding.
 pub fn rows_digest(source: &dyn ContributorSource) -> u128 {
+    if let Some(rows) = source.row_slices() {
+        return digest(rows.entries.iter(), rows.spellings.iter().map(|(id, bytes)| (*id, bytes)), rows.slots.iter());
+    }
+    let mut rows = LinkInventory::default();
+    source.rows(&mut rows);
+    digest(rows.entry_iter(), rows.spelling_iter(), rows.slot_iter())
+}
+
+fn digest<'a, E: std::borrow::Borrow<Entry>>(
+    rows: impl Iterator<Item = E>,
+    names: impl Iterator<Item = (SymbolId, &'a Arc<[u8]>)>,
+    aliases: impl Iterator<Item = &'a SlotAlias>,
+) -> u128 {
     use std::hash::{Hash, Hasher};
     struct Feed<'a>(&'a mut xxhash_rust::xxh3::Xxh3);
     impl Hasher for Feed<'_> {
@@ -70,23 +83,28 @@ pub fn rows_digest(source: &dyn ContributorSource) -> u128 {
             unreachable!("only fed")
         }
     }
-    let mut rows = LinkInventory::default();
-    source.rows(&mut rows);
     let mut hash = xxhash_rust::xxh3::Xxh3::new();
     hash.update(b"dm-link-rows-v1\0");
     let mut content = Vec::new();
     let mut entries = 0u64;
-    for entry in rows.entry_iter() {
+    for row in rows {
+        let entry = row.borrow();
         entries += 1;
         entry.key.hash(&mut Feed(&mut hash));
-        content.clear();
-        entry.content.append_canonical(&mut content);
-        hash.update(&(content.len() as u64).to_le_bytes());
-        hash.update(&content);
+        let bytes = match entry.content.materialized_bytes() {
+            Some(bytes) => bytes.as_ref(),
+            None => {
+                content.clear();
+                entry.content.append_canonical(&mut content);
+                content.as_slice()
+            }
+        };
+        hash.update(&(bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
     }
     hash.update(&entries.to_le_bytes());
     let mut spellings = 0u64;
-    for (id, bytes) in rows.spelling_iter() {
+    for (id, bytes) in names {
         spellings += 1;
         hash.update(&id.bits().to_le_bytes());
         hash.update(&(bytes.len() as u64).to_le_bytes());
@@ -94,7 +112,7 @@ pub fn rows_digest(source: &dyn ContributorSource) -> u128 {
     }
     hash.update(&spellings.to_le_bytes());
     let mut slots = 0u64;
-    for slot in rows.slot_iter() {
+    for slot in aliases {
         slots += 1;
         for id in [slot.symbol, slot.owner, slot.name] {
             hash.update(&id.bits().to_le_bytes());
@@ -168,14 +186,26 @@ impl LinkSession {
     }
     /// `to_parts`, given up (`None`) as soon as `stop` answers true: a background writer stops when a request arrives.
     pub fn to_parts_until(&self, stop: &dyn Fn() -> bool) -> Option<SessionParts> {
-        let mut keys: Vec<Key> = self.indexes.keys().chain(self.refs.keys()).copied().collect();
+        if stop() {
+            return None;
+        }
+        let mut keys = Vec::with_capacity(self.indexes.len() + self.refs.len());
+        keys.extend(self.indexes.keys().chain(self.refs.keys()).copied());
         keys.sort_unstable();
         keys.dedup();
-        let position: FxHashMap<Key, u32> = keys.iter().enumerate().map(|(at, key)| (*key, at as u32)).collect();
+        if stop() {
+            return None;
+        }
+        // Borrow the sorted keys. A second copy of every full Key dominates the position map.
+        let position: FxHashMap<&Key, u32> = keys.iter().enumerate().map(|(at, key)| (key, at as u32)).collect();
         let mut parts = SessionParts {
             indexes: Vec::with_capacity(keys.len()),
             refs: Vec::with_capacity(keys.len()),
             content_lengths: Vec::with_capacity(keys.len()),
+            spelling_ids: Vec::with_capacity(self.spellings.len()),
+            spelling_refs: Vec::with_capacity(self.spellings.len()),
+            spelling_lengths: Vec::with_capacity(self.spellings.len()),
+            contributors: Vec::with_capacity(self.order.len()),
             ..SessionParts::default()
         };
         for (at, key) in keys.iter().enumerate() {
@@ -193,12 +223,15 @@ impl LinkSession {
                 None => parts.content_lengths.push(NONE),
             }
         }
-        let mut spellings: Vec<(SymbolId, (Arc<[u8]>, u32))> =
-            self.spellings.iter().map(|(id, (bytes, refs))| (*id, (Arc::clone(bytes), *refs))).collect();
-        spellings.sort_unstable_by_key(|(id, _)| *id);
-        let spelling_position: FxHashMap<SymbolId, u32> =
-            spellings.iter().enumerate().map(|(at, (id, _))| (*id, at as u32)).collect();
-        for (id, (bytes, refs)) in &spellings {
+        let mut spellings = Vec::with_capacity(self.spellings.len());
+        spellings.extend(self.spellings.iter());
+        spellings.sort_unstable_by_key(|(id, _)| **id);
+        let mut spelling_position = FxHashMap::with_capacity_and_hasher(spellings.len(), Default::default());
+        for (at, (id, (bytes, refs))) in spellings.into_iter().enumerate() {
+            if at % 4096 == 0 && stop() {
+                return None;
+            }
+            spelling_position.insert(*id, at as u32);
             parts.spelling_ids.push(*id);
             parts.spelling_refs.push(*refs);
             parts.spelling_lengths.push(u32::try_from(bytes.len()).ok()?);
@@ -212,7 +245,10 @@ impl LinkSession {
         parts.slot_targets = sorted(&self.slot_targets);
         for table in &self.tables {
             let mut rows = Vec::with_capacity(table.len());
-            for (key, index) in table.iter() {
+            for (at, (key, index)) in table.iter().enumerate() {
+                if at % 4096 == 0 && stop() {
+                    return None;
+                }
                 rows.push((*position.get(key)?, *index));
             }
             parts.tables.push(rows);
@@ -230,22 +266,36 @@ impl LinkSession {
                 return None;
             }
             let source = self.contributors.get(&contributor.id)?;
-            let mut inventory = LinkInventory::default();
-            source.rows(&mut inventory);
             let mut stored = StoredContributor {
                 id: Some(contributor.id),
                 digest: source.stored_digest(),
                 ..StoredContributor::default()
             };
-            for entry in inventory.entry_iter() {
-                stored.entries.push(*position.get(&entry.key)?);
+            if let Some(rows) = source.row_slices() {
+                // A restored source or a base section already owns its flat rows.
+                stored.entries.reserve_exact(rows.entries.len());
+                for entry in rows.entries {
+                    stored.entries.push(*position.get(&entry.key)?);
+                }
+                stored.spellings.reserve_exact(rows.spellings.len());
+                for (id, _) in rows.spellings {
+                    stored.spellings.push(*spelling_position.get(id)?);
+                }
+                stored.slots = rows.slots.iter().map(|slot| (slot.symbol, slot.owner, slot.name)).collect();
+            } else {
+                let mut inventory = LinkInventory::default();
+                source.rows(&mut inventory);
+                for entry in inventory.entry_iter() {
+                    stored.entries.push(*position.get(&entry.key)?);
+                }
+                for (id, _) in inventory.spelling_iter() {
+                    stored.spellings.push(*spelling_position.get(&id)?);
+                }
+                stored.slots = inventory.slot_iter().map(|slot| (slot.symbol, slot.owner, slot.name)).collect();
             }
-            for (id, _) in inventory.spelling_iter() {
-                stored.spellings.push(*spelling_position.get(&id)?);
-            }
-            stored.slots = inventory.slot_iter().map(|slot| (slot.symbol, slot.owner, slot.name)).collect();
             parts.contributors.push(stored);
         }
+        drop(position);
         parts.keys = keys;
         Some(parts)
     }
@@ -304,27 +354,41 @@ impl LinkSession {
         drop(parts.spelling_bytes);
         drop(parts.spelling_lengths);
         let mut session = Self::default();
-        let mut indexes = Vec::new();
-        let mut refs = Vec::new();
-        let mut content = Vec::new();
+        // Size all three maps by shard from the dense columns. No intermediate
+        // Vec<(Key, ...)> or rehashing of partially filled shards on restore.
+        let mut indexes = session.indexes.shards_mut();
+        let mut refs = session.refs.shards_mut();
+        let mut content = session.content.shards_mut();
+        let mut sizes = vec![(0usize, 0usize); indexes.len()];
         for (at, key) in parts.keys.iter().enumerate() {
+            let size = &mut sizes[crate::sharded::shard_of(key)];
+            size.0 += usize::from(parts.indexes[at] != NONE);
+            size.1 += usize::from(parts.refs[at] != NONE);
+        }
+        for (shard, (assigned, held)) in sizes.into_iter().enumerate() {
+            indexes[shard].reserve(assigned);
+            refs[shard].reserve(held);
+            content[shard].reserve(held);
+        }
+        for (at, key) in parts.keys.iter().enumerate() {
+            let shard = crate::sharded::shard_of(key);
             if parts.indexes[at] != NONE {
-                indexes.push((*key, parts.indexes[at]));
+                indexes[shard].insert(*key, parts.indexes[at]);
             }
             if parts.refs[at] == 0 {
                 return Err("stored key counts differ from the stored rows".into());
             }
             if parts.refs[at] != NONE {
-                refs.push((*key, parts.refs[at]));
+                refs[shard].insert(*key, parts.refs[at]);
                 let held = contents[at].clone().ok_or_else(|| format!("{key:?} is counted without content"))?;
-                content.push((*key, held));
+                content[shard].insert(*key, held);
             } else if contents[at].is_some() {
                 return Err(format!("{key:?} has content and no count"));
             }
         }
-        session.indexes = indexes.into_iter().collect();
-        session.refs = refs.into_iter().collect();
-        session.content = content.into_iter().collect();
+        session.indexes.recount();
+        session.refs.recount();
+        session.content.recount();
         session.spellings = parts
             .spelling_ids
             .iter()
@@ -351,6 +415,7 @@ impl LinkSession {
             }
             tables[slot] = Arc::new(table);
         }
+        drop(parts.tables);
         session.tables = tables;
         session.methods = usize::try_from(parts.methods).map_err(|_| "method count")?;
         let mut fixed_by_table: [Vec<(Key, u32)>; 8] = Default::default();
