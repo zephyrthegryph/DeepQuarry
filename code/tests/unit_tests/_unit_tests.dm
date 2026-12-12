@@ -1596,6 +1596,7 @@
 #include "decl_archaeological_find_tests.dm"
 #include "decl_landmark_registration_tests.dm"
 #include "decl_visual_state_tests.dm"
+#include "declare_bake_round_trip.dm"
 #include "cleanup_destroy_consequences.dm"
 #include "d5_landmark_registration.dm"
 #include "d6_actor_inputs.dm"

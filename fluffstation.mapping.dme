@@ -2786,6 +2786,7 @@
 #include "code\engine\change\state.dm"
 #include "code\engine\change\type_derive.dm"
 #include "code\engine\declare\activation.dm"
+#include "code\engine\declare\baked_tables.dm"
 #include "code\engine\declare\capability_base.dm"
 #include "code\engine\declare\capability_def.dm"
 #include "code\engine\declare\capability_tables.dm"

@@ -56,11 +56,18 @@
 /datum/entry/part/proc/compile(datum/op_plan/P, level)
 	return
 
-/// Builds (and interns) one part of `part_type` with the named `args` and the child entries it nests.
+/// signature -> the one part made for it (part_make()), and the parts the declaration bake made. A real global: parts are made while the
+/// globals are still being built.
+GLOBAL_REAL_VAR(list/parts_interned)
+
+/// Builds (and interns) one part of `part_type` with the named `args` and the child entries it nests. A signature the declaration bake holds
+/// is that bake's part.
 /proc/part_make(part_type, list/args, list/children) as /datum/entry/part
-	var/static/list/interned = list()
+	if(!parts_interned)
+		parts_interned = list()
+	var/list/interned = parts_interned
 	var/sig = "[part_type]|" + entry_signature(ENTRY_OP_PART, null, args, children)
-	var/datum/entry/part/known = interned[sig]
+	var/datum/entry/part/known = interned[sig] || declare_tables_interned(sig, "parts")
 	if(known)
 		return known
 	var/datum/entry/part/P = new part_type

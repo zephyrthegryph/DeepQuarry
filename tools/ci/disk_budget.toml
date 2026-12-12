@@ -395,6 +395,15 @@ depth = 6
 cap_mb = 200
 age_days = 3
 
+# The declaration bake of each compiled image (tools/build/build.ts ensureDeclareBake(), code/engine/declare/baked_tables.dm): about 60 MB each,
+# made again from the image when evicted.
+[worktree.declare-bake]
+path = data/declare-bake
+policy = files-lru
+depth = 1
+cap_mb = 400
+age_days = 3
+
 [worktree.runs]
 path = data/runs
 policy = files-lru

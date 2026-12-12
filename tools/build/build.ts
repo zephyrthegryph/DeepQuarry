@@ -1820,6 +1820,44 @@ function linkOrCopy(from: string, to: string): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// The declaration bake (code/engine/declare/baked_tables.dm). A world reads its per-type declaration tables from a file the builder wrote
+// for its exact image: before the first world of an image boots, one bake world of the same image runs the builder for every type,
+// writes data/declare-bake/<image hash>.json and shuts down; every world of that image is then passed the file (world param
+// declare-tables) and builds no table. A bake is keyed by the image's hash, so a stale one can never be read, and is made once per image.
+
+/** The hash that names a compiled image's bake: the native pair's own dmb hash, else the conventional .dmb's SHA-256. */
+function declareBakeKey(compiled: CompiledOutput): string {
+  if (compiled.kind === 'native_pair') return compiled.dmbHash;
+  return createHash('sha256').update(fs.readFileSync(compiled.dmb)).digest('hex').slice(0, 32);
+}
+
+/** The bake of `compiled`, made by a bake world when this image has none yet; throws when the bake world fails or reports a problem. */
+async function ensureDeclareBake(dmbFile: string, dmVersion: string | null, compiled: CompiledOutput, options: { linkFrom?: string }): Promise<string> {
+  const final = path.resolve(`data/declare-bake/${declareBakeKey(compiled)}.json`);
+  if (fs.existsSync(final)) return final;
+  fs.mkdirSync(path.dirname(final), { recursive: true });
+  const partial = `${final}.${process.pid}.partial`;
+  fs.rmSync(partial, { force: true });
+  Juke.logger.info(`declaration bake: building every table of this image once (${path.basename(final)})`);
+  // The guard focus names a test that does not exist: were the bake world ever to go on past world/New, it would run nothing.
+  const run = await runIsolatedTestWorld(dmbFile, dmVersion, { 'declare-bake': partial }, ['/datum/unit_test/declare_bake_world_runs_no_tests'],
+    { compiledOutput: compiled, label: 'declaration bake', linkFrom: options.linkFrom, watchdogTimeoutMs: 10 * 60 * 1000 });
+  if (!fs.existsSync(partial)) {
+    printLogTails(run.logDir, 60);
+    Juke.logger.error('declaration bake: the bake world wrote no tables (see its log above)');
+    throw new Juke.ExitCode(1);
+  }
+  const problems = (JSON.parse(fs.readFileSync(partial, 'utf-8')).problems ?? []) as string[];
+  if (problems.length) {
+    for (const problem of problems.slice(0, 40)) Juke.logger.error(`declaration bake: ${problem}`);
+    fs.rmSync(partial, { force: true });
+    throw new Juke.ExitCode(1);
+  }
+  fs.renameSync(partial, final);
+  return final;
+}
+
 /** Default hard timeout for a focused run; the full suite keeps lib/byond.ts's 120 minutes. */
 const FOCUSED_TIMEOUT_MINUTES = Number(process.env.FOCUS_TIMEOUT_MINUTES) || 15;
 
@@ -1864,6 +1902,9 @@ async function runIsolatedTestWorld(
       Juke.logger.warn(`focused capture: not written (${error instanceof Error ? error.message : error}); the other worlds compile their own`);
     }
   }
+  // Every world reads its declaration tables from its image's bake (code/engine/declare/baked_tables.dm): made here, once per image, by a
+  // bake world (the one world started with declare-bake, which builds them).
+  const declareTables = worldParams['declare-bake'] ? null : await ensureDeclareBake(dmbFile, dmVersion, compiled, options);
   const slot = acquireRunSlot();
   const base = dmbFile.replace(/\.dmb$/, '');
   // The copy is named for this process as well as the slot. Slot names are reused, and a previous occupant's file can still be
@@ -1906,6 +1947,7 @@ async function runIsolatedTestWorld(
       'log-directory': slot.tag,
       'unit-tests-file': resultsFile,
       'spritesheet-dir': spritesheetDir,
+      ...(declareTables ? { 'declare-tables': declareTables } : {}),
       ...worldParams,
     };
     if (options.issueInventory) params['test-inventory-file'] = inventoryFile;

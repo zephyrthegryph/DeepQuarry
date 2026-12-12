@@ -155,6 +155,10 @@ GLOBAL_REAL_VAR(boot_world_new_tod)
 /world/New()
 	boot_world_new_tod = world.timeofday
 	log_world("World loaded at [time_stamp()]!")
+	if(declare_tables_baking())
+		// The build's bake world (tools/build/build.ts, ensureDeclareBake()): it writes this image's declaration tables and ends here.
+		declare_bake_world()
+		return
 	// Boot timing before any log could be written: global initialization, then the compiled map (and the static tables its atoms asked for).
 	log_world("Boot timing: global variables took [(boot_globals_done_tod - boot_globals_started_tod) / 10]s, then [(boot_world_new_tod - boot_globals_done_tod) / 10]s to world/New (the compiled map).")
 	static_entries_report("world/New")

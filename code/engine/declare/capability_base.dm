@@ -9,7 +9,7 @@
 
 /proc/cap_intern(datum/capability/C)
 	var/signature = datum_signature(C)
-	var/datum/capability/known = GLOB.caps_interned[signature]
+	var/datum/capability/known = GLOB.caps_interned[signature] || declare_tables_interned(signature, "caps")
 	if(known)
 		return known
 	GLOB.caps_interned[signature] = C

@@ -19,6 +19,14 @@
 /proc/path_text_exists(text)
 	return !isnull(text2path(text))
 
+/// The proc path `text` names (a global proc or a type's proc or verb), or null for anything else. The baked declaration tables
+/// (code/engine/declare/baked_tables.dm) carry GLOBAL_PROC_REF() values as text, and this turns them back into the same paths. It opens
+/// every proc to the value it returns: a closed set (the proc references the declarations name, generated) is the next step.
+/proc/declared_proc_path(text)
+	if(!findtext(text, "/proc/") && !findtext(text, "/verb/"))
+		return null
+	return text2path(text)
+
 /// The global proc an admin's Call Proc names, or null (`WrapAdminProcCall()`). This is the one open boundary: the name is text the
 /// admin typed, so the proc may be any global proc, and runtime/crates/type-infer treats a call by it as reaching every proc
 /// (runtime/docs/typed_contracts.md section 8). Nothing else may call it.

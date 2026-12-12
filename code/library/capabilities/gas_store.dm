@@ -16,9 +16,9 @@
 	/// The holder var that owns the mixture.
 	var/var_name
 	/// Litres, or the name of a holder var.
-	var/volume = CELL_VOLUME as num
+	var/volume = CELL_VOLUME //: num|text
 	/// Kelvin, or the name of a holder var.
-	var/temp = T20C as num
+	var/temp = T20C //: num|text
 	/// list(GAS_X = kPa), or null for an empty mixture. Shared: never written after construction.
 	var/list/gases
 	/// null: the gases are kPa. Else kPa (or a holder var name) the gases are fractions of.
