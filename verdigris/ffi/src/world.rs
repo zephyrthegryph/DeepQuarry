@@ -470,8 +470,15 @@ fn kind(w: &World, code: &HostValue) -> Result<KindId> {
 }
 
 pub(crate) fn list(values: impl IntoIterator<Item = f32>) -> Result<HostValue> {
-    let items: Vec<HostValue> = values.into_iter().map(HostValue::from).collect();
-    Ok(crate::held::hand_list(&items)?)
+    #[cfg(feature = "inproc")]
+    {
+        crate::arg::number_list(&values.into_iter().collect::<Vec<_>>())
+    }
+    #[cfg(feature = "byond")]
+    {
+        let items: Vec<HostValue> = values.into_iter().map(HostValue::from).collect();
+        Ok(crate::held::hand_list(&items)?)
+    }
 }
 
 fn text_list(values: impl IntoIterator<Item = String>) -> Result<HostValue> {

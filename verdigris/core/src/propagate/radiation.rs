@@ -19,6 +19,9 @@ pub struct RadiationField {
 /// outside the grid.
 pub const OUT_OF_RANGE: f32 = -1.0;
 
+/// Minimum number of independent rays given to one worker.
+pub const RAYS_PER_CHUNK: usize = 256;
+
 impl RadiationField {
     #[must_use]
     pub fn new(dims: GridDims) -> Self {
@@ -93,11 +96,133 @@ impl RadiationField {
             })
             .collect()
     }
+
+    /// Trace into an ordered output slice directly from packed, one-based
+    /// target triples. The source is zero-based, as in [Self::pulse]. The
+    /// caller can split the output at any index and pass the corresponding
+    /// triples. Each ray's attenuation product remains sequential.
+    ///
+    /// # Panics
+    /// If there is not one output per complete triple.
+    pub fn pulse_packed(
+        &self,
+        source: (u32, u32, u32),
+        range: u32,
+        cutoff: f32,
+        targets: &[f32],
+        output: &mut [f32],
+    ) {
+        let triples = targets.chunks_exact(3);
+        assert_eq!(output.len(), triples.len());
+        let dims = self.dims();
+        let Some(from) = dims.index(source.0, source.1, source.2) else {
+            output.fill(OUT_OF_RANGE);
+            return;
+        };
+        let coord = |n: f32| (n as u32).wrapping_sub(1);
+        for (xyz, slot) in triples.zip(output) {
+            let (x, y, z) = (coord(xyz[0]), coord(xyz[1]), coord(xyz[2]));
+            *slot = if z != source.2 || x.abs_diff(source.0).max(y.abs_diff(source.1)) > range {
+                OUT_OF_RANGE
+            } else {
+                dims.index(x, y, z)
+                    .map_or(OUT_OF_RANGE, |to| self.path_transmission(from, to, cutoff))
+            };
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pool::Pool;
+
+    #[test]
+    fn radiation_batch_matches_scalar_bits_and_order() {
+        let mut f = field();
+        f.set_transmission(at(&f, 6, 2), 0.3);
+        f.set_transmission(at(&f, 7, 2), 0.7);
+        let mut pool = Pool::new(3, "radiation-test").unwrap();
+        // Includes the source, a duplicate, another level, zero and
+        // fractional coordinates, off-grid and early cutoff rays.
+        let packed: Vec<_> = [
+            3.0, 3.0, 1.0, 9.0, 3.0, 1.0, 7.0, 3.0, 1.0, 3.0, 3.0, 2.0, 0.0, 1.0, 1.0, 17.0, 2.0,
+            1.0, 9.5, 3.0, 1.0, 9.0, 3.0, 1.0,
+        ]
+        .into_iter()
+        .cycle()
+        .take(4099 * 3)
+        .collect();
+        let targets: Vec<_> = packed
+            .chunks_exact(3)
+            .map(|t| {
+                let c = |v: f32| (v as u32).wrapping_sub(1);
+                (c(t[0]), c(t[1]), c(t[2]))
+            })
+            .collect();
+        for (source, range, cutoff) in [
+            ((2, 2, 0), 12, 0.0),
+            ((2, 2, 0), 6, 0.4),
+            ((16, 0, 0), 30, 0.1),
+        ] {
+            for len in [0, 1, 255, 256, 1024, targets.len()] {
+                let expected = f.pulse(source, range, cutoff, &targets[..len]);
+                let mut actual = vec![f32::NAN; len];
+                pool.batch_mut(&mut actual, RAYS_PER_CHUNK, |start, out| {
+                    let triples = &packed[start * 3..(start + out.len()) * 3];
+                    f.pulse_packed(source, range, cutoff, triples, out);
+                });
+                assert!(
+                    actual
+                        .iter()
+                        .zip(&expected)
+                        .all(|(a, b)| a.to_bits() == b.to_bits())
+                );
+            }
+        }
+        pool.shutdown();
+    }
+
+    #[test]
+    #[ignore = "release microbenchmark: ordered radiation rays, excludes host transfers"]
+    fn radiation_batch_benchmark() {
+        use std::hint::black_box;
+        use std::time::Instant;
+
+        let mut pool = Pool::new(4, "radiation-bench").unwrap();
+        let mut f = RadiationField::new(GridDims::new(96, 96, 1).unwrap());
+        for y in 0..96 {
+            f.set_transmission(at(&f, 50, y), 0.6);
+        }
+        for n in [120, 1024, 8192] {
+            let packed: Vec<_> = (0..n)
+                .flat_map(|i| [(i * 17 % 96 + 1) as f32, (i * 37 % 95 + 1) as f32, 1.0])
+                .collect();
+            let mut out = vec![0.0; n];
+            for range in [14, 48] {
+                let run = |start: usize, chunk: &mut [f32]| {
+                    let triples = &packed[start * 3..(start + chunk.len()) * 3];
+                    f.pulse_packed((48, 48, 0), range, 0.05, triples, chunk);
+                };
+                for parallel in [false, true] {
+                    let start = Instant::now();
+                    for _ in 0..100 {
+                        if parallel {
+                            pool.batch_mut(&mut out, RAYS_PER_CHUNK, run);
+                        } else {
+                            run(0, &mut out);
+                        }
+                        black_box(&out);
+                    }
+                    eprintln!(
+                        "radiation n={n} range={range} parallel={parallel} per pulse {:?}",
+                        start.elapsed() / 100
+                    );
+                }
+            }
+        }
+        pool.shutdown();
+    }
 
     fn field() -> RadiationField {
         RadiationField::new(GridDims::new(16, 16, 2).unwrap())

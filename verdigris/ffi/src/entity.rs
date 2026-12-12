@@ -237,8 +237,7 @@ fn yes(b: bool) -> HostValue {
 }
 
 fn list(values: &[f32]) -> Result<HostValue> {
-    let items: Vec<HostValue> = values.iter().copied().map(HostValue::from).collect();
-    Ok(crate::held::hand_list(&items)?)
+    crate::arg::number_list(values)
 }
 
 /// World reset (`verdigris_init`/`verdigris_cleanup`): every registered

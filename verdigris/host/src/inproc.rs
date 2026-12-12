@@ -101,6 +101,21 @@ pub trait Host {
     fn str_get(&self, id: u32) -> Res<String>;
     /// A new empty list.
     fn list_new(&self) -> Res<HostValue>;
+    /// Bulk numeric exchange. A runtime may gather/scatter once at the VM boundary.
+    /// Neither call borrows the VM while the simulation runs.
+    fn list_numbers(&self, list: HostValue) -> Res<Vec<f32>> {
+        self.list_values(list)?.iter().map(HostValue::get_number).collect()
+    }
+    /// Return a new list with the same ownership as list_new followed by list_set.
+    fn number_list(&self, values: &[f32]) -> Res<HostValue> {
+        let list = self.list_new()?;
+        let raw: Vec<_> = values.iter().copied().map(HostValue::new_num).collect();
+        if let Err(e) = self.list_set(list, &raw) {
+            self.release(list);
+            return Err(e);
+        }
+        Ok(list)
+    }
     /// Number of entries of `list`.
     fn list_len(&self, list: HostValue) -> Res<usize>;
     /// `list[key]`: a 1-based number is a position, any other key is an association.
@@ -366,6 +381,13 @@ impl HostValue {
         self.list_check()?;
         let n = host(|h| h.list_len(*self))?;
         Ok(HostValue::new_num(n as f32))
+    }
+    pub fn get_list_numbers(&self) -> Res<Vec<f32>> {
+        self.list_check()?;
+        host(|h| h.list_numbers(*self))
+    }
+    pub fn new_number_list(values: &[f32]) -> Res<HostValue> {
+        host(|h| h.number_list(values))
     }
     pub fn get_list_values(&self) -> Res<Vec<HostValue>> {
         self.list_check()?;

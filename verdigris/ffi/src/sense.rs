@@ -17,7 +17,6 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use crate::held::HeldRead;
 use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::channel::Quantity;
@@ -26,7 +25,6 @@ use vg_core::registry::world_kind_domain;
 use vg_core::watch::{Cmp, Cond, Edge, SetEntry};
 use vg_core::world::ThresholdCrossing;
 
-use crate::arg::num;
 use crate::registry;
 use crate::sched::{channels, hub_unwatch};
 
@@ -370,11 +368,12 @@ pub fn is_sense_payload(payload: u32) -> bool {
 /// `REMOVE: 2, code, cell, channel, key`; `FORGET: 3, key`. Returns the keys whose ADD was refused (the reasons: `vg_sense_refused`).
 #[auxmacros::bind("/proc/sense_commit")]
 fn sense_commit(commands: HostValue) -> Result<HostValue> {
-    let v = commands
-        .held_list()?
-        .iter()
-        .map(num)
-        .collect::<Result<Vec<f32>>>()?;
+    let values = crate::arg::numbers(&commands)?;
+    crate::arg::number_list(&apply_commands(&values)?)
+}
+
+/// Commands can replace or remove an earlier registration in this same batch.
+fn apply_commands(v: &[f32]) -> Result<Vec<f32>> {
     let mut refused: Vec<f32> = Vec::new();
     let mut reasons = String::new();
     let mut at = 0;
@@ -429,7 +428,7 @@ fn sense_commit(commands: HostValue) -> Result<HostValue> {
     if !reasons.is_empty() {
         LAST_REFUSED.with_borrow_mut(|r| *r = reasons);
     }
-    crate::world::list(refused)
+    Ok(refused)
 }
 
 thread_local! {
@@ -514,6 +513,28 @@ mod tests {
 
     // 70 L at 293.15 K: 10 mol is about 348 kPa, 21 mol about 730 kPa, 2 mol about 70 kPa.
     const LEVELS: [f32; 2] = [100.0, 500.0];
+
+    #[test]
+    fn numeric_commands_keep_registration_and_refusal_order() {
+        let (r, _) = tank(10.0);
+        let mut commands = Vec::new();
+        let code = GAS_HANDLES as f32;
+        let cell = r.id() as f32;
+        let ch = gas_ch::PRESSURE.index() as f32;
+        for key in [17.0, 3.0] {
+            // Zero levels: refuse the registration but keep processing the batch.
+            commands.extend([1.0, code, cell, ch, key, 0.0, 0.0, -1.0, 0.0]);
+        }
+        let add = [1.0, code, cell, ch, 9.0, 0.0, 0.0, -1.0, 1.0, 100.0];
+        commands.extend(add);
+        commands.extend([2.0, code, cell, ch, 9.0]);
+        commands.extend(add);
+        assert_eq!(apply_commands(&commands).unwrap(), vec![17.0, 3.0]);
+        assert_eq!(live(), (1, 1));
+        assert_eq!(frame(), vec![(9, 1, 0)]);
+        assert!(apply_commands(&[3.0, 9.0]).unwrap().is_empty());
+        assert_eq!(live(), (0, 0));
+    }
 
     #[test]
     fn crossing_up_and_down_reports_the_band_and_nothing_inside_one() {

@@ -279,9 +279,7 @@ fn read_mixtures(mixtures: HostValue) -> Result<HostValue> {
         }
         values
     };
-    Ok(crate::held::hand_list(
-        &values.into_iter().map(HostValue::from).collect::<Vec<_>>(),
-    )?)
+    crate::arg::number_list(&values)
 }
 
 /// Floats before the requested gases in a `read_mixture_levels` row: pressure, temperature, total moles.
@@ -324,9 +322,7 @@ fn read_mixture_levels(mixtures: HostValue, gas_ids: HostValue) -> Result<HostVa
             None => values.extend(std::iter::repeat_n(0.0, stride)),
         }
     }
-    Ok(crate::held::hand_list(
-        &values.into_iter().map(HostValue::from).collect::<Vec<_>>(),
-    )?)
+    crate::arg::number_list(&values)
 }
 
 /// Batched change counters. Args: (list of gas mixtures). One float per mixture, in order: the mixture's revision (the counter that moves whenever its gas

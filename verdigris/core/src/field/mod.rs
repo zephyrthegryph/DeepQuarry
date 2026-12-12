@@ -709,6 +709,10 @@ impl<K: FieldKind> FieldState<K> {
         };
         #[allow(clippy::cast_precision_loss)]
         let dt = self.config.dt * steps as f32;
+        // Change detection has consumed the previous snapshots. Keep them
+        // across skipped strides, but release them before making new ones.
+        self.last_cells = None;
+        self.last_geom = None;
         self.advance(cells, &geo, dt, steps, woke);
         self.last_cells = Some(cells.snapshot());
         self.last_geom = Some(geom.snapshot());
@@ -1087,19 +1091,34 @@ impl<K: FieldKind> FieldState<K> {
             slope[k] = if geoms[k].reservoir { 0.0 } else { s.max(0.0) };
         }
         // Each edge's conductance over the advance, from its gap at the start (a larger gap flows faster).
-        let edges: Vec<(usize, usize, f32)> = live_edges
-            .iter()
-            .flatten()
-            .map(|e| {
-                let (a, b) = (pos(e.a), pos(e.b));
-                (a, b, K::bulk_conductance(p0[a] - p0[b]) * dt)
-            })
-            .collect();
-        let mut adj: Vec<Vec<(u32, f32)>> = vec![Vec::new(); n];
-        for &(a, b, g) in &edges {
-            adj[a].push((u32::try_from(b).expect("cell count fits u32"), g));
-            adj[b].push((u32::try_from(a).expect("cell count fits u32"), g));
+        // Store adjacency in one contiguous array. Fill each row in the
+        // original edge order so floating point sweeps stay deterministic.
+        let edge_count = live_edges.iter().map(Vec::len).sum::<usize>();
+        let mut edges = Vec::with_capacity(edge_count);
+        let mut offsets = vec![0usize; n + 1];
+        for e in live_edges.iter().flatten() {
+            let (a, b) = (pos(e.a), pos(e.b));
+            let g = K::bulk_conductance(p0[a] - p0[b]) * dt;
+            offsets[a + 1] += 1;
+            offsets[b + 1] += 1;
+            edges.push((
+                u32::try_from(a).expect("cell index fits u32"),
+                u32::try_from(b).expect("cell index fits u32"),
+                g,
+            ));
         }
+        for i in 1..=n {
+            offsets[i] += offsets[i - 1];
+        }
+        let mut adj = vec![(0u32, 0.0f32); offsets[n]];
+        let mut cursor = offsets[..n].to_vec();
+        for &(a, b, g) in &edges {
+            for (i, j) in [(a as usize, b), (b as usize, a)] {
+                adj[cursor[i]] = (j, g);
+                cursor[i] += 1;
+            }
+        }
+        drop(cursor);
         let mut p = p0.clone();
         let mut sweeps = 0u32;
         for _ in 0..IMPLICIT_SWEEPS {
@@ -1107,10 +1126,11 @@ impl<K: FieldKind> FieldState<K> {
             let mut moved = 0.0f32;
             for k in 0..n {
                 let c = slope[k];
-                if c <= 0.0 || adj[k].is_empty() {
+                let row = &adj[offsets[k]..offsets[k + 1]];
+                if c <= 0.0 || row.is_empty() {
                     continue;
                 }
-                let (sum, weight) = adj[k].iter().fold((0.0f32, 0.0f32), |(s, w), &(j, g)| {
+                let (sum, weight) = row.iter().fold((0.0f32, 0.0f32), |(s, w), &(j, g)| {
                     (s + g * p[j as usize], w + g)
                 });
                 let next = (p0[k] + c * sum) / (1.0 + c * weight);
@@ -1122,17 +1142,23 @@ impl<K: FieldKind> FieldState<K> {
             }
         }
         self.stats.implicit_sweeps = sweeps;
+        // Release solver scratch before allocating per-cell fluxes and
+        // before writing through the copy-on-write frame snapshot.
+        drop((adj, offsets, slope, p0));
         // What each edge moves, and each giver's total: a cell never gives more than it holds (its edges' moves are scaled down
         // together when they would), so every move is real and the totals stay exact.
-        let amounts: Vec<f32> = edges.iter().map(|&(a, b, g)| g * (p[a] - p[b])).collect();
         let mut given = vec![0.0f32; n];
-        for (&(a, b, _), &m) in edges.iter().zip(&amounts) {
+        for (a, b, g) in &mut edges {
+            let (a, b) = (*a as usize, *b as usize);
+            let m = *g * (p[a] - p[b]);
+            *g = m;
             if m > 0.0 {
                 given[a] += m;
             } else {
                 given[b] -= m;
             }
         }
+        drop(p);
         let held: Vec<f32> = ids
             .iter()
             .enumerate()
@@ -1144,8 +1170,12 @@ impl<K: FieldKind> FieldState<K> {
                 }
             })
             .collect();
-        let mut net = vec![K::Flux::default(); n];
-        for (e, (&(a, b, _), &m)) in live_edges.iter().flatten().zip(edges.iter().zip(&amounts)) {
+        // A gas flux contains all species. Allocate one page only where
+        // material actually flows and release it as its cells are written.
+        const PAGE: usize = 256;
+        let mut net: Vec<Option<Vec<K::Flux>>> = vec![None; n.div_ceil(PAGE)];
+        for (e, &(a, b, m)) in live_edges.iter().flatten().zip(&edges) {
+            let (a, b) = (a as usize, b as usize);
             let giver = if m > 0.0 { a } else { b };
             let scale = if given[giver] > held[giver] && given[giver] > 0.0 {
                 held[giver] / given[giver]
@@ -1168,21 +1198,30 @@ impl<K: FieldKind> FieldState<K> {
                 })
                 .flatten()
                 .unwrap_or_default();
-            net[a] = net[a] + -flux;
-            net[b] = net[b] + flux;
+            for (index, delta) in [(a, -flux), (b, flux)] {
+                if !geoms[index].reservoir {
+                    let page =
+                        net[index / PAGE].get_or_insert_with(|| vec![K::Flux::default(); PAGE]);
+                    page[index % PAGE] = page[index % PAGE] + delta;
+                }
+            }
             if e.gb.reservoir {
                 K::flux_totals(&flux, &mut self.ledger);
             } else if e.ga.reservoir {
                 K::flux_totals(&-flux, &mut self.ledger);
             }
         }
-        for (k, &c) in ids.iter().enumerate() {
-            if geoms[k].reservoir {
-                continue;
-            }
-            if let Some(mut v) = cells.get(c) {
-                K::apply_flux(&mut v, net[k]);
-                cells.set(c, v);
+        drop((edges, given, held));
+        for (block, (cells_in_page, page)) in ids.chunks(PAGE).zip(net).enumerate() {
+            for (i, &c) in cells_in_page.iter().enumerate() {
+                if geoms[block * PAGE + i].reservoir {
+                    continue;
+                }
+                if let Some(mut v) = cells.get(c) {
+                    // Preserve apply_flux(default) even on untouched cells.
+                    K::apply_flux(&mut v, page.as_ref().map(|p| p[i]).unwrap_or_default());
+                    cells.set(c, v);
+                }
             }
         }
     }
@@ -1321,8 +1360,8 @@ impl<K: FieldKind> FieldState<K> {
             let s = if s.is_finite() { s.max(0.0) } else { 0.0 };
             max = max.max(s);
             edges.push(LiveEdge {
-                i,
-                axis,
+                i: u32::try_from(i).expect("chunk index fits u32"),
+                axis: u8::try_from(axis).expect("three axes"),
                 a,
                 ga,
                 b,
@@ -1365,6 +1404,7 @@ impl<K: FieldKind> FieldState<K> {
             ..
         } in edges
         {
+            let i = i as usize;
             let due = step % period == 0;
             let located = self.layout.locate(b);
             let nc = located.map_or(chunk, |(c, _)| c);
@@ -1437,8 +1477,8 @@ impl<K: FieldKind> FieldState<K> {
 /// One live edge of a chunk (see `for_live_edges`): the owner's cell index within the chunk, the axis, and both ends.
 #[derive(Clone, Copy)]
 struct LiveEdge {
-    i: usize,
-    axis: usize,
+    i: u32,
+    axis: u8,
     a: u32,
     ga: Geom,
     b: u32,

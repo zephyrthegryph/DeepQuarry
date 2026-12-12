@@ -1814,6 +1814,19 @@ pub struct World {
 impl World {
     // ---- Stepping ------------------------------------------------------
 
+    /// Compute independent outputs from borrowed, immutable input and join before
+    /// returning. The callback receives the starting index and a disjoint slice. Keep
+    /// host calls and ordered reductions on the main thread after the batch. Small
+    /// batches and calls during a worker frame run inline ([`crate::pool::Pool::batch_mut`]).
+    pub fn batch_mut<T: Send>(
+        &self,
+        output: &mut [T],
+        grain: usize,
+        f: impl Fn(usize, &mut [T]) + Sync,
+    ) {
+        self.sim.batch_mut(output, grain, f);
+    }
+
     /// One DM tick (see the module docs). Returns whether a step ran.
     pub fn tick(&mut self, elapsed: Seconds) -> bool {
         self.begin_tick();

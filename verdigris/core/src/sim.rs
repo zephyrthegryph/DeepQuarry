@@ -721,6 +721,22 @@ impl Sim {
         self.world.is_none() && !self.done.is_full()
     }
 
+    /// Run an independent batch on idle frame workers ([`crate::pool::Pool::batch_mut`]).
+    /// If a frame is already running, work inline without waiting for it or taking
+    /// workers away from it. This handle can only dispatch a new frame on the caller.
+    pub fn batch_mut<T: Send>(
+        &self,
+        output: &mut [T],
+        grain: usize,
+        f: impl Fn(usize, &mut [T]) + Sync,
+    ) {
+        if !self.frame_running() {
+            self.pool.batch_mut(output, grain, f);
+        } else if !output.is_empty() {
+            f(0, output);
+        }
+    }
+
     /// Host shutdown: waits for the running frame, then stops the frame pool
     /// and joins its threads.
     pub fn shutdown(&mut self) {

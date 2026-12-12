@@ -2,7 +2,6 @@
 //! faces): DM writes each turf's `directional_opacity` here, and sight users
 //! (lighting, line of sight) read [`view`] over it. Coordinates are DM's
 //! one-based turf coordinates.
-use crate::held::HeldRead;
 use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::grid::{BlockKind, Dir};
@@ -17,7 +16,7 @@ use crate::world::with_world;
 /// (not configured yet, or a z-level it has not grown to) is skipped.
 #[auxmacros::bind("/proc/sight_set_cells")]
 fn sight_set_cells(cells: HostValue) -> Result<HostValue> {
-    let values: Vec<f32> = cells.held_list()?.iter().map(num).collect::<Result<_>>()?;
+    let values = crate::arg::numbers(&cells)?;
     if values.len() % 4 != 0 {
         bail!(
             "sight_set_cells: {} values is not a list of x, y, z, mask",

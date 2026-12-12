@@ -23,6 +23,37 @@ pub fn num_of(n: f32) -> Result<f32> {
     Ok(n)
 }
 
+/// A flat numeric batch with the same contract as reading each item with num().
+/// Validate the whole batch before the caller mutates any simulation state.
+pub fn numbers(list: &HostValue) -> Result<Vec<f32>> {
+    #[cfg(feature = "inproc")]
+    {
+        let values = list.get_list_numbers()?;
+        for &value in &values {
+            num_of(value)?;
+        }
+        Ok(values)
+    }
+    #[cfg(feature = "byond")]
+    {
+        use crate::held::HeldRead;
+        list.held_list()?.iter().map(num).collect()
+    }
+}
+
+/// Hand an owned numeric result to the calling host, retaining order and f32 bits.
+pub fn number_list(values: &[f32]) -> Result<HostValue> {
+    #[cfg(feature = "inproc")]
+    {
+        Ok(HostValue::new_number_list(values)?)
+    }
+    #[cfg(feature = "byond")]
+    {
+        let raw: Vec<_> = values.iter().copied().map(HostValue::from).collect();
+        Ok(crate::held::hand_list(&raw)?)
+    }
+}
+
 /// A finite number (no NaN, no infinity).
 pub fn finite(v: &HostValue, what: &str) -> Result<f32> {
     finite_of(v.get_number()?, what)

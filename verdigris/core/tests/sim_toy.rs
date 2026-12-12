@@ -256,6 +256,16 @@ fn dm_paths_never_wait_for_a_running_frame() {
         })
     };
 
+    // A synchronous batch never competes with the occupied frame pool.
+    let caller = std::thread::current().id();
+    let mut outputs = [false; 64];
+    sim.batch_mut(&mut outputs, 1, |start, chunk| {
+        assert_eq!(std::thread::current().id(), caller);
+        assert_eq!(start, 0);
+        chunk.fill(true);
+    });
+    assert!(outputs.iter().all(|done| *done));
+
     // While the frame is stuck holding the writer, DM keeps going.
     for tick in 0..2_000u32 {
         sim.begin_tick();
