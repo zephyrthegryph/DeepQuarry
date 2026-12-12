@@ -291,14 +291,14 @@
 					var/reason = woken_by[key]
 					if(!istext(reason) || length(reason) < 15)
 						TEST_FAIL("[where] declares time without saying what drifts with it")
-					if(!S.rewake)
+					if(!S.rewake && !S.rewake_in)
 						TEST_FAIL("[where] declares time but has no rewake to follow it")
 					continue
 				if(!(key in S.reads))
 					TEST_FAIL("[where]: woken_by names [key], which is neither among its reads nor time (nothing may poll)")
-			if(!S.rewake)
+			if(!S.rewake && !S.rewake_in)
 				continue
-			var/delay = isnum(S.rewake) ? S.rewake : call_named(L, S.rewake)
+			var/delay = S.rewake ? state.seq.ask_step(L, S.rewake) : S.rewake_in
 			if(delay > 0 && delay < LIFE_SAFETY_RESAMPLE && !woken_by[LIFE_WOKEN_BY_TIME])
 				TEST_FAIL("[where] re-checks every [delay / 10] s, under the [LIFE_SAFETY_RESAMPLE / 10] s safety resample, without declaring work that drifts with time")
 

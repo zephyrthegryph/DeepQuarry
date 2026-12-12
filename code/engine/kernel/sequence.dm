@@ -50,8 +50,6 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 	var/min_relevance = RELEVANCE_NONE as num
 	/// Change keys (PUBLISH_CHANGE, tracked var names) that wake every step.
 	var/list/wake_keys
-	/// The proc name (PROC_REF) of the table proc, on the entity and on contributors: returns seq_step()s.
-	var/table_proc as text|null
 	var/frame_type = /datum/seq_frame //: path
 	/// Time every Nth frame (all members counted together) per step: the per-step cost slots. 0: never.
 	var/profile_stride = 0 as num
@@ -59,9 +57,6 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 	var/autoregister = TRUE as num
 	/// TRUE when the sequence overrides admit(): the sweep asks it per member only then.
 	var/admit_guard = FALSE as num
-	/// TRUE when the sequence overrides run_step() and ask_step() (a typed dispatch for entities with big proc tables);
-	/// otherwise steps are called by name directly.
-	var/typed_dispatch = FALSE as num
 
 	// ---- built
 	/// Position in sequence_all(): the index of its state in an entity's seq_states.
@@ -147,14 +142,26 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sequence)
 /datum/sequence/proc/relevant(datum/E)
 	return !min_relevance || stat_value(E, STAT_RELEVANCE) >= min_relevance
 
-/// Runs the entity's step proc `name` with frame `F`. By name (call()); a sequence whose entities have big proc tables
-/// overrides this with a typed dispatch (a by-name call looks the name up in the entity type's proc table on every call).
-/datum/sequence/proc/run_step(datum/E, name, datum/seq_frame/F)
-	return call_named(E, name, F)
+/// The entity's own steps (seq_step()s): by default its seq_steps(src), as a contributor's are. A sequence whose entities
+/// keep their table elsewhere overrides it (Life: the mob's life_steps()).
+/datum/sequence/proc/entity_steps(datum/E)
+	return E.seq_steps(src)
 
-/// Asks the entity's argumentless proc `name` (a step's should_run or rewake). By name; overridable like run_step().
+/// The steps this datum contributes to sequence `seq`'s table of an entity it serves (a capability of the entity, or one of
+/// its own contributors, seq_extra_add()): seq_step()s whose procs are on this datum, called with (entity, frame). A datum that
+/// serves several sequences branches on `seq`; null for a sequence it does not serve.
+/datum/proc/seq_steps(datum/sequence/seq)
+	return null
+
+/// Runs the entity's step proc `name` (a seq_step()'s proc-ref slot `handler`) with frame `F`. A sequence whose entities have
+/// big proc tables overrides this with a typed dispatch (a call by name looks the name up in the entity type's proc table on
+/// every call): Life's is generated (code/engine/_generated/life_dispatch.dm).
+/datum/sequence/proc/run_step(datum/E, name, datum/seq_frame/F)
+	return PLANNED_CALL(E, name)(F)
+
+/// Asks the entity's argumentless proc `name` (a seq_step()'s proc-ref slot `should_run` or `rewake`); overridden like run_step().
 /datum/sequence/proc/ask_step(datum/E, name)
-	return call_named(E, name)
+	return PLANNED_CALL(E, name)()
 
 /datum/sequence/proc/error(msg)
 	errors += msg
@@ -368,9 +375,9 @@ CAPABILITIES(/datum/work_item/sequence)
 // ---------------------------------------------------------------- the frame loop
 
 /// A step's work. Locals of the frame loop: E, F, state.
-#define SEQ_PERFORM(S) (S.target_kind ? seq_call_contributed(S, E, F, state) : (typed_dispatch ? run_step(E, S.handler, F) : call_named(E, S.handler, F)))
+#define SEQ_PERFORM(S) (S.target_kind ? seq_call_contributed(S, E, F, state) : run_step(E, S.handler, F))
 /// A step's should_run() (the step has one).
-#define SEQ_ASK(S) (S.target_kind ? seq_ask_contributed(S, E, state) : (typed_dispatch ? ask_step(E, S.should_run) : call_named(E, S.should_run)))
+#define SEQ_ASK(S) (S.target_kind ? seq_ask_contributed(S, E, state) : ask_step(E, S.should_run))
 /// Step `S` at position _i (word _w, bit _bit) falls asleep this frame (tests also note what it read).
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 #define SEQ_SLEEP(_i, _w, _bit) bits[_w] |= _bit; asleep++; LAZYADD(slept, _i); seq_snapshot_note(E, state, S)
@@ -386,7 +393,7 @@ CAPABILITIES(/datum/work_item/sequence)
 		wk[_w] &= ~_bit; \
 		if(S.should_run && !SEQ_ASK(S)) { \
 			SEQ_SLEEP(_i, _w, _bit); \
-			if(S.rewake) { seq_arm_rewake(E, src, S, state); } \
+			if(S.rewake || S.rewake_in) { seq_arm_rewake(E, src, S, state); } \
 			continue; \
 		} \
 	} \
@@ -401,7 +408,7 @@ CAPABILITIES(/datum/work_item/sequence)
 	if(result == STEP_ABORT || E.gc_destroyed) { stop = TRUE; break; } \
 	if(S.should_run && !SEQ_ASK(S)) { \
 		SEQ_SLEEP(_i, _w, _bit); \
-		if(S.rewake) { seq_arm_rewake(E, src, S, state); } \
+		if(S.rewake || S.rewake_in) { seq_arm_rewake(E, src, S, state); } \
 	}
 
 /// The whole frame loop, parameterised by how a step is performed: every step while none sleeps, else a walk over
@@ -584,20 +591,20 @@ CAPABILITIES(/datum/work_item/sequence)
 	var/datum/target = S.target_kind == SEQ_TARGET_STATIC ? S.contributor : (state ? state.extras[S.extra_slot] : null)
 	if(!target)
 		return null
-	return call_named(target, S.handler, E, F)
+	return PLANNED_CALL(target, S.handler)(E, F) // seq_step()'s proc-ref slot `handler`, on its contributor
 
 /proc/seq_ask_contributed(datum/seq_step/S, datum/E, datum/seq_state/state)
 	var/datum/target = S.target_kind == SEQ_TARGET_STATIC ? S.contributor : (state ? state.extras[S.extra_slot] : null)
 	if(!target)
 		return FALSE
-	return call_named(target, S.should_run, E)
+	return PLANNED_CALL(target, S.should_run)(E) // seq_step()'s proc-ref slot `should_run`, on its contributor
 
 /// Step `S`'s should_run() for `E` (TRUE when it has none).
 /proc/seq_should_run(datum/seq_step/S, datum/E, datum/seq_state/state)
 	if(!S.should_run)
 		return TRUE
 	if(S.target_kind == SEQ_TARGET_ENTITY)
-		return state ? state.seq.ask_step(E, S.should_run) : call_named(E, S.should_run)
+		return state ? state.seq.ask_step(E, S.should_run) : PLANNED_CALL(E, S.should_run)()
 	return seq_ask_contributed(S, E, state)
 
 // ---------------------------------------------------------------- joining and leaving
@@ -871,16 +878,16 @@ CAPABILITIES(/datum/work_item/sequence)
 /// timer, for the soonest (a TIMER relation keyed by entity and sequence), on its own clock. Falling asleep again moves
 /// the step's due time later and touches no timer unless it is now the soonest.
 /proc/seq_arm_rewake(datum/E, datum/sequence/seq, datum/seq_step/S, datum/seq_state/state)
-	var/delay = S.rewake
-	if(!isnum(delay))
+	var/delay = S.rewake_in
+	if(S.rewake)
 		switch(S.target_kind)
 			if(SEQ_TARGET_ENTITY)
 				delay = seq.ask_step(E, S.rewake)
 			if(SEQ_TARGET_STATIC)
-				delay = call_named(S.contributor, S.rewake, E)
+				delay = PLANNED_CALL(S.contributor, S.rewake)(E) // seq_step()'s proc-ref slot `rewake`
 			else
 				var/datum/X = state?.extras[S.extra_slot]
-				delay = X ? call_named(X, S.rewake, E) : 0
+				delay = X ? PLANNED_CALL(X, S.rewake)(E) : 0
 	if(!(delay > 0))
 		return
 	var/due = seq_rewake_now(E) + delay

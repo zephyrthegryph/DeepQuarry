@@ -11,7 +11,7 @@
 	seq_start(src, /datum/sequence/life)
 	// Trait states attached before the mob was live (species and trait setup in Initialize) contribute their steps now.
 	for(var/datum/trait_state/S as anything in trait_states)
-		if(length(S.life_steps()))
+		if(length(S.seq_steps(sequence_def(/datum/sequence/life))))
 			seq_extra_add(src, /datum/sequence/life, S)
 
 /mob/living/on_dematerialize()

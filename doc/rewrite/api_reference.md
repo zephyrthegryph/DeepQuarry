@@ -960,7 +960,7 @@ Need: a mob's Life as a kernel sequence of declared steps.
 Defined: `code/domains/life/life_steps.dm:22`
 Example: `. += seq_step(PROC_REF(life_light), after = list(LIFE_INPUT), ...)`, `code/domains/life/life_steps.dm:28`
 Replaces / bans: a monolithic `/mob/living/Life()`.
-Notes: per-subtype work goes in `life_type_pre` / `life_type_post`. Each step has a `_due()` proc that must be overridden with it.
+Notes: per-subtype work goes in `life_type_pre` / `life_type_post`. Each step has a `_due()` proc that must be overridden with it. `seq_step()`'s `handler`, `should_run =` and `rewake =` are proc-ref slots (`PROC_REF()` literals only, the `proc_slots` lint); a fixed rewake is `rewake_in =` (deciseconds). A datum that adds steps to a mob's table (a trait state, `seq_extra_add()`) overrides `/datum/proc/seq_steps(datum/sequence/seq)` (`code/engine/kernel/sequence.dm`), returning null for a sequence it does not serve. The steps run through a switch `analyze gen` writes (`code/engine/_generated/life_dispatch.dm`).
 
 #### AI: `/datum/ai_brain` public API
 Need: external code steers a mob's AI.

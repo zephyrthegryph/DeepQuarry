@@ -49,7 +49,7 @@
 // --- Trait systems ------------------------------------------------------------------------------
 
 // Per-trait Life work is contributed: a trait state (code/modules/mob/living/carbon/human/species/station/traits/states/_trait_state.dm) declares its
-// step in its own life_steps() and joins the mob's Life table while attached (seq_extra_add()).
+// step in its own seq_steps() and joins the mob's Life table while attached (seq_extra_add()).
 
 // --- Upkeep ---------------------------------------------------------------------------------------
 

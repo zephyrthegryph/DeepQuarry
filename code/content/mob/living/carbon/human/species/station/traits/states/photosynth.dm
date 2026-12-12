@@ -125,5 +125,7 @@
 
 /// Trait system: photosynthesis. Paused stasis frames and dead bodies skip it (P2-S6).
 /// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
-/datum/trait_state/photosynth/life_steps()
+/datum/trait_state/photosynth/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_photosynth", when = list("!in_stasis", "alive")))

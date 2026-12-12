@@ -290,5 +290,7 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 
 /// Trait system: crowd and loneliness effects.
 /// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
-/datum/trait_state/crowd_detection/life_steps()
+/datum/trait_state/crowd_detection/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_crowd_detection"))

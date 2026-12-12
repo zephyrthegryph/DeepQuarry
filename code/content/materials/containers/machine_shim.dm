@@ -118,7 +118,9 @@ CAPABILITIES(/datum/using_machine_shim)
 	user.unset_machine()
 
 /// Life: release the machine when the user leaves it (a step this shim contributes while it exists).
-/datum/using_machine_shim/proc/life_steps()
+/datum/using_machine_shim/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_trait_using_machine_shim), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_using_machine_shim"))
 
 /datum/using_machine_shim/proc/life_trait_using_machine_shim(mob/living/user, datum/seq_frame/life/F)

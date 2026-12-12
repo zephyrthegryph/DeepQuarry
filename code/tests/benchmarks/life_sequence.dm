@@ -115,7 +115,6 @@
 	step = 1
 	max_catchup = 2
 	park_after = 0
-	table_proc = TYPE_PROC_REF(/datum/life_bench_mob, bench_steps)
 	frame_type = /datum/seq_frame/bench_life
 	autoregister = FALSE
 
@@ -160,7 +159,9 @@
 /datum/seq_frame/bench_life/proc/status_passed()
 	return isnull(status_ok) ? alive() : status_ok
 
-/datum/life_bench_mob/proc/bench_steps()
+/datum/life_bench_mob/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/bench_life))
+		return null
 	return list(
 		seq_step(PROC_REF(bl_1), after = LB_INPUT, should_run = PROC_REF(bl_1_due)),
 		seq_step(PROC_REF(bl_2), after = LB_INPUT, should_run = PROC_REF(bl_2_due)),

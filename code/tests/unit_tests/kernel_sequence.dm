@@ -29,13 +29,15 @@
 /// Declares a cycle and an edge to nothing.
 /datum/seq_test_entity/cyclic
 
-/datum/seq_test_entity/proc/test_steps()
+/datum/seq_test_entity/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/test))
+		return null
 	return list(
 		seq_step(PROC_REF(sb), after = "T_FIRST", should_run = PROC_REF(sb_busy)),
 		seq_step(PROC_REF(sa), after = list("T_FIRST", "sb"), should_run = PROC_REF(sa_busy)),
 		seq_step(PROC_REF(sc), after = "T_FIRST", should_run = PROC_REF(sc_busy)),
 		seq_step(PROC_REF(sd), after = "T_FIRST", when = "on", should_run = PROC_REF(sd_busy)),
-		seq_step(PROC_REF(se), after = "T_FIRST", should_run = PROC_REF(se_busy), rewake = 3 SECONDS),
+		seq_step(PROC_REF(se), after = "T_FIRST", should_run = PROC_REF(se_busy), rewake_in = 3 SECONDS),
 		seq_step(PROC_REF(sf), after = "T_FIRST", should_run = PROC_REF(sf_busy)),
 		seq_step(PROC_REF(sg), after = "T_FIRST", should_run = PROC_REF(sg_busy)),
 		seq_step(PROC_REF(sh), after = "T_FIRST", when = "lit", should_run = PROC_REF(sh_busy)),
@@ -46,7 +48,9 @@
 		seq_step(PROC_REF(tail), after = "T_LAST", should_run = PROC_REF(tail_busy)),
 	)
 
-/datum/seq_test_entity/cyclic/test_steps()
+/datum/seq_test_entity/cyclic/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/test))
+		return null
 	. = ..()
 	. += seq_step(PROC_REF(cx), after = list("T_FIRST", "cy"))
 	. += seq_step(PROC_REF(cy), after = list("T_FIRST", "cx", "nothing"))
@@ -100,7 +104,9 @@ SEQ_TEST_STEP(cy)
 /datum/seq_test_contributor
 	var/calls = 0
 
-/datum/seq_test_contributor/proc/test_steps()
+/datum/seq_test_contributor/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/test))
+		return null
 	return list(seq_step(PROC_REF(helper), after = "T_FIRST"))
 
 /datum/seq_test_contributor/proc/helper(datum/seq_test_entity/E, datum/seq_frame/test/F)
@@ -128,7 +134,6 @@ SEQ_TEST_STEP(cy)
 	park_after = 2
 	wake_keys = list("seq_test_wake_all")
 	runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
-	table_proc = TYPE_PROC_REF(/datum/seq_test_entity, test_steps)
 	frame_type = /datum/seq_frame/test
 	autoregister = FALSE
 	admit_guard = TRUE
@@ -181,7 +186,9 @@ SEQ_TEST_STEP(cy)
 	..()
 	into += cap_seq_test()
 
-/obj/seq_test_atom/proc/test_steps()
+/obj/seq_test_atom/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/test))
+		return null
 	return list(seq_step(PROC_REF(own_step), after = "T_FIRST"))
 
 /obj/seq_test_atom/proc/own_step(datum/seq_frame/test/F)
@@ -192,7 +199,9 @@ SEQ_TEST_STEP(cy)
 /proc/cap_seq_test()
 	return new /datum/capability/seq_test
 
-/datum/capability/seq_test/proc/test_steps()
+/datum/capability/seq_test/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/test))
+		return null
 	return list(seq_step(PROC_REF(cap_step), after = "T_FIRST"))
 
 /datum/capability/seq_test/proc/cap_step(obj/seq_test_atom/A, datum/seq_frame/test/F)
@@ -575,7 +584,9 @@ SEQ_TEST_STEP(cy)
 /datum/seq_test_entity/replanner
 	var/datum/seq_test_contributor/extra
 
-/datum/seq_test_entity/replanner/test_steps()
+/datum/seq_test_entity/replanner/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/test))
+		return null
 	. = ..()
 	. += seq_step(PROC_REF(rp), after = "T_FIRST")
 	. += seq_step(PROC_REF(late), after = "tail", reads = nameof(heat), should_run = PROC_REF(late_busy))
