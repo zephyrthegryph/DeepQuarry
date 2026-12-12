@@ -432,14 +432,11 @@ GLOBAL_LIST_EMPTY(refresh_mark_probe_sources)
 
 /proc/refresh_mark_probe_note(mask, datum/E)
 	var/chain = (mask & DEP_DRAW) ? "DRAW: " : ""
-	// What was marked, and the var whose write marked it (a state_changed() frame's var_name; none for a whole mark such as a relation watcher's).
+	// What was marked, then the frames that marked it.
 	chain += "[E?.type] "
 	var/n = 0
 	for(var/callee/frame = caller?.caller; frame && n < 4; frame = frame.caller)
 		chain += "[n ? " <- " : ""][frame.proc]"
-		if(frame.proc == /proc/state_changed && length(frame.args) >= 3 && frame.args[3])
-			var/datum/written = frame.args[1]
-			chain += "([frame.args[3]] of [isdatum(written) ? written.type : written])"
 		n++
 	GLOB.refresh_mark_probe_sources[chain] += 1
 /// Refreshes run so far (the dx_refresh benchmark reads it).
