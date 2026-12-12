@@ -6,7 +6,7 @@
 //!   `on_notice(type, ...)` are the CAPABILITIES entry forms; a bare `PROC_REF()` in their handler position is the kernel / reaction
 //!   form, which has its own name (`work_every()`, `reaction_on_change()`, `reaction_on_notice()`, code/engine/actions/reactions.dm).
 //!   The forms declare_report() it at run time; this sees it where it is written.
-//! - `when_proc`: a proc given as a `when` condition. A text condition is a var of the holder; a proc condition has its own name:
+//! - `when_proc`: a proc given as a `when` condition (or as another condition: `repeats`, `until`, `raised_while`, `reach`, latch()'s). A text condition is a var of the holder; a proc condition has its own name:
 //!   `when_proc = PROC_REF(x)` on a constructor, `when_proc(PROC_REF(x), ...)` for the part, `proc_value(PROC_REF(x))` as a leaf of
 //!   `not()` / `all_of()` / `any_of()` / `on_change()`. The readers never tell a var from a proc at run time (relations.dm proc_value()).
 
@@ -67,8 +67,9 @@ fn findings(f: &SourceFile) -> Vec<(usize, &'static str, String)> {
     let clean = f.clean();
     let text = clean.text.as_str();
     let mut out = Vec::new();
-    // `when = REF(`, `when(REF(` and a bare REF( leaf of a condition combinator or of on_change()'s condition.
-    let when_ref = crate::pat!(r"(?<![\w./:])(?:when\s*=(?!=)\s*|when\s*\(\s*|(?:not|all_of|any_of|on_change)\s*\(\s*)((?:GLOBAL_|TYPE_)?PROC_REF|CAP_PROC)\s*\(");
+    // `when = REF(`, `when(REF(`, a bare REF( leaf of a condition combinator or of on_change()'s condition, and a REF( given to another condition
+    // (wait()/asks() `repeats`, wait_until() `until`, popup_cover() `raised_while`, wires() `reach`, latch()'s condition).
+    let when_ref = crate::pat!(r"(?<![\w./:])(?:(?:when|repeats|until|raised_while|reach)\s*=(?!=)\s*|when\s*\(\s*|(?:not|all_of|any_of|on_change)\s*\(\s*|latch\s*\([^,()]*,\s*)((?:GLOBAL_|TYPE_)?PROC_REF|CAP_PROC)\s*\(");
     for m in when_ref.captures_iter(text) {
         out.push((clean.line_of(m.start(0)), "when_proc", format!("a proc condition ({}) where a var is read: write it as when_proc = / when_proc() / proc_value()", m.s(1))));
     }
@@ -144,10 +145,12 @@ CAPABILITIES(/obj/a)
 \twhen_proc(CAP_PROC(ready), then(PROC_REF(go)))
 \tevery(1 SECOND, then(PROC_REF(tick)), when = not(proc_value(PROC_REF(busy))))
 \tif(x == when)
+\twait(1 SECOND, repeats = PROC_REF(more))
+\twait(1 SECOND, repeats = proc_value(PROC_REF(more)))
 ";
         let f = SourceFile::from_text("code/a.dm", text);
         let got: Vec<(usize, &str)> = findings(&f).into_iter().map(|(l, r, _)| (l, r)).collect();
-        let want = [(2, "seq_step_conflict"), (3, "seq_step_conflict"), (5, "seq_step_conflict"), (8, "entry_handler"), (10, "entry_handler"), (12, "entry_handler"), (19, "when_proc"), (20, "when_proc"), (21, "when_proc")];
+        let want = [(2, "seq_step_conflict"), (3, "seq_step_conflict"), (5, "seq_step_conflict"), (8, "entry_handler"), (10, "entry_handler"), (12, "entry_handler"), (19, "when_proc"), (20, "when_proc"), (21, "when_proc"), (26, "when_proc")];
         if got == want {
             Ok(String::new())
         } else {

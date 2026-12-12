@@ -408,7 +408,7 @@
 // ---- Wait: wait(t), asks(), confirms(), captures() ----
 
 /// wait(t, keeps = WAIT_KEEPS_DEFAULT): a timed wait, scaled by the held tool's speed. `t` is a number of deciseconds, or a PROC_REF(x) that returns one.
-/// `repeats` (PROC_REF(x), x(datum/act/op/A) reads and returns a boolean, the shape of asks(repeats =)): after each lap, once the keeps and the
+/// `repeats` (proc_value(PROC_REF(x)), x(datum/act/op/A) reads and returns a boolean, the shape of asks(repeats =)): after each lap, once the keeps and the
 /// requirements hold, x runs; while it returns TRUE the same wait starts again (t is read again, so a lap may be shorter than the last). The whole series is
 /// ONE op: the claims, the keeps, the progress and the begins() message belong to it, the costs are reserved once after the last lap, and then() runs once at
 /// the end. `after_step` (PROC_REF(y), y(datum/act/op/A)) runs the effect of each finished lap (a bag filled, a notch drawn), before `repeats` is asked;
@@ -418,7 +418,7 @@
 	return part_make(/datum/entry/part/wait, list("t" = t, "keeps" = keeps, "repeats" = repeats, "after_step" = after_step))
 
 /// wait_until(until = cond, keeps = WAIT_KEEPS_DEFAULT): an unbounded wait, a hold the actor keeps up (pressure on a wound, a grip). It has no length: it ends when
-/// `until` (a condition: a var, a stat, a tree or a PROC_REF x(datum/act/op/A) reads and returns a boolean) holds, re-read whenever something it reads is
+/// `until` (a condition: a var, a stat, a tree or proc_value(PROC_REF(x)), x(datum/act/op/A) reading and returns a boolean) holds, re-read whenever something it reads is
 /// published, when release_op(actor, key) lets it go (the op then goes on to its later steps and Do, as after a timed wait), or when a keep breaks or a
 /// requirement now refuses (the op ends with its message and on_interrupt() runs). With no `until` only release_op() or a broken keep ends it. A hold draws
 /// no progress bar. If `until` already holds when the step is reached, the step is skipped. Named `wait_until` because hold() is the stat verb (section 5).
@@ -442,7 +442,7 @@
 
 /// asks(/datum/request/x, field = v..., step =, resume =, keeps =, when =): a workflow step. DM cannot carry free named arguments through one
 /// proc, so the request's fields go in `fields` as a list(name = value) the call names (asks(/datum/prompt/text/rename, fields = list("a" = 1))).
-/// `when` (a condition: a var, a stat, a tree, or a PROC_REF x(datum/act/op/A)) is read when the step is reached: the step is skipped, with no
+/// `when` (a condition: a var, a stat, a tree, or a proc: when_proc = PROC_REF(x), x(datum/act/op/A)) is read when the step is reached: the step is skipped, with no
 /// prompt, while it does not hold (a PIN is asked only of a card that has one). A skipped step leaves A.answer as it was.
 /// `ends_on_no`: a falsy answer (a yes_no prompt answered "no") ends the op and nothing is spent, as confirms() does, for a prompt that has its own
 /// title, timeout or fields.

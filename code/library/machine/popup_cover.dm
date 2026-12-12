@@ -7,7 +7,7 @@
 // x(datum/act/A, raising), run as a move starts (its animation and sound). What the raised cover means (armour, aim) the holder reads through
 // popup_cover_raised(holder) and popup_cover_moving(holder).
 //
-//   popup_cover(raised_while = PROC_REF(engaging), on_move = PROC_REF(cover_moves))      a turret's cover: up while it engages
+//   popup_cover(raised_while = proc_value(PROC_REF(engaging)), on_move = PROC_REF(cover_moves))      a turret's cover: up while it engages
 
 MSG_DEF_SELF(popup_cover/lowered, "Its cover is down.")
 MSG_DEF_SELF(popup_cover/still, "Its cover is still.")

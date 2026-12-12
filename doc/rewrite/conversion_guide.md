@@ -435,7 +435,7 @@ old proc and the done proc it names; keep behaviour. (4) `bash tools/focused_tes
 
 ## 13. Three op forms for questions (rewrite/notices-asks)
 
-* **A step that repeats.** `asks(/datum/prompt/x, fields = ..., step = "job", repeats = PROC_REF(more))`. After each answer and the op's re-checks, `more(datum/act/op/A)` runs (pure,
+* **A step that repeats.** `asks(/datum/prompt/x, fields = ..., step = "job", repeats = proc_value(PROC_REF(more)))`. After each answer and the op's re-checks, `more(datum/act/op/A)` runs (pure,
   reads only); while it returns TRUE the same question is asked again, its `computed()` fields recomputed (`A.step_values("job")` has the answers so far, so the question can name the
   next job). `A.step_values("job")` is the whole list in order, `A.step_value("job")` the latest. A cancel at any round ends the op with nothing written. `when =` composes: a skipped
   step asks nothing. The ban panel is the model (`code/modules/admin/topic/admin_topic_bans.dm`).

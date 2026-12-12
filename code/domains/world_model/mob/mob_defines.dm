@@ -196,7 +196,7 @@ CAPABILITIES(/mob)
 	// A timed move between levels: diving, swimming, climbing a lattice or flying up (multiz/movement.dm).
 	op("zmove", ai(), needs(req_capable()), takes("time", "direction", "start", "destination", "done", "failed", "flight"), wait(PROC_REF(zmove_time)), on_interrupt(PROC_REF(zmove_timed_failed)), then(PROC_REF(zmove_timed_done)))
 	// A spin (animations.dm): a quarter turn every lap, whatever the mob does meanwhile; not an action, so it keeps nothing and holds nothing.
-	op("spin", ai(), claims(0), takes("left", "speed", "facing"), wait(PROC_REF(spin_lap_time), keeps = 0, repeats = PROC_REF(spin_more), after_step = PROC_REF(spin_step)))
+	op("spin", ai(), claims(0), takes("left", "speed", "facing"), wait(PROC_REF(spin_lap_time), keeps = 0, repeats = proc_value(PROC_REF(spin_more)), after_step = PROC_REF(spin_step)))
 	mob_state()
 	telekinetic_reach()
 	godmode_immunities()

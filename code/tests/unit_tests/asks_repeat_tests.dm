@@ -1,4 +1,4 @@
-// asks(..., repeats = PROC_REF(x)) (doc/rewrite/framework_gaps.md H4), and the ban flows built on it: every ban question is an asks() step of its op, the
+// asks(..., repeats = proc_value(PROC_REF(x))) (doc/rewrite/framework_gaps.md H4), and the ban flows built on it: every ban question is an asks() step of its op, the
 // ban is written once after the last answer, a cancel at any step writes nothing.
 
 // ---------------------------------------------------------------- the part itself
@@ -11,8 +11,8 @@
 	var/ran = 0
 
 CAPABILITIES(/obj/h4_collector)
-	op("collect", ui_act("collect"), asks(/datum/prompt/text, fields = list("question" = computed(PROC_REF(next_question)), "timeout" = 0), step = "item", repeats = PROC_REF(wants_more)), then(PROC_REF(collected)))
-	op("collect_limited", ui_act("collect_limited"), asks(/datum/prompt/choice, fields = list("question" = "Collect how?", "choices" = list("many", "none"), "timeout" = 0), step = "mode"), asks(/datum/prompt/text, fields = list("question" = computed(PROC_REF(next_question)), "timeout" = 0), step = "item", when_proc = PROC_REF(mode_is_many), repeats = PROC_REF(under_limit)), then(PROC_REF(collected)))
+	op("collect", ui_act("collect"), asks(/datum/prompt/text, fields = list("question" = computed(PROC_REF(next_question)), "timeout" = 0), step = "item", repeats = proc_value(PROC_REF(wants_more))), then(PROC_REF(collected)))
+	op("collect_limited", ui_act("collect_limited"), asks(/datum/prompt/choice, fields = list("question" = "Collect how?", "choices" = list("many", "none"), "timeout" = 0), step = "mode"), asks(/datum/prompt/text, fields = list("question" = computed(PROC_REF(next_question)), "timeout" = 0), step = "item", when_proc = PROC_REF(mode_is_many), repeats = proc_value(PROC_REF(under_limit))), then(PROC_REF(collected)))
 
 /obj/h4_collector/proc/next_question(datum/act/op/A)
 	return "Item [length(A.step_values("item")) + 1]?"

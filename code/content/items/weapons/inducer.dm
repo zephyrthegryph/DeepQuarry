@@ -93,7 +93,7 @@ CAPABILITIES(/obj/item/inducer)
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	// Charging a cell in two-second pulses until it is full, the inducer runs dry or the user stops.
-	op("induce", ai(), takes("charged", "charging", "coefficient", "beam", "filter", "progress"), wait(2 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY, repeats = PROC_REF(recharge_more), after_step = PROC_REF(recharge_pulse)), on_interrupt(PROC_REF(recharge_end)), then(PROC_REF(recharge_end)))
+	op("induce", ai(), takes("charged", "charging", "coefficient", "beam", "filter", "progress"), wait(2 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY, repeats = proc_value(PROC_REF(recharge_more)), after_step = PROC_REF(recharge_pulse)), on_interrupt(PROC_REF(recharge_end)), then(PROC_REF(recharge_end)))
 	owns_one(nameof(cell), starts = nameof(cell_type), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/item/inducer/proc/screwdriver_used(datum/act/op/A)

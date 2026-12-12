@@ -34,7 +34,7 @@ MSG_BALLOON(fwk/too_quick, "Too quick.")
 
 
 CAPABILITIES(/obj/fwk_site)
-	op("fill", menu(), wait(2 SECONDS, repeats = PROC_REF(more_stock), after_step = PROC_REF(add_bag)), then(PROC_REF(finished)), on_interrupt(PROC_REF(broken)))
+	op("fill", menu(), wait(2 SECONDS, repeats = proc_value(PROC_REF(more_stock)), after_step = PROC_REF(add_bag)), then(PROC_REF(finished)), on_interrupt(PROC_REF(broken)))
 	op("hold", menu(), wait_until(), then(PROC_REF(finished)), on_interrupt(PROC_REF(broken)))
 	op("hold_gate", menu(), wait_until(until = nameof(gate)), then(PROC_REF(finished)))
 	op("hook", ai(), reach(REACH_ANY), takes("dest", "time"), wait(PROC_REF(hook_time)), then(PROC_REF(hook_done)))

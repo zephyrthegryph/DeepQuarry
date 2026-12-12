@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/stack/medical)
 	configure(movable_motion(throw_range = 20, throw_speed = 4))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_CARDBOARDBOX, pickup = SFX_ITEMS_PICKUP_CARDBOARDBOX))
 	op("treat_wounds", ai(), takes("patient", "limb", "wounds", "cursor"), needs(req(PROC_REF(wound_work_left), silent = TRUE)),
-		wait(PROC_REF(wound_lap_time), keeps = HELD | TARGET_PRESENT | ALIVE | STAY, repeats = PROC_REF(wound_more), after_step = PROC_REF(wound_lap_done)),
+		wait(PROC_REF(wound_lap_time), keeps = HELD | TARGET_PRESENT | ALIVE | STAY, repeats = proc_value(PROC_REF(wound_more)), after_step = PROC_REF(wound_lap_done)),
 		on_interrupt(PROC_REF(wound_interrupted)), then(PROC_REF(wound_finished)))
 
 /// The index of the first wound at or after `start` that this stack still has work on, or 0.
