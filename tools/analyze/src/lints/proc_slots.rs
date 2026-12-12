@@ -257,6 +257,31 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                         }
                     }
                 }
+                // A timer's handler taken as a value: `after(owner, delay, PROC_REF(h), with = list(a, b))` runs h(a, b), so the timer form is a
+                // call of h whose arguments are the `with` list. The handler is not taken unseen, and h's slots are judged in the list.
+                let mut timer_handlers: HashSet<usize> = HashSet::new();
+                crate::sem::ast::walk_block(code, &mut |e, line| {
+                    let Some((tname, targs)) = crate::sem::ast::as_call(e) else { return };
+                    let Some(&(_, hpos, wpos, wname)) = TIMER_FORMS.iter().find(|(n, _, _, _)| *n == tname) else { return };
+                    let Some(h) = targs.get(hpos) else { return };
+                    let Some((hname, prefab)) = handler_prefab(h) else { return };
+                    if !slots.contains_key(hname) {
+                        return;
+                    }
+                    timer_handlers.insert(prefab as *const _ as usize);
+                    let with = targs.iter().enumerate().find_map(|(i, a)| match a {
+                        Expression::AssignOp { op: AssignOp::Assign, lhs, rhs } => (crate::sem::ast::as_ident(lhs) == Some(wname)).then_some(&**rhs),
+                        _ => (i == wpos).then_some(a),
+                    });
+                    match with.map(crate::sem::ast::strip_parens) {
+                        None => {}
+                        Some(w) if is_null(w) => {}
+                        Some(w) => match crate::sem::ast::as_call(w) {
+                            Some(("list", items)) if !items.iter().any(|x| matches!(x, Expression::AssignOp { .. })) => judge(hname, items, line, &mut out),
+                            _ => out.push((file.to_string(), line, format!("{tname}(..., {hname}, {wname} = ...) carries the proc-ref slots of {hname}() in a value that is not a list() of positional arguments"))),
+                        },
+                    }
+                });
                 crate::sem::ast::walk_block(code, &mut |e, line| {
                     // A slot field (`/datum/callback.delegate`) is written only by the slot proc that fills it from its slot. Clearing it (null)
                     // keeps what it may hold: its default or what a slot was given.
@@ -300,7 +325,7 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
                     let Expression::Base { term, follow } = e else { return };
                     // A slot proc taken as a value (`GLOBAL_PROC_REF(setup)`, `PROC_REF(run_step)`) could be called unseen. The
                     // generated dispatcher lists (`planned_dispatchers()`, read only by type-infer) name them without calling them.
-                    if let (Term::Prefab(pf), false) = (&term.elem, file == crate::gens::callable_procs::GENERATED_FILE) {
+                    if let (Term::Prefab(pf), false) = (&term.elem, file == crate::gens::callable_procs::GENERATED_FILE || timer_handlers.contains(&(&term.elem as *const Term as usize))) {
                         let n = pf.path.len();
                         if n >= 2 && pf.path[n - 2].1 == "proc" && slots.contains_key(pf.path[n - 1].1.as_str()) {
                             out.push((file.to_string(), line, format!("proc {} is taken as a value: a proc-ref slot proc is called only directly", pf.path[n - 1].1)));
@@ -365,6 +390,29 @@ pub fn unproven(tree: &Tree, sem: &crate::sem::Sem) -> (Vec<(String, u32, String
         }
     }
     (out, seen)
+}
+
+/// The timer forms that run a handler with a list of arguments: (name, the handler's position, the list's position, the list's parameter name).
+const TIMER_FORMS: &[(&str, usize, usize, &str)] = &[("after", 2, 5, "with"), ("after_if_alive", 2, 3, "with"), ("after_unique", 2, 3, "with"), ("rx_after", 2, 5, "handler_args")];
+
+/// A handler value's proc name and the prefab term that names it: `PROC_REF(h)` / `TYPE_PROC_REF(T, h)` (`nameof(.proc/h)`) or
+/// `GLOBAL_PROC_REF(h)` (`/proc/h`).
+fn handler_prefab(e: &Expression) -> Option<(&str, &Term)> {
+    let e = crate::sem::ast::strip_parens(e);
+    let term = match e {
+        Expression::Base { term, follow } if follow.is_empty() => &term.elem,
+        _ => return None,
+    };
+    let term = match term {
+        Term::Call(n, a) if n.as_str() == "nameof" && a.len() == 1 => match crate::sem::ast::strip_parens(&a[0]) {
+            Expression::Base { term, follow } if follow.is_empty() => &term.elem,
+            _ => return None,
+        },
+        t => t,
+    };
+    let Term::Prefab(pf) = term else { return None };
+    let n = pf.path.len();
+    (n >= 2 && pf.path[n - 2].1 == "proc").then(|| (pf.path[n - 1].1.as_str(), term))
 }
 
 /// The slot entry (`New@<type>`) of the `New()` that `new ty(...)` runs, when it declares proc-ref slots: `ty`'s own, else its nearest
