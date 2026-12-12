@@ -252,7 +252,7 @@ impl LinkSession {
 
     /// The session stored as `parts`, with every contributor a `StoredSource`. Checks every position, length and count;
     /// `Err` names the first inconsistency (the caller then builds the session from its contributors, as without parts).
-    pub fn from_parts(parts: SessionParts) -> Result<Self, String> {
+    pub fn from_parts(mut parts: SessionParts) -> Result<Self, String> {
         let count = parts.keys.len();
         if parts.indexes.len() != count || parts.refs.len() != count || parts.content_lengths.len() != count {
             return Err("key columns of different lengths".into());
@@ -277,6 +277,9 @@ impl LinkSession {
         if through != parts.content.len() {
             return Err("content blob longer than its lengths".into());
         }
+        // EntryContent now owns the bytes. Release the large input before allocating the maps.
+        drop(parts.content);
+        drop(parts.content_lengths);
         let spelling_count = parts.spelling_ids.len();
         if parts.spelling_refs.len() != spelling_count || parts.spelling_lengths.len() != spelling_count {
             return Err("spelling columns of different lengths".into());
@@ -298,6 +301,8 @@ impl LinkSession {
         if through != parts.spelling_bytes.len() {
             return Err("spelling blob longer than its lengths".into());
         }
+        drop(parts.spelling_bytes);
+        drop(parts.spelling_lengths);
         let mut session = Self::default();
         let mut indexes = Vec::new();
         let mut refs = Vec::new();
@@ -305,6 +310,9 @@ impl LinkSession {
         for (at, key) in parts.keys.iter().enumerate() {
             if parts.indexes[at] != NONE {
                 indexes.push((*key, parts.indexes[at]));
+            }
+            if parts.refs[at] == 0 {
+                return Err("stored key counts differ from the stored rows".into());
             }
             if parts.refs[at] != NONE {
                 refs.push((*key, parts.refs[at]));
@@ -359,6 +367,14 @@ impl LinkSession {
         session.class_order = parts.class_order.map(Arc::from);
         session.strip_debug_ops = parts.strip_debug_ops;
         session.generation = parts.generation;
+        drop(parts.indexes);
+        // Validate while decoding. Flattened positions address the original count
+        // columns directly. This avoids rebuilding inventories and hashing every key
+        // a second time. The session already owns copies of the original counts.
+        if session.spellings.len() != spelling_count {
+            return Err("duplicate stored spelling".into());
+        }
+        let mut slot_counts: FxHashMap<SymbolId, u32> = FxHashMap::default();
         let mut order = Vec::with_capacity(parts.contributors.len());
         for stored in parts.contributors {
             let id = stored.id.ok_or("a contributor without an id")?;
@@ -367,15 +383,21 @@ impl LinkSession {
                 let at = *at as usize;
                 let key = *parts.keys.get(at).ok_or("a contributor row past the keys")?;
                 let content = contents[at].clone().ok_or_else(|| format!("{key:?} is held without content"))?;
+                parts.refs[at] = parts.refs[at].checked_sub(1).ok_or("stored key counts differ from the stored rows")?;
                 entries.push(Entry { key, content });
             }
             let mut spelled = Vec::with_capacity(stored.spellings.len());
             for at in &stored.spellings {
                 let at = *at as usize;
                 let bytes = spellings.get(at).ok_or("a contributor spelling past the spellings")?;
+                parts.spelling_refs[at] = parts.spelling_refs[at].checked_sub(1).ok_or("stored spelling counts differ from the stored rows")?;
                 spelled.push((parts.spelling_ids[at], Arc::clone(bytes)));
             }
-            let slots = stored.slots.iter().map(|(symbol, owner, name)| SlotAlias { symbol: *symbol, owner: *owner, name: *name }).collect();
+            let mut slots = Vec::with_capacity(stored.slots.len());
+            for (symbol, owner, name) in stored.slots {
+                *slot_counts.entry(symbol).or_default() += 1;
+                slots.push(SlotAlias { symbol, owner, name });
+            }
             let source: Arc<dyn ContributorSource> = Arc::new(StoredSource { digest: stored.digest, entries, spellings: spelled, slots });
             if session.contributors.insert(id, Arc::clone(&source)).is_some() {
                 return Err(format!("contributor {id:?} stored twice"));
@@ -384,38 +406,15 @@ impl LinkSession {
         }
         session.order = order.into();
         session.bindings = Some(BindingTables::from_session(session.indexes.clone(), Arc::clone(&session.slots_view)));
-        session.check_counts()?;
-        Ok(session)
-    }
-
-    /// The counts the stored rows imply equal the stored counts (a contributor's rows and the session's counts were
-    /// written from one state; anything else is a damaged or foreign file).
-    fn check_counts(&self) -> Result<(), String> {
-        let mut refs: FxHashMap<Key, u32> = FxHashMap::default();
-        let mut spellings: FxHashMap<SymbolId, u32> = FxHashMap::default();
-        let mut slots: FxHashMap<SymbolId, u32> = FxHashMap::default();
-        for contributor in self.order.iter() {
-            let mut inventory = LinkInventory::default();
-            contributor.source.rows(&mut inventory);
-            for entry in inventory.entry_iter() {
-                *refs.entry(entry.key).or_default() += 1;
-            }
-            for (id, _) in inventory.spelling_iter() {
-                *spellings.entry(id).or_default() += 1;
-            }
-            for slot in inventory.slot_iter() {
-                *slots.entry(slot.symbol).or_default() += 1;
-            }
-        }
-        if refs.len() != self.refs.len() || refs.iter().any(|(key, count)| self.refs.get(key) != Some(count)) {
+        if parts.refs.iter().any(|&n| n != NONE && n != 0) {
             return Err("stored key counts differ from the stored rows".into());
         }
-        if spellings.iter().any(|(id, count)| self.spellings.get(id).map(|(_, refs)| refs) != Some(count)) {
+        if parts.spelling_refs.iter().any(|&n| n != 0) {
             return Err("stored spelling counts differ from the stored rows".into());
         }
-        if slots.iter().any(|(symbol, count)| self.slots.get(symbol).map(|(_, refs)| refs) != Some(count)) {
+        if slot_counts.iter().any(|(symbol, count)| session.slots.get(symbol).map(|(_, refs)| refs) != Some(count)) {
             return Err("stored slot counts differ from the stored rows".into());
         }
-        Ok(())
+        Ok(session)
     }
 }

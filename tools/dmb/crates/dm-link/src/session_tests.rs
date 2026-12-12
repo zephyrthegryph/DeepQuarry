@@ -802,6 +802,15 @@ fn parts_that_disagree_with_their_rows_are_refused() {
     let at = counted.refs.iter().position(|refs| *refs != u32::MAX).unwrap();
     counted.refs[at] += 1;
     assert!(LinkSession::from_parts(counted).is_err(), "a count the rows do not make");
+    let mut low = parts.clone();
+    low.refs[at] = 0;
+    assert!(LinkSession::from_parts(low).is_err(), "zero count on a held key");
+    let mut extra = parts.clone();
+    extra.contributors[0].entries.push(at as u32);
+    assert!(LinkSession::from_parts(extra).is_err(), "an extra row underflows its count");
+    let mut bad_spelling = parts.clone();
+    bad_spelling.spelling_refs[0] += 1;
+    assert!(LinkSession::from_parts(bad_spelling).is_err(), "a missing spelling reference");
     let mut short = parts.clone();
     short.content.pop();
     assert!(LinkSession::from_parts(short).is_err(), "a truncated content blob");
