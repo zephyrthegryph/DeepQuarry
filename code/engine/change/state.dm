@@ -138,7 +138,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 	if(T)
 		var/list/hits = T.by_key[key]
 		for(var/datum/reaction/R as anything in hits)
-			if(R.when && !rx_when_holds(E, R))
+			if((R.when || R.when_proc) && !rx_when_holds(E, R))
 				continue // its gate excludes this holder now: nothing is queued
 			rx_pend(E, R, key)
 		var/list/crossing = T.crosses[key]
@@ -165,11 +165,11 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 	if(E.seq_states)
 		seq_publish(E, key)
 
-/// An on_change(when =) gate: a var name truthy on `E`, or a PROC_REF on it answering TRUE.
+/// A reaction_on_change() gate: its var (when =) truthy on `E`, or its proc (when_proc =) on `E` answering TRUE.
 /proc/rx_when_holds(datum/E, datum/reaction/R)
-	if(R.when_var)
+	if(R.when)
 		return !!E.get_var_by_name(R.when)
-	return !!call_named(E, R.when)
+	return !!PLANNED_CALL(E, R.when_proc)() // reaction_on_change()'s proc-ref slot `when_proc`
 
 // ---------------------------------------------------------------- the relation ledger
 

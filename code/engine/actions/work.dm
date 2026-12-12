@@ -69,7 +69,7 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 	if(!holder_run)
 		var/datum/system/system_proto = owner_type
 		default_phase = initial(system_proto.phase)
-	..(R.handler, run_every, R.kind == RXN_EVERY ? R.when : null, member_key, R.phase || default_phase, run_after, R.budget || 0, R.lane || LANE_SIMULATION, run_urgent)
+	..(R.handler, run_every, R.kind == RXN_EVERY ? (R.when || R.when_proc) : null, member_key, R.phase || default_phase, run_after, R.budget || 0, R.lane || LANE_SIMULATION, run_urgent)
 	name = "[R.kind == RXN_EVERY ? "every" : (R.kind == RXN_CROSS ? "on_cross" : "on_notice")] [R.handler]"
 
 /datum/work_item/reaction/item_key(owner_type)
@@ -94,11 +94,11 @@ GLOBAL_LIST_EMPTY(rx_work_by_sig)
 	var/datum/subject = holder_run ? member : owner
 	if(!subject)
 		return TRUE
-	if(reaction.when_var) // work_every(when =): a var; when_proc =: a proc
-		return !!subject.get_var_by_name(run_when)
-	if(holder_run || !member)
-		return !!call_named(subject, run_when)
-	return !!call_named(subject, run_when, member)
+	if(reaction.when) // work_every(when =): a var
+		return !!subject.get_var_by_name(reaction.when)
+	if(holder_run || !member) // work_every()'s proc-ref slot `when_proc`
+		return !!PLANNED_CALL(subject, reaction.when_proc)()
+	return !!PLANNED_CALL(subject, reaction.when_proc)(member)
 
 /datum/work_item/reaction/perform(datum/owner, datum/member, dt)
 	if(reaction.kind == RXN_CROSS)

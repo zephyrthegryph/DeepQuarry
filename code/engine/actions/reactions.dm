@@ -54,11 +54,11 @@
 	var/urgent = FALSE as num
 	/// work_every(): a capability type; the work runs once per member.
 	var/members
-	/// work_every() / reaction_on_change(): the gate, a var (`when =`) or a proc (`when_proc =`) of the holder.
+	/// work_every() / reaction_on_change(): a var of the holder that must be truthy (`when =`). A var gate of reaction_on_change() is
+	/// an implicit read, and its rising edge delivers one catch-up call.
 	var/when
-	/// TRUE when the gate was declared as a var (`when =`), FALSE for a proc (`when_proc =`): decided by the declaration. A var gate of
-	/// reaction_on_change() is an implicit read, and its rising edge delivers one catch-up call.
-	var/when_var = FALSE as num
+	/// work_every() / reaction_on_change(): a proc of the holder that must answer TRUE (`when_proc =`, the constructor's proc-ref slot).
+	var/when_proc
 	var/interval
 	var/phase
 	/// work_every(): the reaction key or name it must follow in its phase.
@@ -164,10 +164,12 @@ PROC_SUMMARY(/proc/rx_call_reaction_band) // vars[] / call() dispatcher: the wal
 	if(at_most > 0)
 		R.at_most = at_most
 		R.sig = "[R.sig]|at_most:[at_most]"
-	if(when || when_proc)
-		R.when = when || when_proc
-		R.when_var = !!when
-		R.sig = "[R.sig]|when:[R.when]"
+	if(when)
+		R.when = when
+		R.sig = "[R.sig]|when:[when]"
+	if(when_proc)
+		R.when_proc = when_proc
+		R.sig = "[R.sig]|when_proc:[when_proc]"
 	return R
 
 /// `read` moved to another band of `bands` (ascending thresholds): handler(band, previous_band).
@@ -202,8 +204,8 @@ PROC_SUMMARY(/proc/rx_call_reaction_band) // vars[] / call() dispatcher: the wal
 	if(from_proc && copytext(from_proc, -10) == "/reactions")
 		R.declared_by = text2type(copytext(from_proc, 1, -9))
 	R.interval = interval
-	R.when = when || when_proc
-	R.when_var = !!when
+	R.when = when
+	R.when_proc = when_proc
 	R.members = members
 	R.phase = phase
 	R.after_of = after
@@ -347,7 +349,7 @@ PROC_SUMMARY(/proc/rx_table_build) // vars[] / call() dispatcher: the walk canno
 				LAZYINITLIST(T.by_key[read])
 				T.by_key[read] += R
 				T.read_keys[read] = TRUE
-			if(R.when_var)
+			if(R.when)
 				// A var gate is a read: when it turns true the reaction is owed a catch-up delivery (publish_change()).
 				LAZYINITLIST(T.by_key[R.when])
 				T.by_key[R.when] |= R
