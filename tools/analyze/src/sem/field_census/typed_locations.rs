@@ -711,6 +711,7 @@ fn why_report(c: &Census<'_>, strict: &Strict, ps: &ParamStatic, with_tests: boo
         }
         let target = format!("{}.{}", f.owner, f.name);
         let (at, reason) = match first.get(target.as_str()) {
+            Some((file, line, Verdict::ListOpNullable)) => (format!("{file}:{line}"), format!("{}: {}", super::verdict_label(Verdict::ListOpNullable), c.null_cause(i))),
             Some((file, line, v)) => (format!("{file}:{line}"), super::verdict_label(*v)),
             None if !f.boundary_ok => (format!("{}:{}", f.file, f.line), "the by-name or tracked setter body".into()),
             None if c.blind_fields.contains(&i) => (format!("{}:{}", f.file, f.line), "written by the host (`>>`, `&`)".into()),

@@ -211,6 +211,7 @@
 #include "atmos_tests.dm"
 #include "air_boot_registration_tests.dm"
 #include "bumped_notice_tests.dm"
+#include "by_name_list_null_tests.dm"
 #include "move_crossed_tests.dm"
 #include "join_outfit_drawn_tests.dm"
 #include "air_guard_tests.dm"

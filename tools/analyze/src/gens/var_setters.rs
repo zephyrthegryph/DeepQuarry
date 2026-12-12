@@ -6,7 +6,8 @@
 //! write is a plain field write the compiler and `runtime/crates/type-infer` follow like any other. A variable declared with an object type
 //! (`var/obj/item/x`) or `var/list/x` takes a value of that type or null (never the type path), a variable declared `as num` / `as text` a
 //! number / a text or null; any other value is refused (FALSE, logged once per variable by `var_write_refused()`), so a boundary writer (view
-//! variables, SDQL, build mode, the state decoders, the map loader) never stores a value outside the declaration. An untyped variable takes
+//! variables, SDQL, build mode, the state decoders, the map loader) never stores a value outside the declaration. A list variable whose
+//! every other value is a fresh list (`NOT_NULL`) refuses null too, so it is never null. An untyped variable takes
 //! any value. A built-in variable (`name`, `icon`, `loc`, ...) takes any value, as the host does, and is written as `src.vars["name"]` with a
 //! constant name (the native compiler stores only the built-ins its engine catalog proves); a read-only one (`type`, `vars`) has no
 //! branch. A name no type on the chain declares falls through to the `/datum` base (which `/client` inherits), which returns FALSE.
@@ -44,6 +45,10 @@ const CALLBACK: &str = "@callback:";
 /// census relies on, `sem::field_census::list_elements`). A typed list the program does reach by name (the engine's relation, list-state
 /// and per-type lists, a shared table) is never element-trusted, and its branch stores what it is given, shared, as any other var's.
 const LIST_OF: &str = "@list_of:";
+/// The prefix of a list var's check (`/list` or [`LIST_OF`]) whose branch refuses null: every value the var gets apart from this writer
+/// is a fresh list (`sem::field_census::by_name::NameFacts::refuses_null`), so it is never null, and a by-name null write is refused as
+/// any value outside the declaration is. The census reads the branch and so trusts the list never null (`field_census::settle_list_ops`).
+const NOT_NULL: &str = "@not_null:";
 /// A proc-ref slot field (`lints::proc_slots::slot_fields`): never written by name, so it holds only what its slot proc was given.
 const SLOT_FIELD: &str = "@slot_field";
 
@@ -125,7 +130,7 @@ impl Generator for VarSetters {
                     ""
                 };
                 let callback = callbacks.get(&(path.clone(), name.to_string()));
-                let check = if builtin {
+                let check: Option<String> = if builtin {
                     Some(BUILTIN.to_string())
                 } else if slot_fields.iter().any(|(o, f, _)| f == name.as_str() && (path == *o || sem.is_subtype(&path, o))) {
                     Some(SLOT_FIELD.to_string())
@@ -141,6 +146,11 @@ impl Generator for VarSetters {
                     None
                 } else {
                     Some(declared)
+                };
+                let list_check = check.as_deref().is_some_and(|c| c == "/list" || c.starts_with(LIST_OF));
+                let check = match check {
+                    Some(c) if list_check && sem.name_facts().refuses_null(&sem, &path, name) => Some(format!("{NOT_NULL}{c}")),
+                    c => c,
                 };
                 // Test-only: the type is, or the declaration is in a test-only file or in the test branch of a conditional (a
                 // `#if defined(UNIT_TESTS)` global in a production file, a generated test fixture's ACTION variables): a production
@@ -183,6 +193,10 @@ impl Generator for VarSetters {
                     out.line("			return TRUE");
                 }
                 Some(c) => {
+                    let (not_null, c) = match c.strip_prefix(NOT_NULL) {
+                        Some(inner) => (true, inner),
+                        None => (false, c),
+                    };
                     // One test per branch, so the value each assignment stores is narrowed to what its test admits. An object var takes an
                     // object of its type, never the type path (a path and the object it makes are two fields: decision 3 of typed_fields.md).
                     if let Some(elem) = c.strip_prefix(LIST_OF) {
@@ -191,9 +205,11 @@ impl Generator for VarSetters {
                         out.line(format!("				var/list/given_{} = value", name));
                         out.line(format!("				src.{} = given_{}.Copy()", name, name));
                         out.line("				return TRUE");
-                        out.line("			if(isnull(value))");
-                        out.line(format!("				src.{} = null", name));
-                        out.line("				return TRUE");
+                        if !not_null {
+                            out.line("			if(isnull(value))");
+                            out.line(format!("				src.{} = null", name));
+                            out.line("				return TRUE");
+                        }
                         out.line(format!("			return var_write_refused(src, \"{}\", value)", name));
                         return;
                     }
@@ -212,9 +228,11 @@ impl Generator for VarSetters {
                         out.line(format!("				src.{} = value", name));
                         out.line("				return TRUE");
                     }
-                    out.line("			if(isnull(value))");
-                    out.line(format!("				src.{} = null", name));
-                    out.line("				return TRUE");
+                    if !not_null {
+                        out.line("			if(isnull(value))");
+                        out.line(format!("				src.{} = null", name));
+                        out.line("				return TRUE");
+                    }
                     out.line(format!("			return var_write_refused(src, \"{}\", value)", name));
                 }
             }

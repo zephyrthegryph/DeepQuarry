@@ -304,6 +304,8 @@ struct Field {
     /// Stores (the initializer and overrides included) whose value is not a list made right there (`fresh_list`): with none, and an
     /// initializer, the var is never null, so a compound list op on it keeps it the same list.
     store_not_fresh: usize,
+    /// The first store that may leave the var null (not a fresh list, or null), as `file:line`: why a list op on it is not proven.
+    nullable_at: Option<String>,
     store_new_only: bool,
     /// Kinds the right-hand sides of compound ops (`x += v`, `x |= v`) took: the sweep declares a kind only when each is that kind.
     compound_kinds: BTreeSet<&'static str>,
@@ -355,6 +357,8 @@ struct Census<'s> {
     blind_stores: HashMap<String, Vec<(Vec<St>, AssignOp, String, u32)>>,
     /// The fields some blind store of their name may break: a value that does not fit them (`settle_blind_stores`).
     blind_bad: HashMap<usize, (String, u32)>,
+    /// Field names a blind store gives a value that may not be a fresh list (`fresh_list`): any field of the name may be left null.
+    blind_loose: HashMap<String, String>,
     /// Fields read from a savefile (`F["x"] >> field`): the host writes them, so no store is judged.
     blind_fields: HashSet<usize>,
     /// The strict pass's parameter trust (`typed_locations::ParamStatic`), and what this pass found against it: a (proc name, parameter)
@@ -1443,6 +1447,7 @@ impl<'s> Census<'s> {
             proc_facts: HashMap::new(),
             blind_store_names: HashSet::new(),
             blind_stores: HashMap::new(),
+            blind_loose: HashMap::new(),
             blind_bad: HashMap::new(),
             blind_fields: HashSet::new(),
             param_static: None,
@@ -1700,6 +1705,7 @@ impl<'s> Census<'s> {
                     stores: 0,
                     store_null: 0,
                     store_not_fresh: 0,
+                    nullable_at: None,
                     store_new_only: true,
                     compound_kinds: BTreeSet::new(),
                     verdicts: BTreeMap::new(),
@@ -1799,6 +1805,9 @@ impl<'s> Census<'s> {
         if !fresh {
             f.store_not_fresh += 1;
         }
+        if (!fresh || (matches!(op, AssignOp::Assign | AssignOp::AssignInto) && alts.iter().any(|s| matches!(s, St::Null)))) && f.nullable_at.is_none() {
+            f.nullable_at = Some(format!("{file}:{line}"));
+        }
         *f.verdicts.entry(verdict).or_default() += 1;
         if matches!(op, AssignOp::Assign | AssignOp::AssignInto) {
             for a in alts {
@@ -1821,12 +1830,25 @@ impl<'s> Census<'s> {
     }
 
     /// After every store is seen: a compound op (`L += x`) on a list field is proven when the field starts as a list (`= list()`,
-    /// `= new /list`) and no store anywhere writes null into it, so the list is never null when the op runs.
+    /// `= new /list`) and no store anywhere writes anything but a fresh list into it (the by-name writer's included: its branch refuses
+    /// null), no store through an unresolved receiver gives its name another value and the host never writes it, so the list is never
+    /// null when the op runs.
     fn settle_list_ops(&mut self) {
         let never_null: HashSet<String> = self
             .fields
             .iter()
-            .filter(|f| f.init_new && !f.init_none && !f.init_null_explicit && f.store_null == 0 && f.store_not_fresh == 0)
+            .enumerate()
+            .filter(|(i, f)| {
+                f.init_new
+                    && !f.init_none
+                    && !f.init_null_explicit
+                    && f.store_null == 0
+                    && f.store_not_fresh == 0
+                    && !self.blind_loose.contains_key(&f.name)
+                    && !self.blind_store_names.contains(&f.name)
+                    && !self.blind_fields.contains(i)
+            })
+            .map(|(_, f)| f)
             .map(|f| format!("{}.{}", f.owner, f.name))
             .collect();
         for site in &mut self.sites {
@@ -1845,6 +1867,24 @@ impl<'s> Census<'s> {
                     }
                 }
             }
+        }
+    }
+
+    /// Why a list op on field `fi` is not proven ([`Census::settle_list_ops`]): the first way the field may be null.
+    fn null_cause(&self, fi: usize) -> String {
+        let f = &self.fields[fi];
+        if !f.init_new || f.init_none || f.init_null_explicit {
+            "it does not start as a fresh list".into()
+        } else if let Some(at) = &f.nullable_at {
+            format!("a store at {at} may leave it null")
+        } else if let Some(at) = self.blind_loose.get(&f.name) {
+            format!("a store of its name through an unresolved receiver at {at} may leave it null")
+        } else if self.blind_store_names.contains(&f.name) {
+            "the host writes its name through an unresolved receiver (`>>`, `&`)".into()
+        } else if self.blind_fields.contains(&fi) {
+            "the host writes it (`>>`, `&`)".into()
+        } else {
+            "it may be null".into()
         }
     }
 
@@ -1945,6 +1985,7 @@ impl<'s> Census<'s> {
         let mut dot_stored = false;
         let mut blind_names: Vec<String> = Vec::new();
         let mut blind_valued: Vec<(String, Vec<St>, AssignOp, u32)> = Vec::new();
+        let mut blind_loose: Vec<(String, u32)> = Vec::new();
         let mut host_fields: Vec<usize> = Vec::new();
         let mut host_locals: Vec<String> = Vec::new();
         let mut filtered_locals: Vec<String> = Vec::new();
@@ -2129,6 +2170,9 @@ impl<'s> Census<'s> {
                         if let Expression::Base { follow, .. } = &**lhs {
                             if let Some(Follow::Field(_, n)) = follow.last().map(|f| &f.elem) {
                                 blind_valued.push((n.as_str().to_string(), alts.clone(), *op, line));
+                                if matches!(op, AssignOp::Assign | AssignOp::AssignInto | AssignOp::AndAssign) && !cx.fresh_list(rhs) {
+                                    blind_loose.push((n.as_str().to_string(), line));
+                                }
                             }
                         }
                     }
@@ -2225,6 +2269,9 @@ impl<'s> Census<'s> {
             }
         }
         self.blind_store_names.extend(blind_names);
+        for (n, line) in blind_loose {
+            self.blind_loose.entry(n).or_insert_with(|| format!("{file}:{line}"));
+        }
         for (n, alts, op, line) in blind_valued {
             self.blind_stores.entry(n).or_default().push((alts, op, file.to_string(), line));
         }
@@ -2249,9 +2296,13 @@ impl<'s> Census<'s> {
                         if v != Verdict::Proven {
                             self.fields[fi].boundary_ok = false;
                         }
-                        if file == BYNAME_SETTERS {
-                            // A by-name write stores whatever value passes the boundary check, null included.
-                            self.fields[fi].store_not_fresh += 1;
+                        if file == BYNAME_SETTERS && alts.iter().any(|s| matches!(s, St::Null | St::Unk(_))) {
+                            // The by-name writer stores null into this field: its branch takes null (or an unchecked value), unless
+                            // the generator refused it (`gens::var_setters`, `by_name::NameFacts::refuses_null`), and then no store here is.
+                            self.fields[fi].store_null += 1;
+                            if self.fields[fi].nullable_at.is_none() {
+                                self.fields[fi].nullable_at = Some(format!("{file}:{line} (the by-name writer takes null)"));
+                            }
                         }
                         let target = format!("{}.{}", self.fields[fi].owner, self.fields[fi].name);
                         self.record(file, line, if file == BYNAME_SETTERS { "by-name setter" } else { "tracked setter body" }, target, "=", v);
@@ -2555,8 +2606,21 @@ pub fn field_store_findings(sem: &Sem) -> Vec<StoreFinding> {
     c.proc_stores();
     c.settle_list_ops();
     let mut out = Vec::new();
-    for x in c.sites {
+    let sites = std::mem::take(&mut c.sites);
+    for x in sites {
         if !FIELD_STAGES.contains(&x.stage) || x.file.starts_with("code/engine/_generated/") || x.file.starts_with("code/_generated/") {
+            continue;
+        }
+        if x.verdict == Verdict::ListOpNullable {
+            let cause = x.target.rsplit_once('.').and_then(|(o, n)| c.index.get(&(o.to_string(), n.to_string()))).map(|&fi| c.null_cause(fi));
+            out.push(StoreFinding {
+                why: format!("{}: {}", verdict_label(x.verdict), cause.unwrap_or_else(|| "it may be null".into())),
+                file: x.file,
+                line: x.line,
+                rule: "list_op",
+                stage: x.stage,
+                target: x.target,
+            });
             continue;
         }
         let rule = match x.verdict {
@@ -3321,32 +3385,39 @@ fn quiet(e: &Expression) -> bool {
     }
 }
 
-impl<'a, 's> ProcCx<'a, 's> {
-    /// Whether `e` is always a list made right there, never null: a list literal, `new /list`, `new()` (into a list location), a
-    /// `.Copy()` of a list, a built-in that makes a list, `a || <fresh>`, or a ternary of two.
-    pub(super) fn fresh_list(&self, e: &Expression) -> bool {
-        match e {
-            Expression::TernaryOp { if_, else_, .. } => self.fresh_list(if_) && self.fresh_list(else_),
-            Expression::BinaryOp { op: BinaryOp::Or, rhs, .. } => self.fresh_list(rhs),
-            Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
-                Term::Expr(x) => self.fresh_list(x),
-                Term::List(_) | Term::NewImplicit { .. } => true,
-                Term::NewPrefab { prefab, .. } => prefab_abs(prefab).is_some_and(|p| p == "/list"),
-                Term::Call(n, _) | Term::GlobalCall(n, _) => {
-                    LIST_BUILTINS.contains(&n.as_str()) && self.c.sem.objtree.root().get_proc(n.as_str()).is_some_and(|p| p.is_builtin())
-                }
-                _ => false,
-            },
-            Expression::Base { term, follow } => match follow.last().map(|f| &f.elem) {
-                Some(Follow::Call(PropertyAccessKind::Dot, m, _)) if m.as_str() == "Copy" => {
-                    let recv = Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() };
-                    let v = self.eval(&recv);
-                    !v.is_empty() && v.iter().all(|s| matches!(s, St::List(_)))
-                }
-                _ => false,
-            },
+/// Whether `e` is always a list made right there, never null: a list literal, `new /list`, `new()` (into a list location), a
+/// `.Copy()` of a receiver `copy_of_list` proves a list, a built-in (`builtin`) that makes a list, `a || <fresh>`, or a ternary of two.
+/// The one definition of a fresh list: the census's stores (`ProcCx::fresh_list`, the receiver typed) and the by-name setter's null
+/// refusal (`by_name::NameFacts::refuses_null`, no receiver proven) both read it.
+pub(crate) fn fresh_list_expr(e: &Expression, builtin: &dyn Fn(&str) -> bool, copy_of_list: &dyn Fn(&Expression) -> bool) -> bool {
+    match e {
+        Expression::TernaryOp { if_, else_, .. } => fresh_list_expr(if_, builtin, copy_of_list) && fresh_list_expr(else_, builtin, copy_of_list),
+        Expression::BinaryOp { op: BinaryOp::Or, rhs, .. } => fresh_list_expr(rhs, builtin, copy_of_list),
+        Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
+            Term::Expr(x) => fresh_list_expr(x, builtin, copy_of_list),
+            Term::List(_) | Term::NewImplicit { .. } => true,
+            Term::NewPrefab { prefab, .. } => prefab_abs(prefab).is_some_and(|p| p == "/list"),
+            Term::Call(n, _) | Term::GlobalCall(n, _) => LIST_BUILTINS.contains(&n.as_str()) && builtin(n.as_str()),
             _ => false,
-        }
+        },
+        Expression::Base { term, follow } => match follow.last().map(|f| &f.elem) {
+            Some(Follow::Call(PropertyAccessKind::Dot, m, _)) if m.as_str() == "Copy" => {
+                copy_of_list(&Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() })
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+impl<'a, 's> ProcCx<'a, 's> {
+    /// [`fresh_list_expr`] with the `.Copy()` receiver typed by this proc's reads.
+    pub(super) fn fresh_list(&self, e: &Expression) -> bool {
+        let root = self.c.sem.objtree.root();
+        fresh_list_expr(e, &|n| root.get_proc(n).is_some_and(|p| p.is_builtin()), &|recv| {
+            let v = self.eval(recv);
+            !v.is_empty() && v.iter().all(|s| matches!(s, St::List(_)))
+        })
     }
 
     /// The compound list ops (`is_list_op`) of a body that run on a list known not to be null, so they keep it the same list:
