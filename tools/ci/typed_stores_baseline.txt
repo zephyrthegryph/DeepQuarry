@@ -949,7 +949,6 @@ unproven	code/content/generated_station/generated_station_director.dm	alert_leve
 unproven	code/content/generated_station/generated_station_director.dm	order.global_coordination = global_coordination
 unproven	code/content/generated_station/generated_station_fragments.dm	feature_types = TYPE_TABLE_GET(src, build_motif_feature_types)
 unproven	code/content/generated_station/generated_station_jobs.dm	phase = new_phase
-unproven	code/content/generated_station/generated_station_jobs.dm	phases = TYPE_TABLE_GET(materializer(), materialize_phases)
 unproven	code/content/generated_station/generated_station_materializer.dm	last_elapsed_seconds = (job.finished_at - job.started_at) / 10
 unproven	code/content/generated_station/generated_station_materializer.dm	transit_area = generated_station_create_area(/area/generated_station/transit)
 unproven	code/content/generated_station/generated_station_materializer.dm	maintenance_area = generated_station_create_area(/area/generated_station/maintenance)
