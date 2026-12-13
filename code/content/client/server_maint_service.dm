@@ -95,6 +95,13 @@ CAPABILITIES(/datum/tgs_flow)
 
 	for(var/I in currentrun)
 		var/client/C = I
+		// An idle login can have an entirely blank screen. Service only overdue
+		// page watches here, independently of the ping and its activity gate.
+		var/alist/windows = C?.session?.tgui_windows
+		for(var/window_id in windows)
+			var/datum/tgui_window/window = windows[window_id]
+			if(window?.status == TGUI_WINDOW_LOADING && !window.pooled)
+				window.recover_overdue_ready_watch()
 		//handle kicking inactive players
 
 		if (!(!C || ELAPSED(C, connection_time, CLOCK_WORLD) < PING_BUFFER_TIME || C.inactivity >= (SERVER_MAINT_INTERVAL - 1)))

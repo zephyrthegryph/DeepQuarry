@@ -365,6 +365,32 @@
 	TEST_ASSERT_EQUAL(window.resent, length(gaps), "nothing is sent after the page answered")
 	qdel(window)
 
+/// Move the clock without draining the deadline wheel, as on a busy cold start.
+/datum/unit_test/engine/tgui_overdue_watch_recovery
+/datum/unit_test/engine/tgui_overdue_watch_recovery/run_engine(list/made)
+	var/datum/time_scheduler/sched = time_scheduler()
+	var/datum/tgui_window/resend_probe/window = new(null, SKIN_LOBBY_BROWSER)
+	window.status = TGUI_WINDOW_LOADING
+	window.document_id = "[SKIN_LOBBY_BROWSER]-1"
+	window.arm_ready_watch()
+	sched.manual_time += TGUI_READY_WATCH - 1
+	window.recover_overdue_ready_watch()
+	TEST_ASSERT_EQUAL(window.resent, 0, "maintenance leaves a watch alone before it is due")
+	sched.manual_time += 2
+	window.recover_overdue_ready_watch()
+	TEST_ASSERT_EQUAL(window.resent, 1, "an overdue page recovers before the wheel catches up")
+	TEST_ASSERT_EQUAL(after_left(window, "ready_watch"), tgui_ready_watch_delay(1), "the replacement keeps the normal backoff")
+	window.recover_overdue_ready_watch()
+	scheduler_advance(1)
+	TEST_ASSERT_EQUAL(window.resent, 1, "a second pass and the old wheel entry cannot resend again")
+	sched.manual_time += tgui_ready_watch_delay(1)
+	window.on_message("ready", list(), list("document_id" = window.document_id))
+	window.recover_overdue_ready_watch()
+	scheduler_advance(1)
+	TEST_ASSERT_EQUAL(window.resent, 1, "ready wins even when the watch was already overdue")
+	TEST_ASSERT(!after_pending(window, "ready_watch"), "the recovered document has no pending watch after ready")
+	qdel(window)
+
 /// A window that counts its opens instead of talking to a client.
 /datum/tgui_window/open_count_probe
 	var/opens = 0

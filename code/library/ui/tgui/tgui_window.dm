@@ -213,6 +213,17 @@
 	var/delay = tgui_ready_watch_delay(ready_watch_rounds)
 	after(src, delay, PROC_REF(ready_watch), key = "ready_watch", clock = CLOCK_WORLD, with = list(document_id, delay, REALTIMEOFDAY))
 
+/// The kernel can be draining older deadline buckets during startup. The client
+/// maintenance pass may claim an already due watch. Cancelling the exact timer
+/// first leaves the wheel nothing to replay after the page has been replaced.
+/datum/tgui_window/proc/recover_overdue_ready_watch()
+	if(pooled || status != TGUI_WINDOW_LOADING || !after_pending(src, "ready_watch") || after_left(src, "ready_watch") > 0)
+		return
+	if(!reachable() || !cancel_after(src, "ready_watch"))
+		return
+	log_tgui_lifecycle(client(), "Client maintenance claimed overdue page watch for [document_id].", window = src, context = "tgui/ready_watch")
+	ready_watch(document_id, tgui_ready_watch_delay(ready_watch_rounds), null)
+
 /// A dedicated window's page has said nothing since it opened: logged, and opened again. A dedicated page (the chat column, the lobby,
 /// the media panel) is watched until it reports ready or the window closes: no cap on rounds, the delay backs off to one page per
 /// TGUI_READY_WATCH_MAX. The watch is the only thing that sends a page again.
