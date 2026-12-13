@@ -17,6 +17,13 @@
 
 /mob/new_player/proc/disable_lobby_browser()
 	if(lobby_window)
+		// Dispose the embedded subscriptions before the browser is reused
+		// by another body. Iterate a copy because close can release the id.
+		var/client/owner = lobby_window.client()
+		for(var/wid in owner?.session?.tgui_windows?.Copy())
+			var/datum/tgui_window/column_part/part = owner.session.tgui_windows[wid]
+			if(istype(part) && part.kind == COLUMN_PART_LOBBY && part.host() == lobby_window)
+				part.locked_by()?.close(FALSE)
 		lobby_window.unsubscribe(src)
 		lobby_window.close()
 		rel_clear(src, nameof(lobby_window))

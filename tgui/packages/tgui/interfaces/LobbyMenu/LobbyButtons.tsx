@@ -1,4 +1,5 @@
 import { useBackend } from 'tgui/backend';
+import { lobbyHost } from 'tgui/windowHost';
 import { Box, Section, Stack } from 'tgui-core/components';
 import type { LobbyMenuActions } from '../generated/LobbyMenu';
 import { LobbyButton, TimedDivider } from './LobbyElements';
@@ -74,7 +75,11 @@ export const LobbyButtons = (props: {
 
         <LobbyButton
           index={1}
-          onClick={() => act('character_setup')}
+          onClick={() =>
+            lobbyHost.request('PreferencesMenu', 'Setup Character', () =>
+              act('character_setup'),
+            )
+          }
           icon="file-lines"
         >
           Setup Character
@@ -143,7 +148,15 @@ export const LobbyButtons = (props: {
             {ready ? 'Unready' : 'Ready'}
           </LobbyButton>
         ) : (
-          <LobbyButton index={9} onClick={() => act('late_join')} icon="users">
+          <LobbyButton
+            index={9}
+            onClick={() =>
+              lobbyHost.request('LateChoices', 'Join Game', () =>
+                act('late_join'),
+              )
+            }
+            icon="users"
+          >
             Join Game
           </LobbyButton>
         )}

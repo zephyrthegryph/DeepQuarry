@@ -22,6 +22,7 @@ import {
 import { backendStateAtom, configAtom, store } from './events/store';
 import { registerInterfacePreparer } from './interfacePreparation';
 import { LoadingScreen } from './interfaces/common/LoadingScreen';
+import { LateChoices } from './interfaces/LateChoices';
 import { LobbyMenu } from './interfaces/LobbyMenu';
 import { MediaPlayer } from './interfaces/MediaPlayer';
 import { Window } from './layouts';
@@ -38,6 +39,7 @@ import { revealIfUnclaimed } from './reveal';
 // Resolved by name below, BEFORE the lazy context.
 const EAGER_INTERFACES: Record<string, ComponentType<any>> = {
   LobbyMenu,
+  LateChoices,
   MediaPlayer,
 };
 
@@ -57,7 +59,7 @@ const EAGER_INTERFACES: Record<string, ComponentType<any>> = {
 const requireInterface = require.context(
   './interfaces',
   true,
-  /^\.\/(?!.*\.test\.)(?!(?:fluffstation\/)?(?:LobbyMenu|MediaPlayer)(?:\/index)?\.(?:tsx?|jsx?)$)(fluffstation\/)?[^/]+(\/index)?\.(tsx?|jsx?)$/,
+  /^\.\/(?!.*\.test\.)(?!(?:fluffstation\/)?(?:LobbyMenu|LateChoices|MediaPlayer)(?:\/index)?\.(?:tsx?|jsx?)$)(fluffstation\/)?[^/]+(\/index)?\.(tsx?|jsx?)$/,
   'lazy',
 );
 

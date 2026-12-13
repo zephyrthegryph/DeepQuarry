@@ -85,7 +85,8 @@ GLOBAL_LIST_INIT(window_dock_always_open, list(
 
 /// Hook: the UI is opening (tgui.dm open()), its window chosen.
 /datum/tgui/proc/dock_on_open()
-	docked = istype(window(), /datum/tgui_window/column_part)
+	var/datum/tgui_window/column_part/part = window()
+	docked = istype(part) && part.kind == COLUMN_PART_TGUI
 
 /// Hook: a docked UI is closing (tgui.dm close()).
 /datum/tgui/proc/dock_on_close()

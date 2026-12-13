@@ -74,6 +74,7 @@ export function applyEmbeddedMessage(
   backend: EmbeddedBackend,
   type: string,
   payload: unknown,
+  replaceSnapshot = false,
 ): void {
   for (const listener of backend.listeners) {
     listener(type, payload);
@@ -92,12 +93,15 @@ export function applyEmbeddedMessage(
   }
   if (update.static_data) {
     store.set(gameStaticDataAtom, (prev) => ({
-      ...prev,
+      ...(replaceSnapshot ? {} : prev),
       ...update.static_data,
     }));
   }
   if (update.data) {
-    store.set(gameDataAtom, (prev) => ({ ...prev, ...update.data }));
+    store.set(gameDataAtom, (prev) => ({
+      ...(replaceSnapshot ? {} : prev),
+      ...update.data,
+    }));
   }
   if (update.shared) {
     const next: Record<string, unknown> = {};

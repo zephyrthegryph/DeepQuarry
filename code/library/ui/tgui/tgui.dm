@@ -665,11 +665,13 @@
 			// Send a full update when the user manually refreshes the UI
 			if(initialized)
 				send_full_update()
+				if(window()?.id == SKIN_LOBBY_BROWSER)
+					dock_message("wm/replay", null)
 			initialized = TRUE
 			ping_rounds = 0
 			cancel_after(src, "ping")
 			log_tgui_lifecycle(user, "UI [interface] reported ready: window [window()?.id] document [window()?.document_id].", window = window(), context = "tgui/ready")
-		if("wm/dock", "wm/float", "wm/floated", "wm/geometry", "wm/dropped", "wm/drophint", "wm/view", "wm/log")
+		if("wm/child", "wm/dock", "wm/float", "wm/floated", "wm/geometry", "wm/dropped", "wm/drophint", "wm/view", "wm/log")
 			dock_message(type, payload)
 		if("wm/error")
 			log_tgui_client_error(user, payload, window(), href_list?["document_id"])
