@@ -168,7 +168,14 @@
 	if(loc != newloc)
 		if(!direct)
 			direct = get_dir(oldloc, newloc)
-		if (IS_CARDINAL(direct)) //GLOB.cardinal move
+		// A single face on a rotated hull can be diagonal on the station
+		// and cardinal on the ship. Only cross it in one move when the live
+		// reverse step reaches this exact turf. Ordinary diagonals still split.
+		var/single_step = IS_CARDINAL(direct)
+		if(!single_step && isturf(oldloc) && isturf(newloc))
+			var/reverse_dir = get_dir(newloc, oldloc)
+			single_step = reverse_dir && IS_CARDINAL(reverse_dir) && get_step(newloc, reverse_dir) == oldloc && get_step(oldloc, direct) == newloc
+		if(single_step)
 			// Track our failure if any in this value
 			. = TRUE
 
