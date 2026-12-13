@@ -208,6 +208,15 @@
 	if(possessed_obj_of(my_mob))
 		Move_object(direct)
 
+	// The exterior stays in world coordinates. Rotate only the player's
+	// input while braced against a moving hull, never an inertial step.
+	if(direct && istype(loc, /turf/space) && world.params[MERCHANT_GRID_PARAMETER] == "1")
+		var/flight = load_ext("rustydream", "flight")
+		var/contact_dir = call_ext(flight)("contact_dir", loc, direct)
+		if(contact_dir && contact_dir != direct)
+			direct = contact_dir
+			n = get_step(loc, direct)
+
 	// Ghosty mob movement
 	if(my_mob.is_incorporeal())
 		if(isobserver(my_mob)) //We're an observer! Don't worry about any more checks. Be free!
@@ -395,11 +404,10 @@
 		var/turf/arrived = n
 		var/turf/departed = pre_move_loc
 		if(arrived.z != departed.z || abs(arrived.x - departed.x) > 1 || abs(arrived.y - departed.y) > 1)
-			var/back = get_dir(arrived, departed)
-			if(back && get_step(arrived, back) == departed)
-				edge_step = IS_CARDINAL(back) || IS_CARDINAL(direct)
-				direct = GLOB.reverse_dir[back]
-				my_mob.set_dir(direct)
+			var/arrival_dir = STATE_PEEK(my_mob, movement_log, last_move)
+			if(arrival_dir)
+				edge_step = IS_CARDINAL(arrival_dir) || IS_CARDINAL(direct)
+				direct = arrival_dir
 
 	// If we ended up moving diagonally, increase delay.
 	if(!edge_step && (direct & (direct - 1)) && mob.loc == n)
@@ -609,7 +617,13 @@
 	if(is_incorporeal())
 		return
 
-	if(!Check_Dense_Object()) //Nothing to push off of so end here
+	// A projected hull does not appear in oview(). Allow deliberate
+	// push-off here without arresting outbound drift on the first tile.
+	var/hull_grip = FALSE
+	if(!check_drift && istype(loc, /turf/space) && world.params[MERCHANT_GRID_PARAMETER] == "1")
+		var/flight = load_ext("rustydream", "flight")
+		hull_grip = call_ext(flight)("contact_dir", loc, NORTH)
+	if(!hull_grip && !Check_Dense_Object()) //Nothing to push off of so end here
 		update_floating(0)
 		return 0
 

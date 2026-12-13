@@ -301,6 +301,20 @@
 	MOVE_COST_END(MOVE_COST_MOVE, move_started)
 	// If we moved, call Moved() on ourselves
 	if(.)
+		// The next automatic step and movement notices use the destination
+		// axes, even for drift, pulling or other moves without a client.
+		if(loc == newloc && isturf(oldloc) && isturf(newloc) && world.params[MERCHANT_GRID_PARAMETER] == "1")
+			var/turf/departed = oldloc
+			var/turf/arrived = newloc
+			if(arrived.z != departed.z || abs(arrived.x - departed.x) > 1 || abs(arrived.y - departed.y) > 1)
+				var/back = get_dir(arrived, departed)
+				if(back && get_step(arrived, back) == departed)
+					direct = GLOB.reverse_dir[back]
+					set_dir(direct)
+					if(ismob(src))
+						var/mob/traveller = src
+						if(STATE_PEEK(traveller, mob_misc, inertia_dir))
+							STATE_SET(traveller, mob_misc, inertia_dir, direct)
 		MOVE_COST_BEGIN(moved_started)
 		Moved(oldloc, direct, FALSE, movetime ? movetime : MOVE_GLIDE_CALC(glide_size, moving_diagonally) )
 		MOVE_COST_END(MOVE_COST_MOVED, moved_started)
