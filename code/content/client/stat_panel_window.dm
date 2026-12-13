@@ -26,9 +26,9 @@ CAPABILITIES(/datum/stat_panel_ui)
 /datum/stat_panel_ui/ui_data(datum/act/eval/A)
 	return list("ckey" = owner()?.ckey)
 
-/// A freshly mounted panel can render the last station snapshot before its listener receives an update_stat.
+/// A first render never waits for the periodic simulation pass, a ping, or a tab request.
 /datum/stat_panel_ui/ui_static_data(datum/act/eval/A)
-	return list("initial_status" = SSstatpanels.global_data || list())
+	return list("initial_status" = SSstatpanels.station_status_lines())
 
 /// Its window, docked or floating, is where the stat panel's messages go.
 /datum/stat_panel_ui/ui_opened(mob/user, datum/tgui/ui)

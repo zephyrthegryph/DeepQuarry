@@ -42,43 +42,43 @@ CAPABILITIES(/datum/system/statpanels)
 	. = ..()
 	. += work_every(4, PROC_REF(refresh_tabs), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
+/datum/system/statpanels/proc/station_status_lines()
+	var/list/lines = list(
+		"Map: [using_map.name]",
+		"Round ID: [GLOB.round_id ? GLOB.round_id : "NULL"]",
+		"Server Time: [time2text(world.timeofday, "YYYY-MM-DD hh:mm:ss")]",
+		"Round Time: [roundduration2text()]",
+		"Station Date: [stationdate2text()], [capitalize(GLOB.world_time_season)]",
+		"Station Time: [stationtime2text()]",
+		"Time Dilation: [round(time_track_time_dilation_current(),1)]% AVG:([round(time_track_time_dilation_avg_fast(),1)]%, [round(time_track_time_dilation_avg(),1)]%, [round(time_track_time_dilation_avg_slow(),1)]%)"
+	)
+
+	// The custom event's OOC info is a Status line only while an admin has one set (no placeholder line otherwise).
+	var/event_line = custom_event_status_line()
+	if(event_line)
+		lines += event_line
+
+	if(emergency_shuttle_evac())
+		var/ETA = SSemergency_shuttle.get_status_panel_eta()
+		if(ETA)
+			lines += "[ETA]"
+
+	if(after_pending(SSticker, "reboot_timer"))
+		var/reboot_time = after_left(SSticker, "reboot_timer")
+		if(reboot_time)
+			lines += "Reboot: [DisplayTimeText(reboot_time, 1)]"
+	// admin must have delayed round end
+	else if(ticker_ready_for_reboot())
+		lines += "Reboot: DELAYED"
+	return lines
+
 /datum/system/statpanels/proc/refresh_tabs(dt)
 	var/resumed = resuming
 	resuming = FALSE
 	if (!resumed)
 		num_fires++
-	// The Status lines are only read by a status send (every status_wait fires; an immediate send reads the last ones).
 	if (!resumed && (num_fires % status_wait == 0 || !global_data))
-		global_data = list(
-			//"Map: [SSmapping.config?.map_name || "Loading..."]",
-			"Map: [using_map.name]",
-			//cached ? "Next Map: [cached.map_name]" : null,
-			//"Next Map: -- Not Available --",
-			"Round ID: [GLOB.round_id ? GLOB.round_id : "NULL"]",
-			"Server Time: [time2text(world.timeofday, "YYYY-MM-DD hh:mm:ss")]",
-			"Round Time: [roundduration2text()]",
-			"Station Date: [stationdate2text()], [capitalize(GLOB.world_time_season)]",
-			"Station Time: [stationtime2text()]",
-			"Time Dilation: [round(time_track_time_dilation_current(),1)]% AVG:([round(time_track_time_dilation_avg_fast(),1)]%, [round(time_track_time_dilation_avg(),1)]%, [round(time_track_time_dilation_avg_slow(),1)]%)"
-		)
-
-		// The custom event's OOC info is a Status line only while an admin has one set (no placeholder line otherwise).
-		var/event_line = custom_event_status_line()
-		if(event_line)
-			global_data += event_line
-
-		if(emergency_shuttle_evac())
-			var/ETA = SSemergency_shuttle.get_status_panel_eta()
-			if(ETA)
-				global_data += "[ETA]"
-
-		if(after_pending(SSticker, "reboot_timer"))
-			var/reboot_time = after_left(SSticker, "reboot_timer")
-			if(reboot_time)
-				global_data += "Reboot: [DisplayTimeText(reboot_time, 1)]"
-		// admin must have delayed round end
-		else if(ticker_ready_for_reboot())
-			global_data += "Reboot: DELAYED"
+		global_data = station_status_lines()
 
 	if (!resumed)
 		src.currentrun = GLOB.clients.Copy()
@@ -98,7 +98,9 @@ CAPABILITIES(/datum/system/statpanels)
 			continue
 		var/turn_started = TICK_USAGE_REAL
 
-		if(target.stat_tab == "Status" && num_fires % status_wait == 0)
+		// Status stays resident behind other tabs. Switching back reads the
+		// latest snapshot locally even when the next input is delayed.
+		if(num_fires % status_wait == 0)
 			set_status_tab(target)
 
 		if(!admin_can(target, 0))
@@ -186,11 +188,8 @@ CAPABILITIES(/datum/system/statpanels)
 	return "Custom Event: [message]"
 
 /datum/system/statpanels/proc/set_status_tab(client/target)
-	if(!global_data)//statbrowser hasnt fired yet and we were called from immediate_send_stat_data()
-		return
-
 	target.stat_panel.send_message("update_stat", list(
-		global_data = global_data,
+		global_data = length(global_data) ? global_data : station_status_lines(),
 		ping_str = "Ping: [round(target.lastping, 1)]ms (Average: [round(target.avgping, 1)]ms)",
 		other_str = target.mob?.get_status_tab_items(),
 	), same_key = "update_stat")
