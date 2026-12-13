@@ -43,8 +43,11 @@
 
 	var/turf/T = get_turf(eye)
 	if(T)
-		if(rebuild)
-			skybox.sky_image = SSskybox.ready().get_skybox(T.z)
+		if(rebuild || !skybox.sky_image)
+			skybox.set_sky_image(SSskybox.ready().get_skybox(T.z))
+			// A screen has no turf, so a deferred draw queues behind the entire
+			// map. Publish the cached deck picture before the first HUD snapshot.
+			draw_now(skybox)
 			screen |= skybox
 		skybox.screen_loc = "CENTER:[(world.maxx>>1) - T.x],CENTER:[(world.maxy>>1) - T.y]"
 

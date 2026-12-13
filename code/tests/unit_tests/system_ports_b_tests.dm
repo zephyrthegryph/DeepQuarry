@@ -174,6 +174,22 @@
 	var/sky = SSskybox.get_skybox(z)
 	TEST_ASSERT_NOTNULL(sky, "get_skybox() built nothing for the test z-level")
 	TEST_ASSERT_EQUAL(SSskybox.get_skybox(z), sky, "get_skybox() did not cache the skybox")
+	// The lobby can finish the screen's first draw before there is an eye on
+	// a station deck. Reuse that same screen, then clear and reattach its sky.
+	var/atom/movable/screen/skybox/backdrop = allocate(/atom/movable/screen/skybox)
+	draw_now(backdrop)
+	TEST_ASSERT_EQUAL(length(backdrop.overlays), 0, "the lobby starts with no sky")
+	backdrop.set_sky_image(sky)
+	refresh_flush()
+	TEST_ASSERT_EQUAL(length(backdrop.overlays), 1, "a late sky must cover the white space mask")
+	TEST_ASSERT_EQUAL(backdrop.plane, SKYBOX_PLANE, "the sky must sit between space and dust")
+	TEST_ASSERT_EQUAL(backdrop.blend_mode, BLEND_MULTIPLY, "the sky multiplies the space mask")
+	backdrop.set_sky_image(null)
+	refresh_flush()
+	TEST_ASSERT_EQUAL(length(backdrop.overlays), 0, "clearing a camera must remove its old sky")
+	backdrop.set_sky_image(sky)
+	draw_now(backdrop)
+	TEST_ASSERT_EQUAL(length(backdrop.overlays), 1, "the login frame must include the sky before a deferred draw")
 
 /// Runechat: delivered every tick during the game, parked while the queue is empty, woken by a queued message, and a
 /// message that went away first is dropped.

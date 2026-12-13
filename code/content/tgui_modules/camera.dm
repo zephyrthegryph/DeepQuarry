@@ -46,7 +46,7 @@ CAPABILITIES(/atom/movable/screen/map_view_tg/camera)
 
 	cam_foreground.fill_rect(1, 1, size_x, size_y)
 
-	local_skybox.sky_image = SSskybox.ready().get_skybox(get_z(newturf))
+	local_skybox.set_sky_image(SSskybox.ready().get_skybox(get_z(newturf)))
 	local_skybox.scale_to_view(size_x)
 	local_skybox.set_position("CENTER", "CENTER", (world.maxx>>1) - newturf.x, (world.maxy>>1) - newturf.y)
 
@@ -54,7 +54,7 @@ CAPABILITIES(/atom/movable/screen/map_view_tg/camera)
 	vis_clear(src)
 	cam_background.icon_state = "scanline2"
 	cam_background.fill_rect(1, 1, DEFAULT_MAP_SIZE, DEFAULT_MAP_SIZE)
-	local_skybox.sky_image = null
+	local_skybox.set_sky_image(null)
 
 /datum/tgui_module/camera
 	name = "Security Cameras"
