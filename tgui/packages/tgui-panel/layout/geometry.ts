@@ -122,6 +122,29 @@ export async function measureMapSplit(): Promise<number | null> {
 /** Splitter updates go out at most this often while dragging (about 30 per second). */
 export const SPLIT_INTERVAL_MS = 33;
 
+type SplitBounds = { main: Bounds; width: number };
+let splitBounds: SplitBounds | null = null;
+let measuring: Promise<SplitBounds | null> | undefined;
+let measuredAt = -Infinity;
+
+// Probe on hover so the first move can be applied without waiting for winget.
+// A drag uses one geometry for its lifetime, even as the map itself resizes.
+export function prepareMapSplit(): Promise<SplitBounds | null> {
+  if (performance.now() - measuredAt < 1000 && splitBounds) {
+    return Promise.resolve(splitBounds);
+  }
+  measuring ??= Promise.all([
+    mainBounds(),
+    Byond.winget(MAIN_SPLIT, 'size').catch(() => null),
+  ]).then(([main, size]) => {
+    measuring = undefined;
+    measuredAt = performance.now();
+    splitBounds = main ? { main, width: isPoint(size) ? size.x : 0 } : null;
+    return splitBounds;
+  });
+  return measuring;
+}
+
 /**
  * Drags the split between the map and the column live from the column
  * page's left edge. BYOND's own splitter only applies on release, so the page
@@ -142,7 +165,11 @@ export function startMapSplitDrag(
   target.setPointerCapture(pointer);
   const ratio = pixelRatio();
   let latest: Point = { x: event.screenX, y: event.screenY };
-  let ctx: { main: Bounds | null; width: number } | null = null;
+  let ctx: SplitBounds | null = null;
+  let ended = false;
+  let moved = false;
+  const startX = event.screenX;
+  const originalTransform = target.style.transform;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastAt = 0;
   let lastValue: number | null = null;
@@ -165,7 +192,7 @@ export function startMapSplitDrag(
   };
 
   const schedule = () => {
-    if (timer !== undefined || !ctx) {
+    if (ended || timer !== undefined || !ctx || !moved) {
       return;
     }
     const wait = Math.max(0, SPLIT_INTERVAL_MS - (performance.now() - lastAt));
@@ -173,11 +200,19 @@ export function startMapSplitDrag(
   };
 
   const move = (e: PointerEvent) => {
+    if (e.pointerId !== pointer) return;
     latest = { x: e.screenX, y: e.screenY };
+    moved = true;
+    if (!ctx) target.style.transform = `translateX(${latest.x - startX}px)`;
     schedule();
   };
 
-  const end = () => {
+  const end = (e: Event) => {
+    if (ended || ('pointerId' in e && e.pointerId !== pointer)) return;
+    ended = true;
+    target.style.transform = originalTransform;
+    window.removeEventListener('blur', end);
+    target.removeEventListener('lostpointercapture', end);
     target.removeEventListener('pointermove', move);
     target.removeEventListener('pointerup', end);
     target.removeEventListener('pointercancel', end);
@@ -185,7 +220,10 @@ export function startMapSplitDrag(
       target.releasePointerCapture(pointer);
     }
     clearTimeout(timer);
-    const value = push() ?? lastValue;
+    // A cancelled or interrupted drag retains the last applied position. A
+    // delayed measurement may never move the splitter after release.
+    const value =
+      moved && e.type === 'pointerup' ? (push() ?? lastValue) : lastValue;
     console.log('column: map split drag ended', { value });
     if (value !== null) {
       onDone(value);
@@ -195,18 +233,17 @@ export function startMapSplitDrag(
   target.addEventListener('pointermove', move);
   target.addEventListener('pointerup', end);
   target.addEventListener('pointercancel', end);
-  mainBounds().then(async (main) => {
-    let width = 0;
-    try {
-      const got = await Byond.winget(MAIN_SPLIT, 'size');
-      width = isPoint(got) ? got.x : 0;
-    } catch {
-      width = 0;
-    }
-    ctx = { main, width };
+  target.addEventListener('lostpointercapture', end);
+  window.addEventListener('blur', end);
+  prepareMapSplit().then((bounds) => {
+    if (ended) return;
+    ctx = bounds;
+    if (bounds) target.style.transform = originalTransform;
     schedule();
   });
 }
+
+let fitRequest = 0;
 
 /**
  * Sizes the column page's browser to its pane once the layout settles (on
@@ -216,16 +253,26 @@ export function startMapSplitDrag(
  * size is held to what the column split reports.
  */
 export async function fitChatBrowser(reason: string): Promise<void> {
+  const request = ++fitRequest;
   try {
-    const pane = await Byond.winget(OUTPUT_PANE, 'size');
+    const [pane, column] = await Promise.all([
+      Byond.winget(OUTPUT_PANE, 'size'),
+      Byond.winget(COLUMN_SPLIT, 'size'),
+    ]);
+    if (request !== fitRequest) return;
     if (!isPoint(pane)) {
       console.log('column: fit skipped, pane size unknown', { reason, pane });
       return;
     }
-    const column = await Byond.winget(COLUMN_SPLIT, 'size');
     const size = fitBrowserSize(pane, isPoint(column) ? column : null);
     console.log('column: fit the page browser', { reason, pane, column, size });
-    Byond.winset(CHAT_BROWSER, { pos: '0,0', size: `${size.x}x${size.y}` });
+    if (
+      size.x > 0 &&
+      size.y > 0 &&
+      (size.x !== window.innerWidth || size.y !== window.innerHeight)
+    ) {
+      Byond.winset(CHAT_BROWSER, { pos: '0,0', size: `${size.x}x${size.y}` });
+    }
   } catch (error) {
     console.log('column: fit the page browser failed', { reason, error });
   }

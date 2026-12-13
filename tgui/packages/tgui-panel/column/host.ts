@@ -20,6 +20,7 @@ import { prepareRequestedInterface } from 'tgui/interfacePreparation';
 import { getStaticWindowGeometry } from 'tgui/windowGeometry';
 import { mainBounds, measureColumn } from '../layout/geometry';
 import { rectContains } from '../layout/model';
+import { LayoutPreference } from '../layout/persistence';
 import type { FloatFollow } from './floatDrag';
 import {
   type DockAction,
@@ -27,7 +28,6 @@ import {
   type DockWindow,
   dockReduce,
   emptyDock,
-  parseSaved,
   STATUS_INTERFACE,
   serializeSaved,
 } from './model';
@@ -39,7 +39,13 @@ const CHAT_INTERFACE = 'Chat';
 
 /** Sends a message of the column page itself (its layout saves, drop answers, logs): the server's window dock (window_dock.dm). */
 export function sendPage(type: string, payload: Record<string, unknown> = {}) {
-  Byond.sendMessage('col/page', { type, payload });
+  const instance = (Byond as typeof Byond & { panelInstance?: string })
+    .panelInstance;
+  Byond.sendMessage('col/page', {
+    type,
+    payload,
+    ...(instance ? { instance } : {}),
+  });
 }
 
 /** The list index a point at `y` (page px) falls at among the entries' boxes: before the first entry whose middle is below it, else last. */
@@ -64,6 +70,8 @@ export class ColumnHost {
   private listeners = new Set<() => void>();
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private lastSaved = '';
+  private preference?: LayoutPreference;
+  private localTimer?: ReturnType<typeof setTimeout>;
   /** What each docked interface was last told about being on screen (wm/view). */
   private viewHidden = new Map<string, boolean>();
   /** The list index a window was opened at (a drop put it there), until its interface is named and it is placed again at the same index. */
@@ -154,7 +162,8 @@ export class ColumnHost {
       case 'col/init':
         this.lastSaved =
           typeof payload?.saved === 'string' ? payload.saved : '';
-        this.dispatch({ type: 'load', saved: parseSaved(payload?.saved) });
+        this.preference = new LayoutPreference(payload?.scope, this.lastSaved);
+        this.dispatch({ type: 'load', saved: this.preference.restore() });
         this.awaitChat();
         return true;
     }
@@ -502,7 +511,16 @@ export class ColumnHost {
     return dropIndex(boxes, y);
   }
 
+  rememberLayout = () => {
+    clearTimeout(this.localTimer);
+    this.localTimer = undefined;
+    this.preference?.remember(serializeSaved(this.state.saved));
+  };
+
   private scheduleSave() {
+    if (this.preference && this.localTimer === undefined) {
+      this.localTimer = setTimeout(this.rememberLayout, 100);
+    }
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
       const text = serializeSaved(this.state.saved);
@@ -528,3 +546,4 @@ export class ColumnHost {
 }
 
 export const columnHost = new ColumnHost();
+window.addEventListener('pagehide', columnHost.rememberLayout);
