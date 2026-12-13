@@ -223,6 +223,9 @@
 			continue
 		if(!F.shuttle_docking_controller || !F.landmark_station()?.docking_controller() || !F.landmark_offsite()?.docking_controller())
 			continue
+		// A tag can also name a remote dispatch desk. A pilot riding the ferry must use its onboard helm.
+		if((world.params[SHUTTLE_GRID_PARAMETER] == "1" || (F.name == "Merchant" && world.params[MERCHANT_GRID_PARAMETER] == "1")) && !(get_area(console) in F.shuttle_area))
+			continue
 		if(!(F in .))
 			.[F] = console
 
