@@ -279,6 +279,10 @@ CAPABILITIES(/datum/inspect_portrait_job)
 /// flatten drops a human's worn overlays.)
 /proc/inspect_portrait_sprite(atom/shown, facing)
 	var/datum/preview_flattener/flattener = new
+	// The viewport replaces the white space mask with the skybox. A standalone
+	// portrait has no render planes, so use the DMI's own starfield instead.
+	if(istype(shown, /turf/space) && shown.icon == 'icons/turf/space.dmi' && shown.icon_state == "white")
+		return flattener.make_sprite("[shown.icon]", initial(shown.icon_state), SOUTH)
 	// Keep mapped geometry in its own orientation. The flattener treats a SOUTH layer as
 	// inheriting its parent direction, so turning a wall north duplicates one corner mask.
 	var/list/flat = flattener.flatten(shown, isturf(shown) ? shown.dir : facing)

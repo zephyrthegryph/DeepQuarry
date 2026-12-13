@@ -106,6 +106,28 @@
 	TEST_ASSERT(json_encode(inspect_portrait_sprite(dressed, SOUTH)) != json_encode(bare_south), "the south portrait shows the uniform")
 	TEST_ASSERT(json_encode(inspect_portrait_sprite(dressed, EAST)) != json_encode(inspect_portrait_sprite(bare, EAST)), "a turned portrait shows the uniform")
 
+/datum/unit_test/inspect_panel/space_portrait
+
+/datum/unit_test/inspect_panel/space_portrait/run_gate()
+	var/turf/base = tile(2, 2)
+	var/base_type = base.type
+	var/turf/space/space = base.ChangeTurf(/turf/space)
+	space.set_icon_state("white")
+	var/list/stars = inspect_portrait_sprite(space, NORTH)
+	TEST_ASSERT_EQUAL(space.icon_state, "white", "the viewport keeps the skybox mask")
+	space.set_icon_state("3")
+	var/list/custom = inspect_portrait_sprite(space, NORTH)
+	space.ChangeTurf(base_type)
+	TEST_ASSERT_EQUAL(stars["icon_state"], "default", "standalone space uses the starfield")
+	// With dust or lighting layers the flattener puts the base on a blank canvas.
+	var/custom_state = custom["icon_state"]
+	for(var/list/transform in custom["transform"])
+		if(transform["type"] == RUSTG_ICONFORGE_BLEND_ICON)
+			var/list/layer = transform["icon"]
+			if(layer["icon_file"] == stars["icon_file"])
+				custom_state = layer["icon_state"]
+	TEST_ASSERT_EQUAL(custom_state, "3", "a non-mask space state is preserved")
+
 /// A wall uses a directional mask per corner. Its south mask must not inherit the panel's north portrait facing.
 /datum/unit_test/inspect_panel/wall_portrait_corners
 
