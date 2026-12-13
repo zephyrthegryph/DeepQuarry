@@ -24,8 +24,10 @@ import {
   MEDIA_PANEL_RECONNECT_OFFSET,
   Reconnector,
 } from 'tgui-panel/reconnect-model';
+import { sessionGate } from 'tgui-panel/sessionGate';
 
 const logger = createLogger('MediaPanelReconnect');
+const canReconnect = sessionGate();
 
 /** One per page: the page is replaced when the client comes back, which ends it. */
 let reconnector: Reconnector | null = null;
@@ -37,11 +39,13 @@ export function mediaPanelServerRestarting(): Reconnector {
       now: () => Date.now(),
       setTimer: (fn, ms) => setTimeout(fn, ms),
       clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
+      canReconnect,
       reconnect: () => Byond.command('.reconnect'),
       log: (message) => logger.log(message),
       onChange: () => undefined,
       firstDelayOffset: MEDIA_PANEL_RECONNECT_OFFSET,
     });
+    window.addEventListener('pagehide', () => reconnector?.setDown(false));
   }
   reconnector.setDown(true);
   return reconnector;

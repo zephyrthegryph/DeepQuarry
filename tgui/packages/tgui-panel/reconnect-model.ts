@@ -26,6 +26,8 @@ export type ReconnectDeps = {
   now: () => number;
   setTimer: (fn: () => void, ms: number) => unknown;
   clearTimer: (id: unknown) => void;
+  /** Only present for a host that advertises a separate readiness endpoint. */
+  canReconnect?: () => Promise<boolean>;
   /** Issues the actual reconnect (`.reconnect`). */
   reconnect: () => void;
   log: (message: string) => void;
@@ -92,14 +94,25 @@ export class Reconnector {
     this.timer = this.deps.setTimer(() => this.fire(), delay);
   }
 
-  private fire(): void {
+  private async fire(): Promise<void> {
     this.timer = null;
-    if (!this.state.active) return;
+    const pending = this.state;
+    if (!pending.active) return;
+    if (this.deps.canReconnect) {
+      const ready = await this.deps.canReconnect();
+      // A ping, page replacement or cancel may have won during the request.
+      if (this.state !== pending) return;
+      if (!ready) {
+        this.update({ ...pending, nextAt: this.deps.now() + 1000 });
+        this.timer = this.deps.setTimer(() => this.fire(), 1000);
+        return;
+      }
+    }
     const attempt = this.state.attempt + 1;
     this.update({ ...this.state, attempt, nextAt: null });
     this.deps.log(`reconnect attempt ${attempt}`);
     this.deps.reconnect();
-    this.schedule();
+    if (this.state.active) this.schedule();
   }
 
   private stopTimer(): void {

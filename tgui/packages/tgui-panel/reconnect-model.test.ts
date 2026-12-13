@@ -5,7 +5,10 @@ import {
   reconnectDelay,
 } from './reconnect-model';
 
-function setup(firstDelayOffset?: number) {
+function setup(
+  firstDelayOffset?: number,
+  canReconnect?: () => Promise<boolean>,
+) {
   let clock = 0;
   const timers: { at: number; fn: () => void; id: number }[] = [];
   let nextId = 1;
@@ -26,6 +29,7 @@ function setup(firstDelayOffset?: number) {
     log: (m) => logs.push(m),
     onChange: () => {},
     firstDelayOffset,
+    canReconnect,
   });
   function advance(ms: number) {
     const end = clock + ms;
@@ -91,6 +95,39 @@ describe('Reconnector', () => {
     r.setDown(true);
     advance(2000);
     expect(calls.length).toBe(2);
+  });
+
+  it('waits for admission without queuing retries into a cold login', async () => {
+    let ready = false;
+    const { r, calls, advance } = setup(undefined, async () => ready);
+    r.setDown(true);
+    advance(2000);
+    await Promise.resolve();
+    for (let i = 0; i < 160; i++) {
+      advance(1000);
+      await Promise.resolve();
+    }
+    expect(calls).toHaveLength(0);
+    expect(r.getState().attempt).toBe(0);
+    ready = true;
+    advance(1000);
+    await Promise.resolve();
+    expect(calls).toHaveLength(1);
+    r.setDown(false);
+    advance(15000);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('discards a late readiness result after restoration or cancellation', async () => {
+    for (const cancel of [false, true]) {
+      const { r, calls, advance } = setup(undefined, async () => true);
+      r.setDown(true);
+      advance(2000);
+      if (cancel) r.cancel();
+      else r.setDown(false);
+      await Promise.resolve();
+      expect(calls).toHaveLength(0);
+    }
   });
 
   it('logs every attempt', () => {
