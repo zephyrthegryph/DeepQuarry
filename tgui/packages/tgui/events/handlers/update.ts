@@ -9,19 +9,15 @@ import { profileTransition } from '../../profiling/transitions';
 import type { PayloadFieldSample } from '../../profiling/types';
 import { resumeRenderer } from '../../renderer';
 import { hasRevealed, revealWindow } from '../../reveal';
-import {
-  configAtom,
-  gameDataAtom,
-  gameStaticDataAtom,
-  sharedAtom,
-  store,
-  suspendedAtom,
-} from '../store';
+import { acceptSnapshot, installSnapshotAtom } from '../snapshot';
+import { configAtom, store, suspendedAtom, suspendingAtom } from '../store';
 import type { BackendState } from '../types';
 
 /// --------- Handlers ------------------------------------------------------///
 
 type UpdatePayload = Omit<BackendState<Record<string, unknown>>, 'act'> & {
+  generation?: number;
+  revision?: number;
   static_data: Record<string, unknown>;
 };
 
@@ -42,6 +38,22 @@ export function cancelPendingResume(): void {
 
 export function update(payload: UpdatePayload): void {
   const wasSuspended = Boolean(store.get(suspendedAtom));
+  const current = store.get(configAtom)?.window?.generation;
+  const incoming = payload.generation ?? payload.config?.window?.generation;
+  if (
+    current !== undefined &&
+    incoming !== undefined &&
+    (incoming < current ||
+      (incoming === current &&
+        (store.get(suspendingAtom) || (wasSuspended && !pendingResume))))
+  )
+    return;
+  if (
+    !acceptSnapshot(store, payload, (generation) =>
+      Byond.sendMessage('snapshot/resync', { generation }),
+    )
+  )
+    return;
   // slim_config() omits both identity fields. It can update an opening
   // snapshot, but cannot claim a released shell or start a new resume.
   const slimResume =
@@ -110,20 +122,11 @@ export function update(payload: UpdatePayload): void {
       catalog_build_ms: payload.data.catalog_build_ms,
     });
   }
-  if (
-    wasSuspended &&
-    previousInterface &&
-    interfaceName &&
-    previousInterface !== interfaceName
-  ) {
-    store.set(gameDataAtom, {});
-    store.set(gameStaticDataAtom, {});
-  }
   // Install the complete new interface snapshot while the renderer still sees
   // the shell as suspended. Unsuspending first allows React to mount one frame
   // with the previous interface's/default geometry before this payload lands,
   // which appears as a wrong-sized/positioned cold-open flash.
-  updateData(payload);
+  store.set(installSnapshotAtom, payload);
   if (wasSuspended) {
     if (coalescingResume && pendingResume) {
       pendingResume.latestPayload = payload;
@@ -244,7 +247,7 @@ function payloadFieldBreakdown(
 /**
  * Failsafe delay (ms) before resume() reveals the window. The PRIMARY reveal is
  * done by <RevealWindow> in routes.tsx the moment the real interface content mounts
- * (after its lazy chunk loads and Window.tsx has set geometry) — that's what makes a
+ * (after its lazy chunk loads and Window.tsx has set geometry) â€” that's what makes a
  * window appear already-sized instead of flashing at default geometry then resizing.
  * This resume() reveal is kept only as a safety net: if RevealWindow somehow never
  * fires for a window (an unwrapped routing path), the window still becomes visible
@@ -252,11 +255,11 @@ function payloadFieldBreakdown(
  *
  * It MUST be longer than a worst-case COLD interface load (first use of a chunk in a
  * given window's runtime: fetch + script execute + mount), or the failsafe wins the
- * race and reveals the window empty-at-default-geometry before the content mounts —
+ * race and reveals the window empty-at-default-geometry before the content mounts â€”
  * which is exactly the cold-open flicker. A warm open mounts in a few ms; a cold open
  * is well under a couple seconds, so this is set generously. The only cost of a large
  * value is that a genuinely-broken interface (RevealWindow never fires) takes this
- * long to appear — an acceptable trade for never flickering and never stranding hidden.
+ * long to appear â€” an acceptable trade for never flickering and never stranding hidden.
  */
 const RESUME_REVEAL_FAILSAFE_MS = 2500;
 
@@ -269,7 +272,7 @@ function resume(payload: UpdatePayload): void {
   // Setup drag
   setupDrag();
   const generation = payload.config?.window?.generation;
-  // Failsafe reveal — RevealWindow (routes.tsx) is the primary, content-timed reveal.
+  // Failsafe reveal â€” RevealWindow (routes.tsx) is the primary, content-timed reveal.
   setTimeout(() => {
     perf.mark('resume/start');
     // Doublecheck if we are not re-suspended.
@@ -287,45 +290,4 @@ function resume(payload: UpdatePayload): void {
       logger.log('visible in', perf.measure('render/finish', 'resume/finish'));
     }
   }, RESUME_REVEAL_FAILSAFE_MS);
-}
-
-/** Delegates update data to the appropriate store */
-function updateData(payload: UpdatePayload): void {
-  if (payload.config) {
-    store.set(configAtom, (prev) => ({
-      ...prev,
-      ...payload.config,
-    }));
-  }
-
-  // Contract (DM side: /datum/tgui/proc/get_payload): a `data` block is the
-  // whole of ui_data, and a `static_data` block the whole of ui_static_data.
-  // Each replaces what the window held, so a key the server stops sending
-  // disappears. A payload without the block (a slim push, or a viewer below
-  // STATUS_UPDATE) keeps the previous one. There is no partial-data message.
-  if (payload.static_data) {
-    store.set(gameStaticDataAtom, { ...payload.static_data });
-  }
-
-  if (payload.data) {
-    store.set(gameDataAtom, { ...payload.data });
-  }
-
-  if (payload.shared) {
-    const newShared = {} as Record<string, unknown>;
-
-    for (const key in payload.shared) {
-      const value = payload.shared[key];
-      if (value === '') {
-        newShared[key] = undefined;
-      } else {
-        newShared[key] = JSON.parse(value);
-      }
-    }
-
-    store.set(sharedAtom, (prev) => ({
-      ...prev,
-      ...newShared,
-    }));
-  }
 }

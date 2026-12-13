@@ -10,13 +10,11 @@ import { createStore } from 'jotai';
 import { createContext } from 'react';
 import { installChunkPublicPath } from './chunkPublicPath';
 import {
-  configAtom,
-  gameDataAtom,
-  gameStaticDataAtom,
-  sharedAtom,
-  suspendedAtom,
-} from './events/store';
-import type { Config } from './events/types';
+  acceptSnapshot,
+  installSnapshotAtom,
+  type Snapshot,
+} from './events/snapshot';
+import { suspendedAtom } from './events/store';
 
 type Store = ReturnType<typeof createStore>;
 
@@ -58,56 +56,26 @@ export function createEmbeddedBackend(
   return { id, store, send, listeners: new Set() };
 }
 
-type UpdatePayload = {
-  config?: Partial<Config>;
-  data?: Record<string, unknown>;
-  static_data?: Record<string, unknown>;
-  shared?: Record<string, string>;
-};
-
-/**
- * Applies a server message to an embedded window's store. Only what an
- * interface reads: config, data, static data and shared state (a native
- * window's geometry, reveal and suspend handling has no meaning in a page).
- */
+// Use the native snapshot contract for every column window. A stale
+// publication cannot update the store or reach interface-specific listeners.
 export function applyEmbeddedMessage(
   backend: EmbeddedBackend,
   type: string,
   payload: unknown,
-  replaceSnapshot = false,
 ): void {
+  if (type === 'update' && payload && typeof payload === 'object') {
+    const snapshot = payload as Snapshot;
+    const { store } = backend;
+    if (
+      !acceptSnapshot(store, snapshot, (generation) =>
+        backend.send('snapshot/resync', { generation }),
+      )
+    )
+      return;
+    installChunkPublicPath(snapshot.config?.chunk_base_url);
+    store.set(installSnapshotAtom, snapshot);
+  }
   for (const listener of backend.listeners) {
     listener(type, payload);
-  }
-  if (type !== 'update' || !payload || typeof payload !== 'object') {
-    return;
-  }
-  const update = payload as UpdatePayload;
-  const { store } = backend;
-  // Lazy interface chunks load from the server's chunk host, as in a native window (events/handlers/update.ts).
-  installChunkPublicPath(
-    (update.config as { chunk_base_url?: string } | undefined)?.chunk_base_url,
-  );
-  if (update.config) {
-    store.set(configAtom, (prev) => ({ ...prev, ...update.config }) as Config);
-  }
-  if (update.static_data) {
-    store.set(gameStaticDataAtom, (prev) => ({
-      ...(replaceSnapshot ? {} : prev),
-      ...update.static_data,
-    }));
-  }
-  if (update.data) {
-    store.set(gameDataAtom, (prev) => ({
-      ...(replaceSnapshot ? {} : prev),
-      ...update.data,
-    }));
-  }
-  if (update.shared) {
-    const next: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(update.shared)) {
-      next[key] = value === '' ? undefined : JSON.parse(value);
-    }
-    store.set(sharedAtom, (prev) => ({ ...prev, ...next }));
   }
 }

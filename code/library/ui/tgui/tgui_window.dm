@@ -15,6 +15,8 @@
 	var/prewarmed = FALSE as num
 	/// Monotonic token identifying the current use of this reusable shell.
 	var/generation = 0 as num
+	/// Number only delivered snapshots within this acquisition, after duplicate suppression.
+	var/tmp/snapshot_revision = 0 as num
 	/// Immutable shell/manifest/chunk publication loaded by this browser window.
 	var/tmp/datum/tgui_asset_generation/asset_generation
 	/// This channel uses a predeclared MAIN control with a browser child.
@@ -311,6 +313,7 @@
 		log_tgui(client(), "TGUI transition: stage=server-acquire generation=[generation + 1] previous_visible=[visible] status=[status] native_shell=[native_shell].", window = src)
 	#endif
 	generation++
+	snapshot_revision = 0
 	last_sent = null // the next UI's page starts over
 	locked = TRUE
 	rel_set(src, nameof(locked_by), ui)
@@ -417,6 +420,11 @@
 		last_sent[same_key] = payload_json
 	else if(last_sent && (type in last_sent))
 		last_sent -= type
+	// Keep the dedup key independent of the sequence. Add two numeric fields to
+	// the already encoded object so a large UI snapshot is serialized only once.
+	if(type == "update" && locked && islist(payload) && islist(payload["config"]))
+		snapshot_revision++
+		payload_json = "{\"generation\":[generation],\"revision\":[snapshot_revision],[copytext(payload_json, 2)]"
 	var/message = encode_message(type, payload_json)
 	// Place into queue if window is still loading
 	if(!force && status != TGUI_WINDOW_READY)

@@ -662,6 +662,12 @@
 		input_submit(new /datum/input_event/ui_act(user, src, act_type, payload, state()))
 		return FALSE
 	switch(type)
+		if("snapshot/resync")
+			if(!closing && window()?.locked_by() == src && payload?["generation"] == window().generation)
+				process_status()
+				if(status != STATUS_CLOSE)
+					send_full_update()
+			return TRUE
 		if("ready", "ping/reply")
 			// An update between the initial snapshot and the first acknowledgement
 			// would otherwise be lost. Rebuild once from current authorized data.

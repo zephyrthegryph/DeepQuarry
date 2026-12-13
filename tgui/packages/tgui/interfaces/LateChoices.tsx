@@ -1,6 +1,14 @@
+import { useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
-import { Box, Button, NoticeBox, Section, Stack } from 'tgui-core/components';
+import {
+  Box,
+  Button,
+  Input,
+  NoticeBox,
+  Section,
+  Stack,
+} from 'tgui-core/components';
 import type { LateChoicesActions } from './generated/LateChoices';
 
 enum Evac {
@@ -68,12 +76,23 @@ const splitJobs = (
   };
 };
 
-export const LateChoices = (props) => {
-  const { act, data } = useBackend<Data, LateChoicesActions>();
+export const LateChoices = () => {
+  const { data } = useBackend<Data, LateChoicesActions>();
 
   const { name, duration, evac, jobs = [] } = data;
 
-  const { favorites, departments } = splitJobs(jobs);
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const visible = query
+    ? jobs.filter(
+        (job) =>
+          job.title.toLowerCase().includes(query) ||
+          job.departments.some((department) =>
+            department.toLowerCase().includes(query),
+          ),
+      )
+    : jobs;
+  const { favorites, departments } = splitJobs(visible);
 
   return (
     <Window width={300} height={660}>
@@ -89,8 +108,22 @@ export const LateChoices = (props) => {
               </Box>
             </Section>
           </Stack.Item>
-          <Stack.Item grow>
+          <Stack.Item>
+            <Evacuation evac={evac} />
+            <Input
+              fluid
+              placeholder="Search jobs or departments"
+              value={search}
+              onChange={setSearch}
+            />
+          </Stack.Item>
+          <Stack.Item grow style={{ minHeight: 0 }}>
             <Section title="Choose a position" fill scrollable>
+              {!visible.length && (
+                <Box color="label">
+                  {query ? 'No matching positions.' : 'No positions available.'}
+                </Box>
+              )}
               {favorites.length ? (
                 <Section title={<DepartmentTitle department="Favorites" />}>
                   {favorites.map((job) => (
@@ -157,7 +190,7 @@ const priorityToColor = (priority: number): string => {
 };
 
 const JobButton = (props: { job: Job }) => {
-  const { act } = useBackend();
+  const { act } = useBackend<Data, LateChoicesActions>();
   const { job } = props;
   return (
     <Button

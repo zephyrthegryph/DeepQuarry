@@ -126,6 +126,27 @@ describe('backend resume ordering', () => {
     });
   });
 
+  test('a delayed full snapshot cannot reopen a dismissed native window', () => {
+    const full = (generation: number) =>
+      ({
+        config: {
+          interface: { name: 'LateChoices' },
+          window: { generation, size: [300, 660] },
+        },
+        data: { jobs: [generation] },
+      }) as unknown as UpdatePayload;
+    update(full(4));
+    store.set(suspendedAtom, Date.now());
+    store.set(gameDataAtom, {});
+    update(full(4));
+    expect(store.get(gameDataAtom)).toEqual({});
+    expect(Boolean(store.get(suspendedAtom))).toBeTrue();
+    update(full(5));
+    update(full(4));
+    expect(store.get(suspendedAtom)).toBeFalse();
+    expect(store.get(gameDataAtom)).toEqual({ jobs: [5] });
+  });
+
   test('a slim push alone cannot wake a released shell', () => {
     update({ config: { status: 2 } } as unknown as UpdatePayload);
     expect(Boolean(store.get(suspendedAtom))).toBeTrue();

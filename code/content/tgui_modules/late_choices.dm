@@ -82,6 +82,11 @@ CAPABILITIES(/datum/tgui_module/late_choices)
 		data["evac"] = "None"
 
 	var/list/jobs = list()
+	// One pass over connected players per snapshot, independent of the job count.
+	var/list/active_by_role = list()
+	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
+		if(M.mind?.assigned_role && M.client && M.client.inactivity <= 10 MINUTES)
+			active_by_role[M.mind.assigned_role]++
 
 	for(var/datum/job/job in job_occupations())
 		if(job && isnull(user.job_join_refusal(job.title)))
@@ -92,12 +97,6 @@ CAPABILITIES(/datum/tgui_module/late_choices)
 			// Check species job bans... (Only used for shadekin)
 			if(job.is_species_banned(user.client.prefs.read_preference(/datum/preference/choiced/species), user.client.prefs.read_preference(/datum/preference/organ_data)?[O_BRAIN]))
 				continue
-
-			var/active = 0
-			// Only players with the job assigned and AFK for less than 10 minutes count as active
-			for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
-				if(M.mind?.assigned_role == job.title && M.client?.inactivity <= 10 MINUTES)
-					active++
 
 			// Figure out departments
 			var/list/departments = list()
@@ -110,7 +109,7 @@ CAPABILITIES(/datum/tgui_module/late_choices)
 				"priority" = get_user_job_priority(user, job),
 				"departments" = departments,
 				"current_positions" = job.current_positions,
-				"active" = active,
+				"active" = active_by_role[job.title] || 0,
 				"offmap" = !!job.offmap_spawn,
 			))
 

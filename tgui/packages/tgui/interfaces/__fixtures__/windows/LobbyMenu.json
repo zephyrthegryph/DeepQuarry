@@ -5,6 +5,7 @@
 	"station_time": "12:41",
 	"display_loading": false,
 	"round_start": true,
+	"round_playing": false,
 	"round_time": "00:00",
 	"new_news": true,
 	"can_submit_feedback": true,
