@@ -54,7 +54,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/admin_verb)
 /datum/admin_verb/proc/target_argument(atom/target) as /atom
 	if(!istype(target) || QDELETED(target))
 		return null
-	if(!isturf(target) && (!(ismob(target) || isobj(target)) || !isturf(target.loc)))
+	// BYOND isobj() includes non-mob movables such as the HUD click catcher.
+	if(!isturf(target) && (!(ismob(target) || istype(target, /obj)) || !isturf(target.loc)))
 		return null
 	var/kind = target_kind()
 	if(kind == /turf)
