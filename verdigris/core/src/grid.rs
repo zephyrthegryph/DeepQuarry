@@ -449,6 +449,7 @@ impl BlockKind {
 /// displaced neighbours are sealed as part of the same update.
 #[derive(Clone, Copy, Debug)]
 struct PortFace {
+    vacuum: bool,
     owner: u32,
     cell: u32,
     face: Face,
@@ -490,6 +491,17 @@ impl Grid {
     /// the face in transit. An empty slice restores the original topology.
     /// Door masks remain independent of the physical docking connection.
     pub fn set_ports(&mut self, owner: u32, edges: &[(u32, Face, Option<u32>)]) -> bool {
+        self.set_ports_with_exposure(owner, edges, false)
+    }
+
+    /// Detached flight faces look into space. The displaced berth faces
+    /// stay sealed, and other systems still see no physical neighbour.
+    pub fn set_ports_with_exposure(
+        &mut self,
+        owner: u32,
+        edges: &[(u32, Face, Option<u32>)],
+        exposed: bool,
+    ) -> bool {
         let mut next: Vec<_> = self
             .ports
             .iter()
@@ -510,11 +522,13 @@ impl Grid {
                 cell,
                 face,
                 other,
+                vacuum: exposed && other.is_none(),
             });
             if let Some(prev) = old {
                 next.push(PortFace {
                     owner,
                     cell: prev,
+                    vacuum: false,
                     face: back,
                     other: None,
                 });
@@ -526,6 +540,7 @@ impl Grid {
                 next.push(PortFace {
                     owner,
                     cell: peer,
+                    vacuum: false,
                     face: back,
                     other: Some(cell),
                 });
@@ -533,6 +548,7 @@ impl Grid {
                     next.push(PortFace {
                         owner,
                         cell: prev,
+                        vacuum: false,
                         face,
                         other: None,
                     });
@@ -550,6 +566,13 @@ impl Grid {
         self.port_revision += 1;
         self.links_revision += 1;
         true
+    }
+
+    pub(crate) fn vacuum_faces(&self) -> impl Iterator<Item = (u32, Face)> + '_ {
+        self.ports
+            .iter()
+            .filter(|p| p.vacuum)
+            .map(|p| (p.cell, p.face))
     }
 
     pub(crate) fn port_faces(&self) -> impl Iterator<Item = (u32, Face, Option<u32>)> + '_ {

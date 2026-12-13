@@ -226,7 +226,11 @@ pub fn reset() -> Result<()> {
 /// Update the active simulation only. A standalone flight world has no
 /// Verdigris fields and must not acquire a dummy world during launch.
 #[cfg(feature = "inproc")]
-pub fn set_ship_ports(owner: u32, ports: &[([u16; 3], [i32; 3], Option<[u16; 3]>)]) -> bool {
+pub fn set_ship_ports(
+    owner: u32,
+    exposed: bool,
+    ports: &[([u16; 3], [i32; 3], Option<[u16; 3]>)],
+) -> bool {
     use vg_core::grid::Face;
     WORLD.with_borrow_mut(|world| {
         let Some(w) = world.as_mut() else { return true };
@@ -254,7 +258,7 @@ pub fn set_ship_ports(owner: u32, ports: &[([u16; 3], [i32; 3], Option<[u16; 3]>
                 }
                 edges.push((hatch, face, other));
             }
-            grid.set_ports(owner, &edges)
+            grid.set_ports_with_exposure(owner, &edges, exposed)
         })
         .unwrap_or(false)
     })

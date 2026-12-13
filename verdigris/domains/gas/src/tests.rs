@@ -163,6 +163,32 @@ fn close(a: &[f64; Q], b: &[f64; Q], rel: f64) -> Result<(), String> {
 }
 
 #[test]
+fn ship_port_exposed_to_space_obeys_door_masks_and_leaves_berth_sealed() {
+	use vg_core::grid::Face;
+	let mut r = Rig::new(32, 32);
+	let hatch = 16 + 32 * 16;
+	let bay = hatch - 1;
+	r.register(hatch, air(1.0, 300.0), false, Dir::WEST.0);
+	r.register(bay, air(0.1, 200.0), false, 0);
+	assert!(r.w.edit_grid(|g| g.set_ports_with_exposure(7, &[(hatch, Face::West, None)], true)).unwrap());
+	let moles = |r: &Rig, i| r.read(i).unwrap().total_moles();
+	let original = moles(&r, hatch);
+	let ambient = moles(&r, bay);
+	r.run(3);
+	let before = r.totals();
+	assert_eq!(moles(&r, hatch), original);
+	r.w.edit_grid(|g| g.set_blocked(BlockKind::Air, hatch, Dir::NONE)).unwrap();
+	r.run(3);
+	let vented = moles(&r, hatch);
+	assert!(vented < original);
+	assert_eq!(moles(&r, bay), ambient);
+	r.w.edit_grid(|g| g.set_blocked(BlockKind::Air, hatch, Dir::WEST)).unwrap();
+	r.run(3);
+	assert_eq!(moles(&r, hatch), vented);
+	close(&before, &r.totals(), 1e-4).unwrap();
+}
+
+#[test]
 fn ship_port_moves_gas_between_remote_chunks_and_seals_on_departure() {
 	use vg_core::grid::Face;
 	let mut r = Rig::new(64, 64);

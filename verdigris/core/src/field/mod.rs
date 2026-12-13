@@ -179,6 +179,8 @@ pub trait FieldKind: Domain {
     const QUANTITY_NAMES: &'static [&'static str] = &[];
     /// The [`Grid`] block layer this field's faces follow.
     const BLOCK: BlockKind = BlockKind::Air;
+    /// Detached hull faces exchange this field with a default-value reservoir.
+    const VENTS_TO_SPACE: bool = false;
     /// What crosses an edge. `-F` must undo `F`, and `+` must add
     /// componentwise: a cell's fluxes are summed first and applied once,
     /// so small fluxes are not each rounded against a large content.
@@ -849,7 +851,7 @@ impl<K: FieldKind> FieldState<K> {
         }
         self.stats.touched_chunks = u32::try_from(targets.len()).unwrap_or(u32::MAX);
 
-        let (stiffness, mut live_edges) = {
+        let (mut stiffness, mut live_edges) = {
             let this = &*self;
             let cells = &*cells;
             let per_chunk: Vec<(f32, Vec<LiveEdge>)> = owners
@@ -862,6 +864,45 @@ impl<K: FieldKind> FieldState<K> {
                 per_chunk.into_iter().map(|(_, e)| e).collect::<Vec<_>>(),
             )
         };
+        // A detached edge has no peer tile. Feed its vacuum reservoir to
+        // both solvers without connecting the ship to its storage berth.
+        if let Some(grid) = geom.grid.filter(|_| K::VENTS_TO_SPACE) {
+            for (a, face) in grid.vacuum_faces() {
+                let Some((chunk, i)) = self.layout.locate(a) else {
+                    continue;
+                };
+                if !self.active[chunk] {
+                    continue;
+                }
+                let ga = geom.store.get(a).unwrap_or_default();
+                if !ga.is_node() || ga.reservoir || geom.blocked(a, &ga).contains(face) {
+                    continue;
+                }
+                let gb = Geom::reservoir(ga.capacity);
+                let stiff = cells
+                    .with(a, |v| {
+                        K::stiffness(
+                            side(v, ga, self.faces),
+                            side(&K::Value::default(), gb, self.faces),
+                        )
+                    })
+                    .unwrap_or(0.0);
+                stiffness = stiffness.max(stiff);
+                live_edges[slot[chunk] as usize].push(LiveEdge {
+                    i: u8::try_from(i).expect("16x16 spatial chunk"),
+                    ni: 0,
+                    axis: 0,
+                    reservoir: ReservoirEnd::B,
+                    nc: u32::try_from(chunk).expect("chunk count fits u32"),
+                    a,
+                    b: VACUUM,
+                    capacity_a: ga.capacity,
+                    capacity_b: gb.capacity,
+                    stiff,
+                    period: 1,
+                });
+            }
+        }
         #[allow(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
@@ -1139,27 +1180,48 @@ impl<K: FieldKind> FieldState<K> {
         if edge_count == 0 || dt <= 0.0 {
             return;
         }
-        let index = BulkIndex::new(live_edges.iter().flatten().map(|e| (e.a, e.b)), edge_count);
-        let n = index.ids.len();
+        // Keep the synthetic reservoir outside the real cell index span.
+        // Otherwise a single vent forces the entire station onto sparse sorting.
+        let all = live_edges.iter().flatten();
+        let vacuum = K::VENTS_TO_SPACE && all.clone().any(|e| e.b == VACUUM);
+        let index = BulkIndex::new(
+            all.map(|e| (e.a, if e.b == VACUUM { e.a } else { e.b })),
+            edge_count,
+        );
+        let n = index.ids.len() + usize::from(vacuum);
         let mut geoms = vec![Geom::default(); n];
         let mut edges = Vec::with_capacity(edge_count);
         let mut offsets = vec![0usize; n + 1];
         for e in live_edges.iter().flatten() {
-            let (a, b) = (index.position(e.a), index.position(e.b));
+            let a = index.position(e.a);
+            let b = if e.b == VACUUM {
+                (n - 1) as u32
+            } else {
+                index.position(e.b)
+            };
             geoms[a as usize] = e.ga();
             geoms[b as usize] = e.gb();
             offsets[a as usize + 1] += 1;
             offsets[b as usize + 1] += 1;
             edges.push((a, b, 0.0f32));
         }
-        let BulkIndex { ids, positions, .. } = index;
+        let BulkIndex {
+            mut ids, positions, ..
+        } = index;
+        if vacuum {
+            ids.push(VACUUM);
+        }
         drop(positions);
         let (mut p0, mut slope) = (vec![0.0f32; n], vec![0.0f32; n]);
         let mut reservoirs = Vec::with_capacity(n);
         for (k, (&c, g)) in ids.iter().zip(geoms).enumerate() {
-            let (p, s) = cells
-                .with(c, |v| K::bulk_potential(side(v, g, self.faces)))
-                .unwrap_or((0.0, 0.0));
+            let (p, s) = if c == VACUUM {
+                (0.0, 0.0)
+            } else {
+                cells
+                    .with(c, |v| K::bulk_potential(side(v, g, self.faces)))
+                    .unwrap_or((0.0, 0.0))
+            };
             p0[k] = p;
             slope[k] = if g.reservoir { 0.0 } else { s.max(0.0) };
             reservoirs.push(g.reservoir);
@@ -1235,13 +1297,18 @@ impl<K: FieldKind> FieldState<K> {
             }
             let flux = cells
                 .with(e.a, |va| {
-                    cells.with(e.b, |vb| {
+                    let transfer = |vb: &K::Value| {
                         K::bulk_move(
                             side(va, e.ga(), self.faces),
                             side(vb, e.gb(), self.faces),
                             amount,
                         )
-                    })
+                    };
+                    if e.b == VACUUM {
+                        Some(transfer(&K::Value::default()))
+                    } else {
+                        cells.with(e.b, transfer)
+                    }
                 })
                 .flatten()
                 .unwrap_or_default();
@@ -1497,6 +1564,9 @@ impl<K: FieldKind> FieldState<K> {
             // Most edges are interior. The cached chunk view covers dense and
             // uniform storage; with() still supplies implicit default cells.
             let (flux, settled) = match local {
+                _ if b == VACUUM => old
+                    .with(a, |va| evaluate(va, &K::Value::default()))
+                    .unwrap_or_default(),
                 Some(view) if nc == chunk => evaluate(view.get(i), view.get(usize::from(ni))),
                 _ => {
                     let Some(pair) = old
@@ -1524,7 +1594,9 @@ impl<K: FieldKind> FieldState<K> {
             }
             // `a` (here) gives the flux up, `b` receives it.
             out.net.add(len, i, -flux);
-            if nc == chunk {
+            if b == VACUUM {
+                // Only the ledger below receives this outflow.
+            } else if nc == chunk {
                 out.net.add(len, usize::from(ni), flux);
             } else if ChunkFlux::<K::Flux>::interior_crossing(usize::from(axis), i) {
                 out.remote.push((usize::from(axis), i, flux));
@@ -1707,6 +1779,9 @@ enum ReservoirEnd {
     A,
     B,
 }
+
+// Grid lengths fit u32. No valid cell index can equal this fixed zero-potential reservoir.
+const VACUUM: u32 = u32::MAX;
 
 /// Face blocking has already been checked. Store only what side() consumes
 /// and cache the neighbour's spatial chunk and slot for every substep.
