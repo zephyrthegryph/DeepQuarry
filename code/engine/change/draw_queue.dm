@@ -45,17 +45,10 @@ GLOBAL_ALIST_EMPTY(draw_filed_types)
 
 /// The `top` types filed most, as one line for the look log.
 /proc/draw_filed_types_text(top = 12 as num)
-	var/list/ranked = GLOB.draw_filed_types.Copy()
+	var/list/ranked = GLOB.draw_filed_types
 	var/text = "filed by type"
-	for(var/n in 1 to top)
-		var/best
-		for(var/name in ranked)
-			if(isnull(best) || ranked[name] > ranked[best])
-				best = name
-		if(isnull(best))
-			break
+	for(var/best in look_report_top(ranked, top))
 		text += "; [best] x[ranked[best]]"
-		ranked -= best
 	return text
 
 /// Atoms filed and waiting.

@@ -422,7 +422,7 @@ fn publish_address_space() {
 }
 
 /// A fragmented 64-bit host can spend hundreds of milliseconds walking regions.
-/// Keep the slow-frame CPU and I/O counters synchronous, but never wait for
+/// Keep process counters independent of the slower address walk. Never wait for
 /// fragmentation telemetry. The worker lives only in the executable host.
 #[cfg(all(windows, feature = "inproc"))]
 fn request_address_space_sample() {
@@ -612,6 +612,41 @@ thread_local! {
     static OS_LAST: std::cell::Cell<Option<(std::time::Instant, OsReading)>> = const { std::cell::Cell::new(None) };
 }
 
+// A machine-wide OS query can itself block for hundreds of milliseconds
+// after the frame timer stopped. The executable host consumes completed
+// readings only. Demand is coalesced and a pending read never blocks play.
+// A dynamically unloaded library must not leave a sampler thread behind.
+#[cfg(all(windows, feature = "inproc"))]
+fn latest_machine_reading() -> Option<OsReading> {
+    use std::sync::{Mutex, OnceLock, mpsc};
+    static LATEST: Mutex<Option<OsReading>> = Mutex::new(None);
+    static SAMPLER: OnceLock<Option<mpsc::SyncSender<()>>> = OnceLock::new();
+    let tx = SAMPLER.get_or_init(|| {
+        let (tx, rx) = mpsc::sync_channel(1);
+        std::thread::Builder::new().name("vg-machine-sample".into()).spawn(move || {
+            while rx.recv().is_ok() {
+                let at = std::time::Instant::now();
+                let reading = os_reading();
+                if let Ok(mut slot) = LATEST.lock() {
+                    *slot = Some(reading);
+                }
+                crate::metrics::registry().gauge("process.machine_sample_ms")
+                    .set(at.elapsed().as_secs_f64() * 1000.);
+                std::thread::sleep(std::time::Duration::from_millis(250).saturating_sub(at.elapsed()));
+            }
+        }).map_err(|err| eprintln!("cannot start OS sampler: {err}")).ok().map(|_| tx)
+    }).as_ref()?;
+    let _ = tx.try_send(());
+    LATEST.try_lock().ok().and_then(|slot| *slot)
+}
+
+fn frame_os_reading() -> Option<OsReading> {
+    #[cfg(all(windows, feature = "inproc"))]
+    { latest_machine_reading() }
+    #[cfg(not(all(windows, feature = "inproc")))]
+    { Some(os_reading()) }
+}
+
 /// The latest [`OsReading`], taken again only when it is older than [`OS_READING_PERIOD`].
 fn os_reading_recent(now: std::time::Instant) -> OsReading {
     if let Some((at, reading)) = OS_LAST.get() {
@@ -619,7 +654,7 @@ fn os_reading_recent(now: std::time::Instant) -> OsReading {
             return reading;
         }
     }
-    let reading = os_reading();
+    let Some(reading) = frame_os_reading() else { return OsReading::default() };
     OS_LAST.set(Some((now, reading)));
     reading
 }
@@ -679,10 +714,13 @@ impl PhaseTimer {
         // The machine is read only for a frame that turned out slow (the start reading is the cheap half).
         let os = if self.total_us < SLOW_FRAME_US {
             OsReading::default()
-        } else {
-            let reading = os_reading();
+        } else if let Some(reading) = frame_os_reading() {
             OS_LAST.set(Some((std::time::Instant::now(), reading)));
-            reading.since(self.os_start)
+            // Never charge the machine's entire uptime to the first sample.
+            if self.os_start == OsReading::default() { OsReading::default() }
+            else { reading.since(self.os_start) }
+        } else {
+            OsReading::default()
         };
         self.file_slow(crate::metrics::registry(), cpu_us, os);
     }

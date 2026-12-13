@@ -192,6 +192,10 @@
 		// The Rust phases of this frame's vg_frame (named by the slow-frame report that ran in the same tick): pace, stage, devices, crossings; off_cpu is time the OS had the server off a core.
 		if(N.last_rust_phases_frame == N.frames)
 			for(var/phase in N.last_rust_phases)
+				// Machine-wide counters span all cores and a different sample
+				// interval. They stay in NATIVE_SLOW_FRAME, never the ranked spans.
+				if(findtext(phase, "os_") == 1)
+					continue
 				native["vg_frame rust phase [phase]"] = N.last_rust_phases[phase]
 	var/list/step = sched?.slow_step
 	if(step && step["world_time"] == world.time)

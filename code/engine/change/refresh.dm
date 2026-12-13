@@ -840,7 +840,9 @@ GLOBAL_VAR_INIT(refresh_look_log_next, 0)
 /proc/refresh_look_log_step()
 	if(COOLDOWN_FINISHED(GLOB, refresh_look_log_next))
 		COOLDOWN_START(GLOB, refresh_look_log_next, 5 MINUTES)
-		log_world("REFRESH LOOKS: [refresh_look_stats_text()]")
+		var/start = TICK_USAGE_REAL
+		var/report = refresh_look_stats_text()
+		log_world("REFRESH LOOKS: [report]; report_ms=[round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - start), 0.01)]")
 
 #ifdef LOOK_AUDIT
 /// TRUE when the audit may take a step now (and starts the wait for the next one).
@@ -864,18 +866,36 @@ GLOBAL_VAR_INIT(refresh_look_log_next, 0)
 /// The look counters as text: the totals and the `top` busiest kind-and-type rows.
 /proc/refresh_look_stats_text(top = 8 as num)
 	var/list/stats = GLOB.refresh_look_stats
-	var/list/rows = list()
-	for(var/key in stats)
-		if(findtext(key, " "))
-			rows += key
-	rows = sortTim(rows, GLOBAL_PROC_REF(cmp_refresh_look_rows), FALSE)
+	var/list/rows = look_report_top(stats, top, TRUE)
 	var/text = "first [stats["first"] || 0], changed [stats["changed"] || 0], same [stats["same"] || 0]; audit steps [GLOB.refresh_sweep_ran] ran, [GLOB.refresh_sweep_skipped] skipped; [draw_rates_text()]; [draw_stats_text()]; queue forget scans [GLOB.refresh_forget_scans] ([GLOB.refresh_forget_scan_steps] steps, longest [GLOB.refresh_forget_scan_max]); [look_cache_text()]; [look_cost_text(5)]; [look_kinds_text()]; [draw_filed_types_text()]"
 	for(var/i in 1 to min(top, length(rows)))
 		text += "; [rows[i]] x[stats[rows[i]]]"
 	return text
 
-/proc/cmp_refresh_look_rows(a, b)
-	return GLOB.refresh_look_stats[b] - GLOB.refresh_look_stats[a]
+/// Stable descending top counts for the appearance report. Retain only
+/// the requested rows, and skip ties at the cutoff in iteration order.
+/// The three aggregate keys have no space and are excluded in typed mode.
+/proc/look_report_top(list/counts, top as num, typed_only = FALSE as num) as /list
+	var/list/rows = list()
+	if(top <= 0)
+		return rows
+	var/cutoff
+	for(var/key in counts)
+		if(typed_only && !findtext(key, " "))
+			continue
+		var/score = counts[key]
+		if(!isnull(cutoff) && score <= cutoff)
+			continue
+		var/at = length(rows) + 1
+		while(at > 1 && counts[rows[at - 1]] < score)
+			at--
+		rows.Insert(at, key)
+		if(length(rows) > top)
+			rows.Cut(top + 1)
+		if(length(rows) == top)
+			cutoff = counts[rows[top]]
+	return rows
+
 /// Drift reports this round (the drift test reads them).
 GLOBAL_LIST_EMPTY(refresh_drift)
 

@@ -125,22 +125,32 @@ CAPABILITIES(/obj/structure/closet)
 /obj/structure/closet/proc/closet_collect_loose(mapload)
 	if(!opened && (collects_in_play || mapload))
 		if(isliving(loc)) return
+		var/started = TICK_USAGE_REAL
 		var/list/loose = list()
 		for(var/obj/item/I in turf_contents_of_type(loc, /obj/item))
 			if(I.density || I.anchored) continue
 			loose += I
 		// The grid grows rows until what it starts with and what lies on its turf all have cells.
 		var/datum/capability/lib/cell_grid/G = cell_grid_of(src)
-		ledger_probe(src) // what it starts with is adopted into the interior before the grid counts it
+		var/already = containment_ledger()?.tracked || 0
+		var/lookup_end = TICK_USAGE_REAL
+		var/datum/ledger/interior = ledger_probe(src) // adopt before counting the grid
+		var/ledger_end = TICK_USAGE_REAL
+		var/adopted = (interior?.tracked || 0) - already
 		var/short = G?.rows_short(src, loose)
 		if(length(GLOB.closet_fit_log) < 400 && (short || length(loose)))
 			// The sizing, kept for the refusal line and the locker test: what it took in and what grid it chose.
 			GLOB.closet_fit_log["[type] @[x],[y],[z]"] = "took [length(loose)] loose things ([length(contents)] in all), grid [grid_w]x[grid_h][short ? " grown by [short] row\s" : " kept"]"
 		if(short)
 			set_grid_h(min(CELL_GRID_MAX_H, grid_h + short))
+		var/sizing_end = TICK_USAGE_REAL
 		G?.settle(src)
+		var/settle_end = TICK_USAGE_REAL
 		for(var/obj/item/I as anything in loose)
 			move_into(src, null, I)
+		var/end = TICK_USAGE_REAL
+		if(mapload && TICK_DELTA_TO_MS(end - started) >= 5)
+			log_world("CLOSET_SWEEP: [type] adopted=[adopted] existing=[already] floor=[length(loose)] lookup_ms=[round(TICK_DELTA_TO_MS(lookup_end - started), 0.01)] ledger_ms=[round(TICK_DELTA_TO_MS(ledger_end - lookup_end), 0.01)] sizing_ms=[round(TICK_DELTA_TO_MS(sizing_end - ledger_end), 0.01)] settle_ms=[round(TICK_DELTA_TO_MS(settle_end - sizing_end), 0.01)] moves_ms=[round(TICK_DELTA_TO_MS(end - settle_end), 0.01)]")
 
 // ---- Containment (C1): one interior slot. The base Destroy() spills it.
 // C2: the interior is internal (it shares the room's air, so not sealed);
@@ -166,6 +176,12 @@ CAPABILITIES(/obj/structure/closet)
 	if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
 		cell_place_set(thing, null, null)
 	if(inserted)
+		// Final adoption of the queued closet synchronously calls this once
+		// per starting item. Repacking every prefix before resizing repeats
+		// work and reports false overflow. The caller settles the complete
+		// interior before moving any floor items or returning to the job.
+		if(GLOB.ledger_adopting && isnull(starts_with) && length(GLOB.closet_fill.waiting) && GLOB.closet_fill.waiting[1] == src)
+			return .
 		cell_grid_of(src)?.settle(src)
 
 /obj/structure/closet/move_refusal_detail(datum/item)

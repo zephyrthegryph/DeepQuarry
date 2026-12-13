@@ -256,16 +256,9 @@ GLOBAL_VAR_INIT(look_cost_all_ms, 0)
 		ranked["[type]"] = row[2]
 	all[1] = draws
 	var/text = "draw cost: mean [draws ? round(GLOB.look_cost_all_ms / draws, 0.0001) : 0] ms, p95 [draws ? look_cost_p95(all) : 0] ms over [draws] draws"
-	for(var/n in 1 to top)
-		var/best
-		for(var/name in ranked)
-			if(isnull(best) || ranked[name] > ranked[best])
-				best = name
-		if(isnull(best))
-			break
+	for(var/best in look_report_top(ranked, top))
 		var/list/row = GLOB.look_cost[text2type(best)]
 		text += "; [best] x[row[1]] mean [round(row[2] / row[1], 0.0001)] p95 [look_cost_p95(row)] ms"
-		ranked -= best
 	return text
 
 // ---- what each type's draws did: served, built and stored, built and not held, built with no key, built and empty ----
@@ -287,16 +280,11 @@ GLOBAL_ALIST_EMPTY(look_kinds)
 		var/list/row = GLOB.look_kinds[type]
 		ranked["[type]"] = row[LOOK_KIND_STORED] + row[LOOK_KIND_BYPASSED] + row[LOOK_KIND_NOKEY] + row[LOOK_KIND_EMPTY]
 	var/text = "draws that ran draw() by type (type: built stored/held not/no key/empty, served)"
-	for(var/n in 1 to top)
-		var/best
-		for(var/name in ranked)
-			if(isnull(best) || ranked[name] > ranked[best])
-				best = name
-		if(isnull(best) || !ranked[best])
+	for(var/best in look_report_top(ranked, top))
+		if(!ranked[best])
 			break
 		var/list/row = GLOB.look_kinds[text2type(best)]
 		text += "; [best]: [ranked[best]] ([row[LOOK_KIND_STORED]]/[row[LOOK_KIND_BYPASSED]]/[row[LOOK_KIND_NOKEY]]/[row[LOOK_KIND_EMPTY]], [row[LOOK_KIND_HIT]] served)"
-		ranked -= best
 	return text
 
 /// The cache's counters, for the look log line.

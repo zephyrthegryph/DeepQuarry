@@ -77,9 +77,12 @@ CAPABILITIES(/datum/closet_fill)
 			items_made++
 		else
 			what = "loose items of [C.type]"
+			// Keep the head through final adoption. Its spent list distinguishes
+			// this synchronous sizing pass from all intermediate draws and moves.
 			C.set_starts_with(null)
-			rel_remove(src, nameof(waiting), C)
 			C.closet_collect_loose(TRUE)
+			if(!QDELETED(C))
+				rel_remove(src, nameof(waiting), C)
 			closets_done++
 		break
 	var/step_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
