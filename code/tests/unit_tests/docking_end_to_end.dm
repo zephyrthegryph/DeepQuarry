@@ -159,6 +159,41 @@
 	for(var/obj/machinery/door/airlock/door as anything in doors)
 		TEST_ASSERT(!door.density, "[S.name] at [where]: door [door.id_tag] opened once docked")
 
+/// Save physical identities before the first launch. A round trip can otherwise hide a move away and back.
+/datum/unit_test/docking_end_to_end/proc/resident_snapshot(datum/shuttle/S, turf/open/seat)
+	if(world.params[SHUTTLE_GRID_PARAMETER] != "1" && !(S.name == "Merchant" && world.params[MERCHANT_GRID_PARAMETER] == "1"))
+		return null
+	var/list/cells = list()
+	var/list/machines = list()
+	for(var/area/A in S.shuttle_area)
+		for(var/turf/T in contents_of(A))
+			cells[T] = list(A, T.x, T.y, T.z, REF(T))
+		for(var/obj/machinery/M in contents_of(A))
+			machines[M] = M.loc
+	TEST_ASSERT(seat in cells, "[S.name] passenger starts on the ship")
+	TEST_ASSERT(length(machines), "[S.name] has mapped fixtures")
+	return list("origin" = S.interior_origin(), "cells" = cells, "machines" = machines, "seat" = seat, "air" = seat.turf_air(), "calls" = GLOB.turf_move_calls)
+
+/datum/unit_test/docking_end_to_end/proc/check_resident(datum/shuttle/S, list/before, aboard = TRUE)
+	if(!before)
+		return
+	var/turf/open/seat = before["seat"]
+	var/list/cells = before["cells"]
+	var/list/machines = before["machines"]
+	TEST_ASSERT_EQUAL(GLOB.turf_move_calls, before["calls"], "[S.name] made no bulk turf changes")
+	TEST_ASSERT_EQUAL(S.interior_origin(), before["origin"], "[S.name] retained its physical origin")
+	if(aboard)
+		TEST_ASSERT_EQUAL(actor.loc, seat, "[S.name] kept the same passenger on the same turf")
+	TEST_ASSERT_EQUAL(seat.turf_air(), before["air"], "[S.name] retained its air handle")
+	for(var/turf/T as anything in cells)
+		var/list/saved = cells[T]
+		TEST_ASSERT_EQUAL(locate(saved[2], saved[3], saved[4]), T, "[S.name] replaced a backing turf")
+		TEST_ASSERT_EQUAL(REF(T), saved[5], "[S.name] changed a backing turf ID")
+		TEST_ASSERT_EQUAL(get_area(T), saved[1], "[S.name] reassigned a backing turf")
+	for(var/obj/machinery/M as anything in machines)
+		TEST_ASSERT_EQUAL(M.loc, machines[M], "[S.name] moved a fixture")
+	log_test("[S.name] verified [length(cells)] backing turfs, [length(machines)] machines, seat [REF(seat)], passenger [REF(actor)], bulk changes [GLOB.turf_move_calls - before["calls"]]")
+
 // ---- A pilot flies a mapped ferry from its console, there and back (one ferry per test: each is minutes of live world time) ----
 
 /datum/unit_test/docking_end_to_end/ferry_console
@@ -208,26 +243,18 @@
 		if(start_failure)
 			return
 		// Leg 1 launches the moment the start port reports docked, while its doors may still be swinging open: a quick pilot.
-		var/resident = world.params[MERCHANT_GRID_PARAMETER] == "1" && F.name == "Merchant"
-		var/list/local_cells = list()
-		var/list/machines = list()
+		var/merchant_grid = world.params[MERCHANT_GRID_PARAMETER] == "1" && F.name == "Merchant"
 		var/turf/open/cabin = get_turf(console)
-		var/datum/gas_mixture/cabin_air
+		var/list/resident = resident_snapshot(F, cabin)
 		var/obj/item/card/id/passenger_id
 		if(resident)
-			for(var/area/A in F.shuttle_area)
-				for(var/turf/T in contents_of(A))
-					local_cells += T
-				for(var/obj/machinery/M in contents_of(A))
-					machines[M] = M.loc
-			TEST_ASSERT_EQUAL(length(local_cells), 548, "Merchant grid footprint")
-			TEST_ASSERT(console in machines, "The helm is onboard")
-			cabin_air = cabin.turf_air()
+			if(F.name == "Merchant")
+				TEST_ASSERT_EQUAL(length(resident["cells"]), 548, "Merchant grid footprint")
+			TEST_ASSERT(console in resident["machines"], "The helm is onboard")
 			passenger_id = locate(/obj/item/card/id) in actor
 			TEST_ASSERT(passenger_id, "Actor has a carried ID")
-		var/legs = resident ? 4 : 2
+		var/legs = merchant_grid ? 4 : 2
 		for(var/leg in 1 to legs)
-			var/calls_before = GLOB.turf_move_calls
 			var/obj/effect/shuttle_landmark/destination = F.next_location()
 			declare_flight_air(F, destination)
 			var/datum/op_result/pressed = hc_ui(actor, console, "move")
@@ -238,16 +265,11 @@
 				return
 			check_docked(F, destination.name)
 			if(resident)
-				TEST_ASSERT_EQUAL(GLOB.turf_move_calls, calls_before, "No bulk turf changes during resident flight")
+				check_resident(F, resident)
 				TEST_ASSERT_EQUAL(console.loc, cabin, "Console kept the same backing turf")
-				TEST_ASSERT_EQUAL(actor.loc, cabin, "Passenger kept the same backing turf")
 				TEST_ASSERT_EQUAL(passenger_id.loc, actor, "Passenger retained the same ID")
-				TEST_ASSERT_EQUAL(cabin.turf_air(), cabin_air, "Cabin retained its air handle")
-				for(var/turf/T as anything in local_cells)
-					TEST_ASSERT_EQUAL(locate(T.x, T.y, T.z), T, "A backing turf changed identity")
 				TEST_ASSERT(console.operable(), "Helm retained power")
-				for(var/obj/machinery/M as anything in machines)
-					TEST_ASSERT_EQUAL(M.loc, machines[M], "A fixture left its original turf")
+			if(merchant_grid)
 				var/turf/hatch = get_step(F.interior_origin(), NORTH)
 				var/turf/port = locate(destination.x, destination.y + 2, destination.z)
 				TEST_ASSERT_EQUAL(get_step(hatch, NORTH), port, "Ship hatch leads to this berth")
@@ -267,7 +289,7 @@
 				TEST_ASSERT_EQUAL(actor.loc, port, "Passenger stepped onto berth")
 				actor.Move(get_step(port, SOUTH), SOUTH)
 				TEST_ASSERT_EQUAL(actor.loc, hatch, "Passenger boarded via berth")
-				log_test("Merchant resident leg [leg] verified [length(local_cells)] backing turfs, [length(machines)] machines, console [REF(console)], cabin [REF(cabin)], passenger [REF(actor)], bulk changes [GLOB.turf_move_calls - calls_before]")
+				log_test("Merchant resident leg [leg] verified helm [REF(console)] and two-way hatch crossing")
 			actor.forceMove(get_turf(console)) // the console flew with the shuttle; stay at it
 
 // ---- A passenger rides the arrivals shuttle to the station ----
@@ -293,6 +315,7 @@
 		if(seat)
 			break
 	TEST_ASSERT_NOTNULL(seat, "the arrivals shuttle has a floor to stand on")
+	var/list/resident = resident_snapshot(S, seat)
 	hurry(S)
 	declare_flight_air(S, S.landmark_station())
 	actor = make_actor(seat)
@@ -301,6 +324,7 @@
 	var/failure = await_docked(S, S.landmark_station())
 	TEST_ASSERT(!failure, "arrivals: [failure]")
 	check_docked(S, "the station")
+	check_resident(S, resident)
 	// The passenger steps off and the empty shuttle undocks and goes back on its own (the shuttle's own automation), as after every arrival.
 	actor.forceMove(get_turf(S.active_docking_controller().console))
 	var/waited = 0
@@ -308,6 +332,7 @@
 		wait_real(2 SECONDS)
 		waited += 2 SECONDS
 	TEST_ASSERT(S.location == FERRY_LOCATION_OFFSITE, "the empty arrivals shuttle undocked and went back after [waited / (1 SECOND)] s: shuttle side {[dock_e2e_describe(S.shuttle_docking_controller)]}")
+	check_resident(S, resident, FALSE)
 
 // ---- A late joiner is made in place on the arrivals shuttle (never walking in), as the join does ----
 
@@ -331,6 +356,7 @@
 		if(seat)
 			break
 	TEST_ASSERT_NOTNULL(seat, "the arrivals shuttle has a floor to stand on")
+	var/list/resident = resident_snapshot(S, seat)
 	hurry(S)
 	declare_flight_air(S, S.landmark_station())
 	var/idle = 0
@@ -347,6 +373,7 @@
 	var/failure = await_docked(S, S.landmark_station())
 	TEST_ASSERT(!failure, "arrivals (joiner): [failure]")
 	check_docked(S, "the station")
+	check_resident(S, resident)
 	// Empty, it goes back on its own (the test leaves the shuttle where it found it).
 	declare_flight_air(S, S.landmark_offsite())
 	actor.forceMove(get_turf(S.active_docking_controller().console))
@@ -355,5 +382,6 @@
 		wait_real(2 SECONDS)
 		waited += 2 SECONDS
 	TEST_ASSERT(S.location == FERRY_LOCATION_OFFSITE, "the empty arrivals shuttle went back after [waited / (1 SECOND)] s")
+	check_resident(S, resident, FALSE)
 
 #undef DOCK_E2E_FLIGHT_LIMIT
