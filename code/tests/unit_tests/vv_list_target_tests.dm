@@ -42,3 +42,16 @@
 		var/datum/schema/S = schema_of(declared[1], declared[2])
 		TEST_ASSERT_NOTNULL(S, "[declared[1]] declares [declared[2]]")
 		TEST_ASSERT_EQUAL(S?.kind, SCHEMA_ANY, "[declared[1]] [declared[2]] is an any-value var")
+
+/// The staff Inspect action on a turf must reach the first serializable window snapshot.
+/datum/unit_test/vv_panel_turf_snapshot
+
+/datum/unit_test/vv_panel_turf_snapshot/Run()
+	var/mob/living/carbon/human/viewer = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
+	var/datum/view_variables_panel/panel = new(null)
+	panel.set_view_target(run_loc_floor_bottom_left)
+	var/list/data = panel.ui_data_datum_view_variables_panel(viewer, null, null)
+	TEST_ASSERT(data["has_target"] && !data["is_list"], "Inspect opens the floor itself")
+	TEST_ASSERT(length(data["variables"]), "the floor variables were rendered")
+	TEST_ASSERT(length(json_encode(data)), "the initial window payload serializes")
+	spent(panel)
