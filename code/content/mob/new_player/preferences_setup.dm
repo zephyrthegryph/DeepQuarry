@@ -257,6 +257,12 @@
 	// Keep the first request's place in the queue during a slow login. The callback reads
 	// the current preferences and assigns its generation when it starts. The timer clears
 	// its key before running, so later edits still schedule a new generation.
+	// An open editor already has a coalescing job on the interactive kernel
+	// pass. The ordinary timer queue can lag behind startup work for many seconds.
+	if(length(open_tguis))
+		cancel_after(src, "preferences_preview_render")
+		queue_creator_build("preview:render")
+		return
 	if(after_pending(src, "preferences_preview_render"))
 		return
 	after(src, 0, TYPE_PROC_REF(/datum/preferences, render_requested_preview), key = "preferences_preview_render")
@@ -308,6 +314,9 @@
 	if(data_push_pending)
 		return
 	data_push_pending = TRUE
+	if(length(open_tguis))
+		queue_creator_build("preview:push")
+		return
 	after(src, 0, TYPE_PROC_REF(/datum/preferences, flush_data_push), key = "preferences_data_push")
 
 /// Pushes every open window; new preview frames ride along in each, and are marked sent once all of them had the push.

@@ -399,7 +399,8 @@ SERIAL_DEF(preview_sheet, 1, FALSE)
 		var/job_id = rustg_iconforge_generate_async(PREVIEW_JOB_DIR, sheet_name, json_encode(list("preview" = sprites[dir_key])), FALSE, FALSE, TRUE)
 		jobs[dir_key] = list(job_id, sheet_name)
 	preview_jobs_in_flight++
-	INVOKE_ASYNC(src, PROC_REF(poll_preview_jobs), generation, jobs, ready, scale_x, scale_y, !!client()) // ALLOW(scheduler): polls rust-g preview jobs (blocking external I/O)
+	// This registers the poll only. Iconforge is already running off-thread.
+	poll_preview_jobs(generation, jobs, ready, scale_x, scale_y, !!client())
 	return generation
 
 /// Waits for a render's iconforge jobs, then applies them unless the render went stale.

@@ -654,6 +654,11 @@ GLOBAL_LIST_INIT(group_order, list(
 		return JOB_DONE
 	var/editor_key = catalog_build_queue[1]
 	catalog_build_queue.Cut(1, 2)
+	if(editor_key == "preview:render" || editor_key == "preview:push")
+		if(editor_key == "preview:render")
+			render_requested_preview()
+		// A completed render and any new catalogs share the job's final push.
+		return length(catalog_build_queue) ? JOB_MORE : JOB_DONE
 	if(copytext(editor_key, 1, 6) == "page:")
 		build_page_in_job(copytext(editor_key, 6))
 		return length(catalog_build_queue) ? JOB_MORE : JOB_DONE
@@ -684,7 +689,13 @@ GLOBAL_LIST_INIT(group_order, list(
 /// The queued catalogs are built: the open windows get them (each answer sends what its window was promised).
 /datum/preferences/proc/catalog_builds_done(datum/act/timer/A)
 	catalog_build_running = FALSE
-	schedule_static_push()
+	if(length(open_tguis) || data_push_pending)
+		cancel_after(src, "preferences_data_push")
+		cancel_after(src, "preferences_static_push")
+		preview_pending = FALSE
+		flush_data_push()
+	else
+		schedule_static_push()
 
 /datum/preference_middleware/character_setup/get_ui_static_data(mob/user)
 	var/list/data = ..()

@@ -249,6 +249,14 @@ CAPABILITIES(/datum/preferences)
 	if(character_preview_b64)
 		log_world("preferences preview ([client_ckey]): window opened from [source], frames already cached (version [preview_version], unsent=[preview_unsent])")
 		return FALSE
+	// A retry from the UI may arrive before a delayed timer has polled the
+	// finished iconforge jobs. Collect this generation without restarting it.
+	if(preview_jobs_in_flight)
+		for(var/datum/preview_poll/poll as anything in SScharacter_setup.preview_polls)
+			if(poll.prefs == src && poll.polling && poll.state[1] == preview_generation)
+				poll.poll_step(null)
+				break
+		return FALSE
 	log_world("preferences preview ([client_ckey]): window opened from [source] with no frames yet, rendering")
 	update_preview_icon_lazy() // deferred: renders on a fresh tick
 	return TRUE
