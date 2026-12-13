@@ -23,6 +23,7 @@ export type Chart = {
   spin: number;
   blocked: boolean;
   velocity: [number, number];
+  width: number;
   cells: string;
   hull: [number, number][];
   marks: [number, number, string][];
@@ -33,7 +34,12 @@ export function chartData(raw: string | null): Chart | null {
   if (!raw) return null;
   try {
     const c = JSON.parse(raw);
-    return c?.cells?.length === 65 * 65 &&
+    return Number.isInteger(c?.width) &&
+      c.width >= 65 &&
+      c.width <= 255 &&
+      c.width % 2 === 1 &&
+      typeof c.cells === 'string' &&
+      c.cells.length === c.width * c.width &&
       Array.isArray(c.center) &&
       c.center.length === 3 &&
       Array.isArray(c.offset) &&

@@ -25,10 +25,45 @@ import type { Data } from './types';
 function Radar({ chart }: { chart: Chart }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const shown = useRef<Pose | null>(null);
+  const terrainRef = useRef<HTMLCanvasElement | null>(null);
+  const {
+    width,
+    cells,
+    center: [cx, cy],
+  } = chart;
+  // Rasterize the padded terrain once per terrain change. Rendering an
+  // intermediate turn only transforms the texture and overlays.
+  useEffect(() => {
+    const terrain = (terrainRef.current ??= document.createElement('canvas'));
+    if (terrain.width !== width * 8) terrain.width = terrain.height = width * 8;
+    const g = terrain.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, terrain.width, terrain.height);
+    g.save();
+    g.translate(terrain.width / 2, terrain.height / 2);
+    const radius = (width - 1) / 2;
+    for (let i = 0; i < cells.length; i++) {
+      const mark = cells[i];
+      const x = (i % width) - radius,
+        y = Math.floor(i / width) - radius;
+      if (mark === ' ' && ((cx + x) % 4 || (cy - y) % 4)) continue;
+      g.fillStyle =
+        mark === '#'
+          ? '#657e8c'
+          : mark === '+'
+            ? '#a18860'
+            : mark === '.'
+              ? '#263e50'
+              : '#466176';
+      const size = mark === ' ' ? 1 : 7;
+      g.fillRect(x * 8 - size / 2, y * 8 - size / 2, size, size);
+    }
+    g.restore();
+  }, [width, cells, cx, cy]);
   useEffect(() => {
     const g = canvas.current?.getContext('2d');
-    if (!g) return;
-    const [cx, cy] = chart.center;
+    const terrain = terrainRef.current;
+    if (!g || !terrain) return;
     const start = performance.now();
     const from = shown.current ?? predict(chart, 0);
     const moving =
@@ -57,22 +92,8 @@ function Radar({ chart }: { chart: Chart }) {
       g.translate(260, 260);
       g.rotate(-pose.angle);
       g.translate(-ox * 8, oy * 8);
-      for (let i = 0; i < chart.cells.length; i++) {
-        const mark = chart.cells[i];
-        const x = (i % 65) - 32,
-          y = Math.floor(i / 65) - 32;
-        if (mark === ' ' && ((cx + x) % 4 || (cy - y) % 4)) continue;
-        g.fillStyle =
-          mark === '#'
-            ? '#657e8c'
-            : mark === '+'
-              ? '#a18860'
-              : mark === '.'
-                ? '#263e50'
-                : '#466176';
-        const size = mark === ' ' ? 1 : 7;
-        g.fillRect(x * 8 - size / 2, y * 8 - size / 2, size, size);
-      }
+      const half = terrain.width / 2;
+      g.drawImage(terrain, -half, -half);
       g.restore();
       g.save();
       g.translate(260, 260);
@@ -116,7 +137,7 @@ function Radar({ chart }: { chart: Chart }) {
     };
     draw(start);
     return () => cancelAnimationFrame(frame);
-  }, [chart]);
+  }, [chart, cx, cy]);
   return (
     <canvas
       width={520}

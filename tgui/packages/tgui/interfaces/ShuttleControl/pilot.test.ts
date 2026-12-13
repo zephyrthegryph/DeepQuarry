@@ -50,8 +50,20 @@ test('coasting advances through tile edges and freezes on a blocked or stale sam
     hull: [],
     marks: [],
     dock: [7, 1, 2],
-    cells: ' '.repeat(4225),
+    width: 119,
+    cells: ' '.repeat(119 * 119),
   };
+  expect(chartData(JSON.stringify(c))).toEqual(c);
+  expect(chartData(JSON.stringify({ ...c, width: 117 }))).toBeNull();
+  for (let degrees = 0; degrees < 360; degrees++) {
+    for (const x of [-32.5, 32.5])
+      for (const y of [-32.5, 32.5]) {
+        const [u, v] = screenDelta(x, y, (degrees * Math.PI) / 180);
+        expect(Math.max(Math.abs(u), Math.abs(v)) + 12.5).toBeLessThan(
+          c.width / 2,
+        );
+      }
+  }
   expect(predict(c, 200).x).toBeCloseTo(7.89);
   expect(predict(c, 200).angle).toBeCloseTo(0.2);
   expect(predict(c, 5000)).toEqual(predict(c, 320));
