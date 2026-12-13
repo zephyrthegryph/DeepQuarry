@@ -51,6 +51,33 @@
 	TEST_ASSERT(D.density, "the closing shutter blocks the passage")
 	TEST_ASSERT_EQUAL(D.icon_state, D.icon_state_closed, "the shutter is ready to settle shut")
 
+/// Emergency shutters share a tile with the airlock. A second alarm
+/// during a swing must take effect when the motor stops, not on another click.
+/datum/unit_test/gameplay/firedoor_pending_swing
+
+/datum/unit_test/gameplay/firedoor_pending_swing/play()
+	var/obj/machinery/door/firedoor/glass/hidden/D = allocate(/obj/machinery/door/firedoor/glass/hidden, tile(2, 2))
+	TEST_ASSERT(!D.density && !D.operating && !D.power_lost(), "an idle, powered emergency shutter")
+	D.close()
+	TEST_ASSERT(D.operating && !D.density, "closing starts before the collision change")
+	TEST_ASSERT_EQUAL(D.layer, D.closed_layer, "even the first shutter frame is above the airlock")
+	TEST_ASSERT_EQUAL(D.plane, OBJ_PLANE, "a moving hidden shutter is visible above fixtures")
+	pass_time(0.4)
+	TEST_ASSERT(D.operating && D.density, "the shutter blocks passage while finishing")
+	D.open(TRUE)
+	TEST_ASSERT_EQUAL(D.plane, OBJ_PLANE, "a rejected open cannot hide the panel")
+	D.nextstate = FIREDOOR_OPEN
+	pass_time(4)
+	TEST_ASSERT(!D.operating && !D.density, "the pending open ran without another command")
+	TEST_ASSERT_NULL(D.nextstate, "the queued command was consumed exactly once")
+	TEST_ASSERT_EQUAL(D.plane, TURF_PLANE, "the open panel is stowed")
+	TEST_ASSERT_EQUAL(D.icon_state, "door_open", "the shutter restored its idle art")
+	D.close()
+	D.nextstate = FIREDOOR_CLOSED
+	pass_time(3)
+	TEST_ASSERT(D.density && !D.operating, "a matching request leaves the shutter at rest")
+	TEST_ASSERT_NULL(D.nextstate, "no stale request survives the swing")
+
 /// The APC's breaker off: the area's door has no power and stays shut; the breaker on: it opens again.
 /datum/unit_test/gameplay/power_cut_stops_doors
 	var/obj/machinery/power/apc/apc

@@ -36,7 +36,13 @@
 
 	if(new_master)
 		alert.set_icon_state("itembased")
-		var/image/I = image(icon = new_master.icon, icon_state = new_master.icon_state, dir = SOUTH)
+		// Seats compose their world sprite from overlays on an empty base.
+		// Use the type's authored preview in that case. Copying the world
+		// overlays would also put the armrests back on the mob plane.
+		var/preview_state = new_master.icon_state
+		if(!preview_state && initial(new_master.icon_state) && icon_exists(new_master.icon, initial(new_master.icon_state)))
+			preview_state = initial(new_master.icon_state)
+		var/image/I = image(icon = new_master.icon, icon_state = preview_state, dir = SOUTH)
 		I.plane = PLANE_PLAYER_HUD_ABOVE
 		I.color = new_master.color
 		alert.set_item_picture(I)

@@ -152,6 +152,7 @@ MSG_DEF_SELF(firedoor/busy_prying, "Someone's busy prying at it!")
 CAPABILITIES(/obj/machinery/door/firedoor)
 	keeps_if(PROC_REF(no_duplicate_firedoor))
 	setup(PROC_REF(join_area_door_lists))
+	on_change(nameof(operating), ANY, then(PROC_REF(latetoggle)))
 	links(/obj/machinery/door/firedoor::areas_added, /area::all_doors, a_many = TRUE, b_many = TRUE)
 	// The shared blocker (a copy of the sprite that follows the look, look_resync_emissive_blocker()) instead of the door's unique blocker atom: one
 	// fewer atom per firedoor; a shutter's open and shut sprites are what it blocks, its opening flick is not mirrored.
@@ -571,22 +572,20 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 		return FIREDOOR_ALERT_COLD
 	return 0
 
-/obj/machinery/door/firedoor/proc/latetoggle()
+/// Area alarms can reverse while the motor is busy. Consume the last
+/// request once at rest, before starting another swing. A matching request
+/// needs no new animation, power draw or sound.
+/obj/machinery/door/firedoor/proc/latetoggle(datum/act/A)
 	if(operating || !nextstate)
 		return
-	switch(nextstate)
-		if(FIREDOOR_OPEN)
-			nextstate = null
-
-			open()
-		if(FIREDOOR_CLOSED)
-			nextstate = null
-			close()
-	return
-
-/obj/machinery/door/firedoor/close()
-	latetoggle()
-	. = ..()
+	var/request = nextstate
+	nextstate = null
+	if(blocked)
+		return
+	if(request == FIREDOOR_OPEN && density)
+		open()
+	else if(request == FIREDOOR_CLOSED && !density)
+		close()
 
 /// Actor-driven force opens keep attribution even when a timed action finishes later.
 /obj/machinery/door/firedoor/proc/force_open_by(mob/user)
@@ -605,7 +604,6 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 			return //needs power to open unless it was forced
 		else
 			use_power(360)
-	latetoggle()
 	return ..()
 
 /obj/machinery/door/firedoor/do_animate(animation)
@@ -614,17 +612,25 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 			flick("door_opening", src)
 			playsound(src, open_sound, 37, 1) // var
 		if("closing")
+			// A shutter shares its tile with an airlock. Draw the first frame
+			// above it too, before the collision change partway through.
+			set_layer(closed_layer)
 			playsound(src, close_sound, 37, 1) // var
 			flick("door_closing", src)
 	return
 
 /obj/machinery/door/firedoor/draw(datum/look/look)
 	..()
-	var/prying = op_claimed(src)
+	// The two wide sheets contain the swing and welds only. A missing
+	// prying state would replace the entire shutter with blank art.
+	var/prying = width == 1 && op_claimed(src)
 	if(density)
 		look.state(prying ? "prying_closed" : "door_closed")
-		look.overlay("hatch", when = hatch_open)
+		if(width == 1)
+			look.overlay("hatch", when = hatch_open)
 		look.overlay("welded", when = blocked)
+		if(width != 1)
+			return
 		look.overlay("palert", when = pdiff_alert)
 		if(dir_alerts)
 			for(var/d = 1 to 4)
@@ -715,13 +721,17 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	icon = 'icons/obj/doors/DoorHazardHidden.dmi'
 	plane = TURF_PLANE
 
-/obj/machinery/door/firedoor/glass/hidden/open()
-	. = ..()
-	set_plane(TURF_PLANE)
+/// Keep the moving panel in front of fixtures until it is fully stowed.
+/// Rejected commands never reach do_animate and cannot change planes.
+/obj/machinery/door/firedoor/glass/hidden/do_animate(animation)
+	if(animation == "closing")
+		set_plane(OBJ_PLANE)
+	return ..()
 
-/obj/machinery/door/firedoor/glass/hidden/close()
-	. = ..()
-	set_plane(OBJ_PLANE)
+/obj/machinery/door/firedoor/glass/hidden/latetoggle(datum/act/A)
+	if(!operating && !density)
+		set_plane(TURF_PLANE)
+	return ..()
 
 /obj/machinery/door/firedoor/glass/hidden/steel
 	name = "\improper Emergency Shutter System"
@@ -735,6 +745,8 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 		if(A.firedoors_closed)
 			alarmed = 1
 	if(alarmed)
-		nextstate = FIREDOOR_CLOSED
-		close()
+		if(operating)
+			nextstate = FIREDOOR_CLOSED
+		else if(!density)
+			close()
 
