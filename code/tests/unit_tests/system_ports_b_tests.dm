@@ -110,16 +110,44 @@
 /// Time tracking: boots after the database, samples every 10 s in every runlevel, a disabled sampler does nothing.
 /datum/unit_test/system_time_track
 
+/// The abstract probe does not register in system_table() or run preinit().
+/datum/system/time_track/clock_probe
+	abstract_type = /datum/system/time_track/clock_probe
+
 /datum/unit_test/system_time_track/Run()
 	assert_system_ported(SStime_track, /datum/system/time_track)
 	TEST_ASSERT(/datum/system/dbcore in SStime_track.needs, "time tracking boots after the database")
 	assert_work_declared(SStime_track, nameof(/datum/system/time_track/proc/sample_time), 10 SECONDS, LANE_SIMULATION)
 	TEST_ASSERT_EQUAL(SStime_track.periodic_runlevels, RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT, "time tracking lost its lobby runlevel")
-	var/disabled = SStime_track.disabled
-	SStime_track.disabled = TRUE
-	TEST_ASSERT_EQUAL(SStime_track.sample_time(0), STEP_DONE, "a disabled sampler must finish at once")
-	SStime_track.disabled = disabled
 	TEST_ASSERT(isnum(SStime_track.time_dilation_current), "the time dilation reading is not a number")
+
+	assert_work_declared(SStime_track, nameof(/datum/system/time_track/proc/sample_ticks), 2 SECONDS, LANE_SIMULATION)
+	// SYSTEM_DEF also assigns the global for abstract subtypes. Restore
+	// the live owner before any sample or assertion can leave the test.
+	var/datum/system/time_track/live = SStime_track
+	var/datum/system/time_track/clock_probe/meter = allocate(/datum/system/time_track/clock_probe)
+	SStime_track = live
+	TEST_ASSERT_EQUAL(system_table()[/datum/system/time_track], live, "the probe must leave the registered sampler alone")
+	meter.disabled = TRUE
+	TEST_ASSERT_EQUAL(meter.sample_time(0), STEP_DONE, "a disabled sampler must finish at once")
+	meter.record_ticks(0, 0, 200, 40)
+	TEST_ASSERT_EQUAL(meter.measured_tps, -1, "first sample needs an interval")
+	meter.record_ticks(10, 10, 240, 40)
+	TEST_ASSERT_EQUAL(meter.time_dilation_current, 0, "full throughput")
+	meter.record_ticks(20, 20, 260, 40)
+	TEST_ASSERT_EQUAL(meter.time_dilation_current, 50, "catch-up time cannot hide half the missing ticks")
+	TEST_ASSERT_EQUAL(meter.clock_drift, 0, "the clock remained aligned")
+	meter.record_ticks(20, 20, 261, 40)
+	TEST_ASSERT_EQUAL(meter.measured_tps, 20, "ignore a duplicate timestamp")
+	meter.record_ticks(30, 25, 260, 40)
+	TEST_ASSERT_EQUAL(meter.time_dilation_current, 100, "no completed ticks")
+	TEST_ASSERT_EQUAL(meter.clock_drift, 50, "the clock fell behind separately")
+	meter.record_ticks(40, 35, 310, 40)
+	TEST_ASSERT_EQUAL(meter.time_dilation_current, 0, "catch-up cannot yield negative dilation")
+	meter.record_ticks(50, 45, 320, 20)
+	TEST_ASSERT_EQUAL(meter.measured_tps, -1, "rebase on a rate change")
+	meter.record_ticks(1, 46, 321, 20)
+	TEST_ASSERT_EQUAL(meter.measured_tps, -1, "rebase on clock regression")
 
 /// Server housekeeping: boots after the garbage system, one pass every SERVER_MAINT_INTERVAL ticks, finishes with no clients.
 /datum/unit_test/system_server_maint

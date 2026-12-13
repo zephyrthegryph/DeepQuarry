@@ -11,12 +11,15 @@ SYSTEM_DEF(time_track)
 	var/time_dilation_avg_slow = 0 as num
 
 	var/first_run = TRUE as num
-	/// Stops sampling after a malformed sendmaps profile (was can_fire = FALSE).
+	/// Stop only the profile export after malformed JSON. The live tick meter stays running.
 	var/disabled = FALSE as num
 
 	var/last_tick_realtime = 0 as num
 	var/last_tick_byond_time = 0 as num
 	var/last_tick_tickcount = 0 as num
+	var/last_target_fps = 0 as num
+	var/measured_tps = -1 as num
+	var/clock_drift = 0 as num
 	var/list/sendmaps_names_map = list(
 		"SendMaps" = "send_maps",
 		"SendMaps: Initial housekeeping" = "initial_house",
@@ -43,9 +46,10 @@ SYSTEM_DEF(time_track)
 		"SendMaps: Per client: Map data: Look for movable changes: Movables examined" = "movables_examined",
 	)
 
-/// Samples every 10 s.
+/// The status panel samples completed ticks independently of the heavier profile export.
 /datum/system/time_track/reactions()
 	. = ..()
+	. += work_every(2 SECONDS, PROC_REF(sample_ticks), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 	. += work_every(10 SECONDS, PROC_REF(sample_time), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/time_track/initialize()
@@ -105,28 +109,35 @@ SYSTEM_DEF(time_track)
 		) + sendmaps_headers
 	)
 
-/datum/system/time_track/proc/sample_time(dt)
-	if(disabled)
-		return STEP_DONE
+/datum/system/time_track/proc/sample_ticks(dt)
+	record_ticks(REALTIMEOFDAY, world.time, km_meter().total_ticks, world.fps)
+	return STEP_DONE
 
-	var/current_realtime = REALTIMEOFDAY
-	var/current_byondtime = world.time
-	var/current_tickcount = world.time/world.tick_lag
-
-	if (!first_run)
-		var/tick_drift = max(0, (((current_realtime - last_tick_realtime) - (current_byondtime - last_tick_byond_time)) / world.tick_lag))
-
-		time_dilation_current = tick_drift / (current_tickcount - last_tick_tickcount) * 100
-
+/// Percent of target ticks missed. A server that skips ahead in world.time
+/// still completed only one iteration. Keep clock lag as a separate metric.
+/datum/system/time_track/proc/record_ticks(real_now, game_now, completed, target_fps)
+	var/elapsed = real_now - last_tick_realtime
+	var/ticks = completed - last_tick_tickcount
+	if(first_run || target_fps <= 0 || target_fps != last_target_fps || elapsed < 0 || ticks < 0)
+		measured_tps = -1
+		first_run = FALSE
+	else if(!elapsed)
+		return
+	else
+		measured_tps = ticks * (1 SECOND) / elapsed
+		time_dilation_current = clamp(100 * (1 - measured_tps / target_fps), 0, 100)
+		clock_drift = 100 * (elapsed - (game_now - last_tick_byond_time)) / elapsed
 		time_dilation_avg_fast = KERNEL_AVERAGE_FAST(time_dilation_avg_fast, time_dilation_current)
 		time_dilation_avg = KERNEL_AVERAGE(time_dilation_avg, time_dilation_avg_fast)
 		time_dilation_avg_slow = KERNEL_AVERAGE_SLOW(time_dilation_avg_slow, time_dilation_avg)
-		//GLOB.glide_size_multiplier = (current_byondtime - last_tick_byond_time) / (current_realtime - last_tick_realtime)
-	else
-		first_run = FALSE
-	last_tick_realtime = current_realtime
-	last_tick_byond_time = current_byondtime
-	last_tick_tickcount = current_tickcount
+	last_tick_realtime = real_now
+	last_tick_byond_time = game_now
+	last_tick_tickcount = completed
+	last_target_fps = target_fps
+
+/datum/system/time_track/proc/sample_time(dt)
+	if(disabled)
+		return STEP_DONE
 
 	var/sendmaps_json = world.Profile(PROFILE_REFRESH, type = "sendmaps", format="json")
 	var/list/send_maps_data = null
@@ -135,7 +146,7 @@ SYSTEM_DEF(time_track)
 	catch
 		text2file(sendmaps_json,"bad_sendmaps.json")
 		disabled = TRUE
-		log_world("Time tracking stopped: malformed sendmaps profile JSON (bad_sendmaps.json).")
+		log_world("Profile export stopped: malformed sendmaps profile JSON (bad_sendmaps.json).")
 		return STEP_DONE
 	var/send_maps_sort = send_maps_data.Copy() //Doing it like this guarantees us a properly sorted list
 
@@ -201,9 +212,13 @@ SYSTEM_DEF(time_track)
 
 	return STEP_DONE
 
-/// Time dilation for the server metrics (code/modules/metrics/): how far game time falls behind real time.
+/// Tick shortfall and game clock drift have different meanings on a catch-up scheduler.
 /datum/metrics_source/time_dilation
 
 /datum/metrics_source/time_dilation/collect(datum/system/server_metrics/M, dt)
+	if(SStime_track.measured_tps < 0)
+		return
+	M.gauge("server/time_dilation/completed_tps", SStime_track.measured_tps, METRICS_CAT_SERVER, "time_dilation", "ticks/s")
+	M.gauge("server/time_dilation/clock_drift", SStime_track.clock_drift, METRICS_CAT_SERVER, "time_dilation", "%")
 	M.gauge("server/time_dilation/current", SStime_track.time_dilation_current, METRICS_CAT_SERVER, "time_dilation", "%")
 	M.gauge("server/time_dilation/avg", SStime_track.time_dilation_avg, METRICS_CAT_SERVER, "time_dilation", "%")

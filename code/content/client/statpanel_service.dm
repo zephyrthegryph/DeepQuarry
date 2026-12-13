@@ -43,6 +43,7 @@ CAPABILITIES(/datum/system/statpanels)
 	. += work_every(4, PROC_REF(refresh_tabs), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/statpanels/proc/station_status_lines()
+	var/tps = time_track_measured_tps()
 	var/list/lines = list(
 		"Map: [using_map.name]",
 		"Round ID: [GLOB.round_id ? GLOB.round_id : "NULL"]",
@@ -50,7 +51,7 @@ CAPABILITIES(/datum/system/statpanels)
 		"Round Time: [roundduration2text()]",
 		"Station Date: [stationdate2text()], [capitalize(GLOB.world_time_season)]",
 		"Station Time: [stationtime2text()]",
-		"Time Dilation: [round(time_track_time_dilation_current(),1)]% AVG:([round(time_track_time_dilation_avg_fast(),1)]%, [round(time_track_time_dilation_avg(),1)]%, [round(time_track_time_dilation_avg_slow(),1)]%)"
+		tps < 0 ? "Time Dilation: measuring…" : "Time Dilation: [round(time_track_time_dilation_current(), 0.1)]% ([round(tps, 0.1)]/[world.fps] TPS) AVG:([round(time_track_time_dilation_avg_fast(),1)]%, [round(time_track_time_dilation_avg(),1)]%, [round(time_track_time_dilation_avg_slow(),1)]%)"
 	)
 
 	// The custom event's OOC info is a Status line only while an admin has one set (no placeholder line otherwise).
