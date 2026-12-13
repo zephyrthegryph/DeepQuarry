@@ -167,6 +167,11 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 		// starts_with values are list(count, variant). See code/datums/variants/spawn_with_variant.dm.
 		BOOT_PHASE_BEGIN(bp_declare)
 		create_spawn_contents(starts_with)
+		// Reconcile the initial batch while the spawn list identifies it.
+		// All entries and insertion notices still go through the ledger.
+		// calibrate_size() below sizes and settles the complete grid.
+		if(cell_grid_of(src))
+			ledger_probe(src)
 		set_starts_with(null)
 		BOOT_PHASE_END(bp_declare, "storage_start: create_spawn_contents", src)
 	else
@@ -339,6 +344,11 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 /// and the open windows follow.
 /obj/item/storage/on_slot_changed(slot_id, atom/movable/thing, inserted)
 	PUBLISH_CHANGE(src, STORAGE_CONTENTS_KEY)
+	// A kit can contain several nested holders. Avoid repacking each
+	// growing prefix before storage_start() has sized this holder. Actual
+	// moves and later adoptions still update an open grid immediately.
+	if(inserted && GLOB.ledger_adopting && LAZYLEN(starts_with))
+		return
 	if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
 		cell_place_set(thing, null, null)
 	var/datum/capability/lib/cell_grid/G = cell_grid_of(src)

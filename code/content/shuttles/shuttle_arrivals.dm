@@ -106,28 +106,28 @@
 	var/flight = load_ext("rustydream", "flight")
 	var/turf/anchor = interior_origin()
 	var/list/hull = list()
+	var/list/sections = list()
 	for(var/area/A in shuttle_area)
 		for(var/turf/T in contents_of(A))
 			hull += T
+			if(T.icon && !istype(T, /turf/space))
+				sections += T
 	var/dy = destination == landmark_station() ? approach_distance : -approach_distance
-	if(!call_ext(flight)("grid_depart", src, anchor, hull, get_turf(destination), 0, dy, SHUTTLE_APPROACH_TIME, get_turf(start_location)))
+	if(!call_ext(flight)("grid_depart", src, anchor, hull, get_turf(destination), 0, dy, SHUTTLE_APPROACH_TIME, get_turf(start_location), sections))
 		abort_scheduled_approach()
 		return
-	var/list/proxies = project_sections(anchor, hull, FALSE)
-	log_world("SHUTTLE_GRID: [src] approaching [destination] from [dy] tiles on Y with [length(hull)] turfs and [length(proxies)] exterior sections")
-	after(src, SHUTTLE_APPROACH_TIME, PROC_REF(finish_scheduled_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+	log_world("SHUTTLE_GRID: [src] approaching [destination] from [dy] tiles on Y with [length(hull)] turfs and [length(sections)] exterior sections")
+	after(src, SHUTTLE_APPROACH_TIME, PROC_REF(finish_scheduled_approach), with = list(start_location, destination), keeps_dead = TRUE)
 
-/datum/shuttle/autodock/ferry/arrivals/proc/finish_scheduled_approach(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, list/proxies)
+/datum/shuttle/autodock/ferry/arrivals/proc/finish_scheduled_approach(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
 	var/valid = moving_status == SHUTTLE_INTRANSIT && !QDELETED(start_location) && !QDELETED(destination) && current_location() == start_location && destination == next_location()
 	var/committed = valid && attempt_move(destination, FALSE, TRUE)
 	if(!committed)
 		var/flight = load_ext("rustydream", "flight")
 		if(!call_ext(flight)("grid_abort", src))
 			log_world("SHUTTLE_GRID: [src] could not restore [start_location], keeping cabin isolated")
-			after(src, 1 SECOND, PROC_REF(finish_scheduled_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+			after(src, 1 SECOND, PROC_REF(finish_scheduled_approach), with = list(start_location, destination), keeps_dead = TRUE)
 			return
-	for(var/obj/effect/shuttle_section/section_sprite as anything in proxies)
-		qdel(section_sprite)
 	if(!committed)
 		abort_scheduled_approach()
 		return

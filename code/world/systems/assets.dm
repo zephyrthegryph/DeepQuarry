@@ -29,6 +29,9 @@ CAPABILITIES(/datum/system/assets)
 	transport.Load()
 
 /datum/system/assets/initialize()
+	// Prepare the default skin before a player binds to a body.
+	var/list/skin = CACHED(keybinding_skin, KEYBIND_PROFILE_DEFAULT)
+	log_world("Keybindings: prepared [length(skin["calls"]) - 1] default macros at boot.")
 	for(var/type in typesof(/datum/asset))
 		var/datum/asset/A = type
 		if (type != initial(A._abstract))

@@ -309,39 +309,28 @@ CAPABILITIES(/obj/machinery/light)
 	if(!shows_alerts)
 		return
 	set_current_alert("atmos")
-	set_light_color("#6D6DFC")
-	brightness_color = "#6D6DFC"
-	refresh_light()
+	refresh_light(FALSE)
 
 /obj/machinery/light/proc/set_alert_fire()
 	if(!shows_alerts)
 		return
 	set_current_alert("fire")
-	set_light_color("#FF3030")
-	brightness_color = "#FF3030"
-	refresh_light()
+	refresh_light(FALSE)
 
 /obj/machinery/light/proc/reset_alert()
 	if(!shows_alerts)
 		return
 
+	// An alert changes the emitted color only. Leave the bulb, its tuning
+	// and the fixture's normal and night settings untouched.
 	set_current_alert(null)
-	var/obj/item/light/L = bulb() //This ensures any special bulbs will stay special!
-
-	if(L)
-		update_from_bulb(L)
-	else
-		brightness_color = nightshift_enabled ? initial(brightness_color_ns) : initial(brightness_color)
-
-	refresh_light()
+	refresh_light(FALSE)
 
 /obj/machinery/light/proc/set_alert_engineering()
 	if(!shows_alerts)
 		return
 	set_current_alert("eng")
-	set_light_color("#ff9900")
-	brightness_color = "#ff9900"
-	refresh_light()
+	refresh_light(FALSE)
 
 // ---- the light the fixture gives ----
 
@@ -362,9 +351,16 @@ CAPABILITIES(/obj/machinery/light)
 		if(current_alert) //Oh no, we're on fire! Or the atmos is bad! Let's change the color
 			correct_range = brightness_range
 			correct_power = brightness_power
-			correct_color = brightness_color
+			switch(current_alert)
+				if("fire")
+					correct_color = "#FF3030"
+				if("atmos")
+					correct_color = "#6D6DFC"
+				if("eng")
+					correct_color = "#ff9900"
+			correct_overlay = correct_color
 		if(glow_of(src).range != correct_range || glow_of(src).power != correct_power || glow_of(src).color != correct_color || overlay_color != correct_overlay)
-			if(!auto_flicker)
+			if(trigger && !auto_flicker)
 				switchcount++
 			if(rigged)
 				if(status == LIGHT_OK && trigger)
@@ -373,7 +369,7 @@ CAPABILITIES(/obj/machinery/light)
 					message_admins("LOG: Rigged light explosion, last touched by [forensic_data?.get_lastprint()]")
 
 					explode()
-			else if( prob( min(60, switchcount*switchcount*0.01) ) )
+			else if(trigger && prob(min(60, switchcount*switchcount*0.01)))
 				if(status == LIGHT_OK && trigger)
 					set_bulb_status(LIGHT_BURNED)
 					set_on(0)

@@ -19,6 +19,16 @@
 	TEST_ASSERT(S in lighting_smooth_lights(), "it is indexed as a glowing light")
 	TEST_ASSERT_EQUAL(T.luminosity, 1, "the dynamic floor is shown to BYOND")
 	log_test("CLIENT LIGHTING: one light step with a new fixture took [step_ms] ms ([length(lighting_smooth_lights())] glowing lights)")
+	var/normal = glow_of(L).color
+	var/stock = L.stock_bulb
+	var/wear = L.switchcount
+	L.set_alert_fire()
+	TEST_ASSERT_EQUAL(glow_of(L).color, "#FF3030", "alarm changes emitted light")
+	L.reset_alert()
+	TEST_ASSERT_EQUAL(glow_of(L).color, normal, "alarm reset restores the fixture color")
+	TEST_ASSERT_EQUAL(L.overlay_color, normal, "overlay follows the restored glow")
+	TEST_ASSERT_EQUAL(L.stock_bulb, stock, "alert reset does not construct a bulb")
+	TEST_ASSERT_EQUAL(L.switchcount, wear, "an alert color change does not cycle power")
 	qdel(L)
 	SSlighting.light_step(0, TRUE)
 	TEST_ASSERT_NULL(S.glow_reach_key, "a deleted light's reach is gone")

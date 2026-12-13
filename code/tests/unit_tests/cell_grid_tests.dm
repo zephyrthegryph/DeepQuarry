@@ -242,6 +242,19 @@
 /// Roundstart census (run it with --full-map): every item a storage starts with has a cell (calibrate_size() grew whatever started fuller than its
 /// grid), and how many movable_misc lazy rows the placements cost: the rows that hold nothing but a placement exist only because of the grid.
 /datum/unit_test/cell_grid_roundstart_census/Run()
+	// Exercise nested spawn-list adoption even on maps with no emergency closets.
+	var/obj/item/storage/firstaid/o2/kit = allocate(/obj/item/storage/firstaid/o2, containment_floor())
+	TEST_ASSERT_NULL(kit.starts_with, "the kit's spawn list was consumed")
+	TEST_ASSERT_EQUAL(length(kit.contents), 7, "the complete kit was created")
+	var/bottles = 0
+	for(var/obj/item/I in kit.contents)
+		TEST_ASSERT(cell_placement(I, kit), "each starting item has a placement")
+		if(istype(I, /obj/item/storage/pill_bottle))
+			bottles++
+			TEST_ASSERT_EQUAL(length(I.contents), 14, "each bottle has its complete starting contents")
+			for(var/obj/item/P in I.contents)
+				TEST_ASSERT(cell_placement(P, I), "each bottle's contents have placements")
+	TEST_ASSERT_EQUAL(bottles, 3, "the kit retains all three bottles")
 	var/holders = 0
 	var/placed = 0
 	var/unplaced = 0

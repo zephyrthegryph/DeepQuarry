@@ -42,6 +42,14 @@
 	)
 	. += list(list(null, list2params(window)))
 
+// The immutable profiles are common to every client. Build their named
+// controls and encoded commands once. No player preference enters the cache.
+DECLARE_SHARED_CACHE(keybinding_skin, GLOBAL_PROC_REF(build_keybinding_skin), SC_NEVER)
+
+/proc/build_keybinding_skin(profile) as /list
+	var/list/macros = keybinding_macros(profile, null)
+	return list("calls" = keybinding_winset_calls(macros, 0), "hover" = keybinding_profile_uses_hover(profile, null))
+
 /**
  * Writes this client's bindings for its mob's profile into the skin.
  * Skips the work when the profile is already applied, unless forced (after a rebind).
@@ -50,18 +58,35 @@
 	var/profile = mob?.keybind_profile() || KEYBIND_PROFILE_DEFAULT
 	if(!force && keybind_profile_applied == profile)
 		return
+	var/started = TICK_USAGE_REAL
 	var/list/overrides = keybinding_overrides()
-	var/list/macros = keybinding_macros(profile, overrides)
+	var/list/profile_overrides = LAZYACCESS(overrides, profile)
+	var/list/calls
+	var/uses_hover
+	var/count
+	var/prepared = !length(profile_overrides) && !keybind_macro_count && (profile in KEYBIND_PROFILES)
+	if(prepared)
+		var/list/skin = CACHED(keybinding_skin, profile)
+		calls = skin["calls"]
+		count = length(calls) - 1 // one trailing window settings call
+		uses_hover = skin["hover"]
+	else
+		var/list/macros = keybinding_macros(profile, overrides)
+		calls = keybinding_winset_calls(macros, keybind_macro_count)
+		count = length(macros)
+		uses_hover = keybinding_profile_uses_hover(profile, overrides)
+	var/ready = TICK_USAGE_REAL
 
 	// Right-click always reaches the input layer (BYOND's native verb popup stays off): a container opens on it, and anything else does what the
 	// player bound right-click to (nothing by default).
-	for(var/list/call_args as anything in keybinding_winset_calls(macros, keybind_macro_count))
+	for(var/list/call_args as anything in calls)
 		winset(src, call_args[1], call_args[2])
 
-	keybind_macro_count = length(macros)
+	var/sent = TICK_USAGE_REAL
+	keybind_macro_count = count
 	keybind_profile_applied = profile
-	set_hover_tracking(keybinding_profile_uses_hover(profile, overrides) || screentips_enabled())
-	log_input("Keybindings: applied [length(macros)] macros for [key] (profile [profile], right-click [right_click_binding()]).")
+	set_hover_tracking(uses_hover || screentips_enabled())
+	log_input("Keybindings: applied [count] macros for [key] (profile [profile], right-click [right_click_binding()]). Prepared=[prepared], build [round(TICK_DELTA_TO_MS(ready - started), 0.1)] ms, winset [round(TICK_DELTA_TO_MS(sent - ready), 0.1)] ms, hover [round(TICK_USAGE_TO_MS(sent), 0.1)] ms.")
 
 /client/proc/set_hover_tracking(enabled)
 	hover_tracking = !!enabled

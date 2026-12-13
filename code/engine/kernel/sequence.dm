@@ -468,8 +468,12 @@ CAPABILITIES(/datum/work_item/sequence)
 
 /// One frame of `E`: every awake step of its table, in order, sharing `F`.
 /datum/sequence/proc/run_frame(datum/E, datum/seq_state/state, datum/seq_frame/F, dt as num)
-	if(profile_stride && !(++profile_counter % profile_stride))
-		return run_frame_profiled(E, state, F, dt)
+	if(profile_stride)
+		var/sampled = !(++profile_counter % profile_stride)
+		// A member's first frame can do one-time work missed by periodic
+		// sampling. Diagnose slow first steps without biasing the estimates.
+		if(sampled || !state.frames)
+			return run_frame_profiled(E, state, F, dt, sampled)
 	F.entity = E
 	F.state = state
 	F.dt = dt
@@ -508,7 +512,7 @@ CAPABILITIES(/datum/work_item/sequence)
 		state.idle_frames = 0
 
 /// run_frame() for a frame the profiler samples: each step is timed into its cost slot.
-/datum/sequence/proc/run_frame_profiled(datum/E, datum/seq_state/state, datum/seq_frame/F, dt as num)
+/datum/sequence/proc/run_frame_profiled(datum/E, datum/seq_state/state, datum/seq_frame/F, dt as num, sampled = TRUE as num)
 	F.entity = E
 	F.state = state
 	F.dt = dt
@@ -531,7 +535,7 @@ CAPABILITIES(/datum/work_item/sequence)
 	var/stop = FALSE
 	var/datum/seq_step/S
 	var/result
-	SEQ_RUN_FRAME(timed_step(S, E, F, state))
+	SEQ_RUN_FRAME(timed_step(S, E, F, state, sampled))
 	frame_end(E, state, table, asleep, slept, stop)
 
 #undef SEQ_RUN_FRAME
@@ -541,11 +545,15 @@ CAPABILITIES(/datum/work_item/sequence)
 #undef SEQ_PERFORM
 
 /// One timed step (profiled frames only).
-/datum/sequence/proc/timed_step(datum/seq_step/S, datum/E, datum/seq_frame/F, datum/seq_state/state)
+/datum/sequence/proc/timed_step(datum/seq_step/S, datum/E, datum/seq_frame/F, datum/seq_state/state, sampled = TRUE as num)
 	var/t0 = TICK_USAGE
 	. = S.target_kind ? seq_call_contributed(S, E, F, state) : run_step(E, S.handler, F)
-	step_ms[S.slot] += TICK_DELTA_TO_MS(TICK_USAGE - t0) * profile_stride
-	step_calls[S.slot] += profile_stride
+	var/ms = TICK_DELTA_TO_MS(TICK_USAGE - t0)
+	if(state.frames == 1 && ms >= 5)
+		log_world("SEQUENCE_FIRST: [type] [E.type] [slot_keys[S.slot]] took [round(ms, 0.1)] ms")
+	if(sampled)
+		step_ms[S.slot] += ms * profile_stride
+		step_calls[S.slot] += profile_stride
 
 /// The end of a frame: the sleep count, wakes that arrived during it, an abort's undo, and parking.
 /datum/sequence/proc/frame_end(datum/E, datum/seq_state/state, datum/seq_table/table, asleep as num, list/slept, stop)
