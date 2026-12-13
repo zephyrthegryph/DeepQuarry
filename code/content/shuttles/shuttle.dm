@@ -47,6 +47,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/shuttle)
 /datum/shuttle/var/tmp/obj/effect/shuttle_landmark/transit_dest
 /datum/shuttle/var/tmp/obj/effect/shuttle_landmark/transit_start
 /datum/shuttle/var/tmp/transit_warned = FALSE as num
+/// A reserved arrival must commit via grid_dock or explicitly restore its source.
+/datum/shuttle/var/tmp/transit_reserved = FALSE as num
 /// Set by New() once the shuttle is registered with SSshuttles.
 /datum/shuttle/var/tmp/registered = FALSE as num
 /// TRUE while a registered shuttle has launch/move work (shuttle_working(), kept by refresh_working()): the 2 s step runs while it is, and an idle shuttle holds no timer.
@@ -239,14 +241,24 @@ SETTER(/datum/shuttle, process_state)
 	set_moving_status(SHUTTLE_INTRANSIT)
 	on_shuttle_departure(start_location, destination)
 
+	begin_long_transit(start_location, destination, interim)
+
+/datum/shuttle/proc/begin_long_transit(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim)
 	if(!attempt_move(interim, TRUE))
 		long_jump_arrived(start_location, destination)
 		return
+	continue_long_transit(start_location, destination, interim)
+
+/datum/shuttle/proc/reserve_long_arrival(obj/effect/shuttle_landmark/destination)
+	return FALSE
+
+/datum/shuttle/proc/continue_long_transit(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim)
 	interim.shuttle_arrived()
 
 	if(process_longjump(current_location(), destination)) // To hook custom shuttle code in
 		return // It handled it for us (shuttle crash or such)
 
+	transit_reserved = reserve_long_arrival(destination)
 	COOLDOWN_RESET(src, progress_sound_cooldown)
 	rel_set(src, nameof(transit_start), start_location)
 	rel_set(src, nameof(transit_dest), destination)
@@ -260,11 +272,18 @@ SETTER(/datum/shuttle, process_state)
 	var/obj/effect/shuttle_landmark/start_location = transit_start
 	var/obj/effect/shuttle_landmark/destination = transit_dest
 	if(COOLDOWN_LAPSED(src, arrive_time))
+		if(transit_reserved < 0 || !attempt_move(destination, FALSE, transit_reserved))
+			if(transit_reserved > 0)
+				var/flight = load_ext("rustydream", "flight")
+				if(!call_ext(flight)("grid_abort", src))
+					return
+				transit_reserved = -1
+			if(!attempt_move(start_location))
+				return
+		transit_reserved = FALSE
 		set_transit_active(FALSE)
 		rel_clear(src, nameof(transit_dest))
 		rel_clear(src, nameof(transit_start))
-		if(!attempt_move(destination))
-			attempt_move(start_location) //try to go back to where we started. If that fails, I guess we're stuck in the interim location
 		long_jump_arrived(start_location, destination)
 		return
 	if(COOLDOWN_FINISHED(src, progress_sound_cooldown))

@@ -1,6 +1,7 @@
 // Cargo shuttle.
 /datum/shuttle/autodock/ferry/supply/cargo
 	name = "Supply"
+	approach_x = -1
 	location = FERRY_LOCATION_OFFSITE
 	warmup_time = 10
 	shuttle_area = list(/area/shuttle/supply)
@@ -168,7 +169,7 @@
 		for(var/turf/T in contents_of(A))
 			hull += T
 	var/turf/anchor = interior_origin()
-	var/dx = destination == landmark_station() ? MERCHANT_APPROACH_DISTANCE : -MERCHANT_APPROACH_DISTANCE
+	var/dx = -MERCHANT_APPROACH_DISTANCE // East of Dock 1-E is the Administration berth.
 	if(resident)
 		// Only the two outer hatch cells touch the berth. The two inner doors are wholly onboard.
 		var/turf/west = get_step(anchor, NORTH)
@@ -273,7 +274,7 @@
 // Arrivals Shuttle
 /datum/shuttle/autodock/ferry/arrivals/southern_cross
 	name = "Arrivals"
-	approach_y = -32 // The only clear long approach is along the channel south of Dock 2-C/D.
+	approach_y = -6 // A seventh step south overlaps the Administration berth.
 	location = FERRY_LOCATION_OFFSITE
 	shuttle_area = list(/area/shuttle/arrival/pre_game)
 	landmark_offsite_tag = "arrivals_offsite"
@@ -295,6 +296,8 @@
 
 /datum/shuttle/autodock/ferry/emergency/centcom
 	name = "Escape"
+	approach_y = -1 // A second step south overlaps the Merchant lane.
+	transit_y = -32
 	location = FERRY_LOCATION_OFFSITE
 	warmup_time = 10
 	shuttle_area = list(/area/shuttle/escape/centcom)
@@ -320,8 +323,12 @@
 	landmark_tag = "escape_transit"
 
 // Escape Pods - Save me from typing this eight billion times
-#define ESCAPE_POD(NUMBER) \
+#define ESCAPE_POD(NUMBER, DX, DY) \
 /datum/shuttle/autodock/ferry/escape_pod/escape_pod##NUMBER { \
+	approach_x = (DX) * 32; \
+	approach_y = (DY) * 32; \
+	transit_x = (DX) * 6; \
+	transit_y = (DY) * 6; \
 	name = "Escape Pod " + #NUMBER; \
 	location = FERRY_LOCATION_STATION; \
 	warmup_time = 0; \
@@ -349,20 +356,22 @@
 	flags = SLANDMARK_FLAG_AUTOSET; \
 }
 
-ESCAPE_POD(1)
-ESCAPE_POD(2)
-ESCAPE_POD(3)
-ESCAPE_POD(4)
-ESCAPE_POD(5)
-ESCAPE_POD(6)
-ESCAPE_POD(7)
-ESCAPE_POD(8)
+ESCAPE_POD(1, 0, 1)
+ESCAPE_POD(2, 0, 1)
+ESCAPE_POD(3, -1, 0)
+ESCAPE_POD(4, -1, 0)
+ESCAPE_POD(5, 1, 0)
+ESCAPE_POD(6, 1, 0)
+ESCAPE_POD(7, -1, 0)
+ESCAPE_POD(8, 1, 0)
 
 #undef ESCAPE_POD
 
 // Cryostorage Escape Pod
 /datum/shuttle/autodock/ferry/escape_pod/escape_pod_cryo
 	name = "Cryostorage Shuttle"
+	approach_x = -32
+	transit_x = -6
 	location = FERRY_LOCATION_STATION
 	warmup_time = 0
 	shuttle_area = list(/area/shuttle/cryo/station)
@@ -391,6 +400,8 @@ ESCAPE_POD(8)
 // Large Escape Pod 1
 /datum/shuttle/autodock/ferry/escape_pod/large_escape_pod1
 	name = "Large Escape Pod 1"
+	approach_x = 8
+	transit_x = 12
 	location = FERRY_LOCATION_STATION
 	warmup_time = 0
 	shuttle_area = list(/area/shuttle/large_escape_pod1/station)
@@ -419,6 +430,7 @@ ESCAPE_POD(8)
 // Large Escape Pod 2
 /datum/shuttle/autodock/ferry/escape_pod/large_escape_pod2
 	name = "Large Escape Pod 2"
+	transit_x = -8
 	location = FERRY_LOCATION_STATION
 	warmup_time = 0
 	shuttle_area = list(/area/shuttle/large_escape_pod2/station)

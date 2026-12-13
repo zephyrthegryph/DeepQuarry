@@ -13,6 +13,10 @@
 	var/approach_x = 0 as num
 	var/approach_y = 0 as num
 	var/station_corridor = FALSE as num
+	/// Transit-deck exit for enclosed recovery berths. An enclosed launch
+	/// bay uses the opposite end of this corridor for entry.
+	var/transit_x = 0 as num
+	var/transit_y = 0 as num
 
 	/// An armed helm belongs to the pilot at the launch console, never to a remote viewer.
 	var/tmp/mob/helm_pilot
@@ -140,9 +144,27 @@
 /datum/shuttle/autodock/ferry/short_jump_transfer(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
 	if((!approach_x && !approach_y) || world.params[SHUTTLE_GRID_PARAMETER] != "1")
 		return ..()
-	if(QDELETED(start_location) || QDELETED(destination) || current_location() != start_location || destination != next_location() || !destination.is_valid(src) || start_location.cannot_depart(src) || (!skip_docking_checks() && !check_undocked()))
+	if(QDELETED(start_location) || QDELETED(destination) || current_location() != start_location || destination != next_location() || (!skip_docking_checks() && !check_undocked()))
 		abort_scheduled_approach()
 		return
+	var/outbound = station_corridor && start_location == landmark_station()
+	var/sign = (outbound || destination == landmark_station()) ? 1 : -1
+	var/dx = sign * approach_x
+	var/dy = sign * approach_y
+	if(!start_grid_coast(start_location, destination, outbound, dx, dy, SHUTTLE_APPROACH_TIME))
+		abort_scheduled_approach()
+		return
+	var/flight = load_ext("rustydream", "flight")
+	COOLDOWN_RESET(src, assist_arrival)
+	if(manual_flight)
+		call_ext(flight)("brake", src)
+	after(src, manual_flight ? (1 SECOND) : SHUTTLE_APPROACH_TIME, PROC_REF(finish_scheduled_approach), with = list(start_location, destination), keeps_dead = TRUE)
+
+/// Use one registration and reservation path for every leg, including
+/// non-interactive freight and emergency flights with their own deadlines.
+/datum/shuttle/autodock/ferry/proc/start_grid_coast(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, outbound, dx, dy, duration)
+	if(QDELETED(start_location) || QDELETED(destination) || current_location() != start_location || !destination.is_valid(src) || start_location.cannot_depart(src))
+		return FALSE
 	var/flight = load_ext("rustydream", "flight")
 	var/turf/anchor = interior_origin()
 	var/list/hull = list()
@@ -152,22 +174,51 @@
 			hull += T
 			if(T.icon && !istype(T, /turf/space))
 				sections += T
-	var/outbound = station_corridor && start_location == landmark_station()
-	var/sign = (outbound || destination == landmark_station()) ? 1 : -1
-	var/dx = sign * approach_x
-	var/dy = sign * approach_y
 	var/command = outbound ? "grid_leave" : "grid_depart"
-	if(!call_ext(flight)(command, src, anchor, hull, get_turf(destination), dx, dy, SHUTTLE_APPROACH_TIME, get_turf(start_location), sections))
-		abort_scheduled_approach()
-		return
-	COOLDOWN_RESET(src, assist_arrival)
-	if(manual_flight)
-		call_ext(flight)("brake", src)
-	if(station_corridor)
+	if(!call_ext(flight)(command, src, anchor, hull, get_turf(destination), dx, dy, duration, get_turf(start_location), sections))
+		return FALSE
+	if(station_corridor || outbound || dx || destination == landmark_transition())
 		log_world("SHUTTLE_GRID: [src] [command] to [destination] via ([dx], [dy]) with [length(hull)] turfs and [length(sections)] exterior sections")
 	else
 		log_world("SHUTTLE_GRID: [src] approaching [destination] from [dy] tiles on Y with [length(hull)] turfs and [length(sections)] exterior sections")
-	after(src, manual_flight ? (1 SECOND) : SHUTTLE_APPROACH_TIME, PROC_REF(finish_scheduled_approach), with = list(start_location, destination), keeps_dead = TRUE)
+	return TRUE
+
+/// Do not let the autodock state machine connect a rejected destination.
+/datum/shuttle/autodock/ferry/long_jump_arrived(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
+	if(current_location() == start_location && (transit_x || transit_y) && world.params[SHUTTLE_GRID_PARAMETER] == "1")
+		abort_scheduled_approach()
+		return
+	return ..()
+
+/// On evacuation routes the first five seconds detach the ship from its
+/// launch deck. The remaining time belongs to the transit or arrival lane.
+/datum/shuttle/autodock/ferry/begin_long_transit(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim)
+	if((!transit_x && !transit_y) || world.params[SHUTTLE_GRID_PARAMETER] != "1")
+		return ..()
+	var/outbound = approach_x || approach_y
+	if(!start_grid_coast(start_location, interim, outbound, outbound ? approach_x : -transit_x, outbound ? approach_y : -transit_y, SHUTTLE_APPROACH_TIME))
+		abort_scheduled_approach()
+		return
+	after(src, SHUTTLE_APPROACH_TIME, PROC_REF(enter_grid_transit), with = list(start_location, destination, interim), keeps_dead = TRUE)
+
+/datum/shuttle/autodock/ferry/proc/enter_grid_transit(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim)
+	if(moving_status != SHUTTLE_INTRANSIT)
+		return
+	if(QDELETED(destination) || destination != next_location() || QDELETED(interim) || !attempt_move(interim, TRUE, TRUE))
+		var/flight = load_ext("rustydream", "flight")
+		if(!call_ext(flight)("grid_abort", src))
+			after(src, 1 SECOND, PROC_REF(enter_grid_transit), with = list(start_location, destination, interim), keeps_dead = TRUE)
+			return
+		abort_scheduled_approach()
+		return
+	continue_long_transit(start_location, destination, interim)
+
+/datum/shuttle/autodock/ferry/reserve_long_arrival(obj/effect/shuttle_landmark/destination)
+	if((!transit_x && !transit_y) || world.params[SHUTTLE_GRID_PARAMETER] != "1")
+		return ..()
+	var/outbound = destination != landmark_station()
+	var/duration = max(1, round(COOLDOWN_TIMELEFT(src, arrive_time)))
+	return start_grid_coast(current_location(), destination, outbound, outbound ? transit_x : approach_x, outbound ? transit_y : approach_y, duration) ? TRUE : -1
 
 /datum/shuttle/autodock/ferry/proc/finish_scheduled_approach(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
 	if(moving_status != SHUTTLE_INTRANSIT)
