@@ -25,6 +25,32 @@ afterEach(() => {
 });
 
 describe('backend resume ordering', () => {
+  test('mounts the bundled character frame without fetching an unflushed chunk', () => {
+    store.set(configAtom, {} as Config);
+    store.set(suspendedAtom, Date.now());
+    let requests = 0;
+    registerInterfacePreparer(() => {
+      requests++;
+      return new Promise<void>(() => {});
+    });
+    const config = {
+      interface: { name: 'PreferencesMenu' },
+      window: { generation: 1 },
+      opening: 1,
+      early_shell: 1,
+    };
+    update({ config } as unknown as UpdatePayload);
+    expect(requests).toBe(0);
+    expect(store.get(suspendedAtom)).toBeFalse();
+    expect(store.get(configAtom).opening).toBe(1);
+    update({
+      config: { ...config, opening: 0 },
+      data: { window: 0 },
+    } as unknown as UpdatePayload);
+    expect(store.get(configAtom).opening).toBe(0);
+    expect(store.get(gameDataAtom).window).toBe(0);
+  });
+
   test('installs new config and data before the shell becomes renderable', () => {
     store.set(configAtom, {
       interface: { name: 'PreviousInterface' },

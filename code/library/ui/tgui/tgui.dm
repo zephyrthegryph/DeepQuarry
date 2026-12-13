@@ -22,6 +22,8 @@
 	var/window_size
 	/// The interface (template) to be used for this UI.
 	var/interface
+	/// Host opted into drawing its bundled shell before the asset barrier.
+	var/early_shell = FALSE as num
 	/// Whether this interface explicitly opts into periodic server refreshes.
 	/// Normal interfaces are event-driven through SStgui.update_uis(); continuous
 	/// monitors must opt in with set_autoupdate(TRUE).
@@ -144,6 +146,11 @@
 				))
 	else
 		window().send_message("ping")
+	// Only hosts whose bundled frame needs no private data or lazy assets opt in.
+	if(early_shell && window().native_shell)
+		var/list/opening = full_config()
+		opening["opening"] = TRUE
+		window().send_message("update", list("config" = opening))
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	startup_profile["shell_ready_ms"] = rustg_time_milliseconds(startup_timer)
 	var/needs_flush = send_assets(startup_profile, startup_timer)
@@ -175,13 +182,18 @@
 
 /// The first payload: config, data and static data together. Sent once assets have arrived.
 /datum/tgui/proc/send_open_payload(list/startup_profile, startup_timer)
-	if(closing || QDELETED(src) || !window() || !user?.client)
+	if(closing || QDELETED(src) || !window() || !user?.client || window().locked_by() != src)
+		return
+	// An asset acknowledgement can arrive after range or ownership changed.
+	process_status()
+	if(status == STATUS_CLOSE)
+		close()
 		return
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	if(startup_profile)
 		startup_profile["assets_flushed_ms"] = rustg_time_milliseconds(startup_timer)
 		var/list/startup_payload = get_payload(
-			with_data = TRUE,
+			with_data = status >= STATUS_UPDATE,
 			with_static_data = TRUE,
 			startup_profile = startup_profile,
 			startup_timer = startup_timer)
@@ -198,7 +210,7 @@
 		return
 	#endif
 	window().send_message("update", get_payload(
-		with_data = TRUE,
+		with_data = status >= STATUS_UPDATE,
 		with_static_data = TRUE))
 	if(window()?.pooled)
 		log_tgui_lifecycle(user, "Initial snapshot for [interface] generation [window().generation] queued at [ELAPSED(src, opened_at, CLOCK_WORLD)] ds after open.", window = window())
@@ -411,6 +423,8 @@
 	var/datum/tgui_asset_generation/asset_generation = window()?.asset_generation() || SStgui.get_current_asset_generation()
 	var/list/default_geometry = asset_generation.get_default_geometry(interface)
 	return list(
+		"opening" = FALSE,
+		"early_shell" = early_shell,
 		"chunk_base_url" = asset_generation.get_chunk_base_url(),
 		"title" = title,
 		"status" = status,
@@ -665,7 +679,9 @@
 		if("snapshot/resync")
 			if(!closing && window()?.locked_by() == src && payload?["generation"] == window().generation)
 				process_status()
-				if(status != STATUS_CLOSE)
+				if(status == STATUS_CLOSE)
+					close()
+				else
 					send_full_update()
 			return TRUE
 		if("ready", "ping/reply")

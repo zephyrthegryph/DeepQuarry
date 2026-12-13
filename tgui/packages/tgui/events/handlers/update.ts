@@ -142,7 +142,11 @@ export function update(payload: UpdatePayload): void {
       // Start storage and route I/O together. Window.tsx will await the already
       // running geometry request once the route supplies its default dimensions.
       prepareWindowGeometry(payload.config?.window?.key);
-      const preparation = prepareRequestedInterface(interfaceName);
+      // Only the bundled frame is safe until the asset acknowledgement.
+      // Requesting the editor chunk now could cache a missing module.
+      const preparation = payload.config?.opening
+        ? undefined
+        : prepareRequestedInterface(interfaceName);
       const finishResume = () => {
         const currentConfig = store.get(configAtom);
         if (

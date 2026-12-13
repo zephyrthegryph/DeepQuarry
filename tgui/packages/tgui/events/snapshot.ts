@@ -24,6 +24,7 @@ const cursorAtom = atom<{
   generation: number;
   revision: number;
   waiting: boolean;
+  requestedAt?: number;
 } | null>(null);
 
 export function acceptSnapshot(
@@ -56,8 +57,16 @@ export function acceptSnapshot(
     !full &&
     (!same || current.waiting || revision !== current.revision + 1)
   ) {
-    if (!same || !current.waiting) {
-      store.set(cursorAtom, { generation, revision, waiting: true });
+    // Retry on continuing traffic after a lost request. There is no timer
+    // attached to the browser, so closing a window cancels recovery for free.
+    const now = performance.now();
+    if (!same || !current.waiting || now - (current.requestedAt ?? 0) >= 2000) {
+      store.set(cursorAtom, {
+        generation,
+        revision,
+        waiting: true,
+        requestedAt: now,
+      });
       refresh(generation);
     }
     return false;

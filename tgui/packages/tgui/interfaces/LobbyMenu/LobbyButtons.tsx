@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Box, Section, Stack } from 'tgui-core/components';
 import type { LobbyMenuActions } from '../generated/LobbyMenu';
@@ -10,7 +11,20 @@ export const LobbyButtons = (props: {
   readonly setHidden: (_: boolean) => void;
 }) => {
   const { act, data } = useBackend<LobbyData, LobbyMenuActions>();
-  const { setModal, hidden, setHidden } = props;
+  const { hidden, setHidden } = props;
+  // Coalesce rapid double-clicks while the adapter acquires a native surface.
+  // This is local feedback only. Never infer success or retry an action.
+  type Route = 'character_setup' | 'late_join' | 'game_options';
+  const [pressed, setPressed] = useState<Route>();
+  const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(pending.current), []);
+  function requestWindow(route: Route) {
+    if (pressed === route) return;
+    clearTimeout(pending.current);
+    setPressed(route);
+    pending.current = setTimeout(() => setPressed(undefined), 750);
+    act(route);
+  }
 
   const {
     server_name,
@@ -63,7 +77,8 @@ export const LobbyButtons = (props: {
                 </Stack.Item>
                 <Stack.Item>
                   <Box className="typeEffect">
-                    Round Time: {round_start || display_loading
+                    Round Time:{' '}
+                    {round_start || display_loading
                       ? 'Initializing...'
                       : round_time}{' '}
                   </Box>
@@ -76,16 +91,18 @@ export const LobbyButtons = (props: {
 
         <LobbyButton
           index={1}
-          onClick={() => act('character_setup')}
-          icon="file-lines"
+          disabled={pressed === 'character_setup'}
+          onClick={() => requestWindow('character_setup')}
+          icon={pressed === 'character_setup' ? 'spinner' : 'file-lines'}
         >
           Setup Character
         </LobbyButton>
 
         <LobbyButton
           index={2}
-          onClick={() => act('game_options')}
-          icon="sliders"
+          disabled={pressed === 'game_options'}
+          onClick={() => requestWindow('game_options')}
+          icon={pressed === 'game_options' ? 'spinner' : 'sliders'}
         >
           Game Options
         </LobbyButton>
@@ -147,8 +164,9 @@ export const LobbyButtons = (props: {
         ) : round_playing ? (
           <LobbyButton
             index={9}
-            onClick={() => act('late_join')}
-            icon="users"
+            disabled={pressed === 'late_join'}
+            onClick={() => requestWindow('late_join')}
+            icon={pressed === 'late_join' ? 'spinner' : 'users'}
           >
             Join Game
           </LobbyButton>

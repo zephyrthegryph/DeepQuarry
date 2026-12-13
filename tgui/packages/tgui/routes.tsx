@@ -440,10 +440,26 @@ export function RoutedComponent() {
   // windows). The window is revealed by <RevealWindow> only once the real content
   // mounts — except for SELF_MANAGED interfaces (Tooltip), which winset their own
   // is-visible and must not be auto-revealed (doing so flashes an empty overlay box).
+  // Match the editor's fixed geometry from its first paint. This bundle owns
+  // the frame until both the authorized snapshot and editor module arrive.
+  const frame =
+    name === 'PreferencesMenu' && config.early_shell ? (
+      <Window
+        hideStatus
+        width={1500}
+        height={900}
+        autoFit={false}
+        scrollbars={false}
+      >
+        <Window.Content>
+          <LoadingScreen />
+        </Window.Content>
+      </Window>
+    ) : null;
   const content = (
     <InterfaceBoundary name={name}>
-      <Suspense fallback={null}>
-        <RoutedInterface name={name} />
+      <Suspense fallback={frame}>
+        {config.opening && frame ? frame : <RoutedInterface name={name} />}
       </Suspense>
     </InterfaceBoundary>
   );

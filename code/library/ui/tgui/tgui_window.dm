@@ -17,6 +17,8 @@
 	var/generation = 0 as num
 	/// Number only delivered snapshots within this acquisition, after duplicate suppression.
 	var/tmp/snapshot_revision = 0 as num
+	/// Status uses independent whole replacements, never a base for UI deltas.
+	var/tmp/station_revision = 0 as num
 	/// Immutable shell/manifest/chunk publication loaded by this browser window.
 	var/tmp/datum/tgui_asset_generation/asset_generation
 	/// This channel uses a predeclared MAIN control with a browser child.
@@ -314,6 +316,7 @@
 	#endif
 	generation++
 	snapshot_revision = 0
+	station_revision = 0
 	last_sent = null // the next UI's page starts over
 	locked = TRUE
 	rel_set(src, nameof(locked_by), ui)
@@ -425,6 +428,9 @@
 	if(type == "update" && locked && islist(payload) && islist(payload["config"]))
 		snapshot_revision++
 		payload_json = "{\"generation\":[generation],\"revision\":[snapshot_revision],[copytext(payload_json, 2)]"
+	else if(type == "update_stat" && locked && islist(payload) && islist(payload["global_data"]))
+		station_revision++
+		payload_json = "{\"generation\":[generation],\"revision\":[station_revision],[copytext(payload_json, 2)]"
 	var/message = encode_message(type, payload_json)
 	// Place into queue if window is still loading
 	if(!force && status != TGUI_WINDOW_READY)

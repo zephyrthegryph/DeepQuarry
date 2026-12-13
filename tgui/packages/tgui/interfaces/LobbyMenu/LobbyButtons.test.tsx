@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { Provider, useAtomValue } from 'jotai';
 import {
   applyEmbeddedMessage,
@@ -52,6 +58,7 @@ describe('lobby round actions', () => {
     const { sent } = mount(playing);
     expect(!!screen.queryByText('Ready')).toBeFalse();
     expect(!!screen.queryByText('Start Now')).toBeFalse();
+    fireEvent.click(screen.getByText('Join Game'));
     fireEvent.click(screen.getByText('Join Game'));
     expect(sent).toEqual(['act/late_join']);
   });

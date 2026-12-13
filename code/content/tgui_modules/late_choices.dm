@@ -1,6 +1,10 @@
 /datum/tgui_module/late_choices
 	name = "Late Join"
 
+/datum/tgui_module/late_choices/ui_opening(mob/user, datum/tgui/ui)
+	..()
+	ui.early_shell = TRUE
+
 /datum/tgui_module/late_choices/tgui_status(mob/user, datum/tgui_state/state)
 	if(!isnewplayer(user))
 		return STATUS_CLOSE

@@ -227,6 +227,12 @@ CAPABILITIES(/datum/preferences)
 		save_character()
 		save_preferences()
 
+/datum/preferences/ui_opening(mob/user, datum/tgui/ui)
+	..()
+	// Only the character editor uses the fixed character frame. Game options
+	// and keybindings share the interface but have a different native size.
+	ui.early_shell = current_window == PREFERENCE_TAB_CHARACTER_PREFERENCES
+
 /datum/preferences/proc/ShowChoices(mob/user)
 	if(!user || !user.client)
 		return

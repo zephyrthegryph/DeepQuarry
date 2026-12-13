@@ -53,6 +53,8 @@ export type Config = {
   startup_profile?: Record<string, unknown>;
   client: Client;
   interface: IFace;
+  opening?: BinaryIO;
+  early_shell?: BinaryIO;
   refreshing: BinaryIO;
   status: number;
   map: string;

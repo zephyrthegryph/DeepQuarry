@@ -18,10 +18,12 @@ import type { PanelView } from 'tgui-panel/statpanel/layout';
 import { type StatStore, viewsOf } from 'tgui-panel/statpanel/store';
 
 export function StatPanel() {
-  const { data } = useBackend<{ initial_status?: string[] }>();
+  const { data, config } = useBackend<{ initial_status?: string[] }>();
   const send = useWindowSend();
   // One store per window: a docked or floated panel is a fresh window, and the server re-sends its data when it asks.
-  const [host] = useState(() => createStatHost(send, data?.initial_status));
+  const [host] = useState(() =>
+    createStatHost(send, data?.initial_status, config.window?.generation),
+  );
   useWindowMessages((type, payload) => host.receive(type, payload));
   useEffect(() => host.ready(), [host]);
   return (

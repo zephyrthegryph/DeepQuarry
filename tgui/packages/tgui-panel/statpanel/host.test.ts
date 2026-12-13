@@ -42,7 +42,9 @@ describe('StatPanel startup', () => {
 
   it('accepts a late snapshot and keeps background pushes across local tab switches', () => {
     const { host } = mount();
-    const opening = { static_data: { initial_status: ['Map: Southern Cross'] } };
+    const opening = {
+      static_data: { initial_status: ['Map: Southern Cross'] },
+    };
     host.receive('update', opening);
     expect(host.store.state.statusParts).toEqual(['Map: Southern Cross']);
     host.store.setView('Actions');
@@ -53,6 +55,22 @@ describe('StatPanel startup', () => {
     expect(host.store.state.view).toBe('Actions');
     host.store.setView('Status');
     expect(host.store.state.statusParts).toEqual(['Round Time: 2']);
+  });
+
+  it('applies whole status snapshots across gaps without accepting stale windows', () => {
+    const host = createStatHost(() => {}, ['Map: Southern Cross'], 2);
+    const status = (generation: number, revision: number) =>
+      host.receive('update_stat', {
+        generation,
+        revision,
+        global_data: [`Round Time: ${revision}`],
+      });
+    status(2, 1);
+    status(2, 5);
+    status(2, 2);
+    status(1, 10);
+    host.receive('update_stat', { global_data: ['Old mode'] });
+    expect(host.store.state.statusParts).toEqual(['Round Time: 5']);
   });
 
   it('recovers a lost Status subscription independently of verb delivery', () => {
