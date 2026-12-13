@@ -279,7 +279,9 @@ CAPABILITIES(/datum/inspect_portrait_job)
 /// flatten drops a human's worn overlays.)
 /proc/inspect_portrait_sprite(atom/shown, facing)
 	var/datum/preview_flattener/flattener = new
-	var/list/flat = flattener.flatten(shown, facing)
+	// Keep mapped geometry in its own orientation. The flattener treats a SOUTH layer as
+	// inheriting its parent direction, so turning a wall north duplicates one corner mask.
+	var/list/flat = flattener.flatten(shown, isturf(shown) ? shown.dir : facing)
 	if(!flat || flattener.unsupported)
 		return null
 	return flat[1]
@@ -288,7 +290,7 @@ CAPABILITIES(/datum/inspect_portrait_job)
 /proc/inspect_portrait_plain(atom/shown, facing)
 	if(!shown?.icon)
 		return null
-	var/icon/picture = icon(shown.icon, shown.icon_state, facing)
+	var/icon/picture = icon(shown.icon, shown.icon_state, isturf(shown) ? shown.dir : facing)
 	if(!isicon(picture))
 		return null
 	return icon2base64(picture)

@@ -106,6 +106,26 @@
 	TEST_ASSERT(json_encode(inspect_portrait_sprite(dressed, SOUTH)) != json_encode(bare_south), "the south portrait shows the uniform")
 	TEST_ASSERT(json_encode(inspect_portrait_sprite(dressed, EAST)) != json_encode(inspect_portrait_sprite(bare, EAST)), "a turned portrait shows the uniform")
 
+/// A wall uses a directional mask per corner. Its south mask must not inherit the panel's north portrait facing.
+/datum/unit_test/inspect_panel/wall_portrait_corners
+
+/datum/unit_test/inspect_panel/wall_portrait_corners/run_gate()
+	var/turf/base = tile(2, 2)
+	var/base_type = base.type
+	var/turf/simulated/wall/wall = base.ChangeTurf(/turf/simulated/wall)
+	draw_now(wall)
+	var/list/sprite = inspect_portrait_sprite(wall, NORTH)
+	wall.ChangeTurf(base_type)
+	TEST_ASSERT(islist(sprite), "a wall has a portrait description")
+	var/corners = NONE
+	for(var/list/transform in sprite["transform"])
+		if(transform["type"] != RUSTG_ICONFORGE_BLEND_ICON)
+			continue
+		var/list/mask = transform["icon"]
+		if(findtext(mask["icon_state"], "solid") == 1)
+			corners |= mask["dir"]
+	TEST_ASSERT_EQUAL(corners, NORTH | SOUTH | EAST | WEST, "the portrait includes all four wall corner masks")
+
 /// The panel's payload for the stat panel carries the target, its flavor state, and no placement or turn data.
 /datum/unit_test/inspect_panel/stat_panel_payload
 
