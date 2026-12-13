@@ -822,14 +822,21 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	return canmove
 
 /mob/proc/facedir(ndir)
-	if(!canface() || (client && (client.moving == TIME_NOW(CLOCK_WORLD) || !checkMoveCooldown())))
+	if(!canface())
 		DEBUG_INPUT("Denying Facedir for [src] (moving=[client?.moving])")
 		return 0
+	// Only explicit turn verbs enter here. A conflicting Alt lock would
+	// otherwise silently redirect this turn inside set_dir().
+	var/locked = STATE_GET(src, mob_misc, facing_dir)
+	if(locked && locked != ndir)
+		STATE_SET(src, mob_misc, facing_dir, null)
 	set_dir(ndir)
 	var/obj/buckled = src?.buckled_to()
 	if(buckled && buckle_of(buckled).movable)
 		buckled.set_dir(ndir)
-	setMoveCooldown(movement_delay())
+	// Keep the normal cost for an idle turn, leave an active step's deadline alone.
+	if(checkMoveCooldown())
+		setMoveCooldown(movement_delay())
 	return 1
 
 /mob/verb/eastface()
