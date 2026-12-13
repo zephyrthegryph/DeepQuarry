@@ -373,7 +373,12 @@ default behaviour is:
 		var/turf/T = get_step(src, stepdir)
 		if(!T)
 			return
-		Move(T, stepdir, 5)
+		// Inertia changes position independently of where the player looks.
+		var/facing = dir
+		var/drifting = isspace(loc) || lastarea?.get_gravity() == 0
+		Move(T, stepdir, 0.5 SECONDS)
+		if(drifting && !QDELETED(src) && dir != facing && (loc == locthen || loc == T) && canface() && !buckled_to())
+			set_dir(facing)
 
 /// The step's sound, played by the footstep capability (code/content/behaviours/footstep.dm) when the mob has it, type-declared or granted: a direct call, no moved notice per step.
 /mob/living/proc/handle_footstep(turf/T)

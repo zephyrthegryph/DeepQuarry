@@ -277,6 +277,10 @@
 	// Can't control ourselves when drifting
 	if((isspace(loc) || my_mob.lastarea?.get_gravity() == 0) && isturf(loc))
 		if(!my_mob.Process_Spacemove(0))
+			// Without traction, directional input still turns the body.
+			// Keep inertia, an explicit facing lock and the move deadline.
+			if(my_mob.canface() && !my_mob.restrained() && !my_mob.buckled_to())
+				my_mob.set_dir(direct)
 			return 0
 
 	// Inside an object, tell it we moved

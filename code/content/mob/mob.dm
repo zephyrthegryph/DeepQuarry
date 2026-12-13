@@ -835,7 +835,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	if(buckled && buckle_of(buckled).movable)
 		buckled.set_dir(ndir)
 	// Keep the normal cost for an idle turn, leave an active step's deadline alone.
-	if(checkMoveCooldown())
+	if(checkMoveCooldown() && !(isturf(loc) && (isspace(loc) || lastarea?.get_gravity() == 0)))
 		setMoveCooldown(movement_delay())
 	return 1
 

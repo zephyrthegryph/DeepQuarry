@@ -655,3 +655,19 @@ GLOBAL_LIST_INIT(builtin_client_commands, list(".northeast", ".northwest", ".sou
 	TEST_ASSERT_EQUAL(STATE_PEEK(H, cooldowns, next_move), deadline, "turns preserve the active movement deadline")
 	H.set_dir(EAST)
 	TEST_ASSERT_EQUAL(H.dir, EAST, "the next step is free to turn")
+
+/datum/unit_test/free_turn_in_space/Run()
+	var/turf/start = test_floor()
+	var/start_type = start.type
+	var/turf/space/void_tile = start.ChangeTurf(/turf/space)
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, void_tile)
+	STATE_SET(H, mob_misc, inertia_dir, EAST)
+	var/deadline = STATE_PEEK(H, cooldowns, next_move)
+	var/turned = H.facedir(NORTH)
+	var/new_deadline = STATE_PEEK(H, cooldowns, next_move)
+	var/inertia = STATE_GET(H, mob_misc, inertia_dir)
+	var/facing = H.dir
+	void_tile.ChangeTurf(start_type)
+	TEST_ASSERT(turned && facing == NORTH, "a free turn changes facing")
+	TEST_ASSERT_EQUAL(inertia, EAST, "turning leaves momentum alone")
+	TEST_ASSERT_EQUAL(new_deadline, deadline, "turning in space costs no movement time")
