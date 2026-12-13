@@ -28,6 +28,8 @@
 	/// Normal interfaces are event-driven through SStgui.update_uis(); continuous
 	/// monitors must opt in with set_autoupdate(TRUE).
 	var/autoupdate = FALSE as num
+	/// Only for live instruments. Ordinary monitors keep the slower cadence.
+	var/fast_autoupdate = FALSE as num
 	/// If the UI has been initialized yet.
 	var/initialized = FALSE as num
 	/// Zombie timer rounds that found a core column window still unanswered (the backoff of its re-open).
@@ -329,8 +331,9 @@
  *
  * required value bool Enable/disable auto-updating.
  */
-/datum/tgui/proc/set_autoupdate(autoupdate as num)
+/datum/tgui/proc/set_autoupdate(autoupdate as num, fast = FALSE as num)
 	src.autoupdate = autoupdate
+	fast_autoupdate = autoupdate && fast
 	SStgui.sync_autoupdate(src)
 
 /**

@@ -66,9 +66,9 @@ SYSTEM_DEF(tgui)
 		/datum/system/assets
 	)
 
-	/// The open windows that opted into periodic refreshes (autoupdate). The system's one recurring work item
-	/// exists only while this is non-empty. Everything else about a window is event-driven (see ui_status).
+	/// Each monitored window belongs to exactly one cadence. Empty passes park independently.
 	var/list/autoupdating = list()
+	var/list/fast_autoupdating = list()
 	/// A list of all open UIs
 	var/list/all_uis = list()
 	/// The current modal of each host datum, keyed by handle_of(host) (code/modules/tgui/modal.dm): owned here, a deleted modal leaves it.
@@ -103,6 +103,7 @@ CAPABILITIES(/datum/system/tgui)
 	ref_one(nameof(current_asset_generation))
 	owns_many(nameof(modals), /datum/tgui_modal)
 	ref_many(nameof(autoupdating), /datum/tgui)
+	ref_many(nameof(fast_autoupdating), /datum/tgui)
 	ref_many(nameof(all_uis), /datum/tgui)
 
 /datum/system/tgui/preinit()
@@ -243,33 +244,52 @@ CAPABILITIES(/datum/system/tgui)
 	return ..()
 
 /// The autoupdate pass (phase K): the refresh of the windows that opted into one. A window's status, range and
-/// liveness are event-driven (status_watch(), the ping timer): this is the only recurring work, and it parks
+/// liveness are event-driven (status_watch(), the ping timer): each monitor pass parks
 /// when no window is autoupdating (set_autoupdate(TRUE) wakes it).
 /datum/system/tgui/reactions()
 	. = ..()
-	. += work_every(9, PROC_REF(refresh_autoupdating), phase = KERNEL_PHASE_K, when_proc = PROC_REF(work_ready), lane = LANE_URGENT)
+	. += work_every(0.9 SECONDS, PROC_REF(refresh_autoupdating), phase = KERNEL_PHASE_K, when_proc = PROC_REF(work_ready), lane = LANE_URGENT)
+	. += work_every(0.2 SECONDS, PROC_REF(refresh_instruments), phase = KERNEL_PHASE_K, when_proc = PROC_REF(work_ready), lane = LANE_URGENT)
+
+/datum/system/tgui/proc/refresh_instruments(dt) as num
+	return refresh_monitors(fast_autoupdating, nameof(fast_autoupdating))
 
 /datum/system/tgui/proc/refresh_autoupdating(dt) as num
-	if(!length(autoupdating))
+	return refresh_monitors(autoupdating, nameof(autoupdating))
+
+/datum/system/tgui/proc/refresh_monitors(list/windows, group) as num
+	if(!length(windows))
 		return STEP_PARK
-	for(var/datum/tgui/ui as anything in autoupdating.Copy())
+	for(var/datum/tgui/ui as anything in windows.Copy())
 		if(QDELETED(ui) || ui.closing)
-			rel_remove(src, nameof(autoupdating), ui)
+			rel_remove(src, group, ui)
 			continue
-		ui.process()
+		if(ui in windows)
+			ui.process()
 	return STEP_DONE
 
 /// Registers or drops `ui` from the autoupdate pass to match its autoupdate flag (only while it is open).
 /datum/system/tgui/proc/sync_autoupdate(datum/tgui/ui)
 	if(!(ui in all_uis))
 		return
-	if(ui.autoupdate && !QDELETED(ui) && !ui.closing)
-		if(!(ui in autoupdating))
-			rel_add(src, nameof(autoupdating), ui)
-			log_tgui(ui.user, "autoupdate on", context = "SStgui/sync_autoupdate")
-		kernel_wake_work("[type]:refresh_autoupdating")
-	else
+	var/active = ui.autoupdate && !QDELETED(ui) && !ui.closing
+	if(!active || ui.fast_autoupdate)
 		rel_remove(src, nameof(autoupdating), ui)
+	if(!active || !ui.fast_autoupdate)
+		rel_remove(src, nameof(fast_autoupdating), ui)
+	if(!active)
+		return
+	if(ui.fast_autoupdate)
+		if(ui in fast_autoupdating)
+			return
+		rel_add(src, nameof(fast_autoupdating), ui)
+		kernel_wake_work("[type]:refresh_instruments")
+	else
+		if(ui in autoupdating)
+			return
+		rel_add(src, nameof(autoupdating), ui)
+		kernel_wake_work("[type]:refresh_autoupdating")
+	log_tgui(ui.user, "autoupdate on", context = "SStgui/sync_autoupdate")
 
 /**
  * public
@@ -653,6 +673,7 @@ CAPABILITIES(/datum/system/tgui)
 	// Remove it from the list of processing UIs.
 	rel_remove(src, nameof(all_uis), ui)
 	rel_remove(src, nameof(autoupdating), ui)
+	rel_remove(src, nameof(fast_autoupdating), ui)
 	// If the user exists, remove it from them too.
 	if(ui.user)
 		LAZYREMOVE(ui.user.tgui_open_uis, ui)

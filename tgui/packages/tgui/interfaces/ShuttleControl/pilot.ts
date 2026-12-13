@@ -34,6 +34,17 @@ export function chartData(raw: string | null): Chart | null {
   try {
     const c = JSON.parse(raw);
     return c?.cells?.length === 65 * 65 &&
+      Array.isArray(c.center) &&
+      c.center.length === 3 &&
+      Array.isArray(c.offset) &&
+      c.offset.length === 2 &&
+      Array.isArray(c.velocity) &&
+      c.velocity.length === 2 &&
+      Array.isArray(c.dock) &&
+      c.dock.length === 3 &&
+      [...c.center, ...c.offset, ...c.velocity, c.heading, c.spin].every(
+        Number.isFinite,
+      ) &&
       Array.isArray(c.hull) &&
       Array.isArray(c.marks)
       ? c
@@ -44,6 +55,28 @@ export function chartData(raw: string | null): Chart | null {
 }
 
 export type Pose = { x: number; y: number; z: number; angle: number };
+// Match the clockwise local-to-world rotation used by flight.rs, then invert Y for canvas.
+export function screenDelta(dx: number, dy: number, heading: number) {
+  const c = Math.cos(heading),
+    s = Math.sin(heading);
+  return [dx * c - dy * s, -dx * s - dy * c];
+}
+
+// Extrapolate at most one instrument interval plus a little network jitter.
+// A blocked hull and a lost feed must never keep drifting across the chart.
+export const predictionMs = 320;
+export function predict(chart: Chart, ageMs: number): Pose {
+  const dt = chart.blocked
+    ? 0
+    : Math.min(predictionMs, Math.max(0, ageMs)) / 1000;
+  return {
+    x: chart.center[0] + chart.offset[0] + chart.velocity[0] * dt,
+    y: chart.center[1] + chart.offset[1] + chart.velocity[1] * dt,
+    z: chart.center[2],
+    angle: chart.heading + chart.spin * dt,
+  };
+}
+
 export function blend(from: Pose, to: Pose, t: number): Pose {
   if (
     from.z !== to.z ||

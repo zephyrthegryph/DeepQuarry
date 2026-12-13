@@ -1,5 +1,12 @@
 import { expect, test } from 'bun:test';
-import { blend, chartData, vector } from './pilot';
+import {
+  blend,
+  chartData,
+  vector,
+  screenDelta,
+  predict,
+  type Chart,
+} from './pilot';
 
 test('helm axes combine, cancel and clear', () => {
   const held = new Set(['KeyW', 'KeyA', 'KeyE']);
@@ -19,4 +26,34 @@ test('helm blends fractional positions across tile edges and takes the short tur
   expect(blend({ ...a, z: 2 }, b, 0.1)).toEqual(b);
   expect(chartData(null)).toBeNull();
   expect(chartData('bad')).toBeNull();
+});
+
+test('a forward burn stays up and starboard stays right at arbitrary bearings', () => {
+  for (const a of [0, Math.PI / 2, 1.345, -0.7]) {
+    const [x, y] = screenDelta(Math.sin(a), Math.cos(a), a);
+    expect(x).toBeCloseTo(0);
+    expect(y).toBeCloseTo(-1);
+    const [right, down] = screenDelta(Math.cos(a), -Math.sin(a), a);
+    expect(right).toBeCloseTo(1);
+    expect(down).toBeCloseTo(0);
+  }
+});
+
+test('coasting advances through tile edges and freezes on a blocked or stale sample', () => {
+  const c: Chart = {
+    center: [7, 1, 2],
+    offset: [0.49, 0],
+    heading: 0,
+    velocity: [2, 0],
+    spin: 1,
+    blocked: false,
+    hull: [],
+    marks: [],
+    dock: [7, 1, 2],
+    cells: ' '.repeat(4225),
+  };
+  expect(predict(c, 200).x).toBeCloseTo(7.89);
+  expect(predict(c, 200).angle).toBeCloseTo(0.2);
+  expect(predict(c, 5000)).toEqual(predict(c, 320));
+  expect(predict({ ...c, blocked: true }, 200)).toEqual(predict(c, 0));
 });

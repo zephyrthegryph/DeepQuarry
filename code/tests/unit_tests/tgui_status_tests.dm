@@ -296,7 +296,13 @@
 	TEST_ASSERT(ui in SStgui.autoupdating, "an open autoupdate window joins the pass")
 	sleep(3 SECONDS)
 	TEST_ASSERT(ui.probe_pushes >= 2, "the autoupdate window was refreshed repeatedly ([ui.probe_pushes])")
+	var/before = ui.probe_pushes
+	ui.set_autoupdate(TRUE, fast = TRUE)
+	TEST_ASSERT(!(ui in SStgui.autoupdating) && (ui in SStgui.fast_autoupdating), "instruments switch cadence without duplicate subscriptions")
+	sleep(1 SECOND)
+	TEST_ASSERT(ui.probe_pushes >= before + 2, "instruments refresh during idle input")
 	SStgui.on_close(ui)
+	TEST_ASSERT(!length(SStgui.fast_autoupdating), "a closed instrument leaves the fast pass")
 	TEST_ASSERT(!length(SStgui.autoupdating), "a closed window leaves the pass")
 	sleep(3 SECONDS)
 	TEST_ASSERT(W.parked, "the pass parks again once nothing autoupdates")

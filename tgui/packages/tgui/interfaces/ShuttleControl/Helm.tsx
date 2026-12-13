@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { focusWindow } from 'tgui/focus';
-import { listenForKeyEvents } from 'tgui/hotkeys';
+import {
+  acquireHotKey,
+  listenForKeyEvents,
+  releaseHeldKeys,
+  releaseHotKey,
+} from 'tgui/hotkeys';
 import { Button, Section } from 'tgui-core/components';
 import type { ShuttleControlActions } from '../generated/ShuttleControl';
 import {
@@ -10,6 +15,9 @@ import {
   type Chart,
   chartData,
   flightKeys,
+  predict,
+  predictionMs,
+  screenDelta,
   vector,
 } from './pilot';
 import type { Data } from './types';
@@ -17,32 +25,38 @@ import type { Data } from './types';
 function Radar({ chart }: { chart: Chart }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const shown = useRef<Pose | null>(null);
-  const last = useRef(0);
   useEffect(() => {
     const g = canvas.current?.getContext('2d');
     if (!g) return;
-    const [cx, cy, z] = chart.center;
-    const target = {
-      x: cx + chart.offset[0],
-      y: cy + chart.offset[1],
-      z,
-      angle: chart.heading,
-    };
+    const [cx, cy] = chart.center;
     const start = performance.now();
-    const from = shown.current ?? target;
-    const duration = Math.max(25, Math.min(240, start - last.current));
-    last.current = start;
+    const from = shown.current ?? predict(chart, 0);
+    const moving =
+      !chart.blocked &&
+      (chart.spin !== 0 || chart.velocity.some((v) => v !== 0));
     let frame = 0;
     const draw = (now: number) => {
-      const t = Math.min(1, Math.max(0, (now - start) / duration));
-      const pose = blend(from, target, t);
+      const age = Math.max(0, now - start);
+      // Correct only the difference between the last rendered pose and this sample.
+      // Blending toward a moving target from a fixed point would slow every packet.
+      const sample = predict(chart, 0);
+      const advanced = predict(chart, age);
+      const corrected = blend(from, sample, Math.min(1, age / 80));
+      const pose = {
+        x: corrected.x + (advanced.x - sample.x),
+        y: corrected.y + (advanced.y - sample.y),
+        z: sample.z,
+        angle: corrected.angle + (advanced.angle - sample.angle),
+      };
       shown.current = pose;
       const ox = pose.x - cx,
         oy = pose.y - cy;
       g.fillStyle = '#081721';
       g.fillRect(0, 0, 520, 520);
       g.save();
-      g.translate(260 - ox * 8, 260 + oy * 8);
+      g.translate(260, 260);
+      g.rotate(-pose.angle);
+      g.translate(-ox * 8, oy * 8);
       for (let i = 0; i < chart.cells.length; i++) {
         const mark = chart.cells[i];
         const x = (i % 65) - 32,
@@ -62,7 +76,6 @@ function Radar({ chart }: { chart: Chart }) {
       g.restore();
       g.save();
       g.translate(260, 260);
-      g.rotate(pose.angle);
       g.fillStyle = '#209c99';
       for (const [x, y] of chart.hull) g.fillRect(x * 8 - 4, -y * 8 - 4, 8, 8);
       g.fillStyle = '#e0fffd';
@@ -76,10 +89,17 @@ function Radar({ chart }: { chart: Chart }) {
       g.restore();
       g.font = 'bold 12px monospace';
       g.fillStyle = '#b9e1ec';
-      g.fillText('N ↑', 12, 20);
+      g.save();
+      g.translate(27, 27);
+      g.rotate(-pose.angle);
+      g.fillText('↑', -4, -8);
+      g.restore();
+      g.fillText('N', 23, 31);
       for (const [x, y, name] of chart.marks) {
-        const px = (x - cx - ox) * 8 + 260,
-          py = (cy + oy - y) * 8 + 260;
+        const [dx, dy] = screenDelta(x - pose.x, y - pose.y, pose.angle);
+        const px = dx * 8 + 260,
+          py = dy * 8 + 260;
+        if (px < 0 || px > 520 || py < 0 || py > 520) continue;
         g.strokeStyle = '#ffcb70';
         g.strokeRect(px - 5, py - 5, 10, 10);
         const text = name.slice(0, 26);
@@ -91,7 +111,8 @@ function Radar({ chart }: { chart: Chart }) {
         g.fillStyle = '#ffda91';
         g.fillText(text, tx, ty);
       }
-      if (t < 1 && from !== target) frame = requestAnimationFrame(draw);
+      if (age < 80 || (moving && age < predictionMs))
+        frame = requestAnimationFrame(draw);
     };
     draw(start);
     return () => cancelAnimationFrame(frame);
@@ -115,13 +136,24 @@ export function Helm({ helm }: { helm: NonNullable<Data['helm']> }) {
   const [travel, setTravel] = useState(false);
   const chart = useMemo(() => chartData(helm.chart), [helm.chart]);
   const flying = data.shuttle_state === 'in_transit';
-  const pilot = !!(flying && helm.manual && !helm.occupied && chart);
+  const ownsKeys = !!helm.manual && !helm.occupied;
+  const pilot = !!(flying && ownsKeys && chart);
   const reversible =
     !!helm.reversible && !!chart && chart.center[2] === chart.dock[2];
   const local = reversible && !travel;
   useEffect(() => {
     if (!flying) setTravel(false);
   }, [flying]);
+  // Reserve controls during undocking too. The browser may receive a
+  // non-cancelable key event, so preventDefault alone cannot own the keys.
+  useEffect(() => {
+    if (!ownsKeys) return;
+    const codes = [...flightKeys.map((code) => code.charCodeAt(3)), 32];
+    releaseHeldKeys();
+    codes.forEach(acquireHotKey);
+    focusWindow();
+    return () => codes.forEach(releaseHotKey);
+  }, [ownsKeys]);
   useEffect(() => {
     if (!pilot) return;
     const held = new Set<string>();
@@ -137,7 +169,6 @@ export function Helm({ helm }: { helm: NonNullable<Data['helm']> }) {
       setPressed([]);
       publish();
     }
-    focusWindow();
     const off = listenForKeyEvents((key) => {
       const e = key.event;
       const code = 'Key' + String.fromCharCode(key.code);
@@ -201,7 +232,7 @@ export function Helm({ helm }: { helm: NonNullable<Data['helm']> }) {
             color: '#a7beca',
           }}
         >
-          <span style={{ color: '#42d9ce' }}>■ Ship</span>
+          <span style={{ color: '#42d9ce' }}>■ Ship · forward ↑</span>
           <span>■ Structure</span>
           <span style={{ color: '#cbac7a' }}>■ Machinery</span>
           <span style={{ color: '#ffda91' }}>□ Waypoint</span>
