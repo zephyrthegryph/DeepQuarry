@@ -49,7 +49,7 @@ CAPABILITIES(/datum/portrait_cache)
 	var/key as text|null
 	var/b64
 	var/icon/picture
-	/// One render per frame (an animated picture has several): list(job id, sheet name) each.
+	/// One render per frame (an animated picture has several): list(job id, sheet name, optional finished result) each.
 	var/list/jobs
 	/// The frame delays of an animated picture (null: one frame).
 	var/list/delays
@@ -273,19 +273,22 @@ CAPABILITIES(/datum/portrait_translation)
 /// One poll of the render: the picture lands, or the render failed or timed out (the askers then get nothing and ask again later).
 /datum/portrait/proc/poll_step(datum/act/timer/tick)
 	var/timed_out = ELAPSED(src, timeout_at, CLOCK_WORLD) > 0
-	var/list/outputs = list()
+	// Checking a completed rust-g job consumes its result. Keep earlier
+	// frames across polls when a later frame is still rendering.
 	for(var/list/job as anything in jobs)
+		if(length(job) >= 3)
+			continue
 		var/output = rustg_iconforge_check(job[1])
 		if(output == RUSTG_JOB_NO_RESULTS_YET && !timed_out)
 			return
-		outputs += output
+		job += list(output)
 	set_polling(FALSE)
 	var/list/pngs = list()
 	for(var/i in 1 to length(jobs))
 		var/list/job = jobs[i]
-		var/png_path = outputs[i] == RUSTG_JOB_NO_RESULTS_YET ? null : preview_job_png(job[2], outputs[i])
+		var/png_path = job[3] == RUSTG_JOB_NO_RESULTS_YET ? null : preview_job_png(job[2], job[3])
 		if(!png_path)
-			log_world("PORTRAIT: render of [described] failed or timed out ([outputs[i]]); dropped, the next request renders it again.")
+			log_world("PORTRAIT: render of [described] failed or timed out ([job[3]]); dropped, the next request renders it again.")
 			for(var/path in pngs)
 				fdel(path)
 			var/datum/portrait_cache/cache = GLOB.portrait_cache
@@ -294,6 +297,7 @@ CAPABILITIES(/datum/portrait_translation)
 			own_remove(cache, nameof(/datum/portrait_cache::portraits), src)
 			return
 		pngs += png_path
+	jobs = null
 	if(length(pngs) == 1)
 		picture = icon(file(pngs[1]))
 	else

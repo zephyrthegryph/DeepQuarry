@@ -19,8 +19,9 @@
 // Final size scaling still happens in DM, on the PNG rust-g wrote, so the
 // size slider uses BYOND's Scale() exactly as before.
 
-/// Where iconforge writes preview sheets. Each file is deleted once read.
-#define PREVIEW_JOB_DIR "data/previews/"
+/// Embedded IconForge retains completed sheets for icon(file(...)) and fdel().
+/// DreamDaemon uses the same PNG format and paths on disk.
+#define PREVIEW_JOB_DIR (world.params["rustydream-session"] == "1" ? "iconforge://previews/" : "data/previews/")
 /// Content-addressed copies of runtime-generated icons, so iconforge can read them.
 #define PREVIEW_RUNTIME_ICON_DIR "tmp/preview_icons/"
 /// A job that hasn't finished by then is treated as failed (sync fallback).
@@ -44,7 +45,8 @@
 	var/static/done = FALSE
 	if(done)
 		return
-	rustg_file_write("", "[PREVIEW_JOB_DIR].keep")
+	if(world.params["rustydream-session"] != "1")
+		rustg_file_write("", "[PREVIEW_JOB_DIR].keep")
 	rustg_file_write("", "[PREVIEW_RUNTIME_ICON_DIR].keep")
 	done = TRUE
 
