@@ -5,7 +5,8 @@
 	if(motion_of(AM).blocks_emissive != EMISSIVE_BLOCK_GENERIC || !AM.priority_overlays)
 		return
 	var/list/entries = islist(AM.priority_overlays) ? AM.priority_overlays : list(AM.priority_overlays)
-	for(var/mutable_appearance/old in entries)
+	// The shared blocker is an immutable appearance. A typed loop skips it.
+	for(var/mutable_appearance/old as anything in entries)
 		if(old.plane != PLANE_EMISSIVE || old.icon != old_icon || old.icon_state != old_state)
 			continue
 		var/mutable_appearance/blocker = mutable_appearance(AM.icon, AM.icon_state, plane = PLANE_EMISSIVE, alpha = AM.alpha)
