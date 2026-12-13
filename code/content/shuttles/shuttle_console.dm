@@ -34,7 +34,11 @@
 		if(WAIT_LAUNCH, FORCE_LAUNCH)
 			shuttle_status = "Shuttle has received command and will depart shortly."
 		if(WAIT_ARRIVE)
-			shuttle_status = "Proceeding to \the [shuttle.get_destination_name()]."
+			var/datum/shuttle/autodock/ferry/manual = shuttle
+			if(istype(manual) && manual.manual_flight)
+				shuttle_status = "Manual flight."
+			else
+				shuttle_status = "Proceeding to \the [shuttle.get_destination_name()]."
 		if(WAIT_FINISH)
 			shuttle_status = "Arriving at destination now."
 

@@ -174,6 +174,11 @@ SETTER(/datum/shuttle, process_state)
 	// TODO - Figure out exactly when to play sounds. Before warmup_time delay? Should there be a sleep for waiting for sounds? or no?
 	set_moving_status(SHUTTLE_WARMUP)
 	publish_schedule()
+	// Manual detachment has no jump sound or destination warning to wait for.
+	var/datum/shuttle/autodock/ferry/F = src
+	if(istype(F) && F.manual_flight && F.grid_enabled())
+		short_jump_go(start_location, destination)
+		return
 	after(src, warmup_time*10, PROC_REF(short_jump_warmed_up), with = list(start_location, destination))
 
 /datum/shuttle/proc/short_jump_warmed_up(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)

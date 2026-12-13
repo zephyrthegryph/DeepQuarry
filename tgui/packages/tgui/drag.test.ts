@@ -4,6 +4,7 @@ import {
   pointInColumn,
   pointerOnSeam,
   prepareWindowGeometry,
+  fitWorkArea,
   recallWindowGeometry,
   resizeStartHandler,
   setWindowKey,
@@ -201,4 +202,17 @@ describe('opening without saved geometry', () => {
       read.mockRestore();
     }
   }, 300);
+});
+
+describe('work area', () => {
+  it('fits a saved frame after removing a larger monitor', () => {
+    const frame = fitWorkArea([2500, -80], [2000, 1200], [0, 40], [1280, 680]);
+    expect(frame.pos).toEqual([0, 40]);
+    expect(frame.size).toEqual([1280, 680]);
+  });
+
+  it('keeps a growing prompt inside the left monitor', () => {
+    const frame = fitWorkArea([-200, 800], [400, 300], [-1440, 0], [1440, 900]);
+    expect(frame.pos).toEqual([-400, 600]);
+  });
 });

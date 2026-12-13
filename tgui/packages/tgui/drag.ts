@@ -264,17 +264,17 @@ function setWindowPositionBatched(vec: Point): void {
 }
 
 function setWindowSizeBatched(vec: Point): void {
+  const frame = fitWorkArea(getWindowPosition(), vec);
+  if (frame.moved) {
+    setWindowPositionBatched(frame.pos);
+  }
+  vec = frame.size;
   pendingWinset.size = `${vec[0]}x${vec[1]}`;
   scheduleWinset();
 }
 
 /** The largest side a recalled window keeps (physical px), whatever monitor it was sized on. */
 const MAX_WINDOW_SIDE = 8000;
-
-// Get screen position
-function getScreenPosition(): Point {
-  return [0 - screenOffset[0], 0 - screenOffset[1]];
-}
 
 /** The top-left of the screen this window is on (its available area), in the pixels window.screenLeft uses. */
 function getScreenOrigin(): Point {
@@ -402,20 +402,12 @@ export async function recallWindowGeometry(
   // Resolve window size without mutating the native window yet. Size,
   // position, and visibility are committed together by revealWindow().
   if (size) {
-    // Only a sanity cap: the window may have been sized on a larger second
-    // monitor, and window.screen is just the monitor this page is on.
-    size = [
-      Math.min(MAX_WINDOW_SIDE, size[0]),
-      Math.min(MAX_WINDOW_SIDE, size[1]),
-    ];
+    size = fitWorkArea(getScreenOrigin(), size).size;
     resolved.size = size;
   }
   // Set window position
   if (pos) {
-    // Constraint window position if monitor lock was set in preferences.
-    if (size && options.locked) {
-      pos = constraintPosition(pos, size)[1];
-    }
+    pos = fitWorkArea(pos, size ?? getWindowSize()).pos;
     const nativePos = vecAdd(pos, screenOffset);
     resolved.pos = [nativePos[0], nativePos[1]];
     // Set window position at the center of the screen.
@@ -423,7 +415,7 @@ export async function recallWindowGeometry(
     const centeredPos = vecAdd(
       vecScale(areaAvailable, 0.5),
       vecScale(size, -0.5),
-      vecScale(screenOffset, -1.0),
+      getScreenOrigin(),
     );
     const nativePos = vecAdd(centeredPos, screenOffset);
     // Native window positions are integral. Sending half-pixels for odd window
@@ -468,31 +460,37 @@ export function setupDrag(): Promise<Point> {
   return screenOffsetPromise;
 }
 
-/**
- * Constraints window position to safe screen area, accounting for safe
- * margins which could be a system taskbar.
- */
-function constraintPosition(pos: Point, size: Point): [boolean, Point] {
-  const screenPos = getScreenPosition();
-  const screenSize = getScreenSize();
-  const nextPos: Point = [pos[0], pos[1]];
-  let relocated = false;
-
+/** Fit stored, dragged and auto-sized windows in physical screen pixels. */
+export function fitWorkArea(
+  pos: Point,
+  requested: Point,
+  origin = getScreenOrigin(),
+  available = getScreenSize(),
+) {
+  const size: Point = [...requested];
+  const next: Point = [...pos];
   for (let i = 0; i < 2; i++) {
-    const leftBoundary = screenPos[i];
-    const rightBoundary = screenPos[i] + screenSize[i];
-    if (pos[i] < leftBoundary) {
-      nextPos[i] = leftBoundary;
-      relocated = true;
-    } else if (pos[i] + size[i] > rightBoundary) {
-      nextPos[i] = rightBoundary - size[i];
-      relocated = true;
-    }
+    const limit = Math.floor(available[i]) || MAX_WINDOW_SIDE;
+    size[i] = Math.max(1, Math.min(Math.round(requested[i]), limit));
+    const start = Math.round(origin[i]);
+    next[i] = Math.max(start, Math.min(Math.round(pos[i]), start + limit - size[i]));
   }
-  return [relocated, nextPos];
+  return { pos: next, size, moved: next[0] !== pos[0] || next[1] !== pos[1] };
 }
 
-// Start dragging the window
+/** The reveal may have grown after recall or moved under the pointer. */
+export function fitNativeFrame(frame: ResolvedWindowGeometry): ResolvedWindowGeometry {
+  if (!frame.size) return frame;
+  const pos = frame.pos
+    ? vecSubtract(frame.pos, screenOffset) as Point
+    : getWindowPosition();
+  const fitted = fitWorkArea(pos, frame.size);
+  return {
+    size: fitted.size,
+    pos: vecAdd(fitted.pos, screenOffset) as Point,
+  };
+}
+
 export function dragStartHandler(event): void {
   heldSize = getWindowSize();
   heldNative = undefined;
@@ -658,7 +656,7 @@ function dragMoveHandler(event: MouseEvent): void {
   // Only the place moves. When the window no longer has the size the drag began with (the system rescaled it on a monitor of another
   // density), its size is put back in the same transaction.
   const frame = dragFrame(pos, heldSize, getWindowSize());
-  setWindowPositionBatched(pos);
+  setWindowPositionBatched(fitWorkArea(pos, heldSize).pos);
   updateDropHint([event.screenX * ratioNow(), event.screenY * ratioNow()]);
   if (frame.drift) {
     if (!driftLogged) {

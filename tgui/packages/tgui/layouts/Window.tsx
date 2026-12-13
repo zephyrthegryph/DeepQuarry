@@ -25,6 +25,7 @@ import {
   centerOverMap as centerOverMapPlace,
   dragStartHandler,
   type ResolvedWindowGeometry,
+  fitNativeFrame,
   recallWindowGeometry,
   resizeStartHandler,
   resizeWindowBy,
@@ -425,7 +426,7 @@ function NativeWindow(props: Props) {
         }
         const revealed = await revealWindow(
           config.window?.generation,
-          geometry,
+          geometry && fitNativeFrame(geometry),
         );
         floatTrace('reveal-done', { revealed });
         // The window has its opening size now: auto-fit may start (a fit sent before would be overwritten by the reveal).
