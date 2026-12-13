@@ -38,7 +38,6 @@ export function StatPanel() {
 function StatPanelBody(props: { store: StatStore }) {
   const { store } = props;
   useSyncExternalStore(store.subscribe, store.getVersion);
-  const [query, setQuery] = useState('');
   const { state } = store;
   const views = useMemo(
     () => viewsOf(state),
@@ -64,9 +63,9 @@ function StatPanelBody(props: { store: StatStore }) {
           }))}
           onSelect={(view) => store.setView(view as PanelView)}
         />
-        <StatSearch query={query} setQuery={setQuery} store={store} />
+        <StatSearch store={store} />
       </div>
-      <StatWindow query={query} store={store} view={state.view} />
+      <StatWindow store={store} view={state.view} />
     </div>
   );
 }

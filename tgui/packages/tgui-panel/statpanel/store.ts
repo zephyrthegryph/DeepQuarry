@@ -29,6 +29,7 @@ export type Verb = [string, string, string?];
 export type State = {
   version: number;
   currentTab: string;
+  query: string;
   statusParts: string[];
   /** Where the admin's eye is, for the MC Health panel's Advanced section. */
   mcLocation: string;
@@ -60,6 +61,7 @@ export function initialState(): State {
   return {
     version: 0,
     currentTab: 'Status',
+    query: '',
     statusParts: ['Waiting for station status…'],
     mcLocation: '',
     mcMetrics: null,
@@ -273,9 +275,22 @@ export class StatStore {
     const leaving =
       next.currentTab !== home && !visibleTabs(next).includes(next.currentTab);
     if (leaving) next.currentTab = home;
+    // Change the displayed page and clear its filter in the same update,
+    // including server-driven navigation. Regular data pushes keep it.
+    if (
+      next.view !== this.state.view ||
+      next.serverPage !== this.state.serverPage ||
+      next.currentTab !== this.state.currentTab
+    ) {
+      next.query = '';
+    }
     this.state = next;
     if (leaving) this.host.sendMessage('Set-Tab', { tab: home });
     for (const listener of this.listeners) listener();
+  }
+
+  setQuery(query: string) {
+    if (query !== this.state.query) this.changed({ query });
   }
 
   /** Shows a view (and, for Server, a page): the server is told which tab's data to send. */

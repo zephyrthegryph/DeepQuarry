@@ -177,25 +177,22 @@ function Debug({ state, store }: { state: State; store: StatStore }) {
 }
 
 /** The panel's search, in its tab row: runs the first of `found` on Enter. */
-export function StatSearch(props: {
-  query: string;
-  setQuery: (query: string) => void;
-  store: StatStore;
-}) {
-  const { query, setQuery, store } = props;
+export function StatSearch({ store }: { store: StatStore }) {
   useSyncExternalStore(store.subscribe, store.getVersion);
+  const { query } = store.state;
   const found = searchAll(store.state, query, MENU_SECTIONS);
   return (
     <Input
       className="stat-search"
       placeholder="Search (/)"
       value={query}
-      onChange={setQuery}
+      alwaysUpdate
+      onChange={(value) => store.setQuery(value)}
       onEnter={() => {
         if (found.length) store.activate(found[0]);
-        setQuery('');
+        store.setQuery('');
       }}
-      onEscape={() => setQuery('')}
+      onEscape={() => store.setQuery('')}
     />
   );
 }
@@ -431,14 +428,13 @@ function ViewContent({ state, store }: { state: State; store: StatStore }) {
  * split out of the stack, offers to switch to it.
  */
 export function StatWindow(props: {
-  query: string;
   store: StatStore;
   view: PanelView;
 }) {
   const { store, view } = props;
   useSyncExternalStore(store.subscribe, store.getVersion);
-  const { query } = props;
   const { state } = store;
+  const { query } = state;
   const found = searchAll(state, query, MENU_SECTIONS);
   const overlay = overlayOf(state, store);
   if (state.view !== view) {
