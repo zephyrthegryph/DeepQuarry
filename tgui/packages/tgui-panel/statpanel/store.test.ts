@@ -26,6 +26,21 @@ const verblist = [
 ];
 
 describe('stat panel store', () => {
+  it('counts authorized open tickets independently of summary and disconnected rows', () => {
+    const { store } = setup();
+    const rows = Array.from({ length: 8 }, () => ['summary', '0']);
+    store.receive('update_tickets', { rows, open: 0 });
+    expect(store.state.openTickets).toBe(0);
+    expect(store.state.tickets).toHaveLength(8);
+    store.receive('update_tickets', {
+      rows: [...rows, ['Disconnected:', '3']],
+      open: 3,
+    });
+    expect(store.state.openTickets).toBe(3);
+    store.receive('remove_admin_tabs', null);
+    expect(store.state.openTickets).toBe(0);
+  });
+
   it('opens DM pickers from pinned buttons and unpinned search results', () => {
     const { store, sent } = setup();
     store.receive('init_verbs', {

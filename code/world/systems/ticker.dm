@@ -148,6 +148,7 @@ SYSTEM_DEF(ticker)
 				return
 			if(timeLeft <= 0)
 				set_current_state(GAME_STATE_SETTING_UP)
+				SSadmin_verbs.refresh_round_verbs()
 				Kernel.SetRunLevel(RUNLEVEL_SETUP)
 				if(start_immediately)
 					round_step(0)
@@ -156,6 +157,7 @@ SYSTEM_DEF(ticker)
 			if(!setup())
 				//setup failed
 				set_current_state(GAME_STATE_STARTUP)
+				SSadmin_verbs.refresh_round_verbs()
 				COOLDOWN_START(src, start_at, (CONFIG_GET(number/lobby_countdown) * 10))
 				timeLeft = null
 				Kernel.SetRunLevel(RUNLEVEL_LOBBY)

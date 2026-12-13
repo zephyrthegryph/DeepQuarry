@@ -44,6 +44,7 @@ export type State = {
   /** Date.now() when the abilities arrived: the cooldowns count down from it. */
   abilitiesAt: number;
   tickets: string[][];
+  openTickets: number;
   misc: Record<string, any[][]>;
   sdql2: string[][];
   permanentTabs: string[];
@@ -71,6 +72,7 @@ export function initialState(): State {
     abilities: null,
     abilitiesAt: 0,
     tickets: [],
+    openTickets: 0,
     misc: {},
     sdql2: [],
     permanentTabs: ['Status'],
@@ -444,6 +446,7 @@ export class StatStore {
         this.changed({
           hrefToken: null,
           tickets: [],
+          openTickets: 0,
           sdql2: [],
           permanentTabs: this.withoutTabs(tabs, ['MC', 'Tickets', 'SDQL2']),
         });
@@ -462,7 +465,8 @@ export class StatStore {
         break;
       case 'update_tickets':
         this.changed({
-          tickets: payload,
+          tickets: payload.rows,
+          openTickets: payload.open,
           permanentTabs: this.withTab(tabs, 'Tickets'),
         });
         break;

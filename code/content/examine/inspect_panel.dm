@@ -73,6 +73,15 @@ CAPABILITIES(/datum/inspect_panel)
 	if(!user || !target())
 		return FALSE
 	switch(action)
+		if("staff")
+			var/client/C = owner()
+			var/atom/shown = target()
+			if(!admin_holder_of(C) || !istext(params["id"]) || !params["ref"] || params["ref"] != handle_of(shown))
+				return FALSE
+			var/datum/admin_verb/V = SSadmin_verbs.verb_by_id(params["id"])
+			if(!V || !V.target_picker() || !V.target_picker_accepts(shown))
+				return FALSE
+			return C.admin_apply_target(V, shown)
 		if("inspect")
 			return act_inspect(user, params["ref"])
 		if("flavor")
@@ -178,6 +187,9 @@ CAPABILITIES(/datum/inspect_panel)
 		data["primary"] = list("id" = row["id"], "name" = row["name"])
 		break
 	data["hidden"] = actions["hidden"]
+	if(user?.client && admin_holder_of(user.client))
+		data["staff"] = SSadmin_verbs.inspect_verbs_for(user.client, target)
+		data["staff_target"] = handle_of(target)
 	// The body section's own ops come out of the list: a chip whose state one of them treats is its button, the rest are buttons of the section.
 	var/list/body_keys = target.inspect_body_op_keys()
 	var/list/ops = list()

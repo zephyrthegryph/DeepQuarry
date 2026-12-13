@@ -1013,7 +1013,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 	if(pinned_names)
 		for(var/datum/admin_verb/listed as anything in admin_verbs_listed_for(src))
 			searchable[++searchable.len] = list(listed.category, listed.name)
-			if(listed.button_picker())
+			if(listed.button_picker() || listed.target_picker())
 				pickers[listed.name] = listed.id
 	src.stat_panel.send_message("init_verbs", list(panel_tabs = panel_tabs, verblist = verblist, searchable = searchable, pickers = pickers))
 

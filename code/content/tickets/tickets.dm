@@ -162,7 +162,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 	L[++L.len] = list("Closed Tickets:", "[cstatclick.update("[closed_mentor_tickets]")]", null, REF(cstatclick))
 	L[++L.len] = list("Resolved Tickets:", "[rstatclick.update("[resolved_mentor_tickets]")]", null, REF(rstatclick))
 
-	return L
+	var/open_count = length(mentor_tickets)
+	if(check_rights_for(target, R_ADMIN|R_SERVER|R_MOD))
+		open_count += length(admin_tickets)
+	return list("rows" = L, "open" = open_count)
 
 //Reassociate still open ticket if one exists
 /datum/tickets/proc/ClientLogin(client/C, only_alert = FALSE)

@@ -245,7 +245,7 @@ CAPABILITIES(/datum/system/statpanels)
 		mc_sent_by_client -= target.ckey
 
 /datum/system/statpanels/proc/set_tickets_tab(client/target)
-	var/list/tickets = list()
+	var/list/tickets = list("rows" = list(), "open" = 0)
 	if(check_rights_for(target, R_ADMIN|R_SERVER|R_MOD|R_MENTOR)) //Prevents non-staff from opening the list of ahelp tickets
 		tickets = GLOB.tickets.stat_entry(target)
 	target.stat_panel.send_message("update_tickets", tickets, same_key = "update_tickets")

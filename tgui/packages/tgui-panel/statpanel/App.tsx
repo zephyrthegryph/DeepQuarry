@@ -350,7 +350,7 @@ function ActionsView({ state, store }: { state: State; store: StatStore }) {
 function StaffView({ state, store }: { state: State; store: StatStore }) {
   return (
     <>
-      <Group name="Tickets" count={state.tickets.length}>
+      <Group name="Tickets" count={state.openTickets}>
         {state.tickets.length ? (
           <LinkTable rows={state.tickets} href={ticketHref(state.hrefToken)} />
         ) : (

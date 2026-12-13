@@ -24,6 +24,8 @@
 	var/obj/item/clothing/under/uniform = allocate(/obj/item/clothing/under/color/grey)
 	TEST_ASSERT(subject.equip_to_slot_if_possible(uniform, SLOT_ID_UNIFORM, quiet = TRUE), "the subject can wear a uniform")
 	var/list/data = inspect_panel_data(viewer, subject, list("a line"), list())
+	TEST_ASSERT_NULL(data["staff"], "a player cannot see staff tools")
+	TEST_ASSERT_NULL(data["staff_target"], "a player receives no staff action token")
 	TEST_ASSERT_EQUAL(data["target"], capitalize(subject.name), "the panel is headed by the target's name")
 	TEST_ASSERT(istext(data["kind"]) && length(data["kind"]), "a human has a kind for the subtitle")
 	TEST_ASSERT(istext(data["distance"]) && length(data["distance"]), "and a distance")

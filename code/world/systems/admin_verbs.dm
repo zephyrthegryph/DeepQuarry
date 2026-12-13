@@ -78,6 +78,8 @@ SYSTEM_DEF(admin_verbs)
 
 /// Whether a holder with `rights` and `visibility_flags` may use the verb: the test get_valid_verbs_for_admin makes for each verb.
 /datum/system/admin_verbs/proc/verb_open_to(datum/admin_verb/verb_singleton, rights, list/visibility_flags)
+	if(istype(verb_singleton, /datum/admin_verb/startnow) && ticker_current_state() > GAME_STATE_PREGAME)
+		return FALSE
 	if(verb_singleton.visibility_flag && !(verb_singleton.visibility_flag in visibility_flags))
 		return FALSE
 	return verb_singleton.permissions == R_NONE || !!(verb_singleton.permissions & rights)
@@ -114,9 +116,11 @@ SYSTEM_DEF(admin_verbs)
 		admin_log_denial(admin, "verb-browser:[id]", NONE)
 		to_chat(admin, span_adminnotice("You lack the permissions to do this."))
 		return FALSE
-	if(picker_only && !verb_singleton.button_picker())
+	if(picker_only && !verb_singleton.button_picker() && !verb_singleton.target_picker())
 		return FALSE
 	log_admin("[key_name(admin)] ran the verb '[verb_singleton.name]' from the [picker_only ? "stat panel" : "Admin Verbs browser"].")
+	if(verb_singleton.target_picker())
+		return admin.admin_select_target(verb_singleton)
 	if(verb_singleton.button_picker())
 		// Keep the argument slots used by the deferred answer callbacks.
 		if(istype(verb_singleton, /datum/admin_verb/jumptocoord))

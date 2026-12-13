@@ -34,12 +34,12 @@ GLOBAL_LIST_INIT(admin_verb_default_pin_ids, list(
 		"cmd_mod_say",
 		"dsay",
 		"debug_variables",
-		"advanced_proc_call",
-		"sdql2_query",
+		"jumptoturf",
+		"cmd_admin_delete",
 		"spawn_atom",
 		"spawn_panel",
-		"reload_configuration",
-		"cmd_controller_view_ui",
+		"investigate_show",
+		"jumptocoord",
 		"view_runtimes",
 		"cmd_admin_world_narrate",
 		"show_game_mode",
@@ -211,7 +211,8 @@ CAPABILITIES(/datum/admin_verb_browser)
 	var/list/known = admin_verb_id_set(admin_verbs_listed_for(C))
 	if(!(id in known))
 		return FALSE
-	var/list/pins = admin_verb_ids_known(admin_verb_pins_from_pref(C.prefs?.read_preference(/datum/preference/text/admin_verb_pins)), known)
+	// Keep temporarily unavailable pins (such as Start Now) across rounds.
+	var/list/pins = admin_verb_pins_from_pref(C.prefs?.read_preference(/datum/preference/text/admin_verb_pins))
 	admin_verb_write_pins(C, admin_verb_ids_flipped(pins, "[id]"))
 	C.init_verbs()
 	SStgui.update_uis(src)
