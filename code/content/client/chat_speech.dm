@@ -10,6 +10,7 @@
 /client/proc/chat_speech_message(type, payload, href_list)
 	switch(type)
 		if("open")
+			reset_movement_keys()
 			chat_speech_open = TRUE
 			send_chat_language_rules()
 			chat_send_input_state()

@@ -2,6 +2,7 @@
 ACTION(mob_logout, FIXED, notice = /datum/notice/mob_logout)
 
 /mob/Logout()
+	client?.reset_movement_keys()
 	mob_state_set_played(!!client)
 	PUBLISH(src, mob_logout)
 	ckey_changed()

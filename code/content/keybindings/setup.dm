@@ -8,6 +8,7 @@
 /mob/proc/set_focus(datum/new_focus)
 	if(focus == new_focus)
 		return
+	client?.reset_movement_keys()
 	rel_set(src, nameof(focus), new_focus)
 
 /// Turns a keys bitfield into text showing all bits set

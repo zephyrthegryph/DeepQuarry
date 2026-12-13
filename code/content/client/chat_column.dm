@@ -21,6 +21,7 @@ GLOBAL_LIST_INIT(chat_input_channels, list(SAY_CHANNEL, RADIO_CHANNEL, ME_CHANNE
 		return TRUE
 	if(!tgui_panel?.is_ready())
 		return FALSE
+	reset_movement_keys()
 	chat_window().send_message("chat/focusInput", list("channel" = channel))
 	winset(src, SKIN_CHAT_BROWSER, "focus=true")
 	log_tgui(src, "Chat input focused in [channel].", context = "chat_float")

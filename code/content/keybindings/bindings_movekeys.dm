@@ -1,3 +1,14 @@
+/// A key-up deliberately keeps a brief tap for the next move. Losing
+/// input ownership must also discard those pending taps and releases.
+/client/proc/reset_movement_keys()
+	move_keys_held = NONE
+	mod_keys_held = NONE
+	next_move_dir_add = NONE
+	next_move_dir_sub = NONE
+	#ifdef CARDINAL_INPUT_ONLY
+	last_move_dir_pressed = NONE
+	#endif
+
 // These verbs are called for all movemen key press and release events
 /client/verb/moveKeyDown(movekeyName as text)
 	set instant = TRUE
