@@ -235,11 +235,11 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 	var/refused = W.equip_refusal(src, slot, actor = actor, authority = authority)
 	if(refused || !equip_to_slot(W, slot, redraw_mob))
 		if(refused && !quiet)
-			W.equip_feedback(actor || src, refused)
+			W.equip_feedback(actor || src, refused, slot, src)
 		if(del_on_fail)
 			spent(W)
-		else if(!quiet)
-			to_chat(src, span_red("You are unable to equip that.")) //Only print if del_on_fail is false
+		else if(!quiet && !refused)
+			W.equip_feedback(actor || src, "the item could not be moved", slot, src) //Only print if del_on_fail is false
 		return 0
 	return 1
 

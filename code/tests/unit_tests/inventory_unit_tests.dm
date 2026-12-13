@@ -189,10 +189,15 @@
 	assert_in_slot(H, pen, SLOT_ID_POCKET_L, "pocket")
 
 	var/obj/item/storage/belt/utility/chief/full/tools = allocate(/obj/item/storage/belt/utility/chief/full, T)
-	TEST_ASSERT(findtext(tools.equip_refusal(H, SLOT_ID_SUIT_STORAGE), "Use the Belt slot"), "an empty waist is distinct from suit storage")
+	TEST_ASSERT(findtext(tools.equip_message(H, SLOT_ID_SUIT_STORAGE, tools.equip_refusal(H, SLOT_ID_SUIT_STORAGE)), "Try the belt slot"), "an empty waist is distinct from suit storage")
+	for(var/id in equipment_wear_tags())
+		if(item_fits_slot_flags(tools, id))
+			continue
+		var/refused = tools.equip_refusal(H, id)
+		TEST_ASSERT(refused && findtext(tools.equip_message(H, id, refused), "wrong slot"), "incompatible wearable target [id] identifies the wrong slot")
 	var/obj/item/pda/captain/pda = allocate(/obj/item/pda/captain, T)
 	TEST_ASSERT(H.equip_to_slot_if_possible(pda, SLOT_ID_BELT, quiet = TRUE), "a PDA can occupy the waist")
-	TEST_ASSERT(findtext(tools.equip_refusal(H, SLOT_ID_SUIT_STORAGE), "out of the Belt slot"), "a PDA in the way gets actionable feedback")
+	TEST_ASSERT(findtext(tools.equip_message(H, SLOT_ID_SUIT_STORAGE, tools.equip_refusal(H, SLOT_ID_SUIT_STORAGE)), "out of the belt slot"), "a PDA in the way gets actionable feedback")
 	H.drop_from_inventory(pda)
 	TEST_ASSERT(H.equip_to_slot_if_possible(tools, SLOT_ID_BELT, quiet = TRUE), "the CE belt needs no outer suit")
 	assert_in_slot(H, tools, SLOT_ID_BELT, "CE belt at the waist")

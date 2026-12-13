@@ -322,7 +322,7 @@ CAPABILITIES(/obj/item/storage/fancy/cigarettes)
 		// to avoid dousing cig with reagents if we're not going to equip it
 		var/refused = cig.equip_refusal(user, SLOT_ID_MASK)
 		if(refused)
-			cig.equip_feedback(user, refused)
+			cig.equip_feedback(user, refused, SLOT_ID_MASK, user)
 			return ITEM_INTERACT_FAILURE
 
 		// We call remove_from_storage first to manage the reagent transfer and
