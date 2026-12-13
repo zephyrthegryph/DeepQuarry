@@ -728,7 +728,9 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		if(!machine)
 			continue
 		if(istype(machine, /obj/machinery/atmospherics/pipe))
-			region_pipes |= machine
+			// A fixed pipe has one port. The native region lists each port
+			// once, so no membership scan is needed even for long lines.
+			region_pipes += machine
 		else
 			network.add_normal_member(machine)
 		machine.rust_bind_pipe_port(index, network, region_air)

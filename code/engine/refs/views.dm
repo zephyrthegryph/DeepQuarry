@@ -324,14 +324,23 @@ GLOBAL_ALIST_EMPTY(rel_pending)
 	var/list/entries = list() // parallel: each one's declaration
 	var/list/pentry
 	var/partner_var
+	// own_table_of and list_state_of resolve by holder type. Long runs
+	// of the same type (a pipe line) share one declaration lookup. The
+	// live target, type guard and ownership guard are still per holder.
+	var/datum/previous
+	var/list/entry
+	var/eligible
 	for(var/datum/H as anything in holders)
 		if(!isdatum(H) || QDELETED(H))
 			continue
 		if(H.get_var_by_name(var_name) == target)
 			.++
 			continue
-		var/list/entry = (rel_kind(H, var_name) == OWNK_REL && !list_state_of(H, var_name)) ? _rel_entry(H, var_name) : null
-		var/ok = entry && !entry[OWNE_LIST] && !(length(entry) >= OWNE_CONFLICT && entry[OWNE_CONFLICT]) && entry[OWNE_PARTNER] && entry[OWNE_ARG] != RELS_PLAIN
+		if(!previous || previous.type != H.type)
+			previous = H
+			entry = own_table_of(H).entries[var_name]
+			eligible = entry && entry[OWNE_KIND] == OWNK_REL && !list_state_of(H, var_name) && !entry[OWNE_LIST] && !(length(entry) >= OWNE_CONFLICT && entry[OWNE_CONFLICT]) && entry[OWNE_PARTNER] && entry[OWNE_ARG] != RELS_PLAIN
+		var/ok = eligible
 		if(ok)
 			if(isnull(partner_var))
 				partner_var = entry[OWNE_PARTNER]

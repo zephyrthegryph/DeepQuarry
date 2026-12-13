@@ -75,11 +75,14 @@ fn adjacency_remove(kind_id: HostValue, handle: HostValue) -> Result<HostValue> 
 fn adjacency_seen(kind_id: HostValue, handle: HostValue) -> Result<HostValue> {
     let k = kind(&kind_id)?;
     let h = whole(&handle, "handle")?;
-    let (_, seen) = INDEX.with_borrow(|idx| idx.junction(k, h));
-    list(
-        seen.into_iter()
-            .flat_map(|s| [s.handle as f32, s.bit as f32]),
-    )
+    let values = INDEX.with_borrow(|idx| {
+        let mut values = Vec::with_capacity(8);
+        idx.visit_seen(k, h, |seen| {
+            values.extend([seen.handle as f32, seen.bit as f32]);
+        });
+        values
+    });
+    crate::arg::number_list(&values)
 }
 
 /// Members placed, over every kind (diagnostics, tests).

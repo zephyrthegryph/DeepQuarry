@@ -507,6 +507,10 @@ CAPABILITIES(/atom/movable/screen/alert/open_ticket)
 			else
 				. = ""
 		alert.screen_loc = .
+		// Item-based alerts use a transparent base. Publish their picture and
+		// style before a screen snapshot can expose a blank, unclickable slot.
+		if(alert.item_picture || alert.style_underlay)
+			draw_now(alert)
 		client_screen_include(mymob()?.client, alert)
 	return 1
 

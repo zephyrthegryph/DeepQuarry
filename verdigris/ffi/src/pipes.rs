@@ -63,7 +63,7 @@ use vg_gas::pipes::{PipeGas, Pipes};
 use crate::arg::num;
 use crate::entity;
 use crate::gas::REGION_SLOTS;
-use crate::world::{list, with_world};
+use crate::world::with_world;
 
 thread_local! {
     /// A removed port's gas goes here if DM named a target mixture
@@ -332,7 +332,11 @@ fn pipe_commit() -> Result<HostValue> {
             }
         }
         let transitions = w.drain_transitions::<Pipes>();
-        let mut out = Vec::new();
+        // Fill the final contiguous publication in transition order. A prior
+        // region may no longer own a slot, so patch its count after lookup.
+        let mut out = Vec::with_capacity(
+            transitions.iter().map(|t| 4 + t.members.len() + t.prior.len()).sum(),
+        );
         for t in transitions {
             let slot = REGION_SLOTS.with(|s| {
                 let mut s = s.borrow_mut();
@@ -348,20 +352,17 @@ fn pipe_commit() -> Result<HostValue> {
                 continue;
             }
             let vol = region_volume(w, t.region);
-            let ports: Vec<f32> = t.members.iter().map(|&e| entity::entity_value(e)).collect();
-            let priors: Vec<f32> = t
-                .prior
-                .iter()
-                .filter_map(|&raw| {
-                    REGION_SLOTS
-                        .with(|s| s.borrow().raw_slot_of(raw))
-                        .map(handle)
-                })
-                .collect();
+            let header = out.len();
             #[allow(clippy::cast_precision_loss)]
-            out.extend([handle(slot), ports.len() as f32, priors.len() as f32, vol]);
-            out.extend(ports);
-            out.extend(priors);
+            out.extend([handle(slot), t.members.len() as f32, 0.0, vol]);
+            out.extend(t.members.into_iter().map(entity::entity_value));
+            let prior_start = out.len();
+            REGION_SLOTS.with_borrow(|slots| {
+                out.extend(t.prior.into_iter().filter_map(|raw| slots.raw_slot_of(raw).map(handle)));
+            });
+            #[allow(clippy::cast_precision_loss)]
+            let prior_count = (out.len() - prior_start) as f32;
+            out[header + 2] = prior_count;
         }
         Ok(out)
     })?;
@@ -370,7 +371,7 @@ fn pipe_commit() -> Result<HostValue> {
     for (target, payload) in released {
         mix::add_amounts(target, &payload.amounts(), payload.temperature);
     }
-    list(out)
+    crate::arg::number_list(&out)
 }
 
 /// A region slot as DM's gas handle for it (`vg_bind_handle` takes it).
