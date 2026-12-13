@@ -8,7 +8,6 @@
 	var/tmp/client/client
 	var/pooled
 	var/pool_index as num|null
-	var/is_browser = FALSE as num
 	var/status = TGUI_WINDOW_CLOSED as num
 	var/locked = FALSE as num
 	var/visible = FALSE as num
@@ -57,9 +56,6 @@
 	var/tmp/list/last_sent
 	/// State messages dropped because the page already showed them (send_message's same_key), for the trace and the tests.
 	var/tmp/unchanged_skipped = 0 as num
-	/// TRUE from initialize() until the last client probe of the open answered. The output control depends on is_browser, which the last probe
-	/// decides, so nothing is flushed to the page while this holds (the messages wait in message_queue).
-	var/opening = FALSE as num
 
 /**
  * public
@@ -76,7 +72,7 @@
 	if(owner?.session)
 		rel_add(owner.session, nameof(owner.session.tgui_windows), src, id)
 	src.pooled = pooled
-	// Known now, not from the open's probes: a cold window's first payload is built before they answer, and a page told it has no native shell never raises its alpha.
+	// Pooled IDs are MAINs with a browser child. Dedicated controls are BROWSERs.
 	native_shell = !!pooled
 	if(pooled)
 		src.pool_index = TGUI_WINDOW_INDEX(id)
@@ -129,24 +125,13 @@
 	// A fresh page gets a fresh document token; see on_message().
 	var/static/document_sequence = 0
 	document_id = "[id]-[world.time]-[++document_sequence]"
-	// The shell assets go out now, in the caller's order; the page that loads them is built once the client has answered the probes below.
+	// Send assets in dependency order before publishing the page.
 	for(var/datum/asset/asset in resolved_assets)
 		asset.send(client())
-	opening = TRUE
 	log_tgui_lifecycle(client(), "open started ([document_id]).", window = src)
-	// Skin-backed channels have a fixed output address. Only custom controls
-	// with unknown type need a round trip to determine their output target.
-	if(!pooled && id != SKIN_LOBBY_BROWSER && id != SKIN_CHAT_BROWSER && id != SKIN_MEDIA_BROWSER)
-		after(src, TGUI_OPEN_PROBE_TIMEOUT, PROC_REF(open_probe_timeout), key = "open_probe_timeout", with = list(document_id))
 	open_browse()
 
-/// Asks the client whether control `control_id` exists; the answer arrives in `handler`(type, document_id). Nothing waits.
-/datum/tgui_window/proc/open_probe(control_id, handler)
-	PROC_SLOT(handler)
-	if(!dx_winexists(src, client(), control_id, handler, document_id))
-		abort_open("probe [control_id] could not be issued")
-
-/// Builds the page and opens it, then asks what the window turned out to be.
+/// Publish the page to its predeclared skin control without a client round trip.
 /datum/tgui_window/proc/open_browse()
 	// Build window options
 	var/options = "file=[id].html;can_minimize=0;auto_format=0;"
@@ -205,30 +190,11 @@
 		html = replacetextEx(html, "<!-- tgui:inline-css -->", inline_css)
 	// Open the window
 	client() << browse(html, "window=[id];[options]")
-	if(pooled)
-		open_probe_browser("MAIN", document_id)
-	else if(id == SKIN_LOBBY_BROWSER || id == SKIN_CHAT_BROWSER || id == SKIN_MEDIA_BROWSER)
-		open_probe_browser("BROWSER", document_id)
-	else
-		open_probe(id, PROC_REF(open_probe_browser))
-
-/// A browser control takes output directly. A native window holds a browser child.
-/datum/tgui_window/proc/open_probe_browser(control_type, for_document)
-	if(!open_current_or_ready(for_document))
-		return
-	is_browser = control_type == "BROWSER"
-	// Instruct the client to signal UI when the window is closed.
-	if(!is_browser)
+	if(native_shell)
 		winset(client(), id, "on-close=\"uiclose [id]\"")
-	opening = FALSE
-	cancel_after(src, "open_probe_timeout")
-	log_tgui_lifecycle(client(), "open finished ([document_id]): is_browser=[is_browser] native_shell=[native_shell] queued=[length(message_queue)] status=[status].", window = src)
-	// The page may have reported ready before the last probe answered: what it was sent while it waited goes out now.
-	if(status == TGUI_WINDOW_READY)
-		flush_message_queue()
-	else if(!pooled)
-		// A dedicated browser (the lobby, the chat page, the media panel) that never says anything leaves no trace and no recovery.
+	else
 		arm_ready_watch()
+	log_tgui_lifecycle(client(), "open finished ([document_id]): is_browser=[!native_shell] native_shell=[native_shell] queued=[length(message_queue)] status=[status].", window = src)
 
 /// The watch's delay after `rounds` resends: TGUI_READY_WATCH, doubled each round, then TGUI_READY_WATCH_MAX for good (3, 6, 12, 30, 30 s...).
 /proc/tgui_ready_watch_delay(rounds)
@@ -255,9 +221,7 @@
 	// What the superseded document was assembling is of no use to the next one; what it was sent (message_queue) is, and stays.
 	oversized_payloads = null
 	reinitialize()
-	// The open in flight re-arms the watch when it finishes (open_probe_browser()); armed here too, so an open that never finishes is
-	// still watched.
-	if(status == TGUI_WINDOW_LOADING)
+	if(status == TGUI_WINDOW_LOADING && !after_pending(src, "ready_watch"))
 		arm_ready_watch()
 
 /// A `ready` from a document this window has left arrived. That is the normal case (a page replaced within moments of being sent
@@ -266,31 +230,10 @@
 /datum/tgui_window/proc/stale_ready(reported_document)
 	if(pooled || status != TGUI_WINDOW_LOADING || !reachable())
 		return
-	if(opening || after_pending(src, "ready_watch"))
-		return // the open arms the watch when it finishes; an armed watch stands
+	if(after_pending(src, "ready_watch"))
+		return
 	log_tgui_lifecycle(client(), "Stale ready from [reported_document] while [document_id] is silent: arming the watch for it, nothing is sent now.", window = src, context = "tgui/ready_watch")
 	arm_ready_watch()
-
-/// The last probe may answer after the page already reported ready; any other state means the open was superseded.
-/datum/tgui_window/proc/open_current_or_ready(for_document)
-	return opening && for_document == document_id && status != TGUI_WINDOW_CLOSED && reachable()
-
-/// A probe never answered: the open is abandoned and the shell can be handed out again.
-/datum/tgui_window/proc/open_probe_timeout(for_document)
-	if(for_document != document_id || !opening)
-		return
-	log_tgui_lifecycle(client(), "open timed out ([document_id]) after [DisplayTimeText(TGUI_OPEN_PROBE_TIMEOUT)].", window = src)
-	abort_open("timed out")
-
-/// Ends an open in progress without a page: nothing queued is delivered, the shell goes back to CLOSED.
-/datum/tgui_window/proc/abort_open(why)
-	if(!opening)
-		return
-	opening = FALSE
-	cancel_after(src, "open_probe_timeout")
-	log_tgui_lifecycle(client(), "open abandoned ([document_id]): [why].", window = src)
-	status = TGUI_WINDOW_CLOSED
-	message_queue = null
 
 /// Whether there is a client to talk to (a seam: the tests give a window a stand-in transport).
 /datum/tgui_window/proc/reachable()
@@ -298,7 +241,7 @@
 
 /// Writes one encoded message to the page. The only place a message leaves the window.
 /datum/tgui_window/proc/deliver(message)
-	client() << output(message, is_browser \
+	client() << output(message, !native_shell \
 		? "[id]:update" \
 		: "[id].browser:update")
 
@@ -416,9 +359,9 @@
  * optional can_be_suspended bool
  */
 /datum/tgui_window/proc/close(can_be_suspended = TRUE as num)
+	cancel_after(src, "ready_watch")
 	last_sent = null
 	if(!reachable())
-		abort_open("closed without a client")
 		release_lock()
 		status = TGUI_WINDOW_CLOSED
 		message_queue = null
@@ -437,7 +380,6 @@
 	#ifdef TGUI_DEBUGGING
 	log_tgui_lifecycle(client(), "[id]/close")
 	#endif
-	abort_open("closed")
 	release_lock()
 	visible = FALSE
 	status = TGUI_WINDOW_CLOSED
@@ -477,7 +419,7 @@
 		last_sent -= type
 	var/message = encode_message(type, payload_json)
 	// Place into queue if window is still loading
-	if(!force && (status != TGUI_WINDOW_READY || opening))
+	if(!force && status != TGUI_WINDOW_READY)
 		if(!message_queue)
 			message_queue = list()
 		message_queue += list(message)
@@ -514,7 +456,7 @@
 	if(!reachable())
 		return
 	// Place into queue if window is still loading
-	if(!force && (status != TGUI_WINDOW_READY || opening))
+	if(!force && status != TGUI_WINDOW_READY)
 		if(!message_queue)
 			message_queue = list()
 		message_queue += list(message)
@@ -549,7 +491,7 @@
  * Sends queued messages if the queue wasn't empty.
  */
 /datum/tgui_window/proc/flush_message_queue()
-	if(!reachable() || !message_queue || opening)
+	if(!reachable() || !message_queue || status != TGUI_WINDOW_READY)
 		return
 	for(var/message in message_queue)
 		deliver(message)
@@ -563,7 +505,7 @@
  * required inline_html string HTML to inject
  */
 /datum/tgui_window/proc/replace_html(inline_html = "" as text)
-	client() << output(url_encode(inline_html), is_browser \
+	client() << output(url_encode(inline_html), !native_shell \
 		? "[id]:replaceHtml" \
 		: "[id].browser:replaceHtml")
 
@@ -584,9 +526,9 @@
 /// Window is fully visible and we can make fragile calls
 ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_visible)
 
-/// The page reported in: the window is READY and what it was sent while loading goes out (held back while the open's last probe is pending).
+/// The page reported in: the window is READY and what it was sent while loading goes out.
 /datum/tgui_window/proc/became_ready()
-	if(status == TGUI_WINDOW_READY)
+	if(status != TGUI_WINDOW_LOADING)
 		return
 	status = TGUI_WINDOW_READY
 	flush_message_queue()
@@ -609,6 +551,9 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 		// A superseded page's failure is still a finding (it may be the one that never mounted): it is kept, and it changes nothing else.
 		if(type == "wm/error" && islist(payload))
 			log_tgui_client_error(client(), payload, src, reported_document)
+		return
+	if(status == TGUI_WINDOW_CLOSED && type == "ready")
+		log_tgui_lifecycle(client(), "Ignored ready after [id] closed ([reported_document]).", window = src)
 		return
 	// A reusable shell's browser keeps retrying `suspend` until the server confirms
 	// it. If the shell was reacquired by a new UI in the meantime, that retry must

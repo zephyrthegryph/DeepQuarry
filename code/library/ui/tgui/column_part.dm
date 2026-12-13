@@ -41,7 +41,6 @@
 	rel_set(src, nameof(asset_generation), SStgui.get_current_asset_generation())
 	initial_assets = assets
 	status = TGUI_WINDOW_LOADING
-	opening = FALSE
 	fatally_errored = FALSE
 	last_sent = null
 	var/static/document_sequence = 0
