@@ -126,6 +126,8 @@ GLOBAL_LIST_INIT(escape_menu_targets, list(
 
 /// Leaves the first mode Escape cancels and names it, or returns null when the player is in none.
 /mob/proc/escape_cancel_mode()
+	if(client?.admin_cancel_target())
+		return "staff targeting"
 	if(STATE_GET(src, mob_misc, in_throw_mode))
 		throw_mode_off()
 		return "throw mode"

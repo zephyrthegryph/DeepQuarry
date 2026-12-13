@@ -45,7 +45,7 @@
 
 /client/proc/vv_topic_delete(mob/user, href_target)
 	var/datum/target = href_target
-	admin_delete(target, user)
+	admin_delete(target, user, R_DEBUG)
 	if (isturf(target)) // the turf's window opens as the question does, answered or cancelled
 		debug_variables(target)
 	return TRUE

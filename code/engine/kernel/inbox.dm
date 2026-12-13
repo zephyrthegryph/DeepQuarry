@@ -156,9 +156,15 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /datum/input_event/click/proc/native_args()
 	return list("location" = location, "control" = control, "params" = params)
 
-/// The target's own answer to a plain right click first (input_right_click(): a container toggles its grid), then
+/// A pending choice of map target takes precedence over the clicked object's ordinary actions.
+/atom/movable/proc/input_map_pick(atom/target, params)
+	return FALSE
+
+/// After any pending map choice, the target's own answer to a plain right click (input_right_click(): a container toggles its grid), then
 /// the type's click_on() entry (a driver-built click is the ops' own and runs no declared entry), then the click router.
 /datum/input_event/click/resolve()
+	if(!driven && actor?.input_map_pick(target, params))
+		return null
 	if(!driven && actor && target && input_click_right_plain(params) && target.input_right_click(actor, params))
 		log_input("Input: [key_name(actor)]'s right click on [target] ([target.type]) was answered by the target itself.")
 		return null
@@ -237,6 +243,10 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /// click as the single click it was, then the mob's double click.
 /datum/input_event/click/double/resolve()
 	var/datum/input_event/click/first = SSinput.take_click_held_for(src)
+	if(!driven && actor?.input_map_pick(target, params))
+		if(first)
+			SSinput.held_cancelled++
+		return null
 	if(!driven && input_click_plain(params) && input_dispatch(target, actor, INPUT_DOUBLE_CLICK, params, null, FALSE, native_args()))
 		if(first)
 			SSinput.held_cancelled++

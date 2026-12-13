@@ -1,5 +1,7 @@
 /// Asks for a confirmation, then deletes `D` once it is answered Yes.
-/client/proc/admin_delete(datum/D, mob/actor)
+/client/proc/admin_delete(datum/D, mob/actor, required_rights = R_FUN|R_ADMIN)
+	if(IsAdminAdvancedProcCall() || !actor || actor != mob || !D || QDELETED(D) || !admin_require(src, required_rights, "admin_delete"))
+		return
 	var/atom/A = D
 	var/coords = ""
 	var/jmp_coords = ""
@@ -15,13 +17,16 @@
 
 	ask_admin(/datum/ask_sequence/admin, D, list(
 		question_step("confirm", /datum/prompt/choice, question = "Are you sure you want to delete:\n[D]\n[coords]?", title = "Confirmation", choices = list("Yes", "No"), buttons = TRUE)),
-		PROC_REF(admin_delete_answered), null, list("coords" = coords, "jmp_coords" = jmp_coords))
+		PROC_REF(admin_delete_answered), null, list("rights" = required_rights, "coords" = coords, "jmp_coords" = jmp_coords))
 
 /client/proc/admin_delete_answered(datum/ask_sequence/admin/asked)
 	var/datum/D = asked.subject()
-	if(!D)
-		return
 	var/mob/actor = asked.actor()
+	// The original VV or verb permission and body must still be valid after the prompt.
+	if(!D || QDELETED(D) || !actor || actor != mob || actor.client != src || IsAdminAdvancedProcCall())
+		return
+	if(!asked.kept["rights"] || !admin_require(src, asked.kept["rights"], "admin_delete.confirm"))
+		return
 	if(asked.get("confirm") == "Yes")
 		log_admin("[key_name(actor)] deleted [D] [asked.kept["coords"]]")
 		message_admins("[key_name_admin(actor)] deleted [D] [asked.kept["jmp_coords"]]")

@@ -42,7 +42,7 @@ ADMIN_VERB(Jump, R_ADMIN|R_MOD|R_DEBUG|R_EVENT, "Jump to Area", "Area to jump to
 	log_and_message_admins("jumped to [target_area]", user)
 	feedback_add_details("admin_verb","JA") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
-ADMIN_VERB_AND_CONTEXT_MENU(jumptoturf, R_ADMIN|R_MOD|R_DEBUG|R_EVENT, "Jump to Turf", "Jump to a specific turf in the game.", ADMIN_CATEGORY_GAME, turf/T in world)
+ADMIN_VERB_AND_CONTEXT_MENU(jumptoturf, R_ADMIN|R_MOD|R_DEBUG|R_EVENT, "Teleport To", "Jump to the tile under the selected target.", ADMIN_CATEGORY_GAME, turf/T in world)
 	if(CONFIG_GET(flag/allow_admin_jump))
 		log_and_message_admins("jumped to [T.x],[T.y],[T.z] in [T.loc]", user)
 		user.mob.on_mob_jump()

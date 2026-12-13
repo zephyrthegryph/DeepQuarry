@@ -13,6 +13,8 @@ GLOBAL_PROTECT(href_token)
 	var/list/datum/admin_rank/ranks
 	/// The client-level click intercept (a relation view); needs to implement InterceptClickOn(user,params,atom).
 	var/tmp/datum/click_intercept
+	/// Arming a one-shot staff action is valid only for this body.
+	var/tmp/mob/target_actor
 	/// A per-admin rank duplicated for this holder (change_admin_flags), owned.
 	var/datum/admin_rank/custom_rank
 
@@ -59,6 +61,7 @@ GLOBAL_PROTECT(href_token)
 
 CAPABILITIES(/datum/admins)
 	ref_one(nameof(click_intercept), /datum)
+	ref_one(nameof(target_actor), /mob)
 	ref_one(nameof(marked_datum), /datum)
 	ref_one(nameof(admincaster_feed_channel), /datum/feed_channel)
 	owns_one(nameof(whitelist_editor), /datum/whitelist_editor)
@@ -293,6 +296,7 @@ CAPABILITIES(/datum/admins)
 		alert_to_permissions_elevation_attempt()
 		return
 	if(owner())
+		owner().admin_cancel_target()
 		GLOB.admins -= owner()
 		owner().remove_admin_verbs()
 		// owner.init_verbs() //re-initialize the verb list
