@@ -303,6 +303,7 @@ CAPABILITIES(/datum/window_dock)
 		if(part.status != TGUI_WINDOW_CLOSED)
 			if(part.open_queued)
 				queued += label
+				part.watch_column_open()
 			else
 				reopened += label
 				part.reinitialize()
@@ -341,6 +342,7 @@ CAPABILITIES(/datum/window_dock)
 		if(part.acknowledged)
 			return TRUE
 		part.acknowledged = TRUE
+		cancel_after(part, "column_open")
 	part.on_message(type, payload["payload"], list("document_id" = part.document_id))
 	return TRUE
 

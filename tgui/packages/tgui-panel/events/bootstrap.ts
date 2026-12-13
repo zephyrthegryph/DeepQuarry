@@ -1,10 +1,11 @@
 import { reportBreadcrumb } from 'tgui/errors';
 
-// The body-end script already sent ready. Only that navigation's explicit
-// acknowledgement stops the retry, even if storage or telemetry is stalled.
+// The caller has subscribed to col/open. Send immediately and keep retrying
+// until this navigation receives its own acknowledgement.
 export class PanelBootstrap {
   private timer?: ReturnType<typeof setTimeout>;
   private acknowledged = false;
+  private started = false;
   private retries = 0;
 
   constructor(
@@ -19,7 +20,14 @@ export class PanelBootstrap {
     clearTimeout(this.timer);
   }
 
-  watch() {
+  start() {
+    if (!this.instance || this.started || this.acknowledged) return;
+    this.started = true;
+    this.send(this.instance);
+    this.watch();
+  }
+
+  private watch() {
     const token = this.instance;
     if (!token || this.acknowledged || this.timer || this.retries >= 4) return;
     this.timer = setTimeout(
@@ -37,7 +45,7 @@ export class PanelBootstrap {
 export const panelBootstrap = new PanelBootstrap(
   (Byond as typeof Byond & { panelInstance?: string }).panelInstance,
   (instance) => {
-    reportBreadcrumb('ready-sent', 'panel retry');
+    reportBreadcrumb('ready-sent', 'panel subscribed');
     Byond.sendMessage('ready', { instance });
   },
 );

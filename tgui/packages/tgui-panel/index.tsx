@@ -61,8 +61,7 @@ function setupApp() {
     guardedDispatch(type, () => bus.dispatch({ type, payload })),
   );
 
-  // subscribe synchronously drains any ack queued before the bundle arrived.
-  panelBootstrap.watch();
+  panelBootstrap.start();
 
   // Unhide the panel
   Byond.winset('outputwindow.legacy_output_selector', {

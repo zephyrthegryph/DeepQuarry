@@ -14,8 +14,9 @@ describe('panel bootstrap', () => {
       },
       5,
     );
-    page.watch();
-    page.watch();
+    page.start();
+    page.start();
+    expect(sent).toEqual(['one']);
     await wait(30);
     expect(sent).toEqual(['one']);
   });
@@ -24,7 +25,7 @@ describe('panel bootstrap', () => {
     const sent: string[] = [];
     const page = new PanelBootstrap('one', (token) => sent.push(token), 5);
     page.ack('one');
-    page.watch();
+    page.start();
     const next = new PanelBootstrap(
       'two',
       (token) => {
@@ -34,8 +35,22 @@ describe('panel bootstrap', () => {
       5,
     );
     next.ack('one');
-    next.watch();
+    next.start();
     await wait(30);
     expect(sent).toEqual(['two']);
+  });
+
+  it('retries a lost ack with the same instance without waiting on first send', async () => {
+    const sent: string[] = [];
+    const page = new PanelBootstrap('cold', (token) => {
+      sent.push(token);
+      if (sent.length === 2) page.ack(token);
+    }, 5);
+    page.start();
+    page.start();
+    expect(sent).toEqual(['cold']);
+    page.ack('old');
+    await wait(30);
+    expect(sent).toEqual(['cold', 'cold']);
   });
 });

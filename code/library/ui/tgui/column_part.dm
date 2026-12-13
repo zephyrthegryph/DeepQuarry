@@ -49,11 +49,30 @@
 	open_queued = !page.is_ready()
 	acknowledged = FALSE
 	page.send_message("col/open", list("wid" = id, "kind" = kind, "document" = document_id, "at" = at, "height" = height))
+	if(!open_queued)
+		watch_column_open()
 	at = null
 	height = null
 	log_tgui_lifecycle(client(), "Column window opened ([kind], [document_id]).", window = src)
 	// A new document for the window: the zombie timer of the one it replaced no longer counts, and the new one starts now.
 	locked_by()?.ping_new_document()
+
+/// Only start the clock when col/open has actually left the host's queue.
+/datum/tgui_window/column_part/proc/watch_column_open(rounds = 0 as num)
+	if(!acknowledged && status != TGUI_WINDOW_CLOSED)
+		after(src, tgui_ready_watch_delay(rounds), PROC_REF(retry_column_open), key = "column_open", clock = CLOCK_WORLD, with = list(document_id, host()?.document_id, rounds))
+
+/// The host answers a repeated open for the same document without remounting it.
+/// A replaced host runs column_page_loaded() and owns its own fresh opens.
+/datum/tgui_window/column_part/proc/retry_column_open(for_document, for_host, rounds)
+	if(acknowledged || status == TGUI_WINDOW_CLOSED || document_id != for_document)
+		return
+	var/datum/tgui_window/page = host()
+	if(!page?.is_ready() || page.document_id != for_host)
+		return
+	log_tgui_lifecycle(client(), "Retrying unacknowledged column open [for_document] on [for_host], round [rounds + 1].", window = src)
+	page.send_message("col/open", list("wid" = id, "kind" = kind, "document" = document_id))
+	watch_column_open(rounds + 1)
 
 /// Everything this window sends leaves through the column page, tagged with its id.
 /// A column window's message is the panel page's `col/msg {wid, type, payload}`: the payload JSON nested in one envelope, url-encoded
@@ -66,6 +85,7 @@
 	host()?.send_raw_message(message)
 
 /datum/tgui_window/column_part/close(can_be_suspended = TRUE)
+	cancel_after(src, "column_open")
 	var/datum/tgui/closing_ui = locked_by()
 	log_tgui_lifecycle(client(), "Column window closing: interface [closing_ui?.interface || "none"], status [status], host [host()?.id || "none"] status [host()?.status].", window = src)
 	last_sent = null

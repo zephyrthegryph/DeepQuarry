@@ -29,10 +29,17 @@ CAPABILITIES(/datum/tgui_panel)
 /// The browse document survives a browser refresh. The JS instance changes on every navigation.
 /datum/tgui_window/panel
 	var/instance as text|null
+	var/subscribed_document as text|null
 	var/list/previous_instances
 
+/// Startup errors and telemetry may precede the column bundle's subscription.
+/// Keep the queue and the silent-page watch intact until that document is ready.
+/datum/tgui_window/panel/became_ready()
+	if(document_id && subscribed_document == document_id)
+		return ..()
+
 /datum/tgui_window/panel/on_message(type, payload, href_list)
-	if(type != "ready" || (href_list?["document_id"] && href_list["document_id"] != document_id))
+	if(type != "ready" || status == TGUI_WINDOW_CLOSED || (href_list?["document_id"] && href_list["document_id"] != document_id))
 		return ..()
 	var/token = islist(payload) ? payload["instance"] : null
 	if(!istext(token) || !length(token) || length(token) > 80)
@@ -50,6 +57,7 @@ CAPABILITIES(/datum/tgui_panel)
 		if(length(previous_instances) > 16)
 			previous_instances.Cut(1, 2)
 	instance = token
+	subscribed_document = document_id
 	send_message("panel/ack", list("instance" = token))
 	return ..()
 
