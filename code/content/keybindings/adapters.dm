@@ -145,6 +145,33 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 /datum/input_adapter/hands
 	name = "hands"
 
+/// Throw mode selects a map destination. Resolve it before a table, door or other
+/// target can consume the click as an item interaction. Route through the usual
+/// hands adapter so cooldowns, restraints and click intercepts still apply.
+/mob/living/input_map_pick(atom/target, params)
+	if(..())
+		return TRUE
+	if(!STATE_PEEK(src, mob_misc, in_throw_mode) || !target || !(isturf(target) || isturf(target.loc)))
+		return FALSE
+	if(!get_active_hand() || input_adapter() != INPUT_ADAPTER(hands) || !input_click_plain(params))
+		return FALSE
+	GLOB.input_router.route_click(src, target, params)
+	return TRUE
+
+/// Dream Seeker sends a drop instead of a click if the pointer crosses a tile
+/// while aiming. Only a bare turf drag in throw mode picks its release tile.
+CAPABILITIES_PART(/turf, turf_throw)
+	drag_onto(PROC_REF(throw_drag), onto = /turf)
+
+/turf/proc/throw_drag(datum/act/input/A)
+	var/mob/living/user = A.actor
+	if(!istype(user) || user.client?.click_intercept() || !STATE_PEEK(user, mob_misc, in_throw_mode))
+		return INPUT_FALLTHROUGH
+	if(!user.input_map_pick(A.over, A.params))
+		return INPUT_FALLTHROUGH
+	log_input("Input: [key_name(user)] aimed a throw by dragging from [AREACOORD(src)] to [AREACOORD(A.over)].")
+	return TRUE
+
 /datum/input_adapter/hands/accept_click(mob/user, atom/target, params)
 	if(!user.checkClickCooldown())
 		return FALSE
