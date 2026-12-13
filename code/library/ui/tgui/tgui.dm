@@ -201,6 +201,8 @@
 	window().send_message("update", get_payload(
 		with_data = TRUE,
 		with_static_data = TRUE))
+	if(window()?.pooled)
+		log_tgui_lifecycle(user, "Initial snapshot for [interface] generation [window().generation] queued at [ELAPSED(src, opened_at, CLOCK_WORLD)] ds after open.", window = window())
 	// A window floated out of the column opens under the pointer once (window_dock.dm); later updates leave it where it is.
 	float_at = null
 

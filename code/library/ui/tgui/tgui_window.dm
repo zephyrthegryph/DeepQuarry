@@ -162,11 +162,14 @@
 /datum/tgui_window/proc/open_probe_exists(exists, for_document)
 	if(!open_current(for_document))
 		return
-	if(!exists)
-		winclone(client(), "tgui_window_template", id)
-		// Keep the clone transparent while its control-type reply is in flight.
-		winset(client(), id, "is-visible=false;alpha=0")
-		log_tgui_lifecycle(client(), "Cloned hidden shell [id] for [document_id].", window = src)
+	// The skin declares the soft pool hidden. winexists already returned
+	// its control type, so only a newly cloned overflow slot needs a retry.
+	if(exists)
+		open_probe_shell(exists, for_document)
+		return
+	winclone(client(), "tgui_window_template", id)
+	winset(client(), id, "is-visible=false;alpha=0")
+	log_tgui_lifecycle(client(), "Requested hidden shell [id] for [document_id].", window = src)
 	open_probe(id, PROC_REF(open_probe_shell))
 
 /// Probe 2: a cloned skin window is a native shell; hide it before anything paints.
@@ -743,6 +746,8 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 			if(reported_generation && reported_generation != generation)
 				log_tgui_lifecycle(client(), "Ignored stale reveal for generation [reported_generation]; current generation is [generation].", window = src)
 				return
+			if(pooled && !visible)
+				log_tgui_lifecycle(client(), "Reveal acknowledged for [locked_by()?.interface] generation [generation] in [id] native_shell=[native_shell].", window = src)
 			visible = TRUE
 			var/reported_size = payload?["geometry"]?["size"]
 			var/reported_pos = payload?["geometry"]?["pos"]

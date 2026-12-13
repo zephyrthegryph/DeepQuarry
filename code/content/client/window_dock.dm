@@ -310,6 +310,9 @@ CAPABILITIES(/datum/window_dock)
 		if(!player.chat_ui || !SStgui.get_open_ui(player.mob, player.chat_ui))
 			reopened += "chat (no open window)"
 			chat_ui_open(player)
+	// Prime the first hidden shell once the essential panels have their snapshots.
+	// This is idempotent with the staggered login fallback during world load.
+	SStgui.maintain_client_prewarm(player)
 	log_tgui(player, "Column page loaded: reused [length(queued)] queued opens, reopened [length(reopened) ? jointext(reopened, ", ") : "none"]; left closed [length(left_closed) ? jointext(left_closed, ", ") : "none"]; stat panel window [player?.stat_panel?.id || "none"] status [player?.stat_panel?.status].", context = "column_page")
 
 /// The column page's message for one of its windows (`col/msg`): handed to that window as if its own page sent it. Only a column part of

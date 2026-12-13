@@ -29,9 +29,8 @@
 	TEST_ASSERT_EQUAL(length(W.message_queue), 1, "an update sent meanwhile waits in the queue")
 	TEST_ASSERT_EQUAL(length(W.sent), 0, "and nothing is written to the page")
 	W.open_probe_exists("MAIN", document)
-	TEST_ASSERT_EQUAL(length(W.probes), 2, "the window existing leads to the shell probe")
-	W.open_probe_shell("", document)
-	TEST_ASSERT_EQUAL(length(W.probes), 3, "the page is browsed and the last probe goes out")
+	TEST_ASSERT(W.native_shell, "an existing MAIN window keeps the native alpha reveal")
+	TEST_ASSERT_EQUAL(length(W.probes), 2, "an existing control needs only the final browser probe")
 	// The page reports in before the last probe answered: it is READY but the output control is not known yet, so nothing is flushed.
 	W.became_ready()
 	TEST_ASSERT_EQUAL(W.status, TGUI_WINDOW_READY, "the page's ready is taken")
