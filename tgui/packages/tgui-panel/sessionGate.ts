@@ -25,7 +25,11 @@ export function sessionGate(
         typeof data.phase === 'number'
       ) {
         if (data.accepting === 0 || data.accepting === 1) {
-          return data.accepting === 1;
+          // On the loopback test station a prior page can outlive the
+          // reconnect and its storage grace period. A fresh session is
+          // already online at that point. Never eject it with another
+          // automatic command. Manual reconnect remains available.
+          return data.accepting === 1 && !(data.players > 0);
         }
       }
     } catch {

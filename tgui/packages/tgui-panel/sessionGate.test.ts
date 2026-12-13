@@ -8,6 +8,19 @@ const asset = [
 const url = origin + '/session.json';
 afterEach(() => window.localStorage.removeItem('last-reconnect:' + url));
 
+it('keeps stale pages from ejecting a live login even without shared storage', async () => {
+  let players = 1;
+  const request = async () =>
+    Response.json({ accepting: 1, phase: 1, revision: 31, players });
+  const oldPage = sessionGate(asset, request);
+  expect(await oldPage?.()).toBe(false);
+  players = 0;
+  expect(await oldPage?.()).toBe(true);
+  window.localStorage.clear();
+  players = 1;
+  expect(await oldPage?.()).toBe(false);
+});
+
 it('only probes the loopback asset helper and keeps ordinary BYOND retries', async () => {
   expect(
     sessionGate([{ src: 'https://example.test/2c/asset.2c83.js' }]),
