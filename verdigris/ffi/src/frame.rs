@@ -421,6 +421,36 @@ fn publish_address_space() {
     }
 }
 
+/// A fragmented 64-bit host can spend hundreds of milliseconds walking regions.
+/// Keep the slow-frame CPU and I/O counters synchronous, but never wait for
+/// fragmentation telemetry. The worker lives only in the executable host.
+#[cfg(all(windows, feature = "inproc"))]
+fn request_address_space_sample() {
+    use std::sync::{OnceLock, mpsc};
+    static WORKER: OnceLock<Option<mpsc::SyncSender<()>>> = OnceLock::new();
+    let worker = WORKER.get_or_init(|| {
+        let (tx, rx) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("vg-memory-sample".into())
+            .spawn(move || {
+                while rx.recv().is_ok() {
+                    let start = std::time::Instant::now();
+                    publish_address_space();
+                    crate::metrics::registry()
+                        .gauge("process.virtual_scan_ms")
+                        .set(start.elapsed().as_secs_f64() * 1000.0);
+                    std::thread::sleep(OS_READING_PERIOD.saturating_sub(start.elapsed()));
+                }
+            })
+            .map_err(|err| eprintln!("cannot start address space sampler: {err}"))
+            .ok()
+            .map(|_| tx)
+    });
+    if let Some(tx) = worker {
+        let _ = tx.try_send(());
+    }
+}
+
 /// [`OsReading`] now (Windows `GetProcessTimes`, `GetSystemTimes`, `K32GetProcessMemoryInfo`, `GetProcessIoCounters`; zeros elsewhere or when a call fails).
 #[cfg(windows)]
 fn os_reading() -> OsReading {
@@ -495,7 +525,10 @@ fn os_reading() -> OsReading {
                     .set(memory.sizes[6] as f64);
             }
         }
+        #[cfg(not(feature = "inproc"))]
         publish_address_space();
+        #[cfg(feature = "inproc")]
+        request_address_space_sample();
         let mut io = IoCounters::default();
         if GetProcessIoCounters(process, &mut io) != 0 {
             reading.io_ops = io.read_ops + io.write_ops + io.other_ops;
