@@ -204,8 +204,9 @@
 	part.host_window = page
 	var/datum/tgui/status_probe/ui = new(user, host, "Probe", null, null, null, null, part)
 	part.acquire_lock(ui, null)
-	part.document_id = "column-part-1-1"
-	ui.arm_ping_timeout()
+	// A closed window deliberately ignores ready, even with a matching token.
+	part.initialize()
+	TEST_ASSERT_EQUAL(part.status, TGUI_WINDOW_LOADING, "the child is waiting for its own ready")
 	part.on_message("ready", list(), list("document_id" = "column-part-0-0"))
 	TEST_ASSERT(!ui.initialized, "a ready that names a document the window has left does not answer the current one")
 	part.on_message("ready", list(), list("document_id" = part.document_id))
@@ -227,13 +228,15 @@
 	var/datum/tgui_window/page = new(null, "column-page")
 	page.status = TGUI_WINDOW_READY
 	var/list/cores = list()
+	var/list/documents = list()
 	for(var/interface in list("StatPanel", "Chat"))
 		var/datum/tgui_window/column_part/hosted/part = new(null, "core-[interface]")
 		part.host_window = page
 		var/datum/tgui/status_probe/ui = new(user, host, interface, null, null, null, null, part)
 		part.acquire_lock(ui, null)
-		part.document_id = "first-[interface]"
-		ui.arm_ping_timeout()
+		// The timeout reopens only a previously initialized document.
+		part.initialize()
+		documents[interface] = part.document_id
 		cores[interface] = ui
 	// The rounds fall at 10 s, then 20 s and 30 s later (the backoff doubles up to its cap).
 	var/list/waits = list(TGUI_COLUMN_PING_TIMEOUT / 10 + 1, TGUI_COLUMN_PING_TIMEOUT / 10 * 2, TGUI_PING_BACKOFF_MAX / 10)
@@ -243,7 +246,8 @@
 			var/datum/tgui/status_probe/ui = cores[interface]
 			TEST_ASSERT_EQUAL(ui.probe_closed, 0, "the zombie timer never closes [interface] (round [round])")
 			TEST_ASSERT_EQUAL(ui.ping_rounds, round, "[interface] is opened again each round that finds it unanswered")
-			TEST_ASSERT(ui.window().document_id != "first-[interface]", "[interface] was opened in the page again with a new document")
+			TEST_ASSERT(ui.window().document_id != documents[interface], "[interface] was opened in the page again with a new document")
+			documents[interface] = ui.window().document_id
 	for(var/interface in cores)
 		var/datum/tgui/status_probe/ui = cores[interface]
 		user.forceMove(locate(start.x + 5, start.y, start.z))

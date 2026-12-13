@@ -287,6 +287,10 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 	var/datum/admins/admin_datum = GLOB.admin_datums[ckey]
 	if (!isnull(admin_datum))
 		admin_datum.associate(src)
+		// mob.Login() opened the lobby before the admin rights were known.
+		// A loading page will receive the authorized snapshot on its ready.
+		if(holder && isnewplayer(mob))
+			SStgui.get_open_ui(mob, mob)?.send_update()
 		connecting_admin = TRUE
 	else if(GLOB.deadmins[ckey])
 		grant(src, granted_verb(/client/proc/readmin), GLOB.deadmins[ckey])
