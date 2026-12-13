@@ -83,6 +83,20 @@
 /datum/shuttle/autodock/ferry/proc/grid_enabled()
 	return station_corridor && world.params[SHUTTLE_GRID_PARAMETER] == "1"
 
+/// Rust reports the first swept contact after committing the whole physics step.
+/// Treat gentle berthing as harmless. Only the two contacting surfaces take
+/// damage, through the same material, armour and destruction hooks as other hits.
+/datum/shuttle/autodock/ferry/proc/flight_impact(atom/hull, atom/obstacle, closing_speed as num)
+	if(closing_speed <= 2 || QDELETED(hull) || hull == obstacle)
+		return
+	var/amount = min(300, round(1.5 * (closing_speed * closing_speed - 4)))
+	if(amount < 1)
+		return
+	log_world("SHUTTLE_GRID: [name] impact [hull] at [COORD(hull)] with [obstacle] at [COORD(obstacle)], speed [closing_speed], damage [amount]")
+	hull.deal_damage(DAMAGE_BLUNT, amount, MELEE, obstacle, flags = DAMAGE_PACKET_HULL_IMPACT)
+	if(!QDELETED(obstacle))
+		obstacle.deal_damage(DAMAGE_BLUNT, amount, MELEE, QDELETED(hull) ? null : hull, flags = DAMAGE_PACKET_HULL_IMPACT)
+
 /datum/shuttle/autodock/ferry/proc/release_helm()
 	rel_clear(src, nameof(helm_pilot))
 	manual_flight = FALSE

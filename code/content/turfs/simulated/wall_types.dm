@@ -68,6 +68,7 @@ TYPE_TABLE(/turf/simulated/wall/log_sif, wall_forced_materials, list(MAT_SIFLOG)
 
 // Shuttle Walls
 /turf/simulated/shuttle/wall
+	max_integrity = 200
 	name = "autojoin wall"
 	icon_state = "light"
 	opacity = 1
@@ -129,6 +130,7 @@ CAPABILITIES(/turf/simulated/shuttle/wall/alien)
 
 
 CAPABILITIES(/turf/simulated/shuttle/wall)
+	configure(atom_rules(uses_integrity = TRUE))
 	setup(PROC_REF(finish_shuttle_wall))
 	derives(nameof(icon_state), PROC_REF(initial_shuttle_wall_state))
 

@@ -397,3 +397,32 @@
 /datum/unit_test/ferry_shuttle_start_tag_follows_location/Run()
 	TEST_ASSERT_EQUAL(shuttle_start_tag(/datum/shuttle/autodock/ferry/arrivals/southern_cross), "arrivals_offsite", "an offsite-start ferry must start at its offsite landmark")
 	TEST_ASSERT_EQUAL(shuttle_start_tag(/datum/shuttle/autodock/overmap/stargazer), "stargazer_dock", "a plain shuttle starts at its current_location_tag")
+
+/// Use the same hull types as the Merchant on Southern Cross.
+/datum/unit_test/shuttle_impact_integrity
+
+/datum/unit_test/shuttle_impact_integrity/Run()
+	var/datum/shuttle/autodock/ferry/F = allocate(/datum/shuttle/autodock/ferry/arrivals/unit_test)
+	var/turf/start = test_floor()
+	var/turf/other = get_step(start, NORTH)
+	TEST_ASSERT(other, "Impact fixture needs two tiles")
+	var/start_type = start.type
+	var/other_type = other.type
+	var/turf/hull = start.ChangeTurf(/turf/simulated/shuttle/wall/dark)
+	var/turf/station = other.ChangeTurf(/turf/simulated/wall)
+	var/hull_hp = hull.get_integrity()
+	var/station_hp = station.get_integrity()
+	hull.deal_damage(DAMAGE_BLUNT, 20, MELEE)
+	F.flight_impact(hull, station, 2)
+	TEST_ASSERT_EQUAL(hull.get_integrity(), hull_hp, "Protected hull ignores ordinary hits and gentle berthing")
+	TEST_ASSERT_EQUAL(station.get_integrity(), station_hp, "Gentle berthing leaves steel intact")
+	F.flight_impact(hull, station, 6)
+	TEST_ASSERT(hull.get_integrity() < hull_hp, "Merchant hull takes the collision")
+	TEST_ASSERT(station.get_integrity() < station_hp, "The steel wall also takes the collision")
+	F.flight_impact(hull, null, 16)
+	TEST_ASSERT(!hull.density && istype(hull, /turf/simulated/floor/plating), "A hard hit opens a walkable gap")
+	var/turf/deck = hull.ChangeTurf(/turf/simulated/shuttle/floor/black)
+	F.flight_impact(deck, null, 6)
+	TEST_ASSERT(deck.get_integrity() < deck.max_integrity, "Exposed Merchant deck takes a hit")
+	deck.ChangeTurf(start_type)
+	station.ChangeTurf(other_type)

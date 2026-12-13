@@ -193,7 +193,23 @@ CAPABILITIES(/turf/simulated/shuttle)
 
 	return under
 
+/// Only native collision packets can breach these tiles. The same art is
+/// used by protected areas and ordinary non-flight shuttles.
+/turf/simulated/shuttle/damage_sink(datum/damage_packet/packet)
+	if(!(packet.flags & DAMAGE_PACKET_HULL_IMPACT))
+		return 0
+	return ..()
+
+/turf/simulated/shuttle/atom_destruction(damage_flag)
+	. = ..()
+	// Keep the resident deck cell. A destroyed wall leaves a walkable breach.
+	ChangeTurf(/turf/simulated/floor/plating)
+
+CAPABILITIES(/turf/simulated/shuttle/floor)
+	configure(atom_rules(uses_integrity = TRUE))
+
 /turf/simulated/shuttle/floor
+	max_integrity = FLOOR_INTEGRITY
 	name = "floor"
 	icon = 'icons/turf/flooring/shuttle.dmi'
 	icon_state = "floor_blue"
