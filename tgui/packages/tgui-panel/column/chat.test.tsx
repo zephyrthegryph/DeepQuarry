@@ -56,8 +56,8 @@ describe('a floating chat window', () => {
     // It asks for everything after the last message this page showed (none in a fresh window).
     const after = lastShownSequence() ?? -1;
     render(<Chat />);
-    // Its window gets the panel's config (chat_ui.dm): with it the stored log loads, and only then does it ask the server.
-    expect(sent.some((m) => m.type === 'chat/ready')).toBe(false);
+    // The replay request precedes config, telemetry and stored history.
+    expect(sent).toContainEqual({ type: 'chat/ready', payload: { after } });
     deliver('chat/config', {
       config: { client: { ckey: 'nick', chatlog_token: '' } },
     });

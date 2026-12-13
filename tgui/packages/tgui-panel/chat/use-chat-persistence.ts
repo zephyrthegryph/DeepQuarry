@@ -14,8 +14,9 @@ import {
   storedRoundsAtom,
   versionAtom,
 } from './atoms';
+import { mergeStoredLines } from './handlers';
 import { rebuildRoundTracking, saveChatToStorage } from './helpers';
-import { claimLogLoad, logLoadedNow, registerLogLoader } from './log';
+import { claimLogLoad } from './log';
 import { startChatStateMigration } from './migration';
 import { createMessage } from './model';
 import {
@@ -173,7 +174,7 @@ export function useChatPersistence() {
       }
 
       if (messages) {
-        handleMessages(messages);
+        handleMessages(mergeStoredLines(messages));
       }
     }
 
@@ -181,13 +182,10 @@ export function useChatPersistence() {
       if (!loaded || !game.userData) {
         return;
       }
-      registerLogLoader(loadStoredLog);
       // Once per page: a chat window that docks again remounts here, and its lines are still on the page (chat/log.ts).
       if (claimLogLoad()) {
         await loadStoredLog();
       }
-
-      logLoadedNow();
     }
 
     fetchChat();
@@ -205,14 +203,17 @@ export function useChatPersistence() {
           msg.html = DOMPurify.sanitize(msg.html, SANITIZE_CONFIG);
         }
       }
+      const history = mergeStoredLines(archived, true).concat(
+        chatRenderer.archivedMessages,
+      );
       const { storedRounds, storedLines, lastId } =
-        rebuildRoundTracking(archived);
+        rebuildRoundTracking(history);
 
       store.set(lastRoundIDAtom, lastId);
       store.set(storedRoundsAtom, storedRounds.length);
       store.set(storedLinesAtom, storedLines);
 
-      chatRenderer.archivedMessages = archived;
+      chatRenderer.archivedMessages = history;
       if (
         settings.logRetainRounds > 0 &&
         storedRounds.length > settings.logRetainRounds

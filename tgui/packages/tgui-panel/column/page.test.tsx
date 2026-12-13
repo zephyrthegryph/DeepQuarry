@@ -64,8 +64,9 @@ const msg = (type: string, payload: unknown) => ({ type, payload });
 
 /** The server opens the stat panel as a docked tgui window (stat_panel_window.dm): a column window whose first update names it. */
 function openStatPanel() {
-  if (columnHost.backends.has('col-stat')) return;
-  columnHost.receive('col/open', { wid: 'col-stat', kind: 'tgui' });
+  if (!columnHost.backends.has('col-stat')) {
+    columnHost.receive('col/open', { wid: 'col-stat', kind: 'tgui' });
+  }
   columnHost.receive('col/msg', {
     wid: 'col-stat',
     ...msg('update', {
@@ -174,7 +175,12 @@ describe('the column page', () => {
     expect(groups()[1].querySelector('.Chat')?.textContent).toContain(
       'Welcome to the station',
     );
-    // The page's own config (its `update` sets who the player is) loads the stored log; then it asks for what follows.
+    // Replay is already underway before telemetry allows storage to load.
+    expect(
+      sent.filter(
+        (m) => m.payload?.wid === 'col-chat' && m.payload.type === 'chat/ready',
+      ),
+    ).toHaveLength(1);
     act(() => store.set(userDataAtom, { ckey: 'nick', token: '' }));
     await waitFor(
       () =>

@@ -9,6 +9,8 @@ export type SerializedMessage = {
   createdAt: number;
   roundId: number | null;
 } & Partial<{
+  chatSession: string;
+  chatSequence: number;
   text: string;
   html: string;
   times: number;

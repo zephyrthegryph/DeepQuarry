@@ -116,6 +116,8 @@ export function serializeMessage(
     times: message.times,
     createdAt: message.createdAt,
     roundId: message.roundId,
+    chatSession: message.chatSession,
+    chatSequence: message.chatSequence,
   };
 }
 
