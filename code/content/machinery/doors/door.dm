@@ -429,6 +429,11 @@ CAPABILITIES(/obj/machinery/door)
 	if(density == new_density)
 		return FALSE
 	hold(src, STAT_DENSITY, new_density, SRC_DOOR_STATE, priority = PRIORITY_FORCE)
+	// A swing can finish on the client before the deferred draw queue
+	// reaches this door. Commit the subtype's persistent sprite at the
+	// collision change. The transient flick still runs over that sprite.
+	if(operating && density == new_density)
+		draw_now(src)
 	return density == new_density
 
 /// A door's opacity is a stat: the door's state replaces the composed value (an override from SRC_DOOR_STATE), so an open door reads clear whatever its
@@ -449,7 +454,6 @@ CAPABILITIES(/obj/machinery/door)
 	publish_navigation_change()
 
 	do_animate("opening")
-	set_icon_state("door0")
 	set_opacity(0)
 	after(src, anim_length_before_density, PROC_REF(open_internalsetdensity), with = list(forced))
 

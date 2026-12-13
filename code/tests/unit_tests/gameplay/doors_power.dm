@@ -29,11 +29,27 @@
 	TEST_ASSERT(!D.power_lost(), "the door has power: [power_door_state(D)]")
 	TEST_ASSERT(stride(H, NORTH), "the player walks up to the door")
 	stride(H, NORTH) // into the door: the bump opens it
+	TEST_ASSERT(D.icon_state != "door0", "a swinging airlock never publishes the plain door placeholder")
 	pass_time(2)
 	TEST_ASSERT(!D.density, "walking into the powered door opened it")
+	TEST_ASSERT_EQUAL(D.icon_state, D.open_state(), "airlock draws its own open sprite")
 	TEST_ASSERT(stride(H, NORTH), "the player steps into the doorway")
 	TEST_ASSERT(stride(H, NORTH), "and through it")
 	TEST_ASSERT_EQUAL(H.loc, tile(2, 3), "the player is on the far side")
+
+/// A shutter changes collision before its motor stops. The flick should
+/// already have the correct sprite to reveal, without draining other draws.
+/datum/unit_test/gameplay/shutter_swing_state
+
+/datum/unit_test/gameplay/shutter_swing_state/play()
+	var/obj/machinery/door/blast/shutters/D = allocate(/obj/machinery/door/blast/shutters, tile(2, 2))
+	D.force_open()
+	TEST_ASSERT(!D.density, "the opening shutter clears the passage")
+	TEST_ASSERT_EQUAL(D.icon_state, D.icon_state_open, "the shutter is ready to settle open")
+	pass_time(2)
+	D.force_close()
+	TEST_ASSERT(D.density, "the closing shutter blocks the passage")
+	TEST_ASSERT_EQUAL(D.icon_state, D.icon_state_closed, "the shutter is ready to settle shut")
 
 /// The APC's breaker off: the area's door has no power and stays shut; the breaker on: it opens again.
 /datum/unit_test/gameplay/power_cut_stops_doors
@@ -58,6 +74,7 @@
 	TEST_ASSERT(!D.density, "the powered door opens when walked into: [power_door_state(D)]")
 	click(H, D, wait = 3)
 	TEST_ASSERT(D.density, "a click shuts it again")
+	TEST_ASSERT_EQUAL(D.icon_state, "door_closed", "the shut airlock restores its closed sprite")
 	// The player opens the APC's lock with their ID and throws the breaker.
 	if(lock_locked(apc, null))
 		click(H, hud_slot(H, SLOT_ID_ID)) // an empty hand on the ID slot takes the card out
