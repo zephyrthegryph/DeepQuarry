@@ -25,6 +25,7 @@ import { useEffect, useRef } from 'react';
 import { useBackend } from 'tgui/backend';
 import type { BooleanLike } from 'tgui-core/react';
 import { HtmlRenderer } from './common/HtmlRenderer';
+import { parseTooltipCursor } from './common/tooltipCursor';
 import type { TooltipActions } from './generated/Tooltip';
 
 const TOOLTIP_RESET_CSS = `
@@ -128,17 +129,6 @@ const readMapMetrics = (): Promise<any[]> => {
   return pending;
 };
 
-const parseSemiParams = (s: string): Record<string, string> => {
-  const out: Record<string, string> = {};
-  for (const part of s.split(';')) {
-    if (!part) continue;
-    const eq = part.indexOf('=');
-    if (eq < 0) continue;
-    out[part.slice(0, eq)] = part.slice(eq + 1);
-  }
-  return out;
-};
-
 export const Tooltip = () => {
   const { act, data } = useBackend<Data, TooltipActions>();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -189,24 +179,13 @@ export const Tooltip = () => {
         let topOffset = (mapPxH - renderedH) / 2;
 
         // Parse cursor params: "icon-x=NN;icon-y=NN;screen-loc=X:px,Y:py"
-        const params = parseSemiParams(data.cursor_params);
-        const iconX = parseInt(params['icon-x'] ?? '0', 10);
-        const iconY = parseInt(params['icon-y'] ?? '0', 10);
-        const screenLocRaw = params['screen-loc'] ?? '';
-        if (!iconX || !iconY || !screenLocRaw) {
+        const cursor = parseTooltipCursor(data.cursor_params);
+        if (!cursor) {
+          Byond.winset(winId, { 'is-visible': false });
           return;
         }
-        const [leftRaw, topRaw] = screenLocRaw.split(',');
-        if (!leftRaw || !topRaw) {
-          return;
-        }
-
-        const [leftTileStr, enteredXStr] = leftRaw.split(':');
-        const [topTileStr, enteredYStr] = topRaw.split(':');
-        let left = parseInt(leftTileStr ?? '0', 10);
-        let top = parseInt(topTileStr ?? '0', 10);
-        const enteredX = parseInt(enteredXStr ?? '0', 10);
-        const enteredY = parseInt(enteredYStr ?? '0', 10);
+        const { iconX, iconY, enteredX, enteredY } = cursor;
+        let { left, top } = cursor;
 
         // The atom's own screen_loc may carry pixel offsets like "WEST+0:6".
         const oScreenLoc = data.screen_loc.split(',');

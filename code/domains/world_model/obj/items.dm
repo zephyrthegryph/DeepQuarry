@@ -855,10 +855,10 @@ DECLARE_SHARED_CACHE(worn_addblend_icons, GLOBAL_PROC_REF(build_worn_addblend_ic
 		user?.client?.note_hover(src)
 		if(QDELETED(src))
 			return
-		if(((src in user) || isstorage(loc)))
-			after(src, ITEM_TOOLTIP_DELAY, PROC_REF(openTip), key = "tip_timer", with = list(A.native?["location"], A.native?["control"], A.params, user, tooltip_of(user)?.epoch))
+		if(isturf(loc) || (src in user) || isstorage(loc))
+			after(src, ITEM_TOOLTIP_DELAY, PROC_REF(openTip), key = "tip_timer_[REF(user)]", with = list(A.native?["location"], A.native?["control"], A.params, user, tooltip_of(user)?.epoch))
 	else
-		cancel_after(src, "tip_timer")
+		cancel_after(src, "tip_timer_[REF(user)]")
 		closeToolTip(user, src)
 
 /obj/item/proc/openTip(location, control, params, user, epoch)

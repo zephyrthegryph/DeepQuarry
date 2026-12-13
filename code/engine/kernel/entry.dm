@@ -30,6 +30,14 @@
 	if(src && over)
 		input_submit(new /datum/input_event/drag(usr, src, over, list(src_location, over_location, src_control, over_control, params), TRUE))
 
+// The 516 login handshake enables pointer transitions only for client overrides.
+// Forward once through the default client proc to preserve the native atom arguments.
+/client/MouseEntered(atom/object, atom/location, control, params)
+	. = ..()
+
+/client/MouseExited(atom/object, atom/location, control, params)
+	. = ..()
+
 /atom/MouseEntered(location, control, params)
 	if(src)
 		input_submit(new /datum/input_event/click/hover(usr, src, location, control, params))
