@@ -134,7 +134,7 @@ window "outputwindow"
 		anchor1 = 0,0
 		anchor2 = 100,100
 		saved-params = "splitter"
-		left = "output_legacy"
+		left = "output_browser"
 		is-vert = false
 
 window "output_legacy"

@@ -1031,25 +1031,26 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		to_chat(src, span_filter_notice("You are now facing [dir2text(STATE_GET(src, mob_misc, facing_dir))]."))
 
 /mob/proc/set_face_dir(newdir)
-	if(newdir == STATE_GET(src, mob_misc, facing_dir))
+	var/locked = STATE_GET(src, mob_misc, facing_dir)
+	if(locked && (!newdir || newdir == locked))
 		STATE_SET(src, mob_misc, facing_dir, null)
-	else if(newdir)
-		set_dir(newdir)
-		STATE_SET(src, mob_misc, facing_dir, newdir)
-	else if(STATE_GET(src, mob_misc, facing_dir))
-		STATE_SET(src, mob_misc, facing_dir, null)
-	else
-		set_dir(dir)
-		STATE_SET(src, mob_misc, facing_dir, dir)
+		return
+	if(!newdir)
+		newdir = dir
+	// set_dir consults the current lock, so replace it before turning.
+	STATE_SET(src, mob_misc, facing_dir, newdir)
+	set_dir(newdir)
 
 /mob/set_dir()
-	if(STATE_GET(src, mob_misc, facing_dir))
+	var/locked = STATE_GET(src, mob_misc, facing_dir)
+	if(locked)
 		if(!canface() || lying || src?.buckled_to() || restrained())
 			STATE_SET(src, mob_misc, facing_dir, null)
-		else if(dir != STATE_GET(src, mob_misc, facing_dir))
-			return ..(STATE_GET(src, mob_misc, facing_dir))
-	else
-		return ..()
+		else
+			if(dir != locked)
+				return ..(locked)
+			return
+	return ..()
 
 /mob/verb/northfaceperm()
 	set hidden = 1
