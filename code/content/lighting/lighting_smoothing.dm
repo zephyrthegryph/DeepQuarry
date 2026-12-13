@@ -127,6 +127,24 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 			continue
 		GLOB.lighting_smooth_dirty[T] = TRUE
 
+/// ChangeTurf keeps the cell reference but clears its underlays. The
+/// corner layer only sends changed colours, so an equally lit floor
+/// needs its current gradient put back even if the sample stays equal.
+/proc/lighting_smooth_replaced(turf/T, resample)
+	var/mutable_appearance/current = GLOB.lighting_smooth_underlays[T]
+	var/dynamic = T.has_dynamic_lighting()
+	if(!dynamic)
+		T.client_glow_white()
+	if(current)
+		if(IS_OPAQUE_TURF(T) || !dynamic)
+			// Keep the corner layer's last applied colour until its
+			// sample retires it. This cell may be repaired this tick.
+			T.underlays -= current
+		else if(!(current in T.underlays))
+			T.underlays += current
+	if(resample || current)
+		GLOB.lighting_smooth_dirty[T] = TRUE
+
 /// `T` changed what it blocks (a wall built, a door opened or closed): it is sampled again, and the nine tiles around it are drawn again when that changes its sample.
 /proc/lighting_smooth_dirty_turf(turf/T)
 	GLOB.lighting_smooth_dirty[T] = TRUE

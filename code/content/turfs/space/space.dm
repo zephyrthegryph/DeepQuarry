@@ -77,6 +77,11 @@
 		var/transit_state = ((direction & WEST ? world.maxx - src.x : src.x) + y_shift)%15
 		appearance = sky.speedspace_cache["EW_[transit_state]"]
 
+	// Replacing the entire appearance drops the per-turf white mask
+	// inside dynamic areas, both entering transit and returning to dust.
+	if(SSlighting.is_initialized())
+		client_glow_white()
+
 	for(var/atom/movable/AM in turf_contents_of_type(src, /atom/movable))
 		if (!atom_rules_of(AM).simulated)
 			continue

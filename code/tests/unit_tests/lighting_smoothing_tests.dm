@@ -458,3 +458,39 @@
 				found = TRUE
 		TEST_ASSERT(found, "the floor of icon_state \"[state]\" shows the gradient state among its underlays")
 	TEST_ASSERT(states_checked > 3, "the lit floor was checked against the lighting icon's own state names ([states_checked])")
+
+/// A cell keeps its identity when a staff delete or breach replaces it.
+/// Its lighting must agree with the current turf, including unchanged RGB.
+/datum/unit_test/lighting_smoothing_replacement
+
+/datum/unit_test/lighting_smoothing_replacement/Run()
+	client_glow_counters_restore()
+	smoothing_keep_screens(src)
+	var/turf/T = run_loc_floor_bottom_left
+	var/original = T.type
+	defer_cleanup(T, TYPE_PROC_REF(/turf, ChangeTurf), original)
+	allocate(/obj/machinery/light, get_step(T, EAST))
+	smoothing_drain()
+	var/mutable_appearance/current = GLOB.lighting_smooth_underlays[T]
+	TEST_ASSERT(current && (current in T.underlays), "the floor starts lit")
+	T = T.ChangeTurf(original)
+	TEST_ASSERT(current in T.underlays, "an equally lit successor keeps its gradient")
+	var/turf/space/S = T.ChangeTurf(world.turf)
+	TEST_ASSERT(istype(S), "staff delete leaves space on the test deck")
+	var/mutable_appearance/white = CACHED_FAST(client_glow_white_tiles, "[PLANE_LIGHTING]")
+	TEST_ASSERT(white in S.underlays, "a breach inside the dynamic room has a white mask")
+	TEST_ASSERT(!(current in S.underlays), "space drops the old gradient")
+	T = S.ChangeTurf(original)
+	TEST_ASSERT(current in T.underlays, "same-tick repair retains the previous sample")
+	S = T.ChangeTurf(world.turf)
+	S.toggle_transit(NORTH)
+	TEST_ASSERT(white in S.underlays, "transit keeps its white mask")
+	S.toggle_transit(0)
+	TEST_ASSERT(white in S.underlays, "returning to dust keeps its white mask")
+	smoothing_drain()
+	TEST_ASSERT(!smoothing_sample(S), "space has no dynamic corner sample")
+	TEST_ASSERT(!GLOB.lighting_smooth_underlays[S], "sampling retires the old gradient")
+	T = S.ChangeTurf(original)
+	smoothing_drain()
+	TEST_ASSERT(!(white in T.underlays), "the repaired floor is dynamic")
+	TEST_ASSERT(GLOB.lighting_smooth_underlays[T] in T.underlays, "the repaired floor receives its light again")

@@ -199,6 +199,9 @@ GLOBAL_VAR_INIT(turf_move_new_ms, 0)
 		if(!defer_explosion_appearance)
 			recalculate_directional_opacity()
 
+		// A floor and vacuum can have identical opacity but different
+		// corner samples. Reconcile the replacement's final appearance.
+		lighting_smooth_replaced(W, force_lighting_update || W.dynamic_lighting != old_dynamic_lighting)
 		if (!defer_explosion_appearance && dynamic_lighting != old_dynamic_lighting && !IS_DYNAMIC_LIGHTING(src))
 			set_luminosity(1) // outside dynamic lighting BYOND shows the turf whole
 
