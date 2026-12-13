@@ -327,6 +327,41 @@
 				log_test("Merchant resident leg [leg] verified helm [REF(console)] and two-way hatch crossing")
 			actor.forceMove(get_turf(console)) // the console flew with the shuttle; stay at it
 
+/// A disconnected pilot used to trigger automatic return even without a Dock input.
+/datum/unit_test/docking_end_to_end/merchant_helm_loss/run_flow()
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()["Merchant"]
+	if(!istype(F) || !F.grid_enabled())
+		return
+	var/obj/machinery/computer/shuttle_control/helm
+	for(var/obj/machinery/computer/shuttle_control/C in world)
+		if(C.shuttle_tag == F.name && (get_area(C) in F.shuttle_area) && (ACCESS_PILOT in C.req_one_access))
+			helm = C
+			break
+	TEST_ASSERT(helm, "Mapped Merchant needs a vestibule helm")
+	actor = make_actor(get_turf(helm))
+	var/obj/effect/shuttle_landmark/source = F.current_location()
+	var/failure = await_docked(F, source)
+	TEST_ASSERT(!failure, "Initial Merchant docking: [failure]")
+	declare_flight_air(F, F.next_location())
+	F.launch(helm, actor)
+	TEST_ASSERT_EQUAL(F.in_use, helm, "The onboard console holds the launch lock")
+	// A test actor has no client. Set up the same condition as disconnecting during departure.
+	rel_set(F, nameof(F.helm_pilot), actor)
+	F.manual_flight = TRUE
+	var/waited = 0
+	while(waited < DOCK_E2E_FLIGHT_LIMIT && F.moving_status != SHUTTLE_INTRANSIT)
+		wait_real(1 SECOND)
+		waited += 1 SECOND
+	TEST_ASSERT_EQUAL(F.moving_status, SHUTTLE_INTRANSIT, "Manual launch registered a native flight")
+	wait_real(4 SECONDS)
+	TEST_ASSERT(F.manual_flight && !F.helm_pilot, "Access loss releases the pilot without engaging guidance")
+	TEST_ASSERT_EQUAL(F.moving_status, SHUTTLE_INTRANSIT, "No automatic arrival or return after the two-second docking window")
+	TEST_ASSERT_EQUAL(F.in_use, helm, "The helm stays available for another authorized pilot")
+	TEST_ASSERT(F.helm_command(actor, "return"), "An explicit return still works")
+	failure = await_docked(F, source)
+	TEST_ASSERT(!failure, "Explicit return: [failure]")
+	check_docked(F, source.name)
+
 // ---- A passenger rides the arrivals shuttle to the station ----
 
 /datum/unit_test/docking_end_to_end/arrivals_passenger

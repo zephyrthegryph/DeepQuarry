@@ -125,15 +125,19 @@
 		duration *= 2
 	return FALSE
 
-/// A pilot must remain at an authorized console. On loss of control,
-/// resume the reserved route and await the native stop before docking.
+/// Manual flight persists independently of the pilot. Loss of access stops
+/// the hull at its current pose. Only an explicit docking command may guide it.
 /datum/shuttle/autodock/ferry/proc/helm_wait()
 	if(manual_flight)
 		var/obj/machinery/computer/shuttle_control/console = in_use
-		if(!helm_pilot || (istype(console) && console.helm_access(helm_pilot)))
-			return 1 SECOND
-		if(!engage_local_dock() && !engage_docking_assist())
-			log_world("[name] lost helm outside docking assist range")
+		if(helm_pilot)
+			var/reason = istype(console) ? console.helm_access_failure(helm_pilot) : "console missing"
+			if(reason)
+				var/flight = load_ext("rustydream", "flight")
+				call_ext(flight)("brake", src)
+				rel_clear(src, nameof(helm_pilot))
+				log_world("[name] holding position in manual flight: [reason]")
+		return 1 SECOND
 	if(COOLDOWN_RUNNING(src, assist_arrival))
 		return COOLDOWN_TIMELEFT(src, assist_arrival)
 	return 0

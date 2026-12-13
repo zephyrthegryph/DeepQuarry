@@ -160,7 +160,21 @@
 	return captured?["late_refusal"]
 
 /obj/machinery/computer/shuttle_control/proc/helm_access(mob/pilot)
-	return isliving(pilot) && pilot.client && !pilot.incapacitated() && operable() && Adjacent(pilot) && allowed(pilot)
+	return !helm_access_failure(pilot)
+
+/// Keep the admission check and the reason recorded on losing the helm identical.
+/obj/machinery/computer/shuttle_control/proc/helm_access_failure(mob/pilot)
+	if(!isliving(pilot) || !pilot.client)
+		return "pilot absent or disconnected"
+	if(pilot.incapacitated())
+		return "pilot incapacitated"
+	if(!operable())
+		return "console inoperable"
+	if(!Adjacent(pilot))
+		return "pilot left the console"
+	if(!allowed(pilot))
+		return "pilot lost access"
+	return null
 
 /obj/machinery/computer/shuttle_control/proc/helm_refusal(datum/act/op/A)
 	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()[shuttle_tag]
@@ -217,6 +231,12 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control)
 
 /obj/machinery/computer/shuttle_control/ui_title(mob/user)
 	return "[shuttle_tag] Shuttle Control"
+
+/// Flight state advances in Rust without a DM write or an input event.
+/obj/machinery/computer/shuttle_control/ui_opening(mob/user, datum/tgui/ui)
+	..()
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()[shuttle_tag]
+	ui.set_autoupdate(TRUE, fast = istype(F) && F.grid_enabled() && (get_area(src) in F.shuttle_area))
 
 // We delegate populating data to another proc to make it easier for overriding types to add their data.
 /obj/machinery/computer/shuttle_control/ui_data(datum/act/eval/A)

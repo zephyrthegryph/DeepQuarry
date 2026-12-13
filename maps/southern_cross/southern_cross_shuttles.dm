@@ -155,6 +155,12 @@
 		return ..()
 	// A projection will not crush anything at the berth. Never create landing effects in the cabin.
 
+/// Undocking into free flight is local. A transfer still plays its arrival sound.
+/datum/shuttle/autodock/ferry/merchant/make_sounds(sound_type)
+	if(manual_flight && grid_enabled() && sound_type == HYPERSPACE_WARMUP)
+		return
+	return ..()
+
 /// Depart west, cross the deck boundary and enter the second west lane under one reservation.
 /datum/shuttle/autodock/ferry/merchant/short_jump_transfer(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
 	var/resident = world.params[MERCHANT_GRID_PARAMETER] == "1"
@@ -231,7 +237,6 @@
 		shore_power(start_location)
 		set_moving_status(SHUTTLE_WARMUP)
 		cancel_launch(null)
-		make_sounds(HYPERSPACE_END)
 		log_world("[name] redocked at [start_location] after manual flight")
 		return
 	var/aligned = !QDELETED(destination) && call_ext(flight)("aligned", src, get_turf(destination), NORTH)
