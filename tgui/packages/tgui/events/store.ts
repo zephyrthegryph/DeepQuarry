@@ -33,6 +33,7 @@ export const backendStateAtom = atom((get) => ({
 export const store = createStore();
 
 export function resetStore() {
+  store.set(chunkingAtom, {});
   store.set(gameDataAtom, {});
   store.set(gameStaticDataAtom, {});
   store.set(sharedAtom, {});

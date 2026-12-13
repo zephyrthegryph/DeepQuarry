@@ -6,6 +6,7 @@ import {
   acknowledgePayloadChunk,
   oversizePayloadResponse,
 } from './handlers/chunking';
+import { openShell, reserveShell } from './handlers/navigation';
 import { ping } from './handlers/ping';
 import { suspend } from './handlers/suspense';
 import { update } from './handlers/update';
@@ -18,6 +19,9 @@ const listeners = {
   // Assets
   'asset/mappings': handleLoadAssets,
   'asset/stylesheet': loadStyleSheet,
+  // Connection-local lobby operations
+  'session/standby': reserveShell,
+  'session/open': openShell,
   // Standard window events
   ping,
   suspend,

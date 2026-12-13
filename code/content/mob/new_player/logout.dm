@@ -22,4 +22,9 @@
 		rel_clear(src, nameof(lobby_window))
 	var/client/exiting_client = persistent_client.client()
 	if(exiting_client)
+		// Retire even a locally opened loading frame whose request never
+		// reached the old actor. An acquired UI follows normal owner cleanup.
+		for(var/index in list(TGUI_LOBBY_PREFERENCES, TGUI_LOBBY_JOBS))
+			var/datum/tgui_window/shell = exiting_client.tgui_window_of(TGUI_WINDOW_ID(index))
+			shell?.decline_lobby_shell(FALSE)
 		winset(exiting_client, SKIN_LOBBY_BROWSER, "is-disabled=true;is-visible=false")

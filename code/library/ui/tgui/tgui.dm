@@ -127,7 +127,7 @@
 		return FALSE
 	if(!window())
 		// A docked interface opens in the right-hand column's page (column_part.dm), anything else in a pooled native window.
-		rel_set(src, nameof(window), dock_window() || SStgui.request_pooled_window(user))
+		rel_set(src, nameof(window), dock_window() || SStgui.request_pooled_window(user, interface))
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	startup_profile["pool_acquired_ms"] = rustg_time_milliseconds(startup_timer)
 	#endif
@@ -137,7 +137,7 @@
 	tgui_count_open(interface)
 	window().acquire_lock(src)
 	dock_on_open()
-	if(!window().is_ready() && !preinitialized)
+	if(!window().is_ready() && !preinitialized && !(window().prewarmed && window().status == TGUI_WINDOW_LOADING))
 		window().initialize(
 			strict_mode = TRUE,
 			fancy = TRUE,
@@ -771,7 +771,7 @@
 
 /// Wrapper for behavior to potentially wait until the next tick if the server is overloaded
 /datum/tgui/proc/on_act_message(act_type, payload, state)
-	if(QDELETED(src) || QDELETED(src_object()))
+	if(closing || QDELETED(src) || QDELETED(src_object()) || (window() && window().locked_by() != src))
 		return
 	if(src_object().tgui_act(act_type, payload, src, state))
 		SStgui.update_uis(src_object(), src)

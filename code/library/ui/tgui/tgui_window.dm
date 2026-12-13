@@ -17,6 +17,10 @@
 	var/generation = 0 as num
 	/// Number only delivered snapshots within this acquisition, after duplicate suppression.
 	var/tmp/snapshot_revision = 0 as num
+	/// This document's recent command numbers. A chunked request can finish
+	/// after a smaller request, so accept reordered arrivals once.
+	var/tmp/latest_command = 0 as num
+	var/tmp/command_bits = 0 as num
 	/// Status uses independent whole replacements, never a base for UI deltas.
 	var/tmp/station_revision = 0 as num
 	/// Immutable shell/manifest/chunk publication loaded by this browser window.
@@ -124,6 +128,8 @@
 	src.initial_inline_js = inline_js
 	src.initial_inline_css = inline_css
 	status = TGUI_WINDOW_LOADING
+	latest_command = 0
+	command_bits = 0
 	fatally_errored = FALSE
 	last_sent = null // a fresh page holds nothing
 	// A fresh page gets a fresh document token; see on_message().
@@ -326,6 +332,8 @@
 		log_tgui(client(), "TGUI transition: stage=server-acquire generation=[generation + 1] previous_visible=[visible] status=[status] native_shell=[native_shell].", window = src)
 	#endif
 	generation++
+	latest_command = 0
+	command_bits = 0
 	snapshot_revision = 0
 	station_revision = 0
 	last_sent = null // the next UI's page starts over
@@ -342,6 +350,7 @@
 	// Clean up assets sent by tgui datum which requested the lock
 	if(locked)
 		sent_assets = null
+		oversized_payloads = null
 	locked = FALSE
 	rel_clear(src, nameof(locked_by))
 
@@ -393,6 +402,7 @@
 		visible = FALSE
 		status = TGUI_WINDOW_READY
 		send_message("suspend", list("generation" = generation))
+		offer_lobby_shell()
 		return
 	#ifdef TGUI_DEBUGGING
 	log_tgui_lifecycle(client(), "[id]/close")
@@ -534,19 +544,64 @@
 		? "[id]:replaceHtml" \
 		: "[id].browser:replaceHtml")
 
+/// Offer one future shell generation. No character, jobs or permission data
+/// crosses this boundary. The pool reclaims both slots when the actor changes.
+/datum/tgui_window/proc/offer_lobby_shell()
+	var/mob/owner = client()?.mob
+	if(!isnewplayer(owner) || locked || !pooled || (pool_index != TGUI_LOBBY_PREFERENCES && pool_index != TGUI_LOBBY_JOBS))
+		return
+	send_message("session/standby", list(
+		"generation" = generation + 1,
+		"layout" = owner.read_preference(/datum/preference/choiced/tgui_layout),
+		"scale" = owner.read_preference(/datum/preference/toggle/ui_scale),
+	))
+
+/// Retire a pending lobby frame when an action refused to bind an interface.
+/// A delayed close can only target this reservation, never the next acquisition.
+/datum/tgui_window/proc/decline_lobby_shell(reoffer = TRUE as num)
+	if(locked || !pooled || status == TGUI_WINDOW_CLOSED)
+		return
+	generation++
+	send_message("suspend", list("generation" = generation))
+	if(reoffer)
+		offer_lobby_shell()
+
 /** Verify an idle pooled native shell (prewarmed, or released by its UI) is not visible on the client. */
 /datum/tgui_window/proc/audit_prewarmed_hidden()
-	if(!client() || locked || !pooled || !native_shell)
+	if(!client() || locked || !pooled || !native_shell || (isnewplayer(client().mob) && (pool_index == TGUI_LOBBY_PREFERENCES || pool_index == TGUI_LOBBY_JOBS)))
 		return
 	dx_winget(src, client(), id, "is-visible", PROC_REF(prewarmed_visibility_read))
 
 /// dx_winget() callback for audit_prewarmed_hidden(): re-checks, then hides a shown shell.
 /datum/tgui_window/proc/prewarmed_visibility_read(is_visible)
-	if(!client() || locked || !pooled || !native_shell)
+	if(!client() || locked || !pooled || !native_shell || (isnewplayer(client().mob) && (pool_index == TGUI_LOBBY_PREFERENCES || pool_index == TGUI_LOBBY_JOBS)))
 		return
 	if(is_visible == "true")
 		log_tgui(client(), "Idle pooled shell was visible (prewarmed [prewarmed], status [status]); forcing it hidden.", window = src)
 		winshow(client(), id, FALSE)
+
+/// Generation checks prevent delayed browser messages from crossing acquisitions.
+/// The bitset permits bounded reordering when a large action finishes chunking.
+/// No authorization depends on the sequence. Gameplay still checks the actor.
+/datum/tgui_window/proc/accept_command(list/payload)
+	if(!islist(payload) || payload["__window_generation"] != generation)
+		return FALSE
+	var/sequence = payload["__window_request"]
+	if(!isnum(sequence) || sequence < 1 || sequence > 16777215 || round(sequence) != sequence)
+		return FALSE
+	var/ahead = sequence - latest_command
+	if(ahead > 0)
+		command_bits = ahead >= 24 ? 0 : ((command_bits << ahead) & 0xffffff)
+		latest_command = sequence
+	else if(ahead <= -24)
+		return FALSE
+	var/mask = 1 << (latest_command - sequence)
+	if(command_bits & mask)
+		return FALSE
+	command_bits |= mask
+	payload -= "__window_generation"
+	payload -= "__window_request"
+	return TRUE
 
 /// Window is fully visible and we can make fragile calls
 ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_visible)
@@ -616,6 +671,11 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 			))
 	if(type == "ready" && prewarmed && !locked)
 		audit_prewarmed_hidden()
+	// A command sent to a reusable native control must name its acquisition.
+	// Dedicated controls and column children have distinct document ids.
+	if(native_shell && type && copytext(type, 1, 5) == "act/" && (!locked || !accept_command(payload)))
+		log_tgui_lifecycle(client(), "Ignored stale or duplicate action in [id] generation [generation].", window = src)
+		return
 	// Pass message to UI that requested the lock
 	if(locked && locked_by())
 		var/prevent_default = locked_by().on_message(type, payload, href_list)

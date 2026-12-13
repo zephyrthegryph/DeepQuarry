@@ -3,6 +3,11 @@
 /// Maximum number of open windows
 #define TGUI_WINDOW_HARD_LIMIT 9
 
+/// Two pooled shells double as independent lobby surfaces while the owner is a new player.
+/// Their ids are also the addresses used by Rust's connection-local navigation relay.
+#define TGUI_LOBBY_PREFERENCES 1
+#define TGUI_LOBBY_JOBS 2
+
 /// Maximum ping timeout allowed to detect zombie windows
 #define TGUI_PING_TIMEOUT (4 SECONDS)
 /// A column window's page may be loading its bundle on a cold start: it gets longer before it counts as unanswered.

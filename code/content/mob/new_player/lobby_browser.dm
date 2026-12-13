@@ -14,6 +14,12 @@
 		)
 	)
 
+	// Re-entry can reuse idle pages from the previous body. The original
+	// client prewarm runs only on login, so offer those existing slots again.
+	for(var/index in list(TGUI_LOBBY_PREFERENCES, TGUI_LOBBY_JOBS))
+		var/datum/tgui_window/shell = client.tgui_window_of(TGUI_WINDOW_ID(index))
+		if(shell?.is_ready())
+			shell.offer_lobby_shell()
 	tgui_interact(src)
 
 /// Renders in the lobby browser element (initialized when the lobby opens).
@@ -63,11 +69,15 @@
 
 /mob/new_player/proc/ui_act_character_setup(datum/act/op/A)
 	client.prefs.ShowChoices(src)
+	var/datum/tgui_window/shell = client?.tgui_window_of(TGUI_WINDOW_ID(TGUI_LOBBY_PREFERENCES))
+	shell?.decline_lobby_shell()
 	return TRUE
 
 /// The Game Options window (the character setup window no longer carries a button for it).
 /mob/new_player/proc/ui_act_game_options(datum/act/op/A)
 	client?.game_options()
+	var/datum/tgui_window/shell = client?.tgui_window_of(TGUI_WINDOW_ID(TGUI_LOBBY_PREFERENCES))
+	shell?.decline_lobby_shell()
 	return TRUE
 
 /mob/new_player/proc/ui_act_wiki(datum/act/op/A)
@@ -89,20 +99,26 @@
 
 /mob/new_player/proc/ui_act_late_join(datum/act/op/A)
 	var/mob/user = A.actor
+	var/datum/tgui_window/shell = client?.tgui_window_of(TGUI_WINDOW_ID(TGUI_LOBBY_JOBS))
 	if(client?.login_hold_refuses())
+		shell?.decline_lobby_shell()
 		return TRUE
 	if(!SSticker || ticker_current_state() != GAME_STATE_PLAYING)
 		to_chat(user, span_red("The round is either not ready, or has already finished..."))
+		shell?.decline_lobby_shell()
 		return TRUE
 
 	var/time_till_respawn = time_till_respawn()
 	if(time_till_respawn == RESPAWN_NEVER) // Special case, never allowed to respawn
 		to_chat(user, span_warning("Respawning is not allowed!"))
+		shell?.decline_lobby_shell()
 		return TRUE
 	else if(time_till_respawn) // Nonzero time to respawn
 		to_chat(user, span_warning("You can't respawn yet! You need to wait another [round(time_till_respawn/10/60, 0.1)] minutes."))
+		shell?.decline_lobby_shell()
 		return TRUE
 	LateChoices()
+	shell?.decline_lobby_shell()
 	return TRUE
 
 /mob/new_player/proc/ui_act_observe(datum/act/op/A)

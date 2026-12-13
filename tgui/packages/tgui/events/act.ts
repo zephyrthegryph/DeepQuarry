@@ -1,6 +1,11 @@
 import { logger } from '../logging';
 import { profileAction } from '../profiling/hooks';
 import { sendByondMessage } from './sendMessage';
+import { configAtom, store, suspendedAtom, suspendingAtom } from './store';
+
+// Per browser document. The transport also carries the acquisition number so
+// a late chunk or duplicated command cannot be applied to the next occupant.
+let sequence = 0;
 
 /**
  * Sends an action to `ui_act` on `src_object` that this tgui window
@@ -18,6 +23,17 @@ export function sendAct(
     return;
   }
 
+  const config = store.get(configAtom);
+  const shell = config?.window;
+  if (shell?.native_shell && shell.generation !== undefined) {
+    if (config.opening || store.get(suspendedAtom) || store.get(suspendingAtom))
+      return;
+    payload = {
+      ...payload,
+      __window_generation: shell.generation,
+      __window_request: ++sequence,
+    };
+  }
   const stringifiedPayload = JSON.stringify(payload);
   if (process.env.NODE_ENV === 'development') {
     profileAction(action, stringifiedPayload.length);

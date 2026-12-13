@@ -15,10 +15,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useBackend } from 'tgui/backend';
+import { ActionContext, useBackend, useWindowMessages } from 'tgui/backend';
 import { type EmbeddedBackend, EmbeddedContext } from 'tgui/embedded';
 import { sendAct } from 'tgui/events/act';
-import { gameDataAtom, store } from 'tgui/events/store';
+import { configAtom, gameDataAtom, store } from 'tgui/events/store';
 import { Window } from 'tgui/layouts';
 import { Box, Button, Section, Stack, Tabs } from 'tgui-core/components';
 import { createLogger } from '../../../logging';
@@ -269,10 +269,14 @@ export const reconcileDraft = (
   return result;
 };
 
+// Survives editor remounts inside the document. A delayed result for a
+// previous visit to this character must not resolve a new edit.
+let editId = 0;
+
 export const CharacterSetup = () => {
   const backend = useContext(EmbeddedContext);
   const { data } = useBackend<CharacterSetupData>();
-  const owner = data.catalog_cache_key ?? 'legacy';
+  const owner = data.catalog_cache_key ?? '';
   return (
     <CharacterEditor
       key={JSON.stringify([backend?.id, owner])}
@@ -319,32 +323,56 @@ const CharacterEditor = ({
     [backend],
   );
   const [draft, setDraft] = useState<Record<string, unknown>>({});
-  const controls = useMemo<EmbeddedBackend | null>(
+  const edits = useRef(new Map<string, number>());
+  const [declined, setDeclined] = useState<string>();
+  const controls = useMemo<typeof sendAct>(
     () =>
-      backend && {
-        ...backend,
-        send(type, payload) {
-          // Show scalar picks locally without changing the authoritative snapshot.
-          // Preserve existing autosave and server-side validation for every edit.
-          if (
-            type === 'act/update_preference' &&
-            typeof payload?.key === 'string' &&
-            ['string', 'number', 'boolean'].includes(typeof payload.value)
-          ) {
-            const key = payload.key;
-            const value = payload.value;
-            setDraft((prev) => ({ ...prev, [key]: value }));
-          }
-          backend.send(type, payload);
-        },
+      (action, payload = {}) => {
+        if (
+          action !== 'update_preference' ||
+          typeof payload.key !== 'string' ||
+          !['string', 'number', 'boolean'].includes(typeof payload.value)
+        ) {
+          act(action, payload);
+          return;
+        }
+        const key = payload.key;
+        const edit = ++editId;
+        edits.current.set(key, edit);
+        setDeclined(undefined);
+        setDraft((prev) => ({ ...prev, [key]: payload.value }));
+        act(action, owner ? { ...payload, owner, edit } : payload);
       },
-    [backend],
+    [act, owner],
   );
+  useWindowMessages((type, result) => {
+    if (
+      type !== 'preference/result' ||
+      !result ||
+      result.owner !== owner ||
+      result.generation !== source.get(configAtom).window?.generation ||
+      edits.current.get(result.key) !== result.edit
+    )
+      return;
+    edits.current.delete(result.key);
+    if (!result.accepted) {
+      setDeclined(result.key);
+      return;
+    }
+    // A successful choice may be canonicalized by DM or linked to a
+    // colour slot. A subsequent authoritative snapshot owns the value.
+    setDraft((prev) => {
+      if (!Object.hasOwn(prev, result.key)) return prev;
+      const next = { ...prev };
+      delete next[result.key];
+      return next;
+    });
+  });
   useEffect(() => {
     const confirmed = data.current_values;
-    if (!confirmed || !backend) return;
+    if (!confirmed) return;
     setDraft((prev) => reconcileDraft(prev, confirmed, data.color_links));
-  }, [backend, data.current_values, data.color_links]);
+  }, [data.current_values, data.color_links]);
   const pending = Object.keys(draft).length;
   const structureVersion = data.structure_version ?? 1;
   if (session.cachedStructureVersion !== structureVersion) {
@@ -427,7 +455,7 @@ const CharacterEditor = ({
     () =>
       source.sub(gameDataAtom, () => {
         const next = source.get(gameDataAtom) as CharacterSetupData;
-        if ((next.catalog_cache_key ?? 'legacy') === owner)
+        if ((next.catalog_cache_key ?? '') === owner)
           preview.takePreviewFrames(next);
       }),
     [source, preview, owner],
@@ -589,7 +617,7 @@ const CharacterEditor = ({
   });
 
   return (
-    <EmbeddedContext.Provider value={controls}>
+    <ActionContext.Provider value={controls}>
       <Window
         hideStatus
         width={1500}
@@ -620,11 +648,18 @@ const CharacterEditor = ({
                     {pending > 0 && (
                       <>
                         <Box color="label">
-                          {pending} {pending === 1 ? 'edit' : 'edits'} awaiting
-                          confirmation
+                          {declined && Object.hasOwn(draft, declined)
+                            ? 'Edit declined. Your draft is still shown.'
+                            : pending +
+                              (pending === 1 ? ' edit' : ' edits') +
+                              ' awaiting confirmation'}
                         </Box>
                         <Button
-                          onClick={() => setDraft({})}
+                          onClick={() => {
+                            edits.current.clear();
+                            setDraft({});
+                            setDeclined(undefined);
+                          }}
                           tooltip="Show the last values received. Sent edits may still apply."
                         >
                           Show server values
@@ -731,6 +766,6 @@ const CharacterEditor = ({
           />
         </Window.Content>
       </Window>
-    </EmbeddedContext.Provider>
+    </ActionContext.Provider>
   );
 };

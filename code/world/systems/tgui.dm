@@ -280,15 +280,25 @@ CAPABILITIES(/datum/system/tgui)
  * required user mob
  * return datum/tgui
  */
-/datum/system/tgui/proc/request_pooled_window(mob/user) as /datum/tgui_window
+/datum/system/tgui/proc/request_pooled_window(mob/user, requested_interface) as /datum/tgui_window
 	if(!user.client)
 		return null
 	var/alist/windows = user.client.session?.tgui_windows || alist()
 	var/window_id
 	var/datum/tgui_window/window
 	var/window_found = FALSE
-	// Find a usable window
+	// Keep a pending local lobby frame and its authoritative publication on
+	// the same channel. In play all nine slots are general purpose again.
+	var/in_lobby = isnewplayer(user)
+	var/reserved = 0
+	if(in_lobby)
+		if(requested_interface == "PreferencesMenu")
+			reserved = TGUI_LOBBY_PREFERENCES
+		else if(requested_interface == "LateChoices")
+			reserved = TGUI_LOBBY_JOBS
 	for(var/i in 1 to TGUI_WINDOW_HARD_LIMIT)
+		if(reserved ? i != reserved : (in_lobby && (i == TGUI_LOBBY_PREFERENCES || i == TGUI_LOBBY_JOBS)))
+			continue
 		window_id = TGUI_WINDOW_ID(i)
 		window = windows[window_id]
 		// As we are looping, create missing window datums
@@ -299,13 +309,14 @@ CAPABILITIES(/datum/system/tgui)
 			continue
 		// An idle shell from an older publication must not be reused with the new
 		// manifest. Mark it for a fresh browse() initialization on acquisition.
-		if(window.status == TGUI_WINDOW_READY && window.asset_generation() != get_current_asset_generation())
+		if(window.status != TGUI_WINDOW_CLOSED && window.asset_generation() != get_current_asset_generation())
 			window.status = TGUI_WINDOW_CLOSED
-		if(window.status == TGUI_WINDOW_READY)
+		if(window.status == TGUI_WINDOW_READY || (reserved && window.status == TGUI_WINDOW_LOADING))
 			if(!after_pending(src, "prewarm:[REF(user.client)]"))
 				after(src, 1 SECOND, PROC_REF(maintain_client_prewarm), key = "prewarm:[REF(user.client)]", with = list(user.client))
 			return window
 		if(window.status == TGUI_WINDOW_CLOSED)
+			window.prewarmed = FALSE
 			window.status = TGUI_WINDOW_LOADING
 			window_found = TRUE
 			break
@@ -340,6 +351,7 @@ CAPABILITIES(/datum/system/tgui)
 		fancy = TRUE,
 		assets = list(get_current_asset_generation().shell_assets()),
 	)
+	window.offer_lobby_shell()
 	var/flush_queue = window.send_asset(get_asset_datum(/datum/asset/simple/namespaced/fontawesome))
 	flush_queue |= window.send_asset(get_asset_datum(/datum/asset/simple/namespaced/tgfont))
 	flush_queue |= window.send_asset(get_asset_datum(/datum/asset/simple/namespaced/tgui_extra_fonts))

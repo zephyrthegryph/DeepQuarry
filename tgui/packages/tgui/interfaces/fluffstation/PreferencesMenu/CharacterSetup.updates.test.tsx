@@ -168,6 +168,48 @@ describe('the character setup across updates', () => {
   });
 });
 
+describe('native character setup', () => {
+  it('keeps a local choice while another tab is being delivered', async () => {
+    const data = {
+      open_category: 'appearance',
+      category_index: ['appearance', 'identity'],
+      catalog_cache_key: 'native-owner',
+      current_values: { animations_toggle: 0 },
+    };
+    const appearance = {
+      category: 'appearance',
+      groups: [
+        {
+          group: 'style',
+          items: [
+            {
+              type: 'widget',
+              key: 'animations_toggle',
+              widget: 'boolean',
+              props: {},
+            },
+            { type: 'editor', key: 'body_markings' },
+          ],
+        },
+      ],
+    };
+    store.set(gameDataAtom, { ...data, category_patch: { appearance } });
+    render(<Host />);
+    const toggle = () =>
+      screen.getByText('Animate').closest('[role=switch]') as HTMLElement;
+    fireEvent.click(toggle());
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText(/awaiting confirmation/)).toBeTruthy();
+    await deliver({
+      ...data,
+      category_patch: { identity: { category: 'identity', groups: [] } },
+    });
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    await deliver({ ...data, current_values: { animations_toggle: 1 } });
+    expect(screen.queryByText(/awaiting confirmation/)).toBeNull();
+  });
+});
+
 describe('embedded character setup', () => {
   it('shows picks while the server is stalled, retains conflicting edits and scopes previews by character', async () => {
     const backend = createEmbeddedBackend('preferences', (type, payload) =>
@@ -221,9 +263,27 @@ describe('embedded character setup', () => {
     expect(toggle().getAttribute('aria-checked')).toBe('true');
     expect(sent).toContainEqual([
       'act/update_preference',
-      { key: 'animations_toggle', value: true },
+      {
+        key: 'animations_toggle',
+        value: true,
+        owner: 'owner-a',
+        edit: expect.any(Number),
+      },
     ]);
     expect(screen.getByText(/awaiting confirmation/)).toBeTruthy();
+    const edit = sent.find(
+      ([action]) => action === 'act/update_preference',
+    )?.[1];
+    const reply = (owner: string) =>
+      rtlAct(async () => {
+        for (const receive of backend.listeners)
+          receive('preference/result', { ...edit, owner, accepted: false });
+      });
+    await reply('different-owner');
+    expect(screen.queryByText(/Edit declined/)).toBeNull();
+    await reply('owner-a');
+    expect(screen.getByText(/Edit declined/)).toBeTruthy();
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
     await rtlAct(async () => {
       deliver({});
     });

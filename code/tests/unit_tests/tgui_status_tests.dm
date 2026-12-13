@@ -415,3 +415,24 @@
 	window.reinitialize()
 	TEST_ASSERT_EQUAL(window.opens, 2, "a window that has a page is reopened by a refresh (Fix UI, the UI scale preference)")
 	qdel(window)
+
+/// A delayed button or a chunked command must never be delivered to the next
+/// UI in a reused native slot. Out-of-order completions are accepted once.
+/datum/unit_test/engine/tgui_native_commands
+/datum/unit_test/engine/tgui_native_commands/run_engine(list/made)
+	var/datum/tgui_window/window = new(null, TGUI_WINDOW_ID(TGUI_LOBBY_JOBS), TRUE)
+	TEST_ASSERT_EQUAL(window.pool_index, TGUI_LOBBY_JOBS, "The lobby reservation names the jobs channel")
+	window.generation = 3
+	var/list/command = list("__window_generation" = 3, "__window_request" = 6, "job" = "Doctor")
+	TEST_ASSERT(window.accept_command(command), "First command applies")
+	TEST_ASSERT_EQUAL(length(command), 1, "Transport metadata never enters op args")
+	TEST_ASSERT_EQUAL(command["job"], "Doctor", "The domain payload is unchanged")
+	TEST_ASSERT(!window.accept_command(list("__window_generation" = 3, "__window_request" = 6)), "No duplicate")
+	TEST_ASSERT(!window.accept_command(list("__window_generation" = 2, "__window_request" = 7)), "Prior generation refused")
+	TEST_ASSERT(!window.accept_command(list("__window_generation" = 3, "__window_request" = 7.5)), "Malformed rejected")
+	TEST_ASSERT(window.accept_command(list("__window_generation" = 3, "__window_request" = 7)), "Next command accepted")
+	TEST_ASSERT(window.accept_command(list("__window_generation" = 3, "__window_request" = 4)), "Earlier chunk finishes once")
+	TEST_ASSERT(!window.accept_command(list("__window_generation" = 3, "__window_request" = 4)), "Earlier duplicate refused")
+	TEST_ASSERT(window.accept_command(list("__window_generation" = 3, "__window_request" = 32)), "Skip over old batch")
+	TEST_ASSERT(!window.accept_command(list("__window_generation" = 3, "__window_request" = 6)), "Retired command refused")
+	qdel(window)

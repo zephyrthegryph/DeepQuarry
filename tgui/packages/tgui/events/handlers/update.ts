@@ -26,7 +26,6 @@ type PendingResume = {
   request: number;
   generation: number | undefined;
   interfaceName: string | undefined;
-  latestPayload: UpdatePayload;
 };
 let pendingResume: PendingResume | undefined;
 
@@ -127,62 +126,57 @@ export function update(payload: UpdatePayload): void {
   // with the previous interface's/default geometry before this payload lands,
   // which appears as a wrong-sized/positioned cold-open flash.
   store.set(installSnapshotAtom, payload);
-  if (wasSuspended) {
-    if (coalescingResume && pendingResume) {
-      pendingResume.latestPayload = payload;
-    } else {
-      const request = ++resumeRequest;
-      const resumeState: PendingResume = {
-        request,
-        generation,
-        interfaceName,
-        latestPayload: payload,
-      };
-      pendingResume = resumeState;
-      // Start storage and route I/O together. Window.tsx will await the already
-      // running geometry request once the route supplies its default dimensions.
-      prepareWindowGeometry(payload.config?.window?.key);
-      // Only the bundled frame is safe until the asset acknowledgement.
-      // Requesting the editor chunk now could cache a missing module.
-      const preparation = payload.config?.opening
-        ? undefined
-        : prepareRequestedInterface(interfaceName);
-      const finishResume = () => {
-        const currentConfig = store.get(configAtom);
-        if (
-          pendingResume !== resumeState ||
-          request !== resumeRequest ||
-          !store.get(suspendedAtom) ||
-          currentConfig.interface?.name !== interfaceName ||
-          currentConfig.window?.generation !== generation
-        ) {
-          return;
-        }
-        pendingResume = undefined;
-        if (profiling) {
-          profileStartup('interface_preparation_finished', interfaceName);
-        }
-        resume({ ...resumeState.latestPayload, config: currentConfig });
-        store.set(suspendedAtom, false);
-        if (profiling) profileTransition('backend-applied-and-unsuspended');
-      };
-      if (preparation) {
-        if (profiling) {
-          profileStartup('interface_preparation_started', interfaceName);
-        }
-        preparation.then(finishResume, (error) => {
-          logger.error(`failed to prepare interface ${interfaceName}`, error);
-          reportUiError({
-            kind: 'prepare',
-            name: interfaceName ?? 'unknown',
-            error,
-            outcome: 'continued',
-          });
-          finishResume();
-        });
-      } else {
-        finishResume();
+  if (beginningResume) {
+    const request = ++resumeRequest;
+    const resumeState: PendingResume = {
+      request,
+      generation,
+      interfaceName,
+    };
+    pendingResume = resumeState;
+    // Start storage and route I/O together. Window.tsx will await the already
+    // running geometry request once the route supplies its default dimensions.
+    prepareWindowGeometry(payload.config?.window?.key);
+    // Only the bundled frame is safe until the asset acknowledgement.
+    // Requesting the editor chunk now could cache a missing module.
+    const preparation = payload.config?.opening
+      ? undefined
+      : prepareRequestedInterface(interfaceName);
+    const finishResume = () => {
+      const currentConfig = store.get(configAtom);
+      if (
+        pendingResume !== resumeState ||
+        request !== resumeRequest ||
+        !store.get(suspendedAtom) ||
+        currentConfig.interface?.name !== interfaceName ||
+        currentConfig.window?.generation !== generation
+      ) {
+        return;
       }
+      pendingResume = undefined;
+      if (profiling) {
+        profileStartup('interface_preparation_finished', interfaceName);
+      }
+      resume({ config: currentConfig });
+      store.set(suspendedAtom, false);
+      if (profiling) profileTransition('backend-applied-and-unsuspended');
+    };
+    if (preparation) {
+      if (profiling) {
+        profileStartup('interface_preparation_started', interfaceName);
+      }
+      preparation.then(finishResume, (error) => {
+        logger.error(`failed to prepare interface ${interfaceName}`, error);
+        reportUiError({
+          kind: 'prepare',
+          name: interfaceName ?? 'unknown',
+          error,
+          outcome: 'continued',
+        });
+        finishResume();
+      });
+    } else {
+      finishResume();
     }
   }
   if (profiling) {
@@ -268,7 +262,7 @@ function payloadFieldBreakdown(
 const RESUME_REVEAL_FAILSAFE_MS = 2500;
 
 /** Resumes the tgui window if suspended */
-function resume(payload: UpdatePayload): void {
+export function resume(payload: Pick<UpdatePayload, 'config'>): void {
   // Show the payload
   logger.log('Resuming:', payload);
   // Signal renderer that we have resumed
@@ -280,7 +274,11 @@ function resume(payload: UpdatePayload): void {
   setTimeout(() => {
     perf.mark('resume/start');
     // Doublecheck if we are not re-suspended.
-    if (store.get(suspendedAtom)) {
+    if (
+      store.get(suspendedAtom) ||
+      store.get(suspendingAtom) ||
+      store.get(configAtom)?.window?.generation !== generation
+    ) {
       return;
     }
     if (hasRevealed(generation)) {

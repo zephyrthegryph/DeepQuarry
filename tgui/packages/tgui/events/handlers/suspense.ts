@@ -10,6 +10,7 @@ import {
   suspendedAtom,
   suspendingAtom,
 } from '../store';
+import { retireShell } from './navigation';
 import { cancelPendingResume } from './update';
 
 /// --------- Handlers ------------------------------------------------------///
@@ -18,6 +19,7 @@ let cancelRetry: (() => void) | undefined;
 
 /** Resets all state and refocuses byond window */
 export function suspend(payload?: { generation?: number } | null): void {
+  retireShell(payload?.generation);
   if (payload?.generation !== store.get(configAtom)?.window?.generation) return;
   cancelRetry?.();
   cancelPendingResume();

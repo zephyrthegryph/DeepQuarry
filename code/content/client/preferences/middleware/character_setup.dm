@@ -713,7 +713,7 @@ GLOBAL_LIST_INIT(group_order, list(
 CAPABILITIES(/datum/preference_middleware/character_setup)
 	op("select_category", ui_act("select_category", arg("category", schema_text(4096)), arg("force_catalogs", bool())), then(PROC_REF(ui_act_select_category)))
 	op("prefetch_categories", ui_act("prefetch_categories", arg("category", schema_text(4096))), then(PROC_REF(ui_act_prefetch_categories)))
-	op("update_preference", ui_act("update_preference", arg("key", schema_text(4096)), arg("value")), then(PROC_REF(ui_act_update_preference)))
+	op("update_preference", ui_act("update_preference", arg("key", schema_text(4096)), arg("value"), arg("edit", num(), optional = TRUE), arg("owner", schema_text(128), optional = TRUE)), then(PROC_REF(ui_act_update_preference)))
 	op("pick_color", ui_act("pick_color", arg("key", schema_text(4096))), asks(/datum/prompt/color/prefs/entry, fields = list("title" = "Color", "question" = "Pick a color", "default" = computed(PROC_REF(pick_color_default)), "preferences" = computed(PROC_REF(prefs_of_setup)), "pref_key" = computed(PROC_REF(pick_color_key))), step = "color", when_proc = PROC_REF(pick_color_writable)), then(PROC_REF(ui_act_pick_color)))
 	op("inspect_flavor", ui_act("inspect_flavor"), then(PROC_REF(ui_act_inspect_flavor)))
 	op("inspect_ooc_notes", ui_act("inspect_ooc_notes"), then(PROC_REF(ui_act_inspect_ooc_notes)))
@@ -786,20 +786,27 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 
 // Single-pref update from the auto-renderer.
 
-/datum/preference_middleware/character_setup/proc/ui_act_update_preference(datum/act/op/A, key_arg, value_arg)
+/datum/preference_middleware/character_setup/proc/ui_act_update_preference(datum/act/op/A, key_arg, value_arg, edit, owner)
 	var/mob/user = A.actor
 	var/key = key_arg
-	var/value = value_arg
 	var/datum/preference/pref = GLOB.preference_entries_by_key[key]
-	if(!pref)
-		return FALSE
-	// Hidden / managed / editor-owned prefs are not reachable from the raw wire —
-	// see /datum/preference/proc/is_client_writable.
-	if(!pref.is_client_writable(preferences()))
-		log_world("update_preference: [user?.ckey] attempted to write non-client-writable pref [key]")
-		return FALSE
-	preferences().update_preference(pref, value)
-	return TRUE
+	var/datum/preferences/prefs = preferences()
+	var/accepted = FALSE
+	// A queued edit must not follow a slot change. The token identifies the
+	// displayed character, never permission to modify it.
+	if(!isnull(owner) && owner != "[REF(prefs)]-[prefs.default_slot]")
+		log_tgui_lifecycle(user, "Ignored character edit for a superseded slot.")
+	else if(pref)
+		if(!pref.is_client_writable(prefs))
+			log_world("update_preference: [user?.ckey] attempted to write non-client-writable pref [key]")
+		else
+			accepted = !!prefs.update_preference(pref, value_arg)
+	if(edit && owner)
+		var/datum/tgui/ui = A.window_ui()
+		var/datum/tgui_window/shell = ui?.window()
+		if(shell && shell.locked_by() == ui && ui.user == user)
+			shell.send_message("preference/result", list("generation" = shell.generation, "owner" = owner, "edit" = edit, "key" = key, "accepted" = accepted))
+	return accepted
 
 // Color picker for /datum/preference/color subtypes' widgets. The React side has no
 // reliable native color input, so it asks BYOND to open tgui_color_picker; the

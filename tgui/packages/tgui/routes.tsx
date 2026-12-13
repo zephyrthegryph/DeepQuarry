@@ -443,11 +443,11 @@ export function RoutedComponent() {
   // Match the editor's fixed geometry from its first paint. This bundle owns
   // the frame until both the authorized snapshot and editor module arrive.
   const frame =
-    name === 'PreferencesMenu' && config.early_shell ? (
+    name === 'PreferencesMenu' ? (
       <Window
         hideStatus
-        width={1500}
-        height={900}
+        width={config.early_shell ? 1500 : 560}
+        height={config.early_shell ? 900 : 520}
         autoFit={false}
         scrollbars={false}
       >
