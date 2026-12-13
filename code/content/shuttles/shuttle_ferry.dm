@@ -7,6 +7,13 @@
 	var/tmp/obj/effect/shuttle_landmark/landmark_offsite	// the landmark (set the _tag var, New() resolves it)
 	var/landmark_offsite_tag as text|null	// the tag it starts as; resolved into landmark_offsite at init
 
+	/// Signed offset in tiles from a mapped berth. Set one axis on routes
+	/// with a clear corridor. An enclosed remote hangar uses the station
+	/// corridor in both directions, including departure from the station.
+	var/approach_x = 0 as num
+	var/approach_y = 0 as num
+	var/station_corridor = FALSE as num
+
 	/// An armed helm belongs to the pilot at the launch console, never to a remote viewer.
 	var/tmp/mob/helm_pilot
 	var/manual_flight = FALSE as num
@@ -68,7 +75,7 @@
 
 /// Only ferries with a native persistent frame can offer flight controls.
 /datum/shuttle/autodock/ferry/proc/grid_enabled()
-	return FALSE
+	return station_corridor && world.params[SHUTTLE_GRID_PARAMETER] == "1"
 
 /datum/shuttle/autodock/ferry/proc/release_helm()
 	rel_clear(src, nameof(helm_pilot))
@@ -114,6 +121,82 @@
 			return TRUE
 		duration *= 2
 	return FALSE
+
+/// A pilot must remain at an authorized console. On loss of control,
+/// resume the reserved route and await the native stop before docking.
+/datum/shuttle/autodock/ferry/proc/helm_wait()
+	if(manual_flight)
+		var/obj/machinery/computer/shuttle_control/console = in_use
+		if(istype(console) && console.helm_access(helm_pilot))
+			return 1 SECOND
+		if(!engage_docking_assist())
+			log_world("[name] lost helm outside docking assist range")
+	if(COOLDOWN_RUNNING(src, assist_arrival))
+		return COOLDOWN_TIMELEFT(src, assist_arrival)
+	return 0
+
+/// Scheduled short jumps reuse one hull. Only the visible station leg
+/// moves through a mapped corridor when the remote berth is enclosed.
+/datum/shuttle/autodock/ferry/short_jump_transfer(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
+	if((!approach_x && !approach_y) || world.params[SHUTTLE_GRID_PARAMETER] != "1")
+		return ..()
+	if(QDELETED(start_location) || QDELETED(destination) || current_location() != start_location || destination != next_location() || !destination.is_valid(src) || start_location.cannot_depart(src) || (!skip_docking_checks() && !check_undocked()))
+		abort_scheduled_approach()
+		return
+	var/flight = load_ext("rustydream", "flight")
+	var/turf/anchor = interior_origin()
+	var/list/hull = list()
+	var/list/sections = list()
+	for(var/area/A in shuttle_area)
+		for(var/turf/T in contents_of(A))
+			hull += T
+			if(T.icon && !istype(T, /turf/space))
+				sections += T
+	var/outbound = station_corridor && start_location == landmark_station()
+	var/sign = (outbound || destination == landmark_station()) ? 1 : -1
+	var/dx = sign * approach_x
+	var/dy = sign * approach_y
+	var/command = outbound ? "grid_leave" : "grid_depart"
+	if(!call_ext(flight)(command, src, anchor, hull, get_turf(destination), dx, dy, SHUTTLE_APPROACH_TIME, get_turf(start_location), sections))
+		abort_scheduled_approach()
+		return
+	COOLDOWN_RESET(src, assist_arrival)
+	if(manual_flight)
+		call_ext(flight)("brake", src)
+	if(station_corridor)
+		log_world("SHUTTLE_GRID: [src] [command] to [destination] via ([dx], [dy]) with [length(hull)] turfs and [length(sections)] exterior sections")
+	else
+		log_world("SHUTTLE_GRID: [src] approaching [destination] from [dy] tiles on Y with [length(hull)] turfs and [length(sections)] exterior sections")
+	after(src, manual_flight ? (1 SECOND) : SHUTTLE_APPROACH_TIME, PROC_REF(finish_scheduled_approach), with = list(start_location, destination), keeps_dead = TRUE)
+
+/datum/shuttle/autodock/ferry/proc/finish_scheduled_approach(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
+	if(moving_status != SHUTTLE_INTRANSIT)
+		return
+	var/valid = !QDELETED(start_location) && !QDELETED(destination) && current_location() == start_location && destination == next_location()
+	if(valid && grid_enabled())
+		var/remaining = helm_wait()
+		if(remaining)
+			after(src, remaining, PROC_REF(finish_scheduled_approach), with = list(start_location, destination), keeps_dead = TRUE)
+			return
+	release_helm()
+	var/committed = valid && (skip_docking_checks() || check_undocked()) && attempt_move(destination, FALSE, TRUE)
+	if(!committed)
+		var/flight = load_ext("rustydream", "flight")
+		if(!call_ext(flight)("grid_abort", src))
+			log_world("SHUTTLE_GRID: [src] could not restore [start_location], keeping cabin isolated")
+			after(src, 1 SECOND, PROC_REF(finish_scheduled_approach), with = list(start_location, destination), keeps_dead = TRUE)
+			return
+		abort_scheduled_approach()
+		return
+	set_moving_status(SHUTTLE_IDLE)
+	on_shuttle_arrival(start_location, destination)
+	make_sounds(HYPERSPACE_END)
+
+/datum/shuttle/autodock/ferry/proc/abort_scheduled_approach()
+	log_world("SHUTTLE_GRID: [src] approach refused, redocking at [current_location()]")
+	set_moving_status(SHUTTLE_WARMUP)
+	cancel_launch(null)
+	make_sounds(HYPERSPACE_END)
 
 CAPABILITIES(/datum/shuttle/autodock/ferry)
 	ref_one(nameof(helm_pilot))

@@ -110,8 +110,8 @@
 	var/waited = 0
 	var/resident = world.params[MERCHANT_GRID_PARAMETER] == "1"
 	var/verify_approach = (resident || world.params[MERCHANT_FLIGHT_PARAMETER] == "1") && S.name == "Merchant" && S.current_location() != destination
-	var/datum/shuttle/autodock/ferry/arrivals/arrivals = S
-	var/scheduled = istype(arrivals) && arrivals.approach_distance && world.params[SHUTTLE_GRID_PARAMETER] == "1" && S.current_location() != destination
+	var/datum/shuttle/autodock/ferry/ferry = S
+	var/scheduled = istype(ferry) && (ferry.approach_x || ferry.approach_y) && world.params[SHUTTLE_GRID_PARAMETER] == "1" && S.current_location() != destination
 	var/saw_motion = FALSE
 	while(waited < DOCK_E2E_FLIGHT_LIMIT)
 		wait_real(2 SECONDS)
@@ -122,9 +122,11 @@
 			if(pose && (!resident || S.moving_status == SHUTTLE_INTRANSIT))
 				if(S.moving_status != SHUTTLE_INTRANSIT || S.current_location() == destination || pose[10])
 					return "[S.name] hull blocked or transferred before arrival"
-				var/distance = scheduled ? abs(arrivals.approach_distance) : MERCHANT_APPROACH_DISTANCE
-				var/remaining = scheduled ? abs(text2num(pose[2]) + pose[5] - destination.y) : abs(text2num(pose[1]) + pose[4] - destination.x)
-				if(pose[scheduled ? 8 : 7] && remaining > 0 && remaining < distance)
+				var/horizontal = !scheduled || ferry.approach_x
+				var/obj/effect/shuttle_landmark/reference = scheduled && ferry.station_corridor ? ferry.landmark_station() : destination
+				var/distance = scheduled ? abs(horizontal ? ferry.approach_x : ferry.approach_y) : MERCHANT_APPROACH_DISTANCE
+				var/remaining = horizontal ? abs(text2num(pose[1]) + pose[4] - reference.x) : abs(text2num(pose[2]) + pose[5] - reference.y)
+				if(pose[horizontal ? 7 : 8] && remaining > 0 && remaining < distance && text2num(pose[3]) == reference.z)
 					saw_motion = TRUE
 				if(resident && !scheduled)
 					var/turf/hatch = get_step(S.interior_origin(), NORTH)

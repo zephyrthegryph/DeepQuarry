@@ -28,6 +28,8 @@
 
 /datum/shuttle/autodock/ferry/administration
 	name = "Administration"
+	station_corridor = TRUE
+	approach_y = -20 // Hull extends 13 tiles south of the landmark at y=35.
 	location = FERRY_LOCATION_OFFSITE
 	warmup_time = 0
 	shuttle_area = list(/area/shuttle/administration/centcom)
@@ -56,6 +58,8 @@
 
 /datum/shuttle/autodock/ferry/centcom
 	name = "Centcom"
+	station_corridor = TRUE
+	approach_x = 32 // East of Dock 3-A.
 	location = FERRY_LOCATION_OFFSITE
 	warmup_time = 0
 	shuttle_area = list(/area/shuttle/transport1/centcom)
@@ -200,16 +204,9 @@
 		return
 	var/flight = load_ext("rustydream", "flight")
 	if(grid_enabled() && !QDELETED(destination) && !QDELETED(start_location))
-		if(manual_flight)
-			var/obj/machinery/computer/shuttle_control/console = in_use
-			if(istype(console) && console.helm_access(helm_pilot))
-				after(src, 1 SECOND, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
-				return
-			// Lost the console, access or client. Resume the reserved approach without a pilot.
-			if(!engage_docking_assist())
-				log_world("Merchant lost helm outside docking assist range")
-		if(COOLDOWN_RUNNING(src, assist_arrival))
-			after(src, COOLDOWN_TIMELEFT(src, assist_arrival), PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+		var/remaining = helm_wait()
+		if(remaining)
+			after(src, remaining, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
 			return
 	release_helm()
 	var/aligned = !QDELETED(destination) && call_ext(flight)("aligned", src, get_turf(destination), NORTH)
@@ -276,7 +273,7 @@
 // Arrivals Shuttle
 /datum/shuttle/autodock/ferry/arrivals/southern_cross
 	name = "Arrivals"
-	approach_distance = -32 // The only clear long approach is along the channel south of Dock 2-C/D.
+	approach_y = -32 // The only clear long approach is along the channel south of Dock 2-C/D.
 	location = FERRY_LOCATION_OFFSITE
 	shuttle_area = list(/area/shuttle/arrival/pre_game)
 	landmark_offsite_tag = "arrivals_offsite"
