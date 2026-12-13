@@ -85,6 +85,7 @@ export const CheckboxInput = (props) => {
 
   return (
     <Window
+      fitPerOpen
       focusInput
       title={title}
       width={plan.cols > 1 ? plan.width : SINGLE_COLUMN_WIDTH}

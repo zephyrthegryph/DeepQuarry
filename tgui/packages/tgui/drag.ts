@@ -103,8 +103,12 @@ export function usableStoredGeometry(
 
 /** The player resized this window in this session (a resize drag), or a saved size says they did. */
 let userSized = false;
+// A prompt's position belongs to the interface, its size only to this invocation.
+let sizeGeneration: number | undefined;
 export function windowUserSized(): boolean {
-  return userSized || !!geometryCache.get(windowKey)?.sized;
+  return (
+    userSized || (sizeGeneration === undefined && !!geometryCache.get(windowKey)?.sized)
+  );
 }
 
 const geometryCache = new Map<string, StoredWindowGeometry | null>();
@@ -197,12 +201,13 @@ function flushWinsetNow(): void {
 }
 
 // Set the window key
-export function setWindowKey(key: string): void {
-  if (key !== windowKey) {
+export function setWindowKey(key: string, fitGeneration?: number): void {
+  if (key !== windowKey || fitGeneration !== sizeGeneration) {
     // A pooled window page serves one interface after another: that the player sized the last one says nothing of this one.
     userSized = false;
   }
   windowKey = key;
+  sizeGeneration = fitGeneration;
 }
 
 // Get window position
@@ -371,9 +376,11 @@ export async function recallWindowGeometry(
   }
   // options.pos is assumed to already be in display-pixels
   let pos = geometry?.pos || options.pos;
-  let size = geometry?.size || options.size;
+  const savedSize =
+    sizeGeneration === undefined || userSized ? geometry?.size : undefined;
+  let size = savedSize || options.size;
   // Convert size from css-pixels to display-pixels
-  if (!geometry?.size && options.scale && size) {
+  if (!savedSize && options.scale && size) {
     size = [size[0] * ratioNow(), size[1] * ratioNow()];
   }
 

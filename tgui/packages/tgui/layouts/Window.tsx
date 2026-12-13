@@ -104,6 +104,8 @@ type Props = Partial<{
    * whatever it is given (a camera or map view).
    */
   autoFit: boolean;
+  /** Refit each new prompt, even if the player resized a previous prompt of this interface. */
+  fitPerOpen: boolean;
   /**
    * A window whose content changes shape by tab or page names the one on show here. Each time it changes the window refits its
    * width as well as its height to the new content (and one the player sized is only raised to the content's minimum, never
@@ -263,6 +265,7 @@ function NativeWindow(props: Props) {
     hideStatus,
     focusInput,
     autoFit = true,
+    fitPerOpen,
     fitKey,
     minHeight,
     centerOverMap,
@@ -343,7 +346,10 @@ function NativeWindow(props: Props) {
           options.size = [width, height];
         }
         if (config.window?.key) {
-          setWindowKey(config.window.key);
+          setWindowKey(
+            config.window.key,
+            fitPerOpen ? config.window.generation ?? 0 : undefined,
+          );
         }
         // Apply size/position BEFORE revealing — awaited so the window never
         // paints at default geometry first and then resizes (cold-open flicker).
@@ -459,6 +465,7 @@ function NativeWindow(props: Props) {
     config.window?.generation,
     config.window?.key,
     config.window?.locked,
+    fitPerOpen,
     fitted,
     focusInput,
     height,

@@ -124,6 +124,7 @@ export const ColorPickerModal: React.FC<ColorPickerModalProps> = () => {
   }
   return (
     <Window
+      fitPerOpen
       height={message ? 460 : 420}
       title={title}
       width={600}
