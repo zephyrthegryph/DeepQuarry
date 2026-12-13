@@ -154,6 +154,7 @@ export function verbGroupsOf(
 /** A search result: what to show, where it lives, the command it runs. */
 export type Found = {
   label: string;
+  verb?: boolean;
   path: string;
   command: string;
   /** A panel result: Enter or a click opens this view instead of running a command. */
@@ -202,6 +203,7 @@ export function searchAll(
     if (!views.includes(place.view)) continue;
     found.push({
       label: verb[1],
+      verb: true,
       path: `${place.view} › ${place.group}`,
       command: verbCommand(verb[1]),
     });
@@ -247,6 +249,7 @@ export class StatStore {
   state = initialState();
   private listeners = new Set<() => void>();
   private host: Host;
+  private pickers = new Map<string, string>();
 
   constructor(host: Host) {
     this.host = host;
@@ -286,9 +289,16 @@ export class StatStore {
     this.setTab(dataTabOf(this.state.view, this.state.serverPage));
   }
 
+  runVerb(name: string) {
+    const id = this.pickers.get(name);
+    if (id) this.host.sendMessage('Admin-Picker', { id });
+    else run(verbCommand(name));
+  }
+
   /** Acts on a search result: opens a panel, or runs the command. */
   activate(found: Found) {
     if (found.opens) this.setView(found.opens.view, found.opens.page);
+    else if (found.verb) this.runVerb(found.label);
     else run(found.command);
   }
 
@@ -340,6 +350,7 @@ export class StatStore {
     const tabs = state.permanentTabs;
     switch (type) {
       case 'init_verbs':
+        this.pickers = new Map(Object.entries(payload.pickers || {}));
         // The server just cut panel_tabs: it needs the permanent tabs back.
         for (const tab of tabs) this.host.sendMessage('Send-Tabs', { tab });
         this.changed({
@@ -512,6 +523,7 @@ export class StatStore {
 
   /** The Debug tab's reset. */
   wipeVerbs() {
+    this.pickers.clear();
     this.changed({ verbs: [] });
     this.host.sendMessage('Update-Verbs');
   }

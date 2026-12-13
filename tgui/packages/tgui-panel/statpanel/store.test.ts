@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
   StatStore,
+  searchAll,
   searchVerbs,
   verbCommand,
   verbGroupsOf,
@@ -25,6 +26,21 @@ const verblist = [
 ];
 
 describe('stat panel store', () => {
+  it('opens DM pickers from pinned buttons and unpinned search results', () => {
+    const { store, sent } = setup();
+    store.receive('init_verbs', {
+      verblist: [['Admin', 'Spawn']],
+      searchable: [['Admin.Game', 'Jump to Area']],
+      pickers: { Spawn: 'spawn_atom', 'Jump to Area': 'Jump' },
+    });
+    store.runVerb('Spawn');
+    store.activate(searchAll(store.state, 'Jump to Area', [])[0]);
+    expect(sent.slice(-2)).toEqual([
+      ['Admin-Picker', { id: 'spawn_atom' }],
+      ['Admin-Picker', { id: 'Jump' }],
+    ]);
+  });
+
   it('derives pinned-then-sorted tabs from verbs', () => {
     const { store } = setup();
     store.receive('init_verbs', { verblist });

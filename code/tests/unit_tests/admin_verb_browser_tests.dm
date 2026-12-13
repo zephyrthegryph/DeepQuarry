@@ -74,6 +74,12 @@ ADMIN_VERB(avb_test_verb, R_SERVER, "FluffStation Browser Test Verb", "Unit test
 	TEST_ASSERT_NULL(SSadmin_verbs.browser_resolve("show_player_panel", R_EVERYTHING, flags), "a context-menu-only verb is not run from the browser")
 
 	var/datum/admin_verb/resolved = SSadmin_verbs.browser_resolve("avb_test_verb", R_SERVER, flags)
+	TEST_ASSERT(!resolved.button_picker(), "an ordinary verb cannot run through a picker request")
+	for(var/verb_type in list(/datum/admin_verb/Jump, /datum/admin_verb/spawn_atom, /datum/admin_verb/jumptocoord))
+		var/datum/admin_verb/picker = SSadmin_verbs.admin_verbs_by_type[verb_type]
+		TEST_ASSERT(picker.button_picker(), "[verb_type] has its own DM picker")
+		TEST_ASSERT_NULL(SSadmin_verbs.browser_resolve(picker.id, NONE, flags), "a picker still needs permission")
+		TEST_ASSERT_EQUAL(SSadmin_verbs.browser_resolve(picker.id, R_EVERYTHING, flags), picker, "the picker button resolves to its registered verb")
 	TEST_ASSERT_EQUAL(resolved, test_verb, "R_SERVER resolves the verb")
 	TEST_ASSERT_EQUAL(test_verb.calls, 0, "the verb has not run yet")
 	resolved.__avd_do_verb(null)

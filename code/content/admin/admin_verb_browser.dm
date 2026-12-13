@@ -4,8 +4,8 @@
 // plus the "Admin Verbs" button that opens this window. The window lists the rest by category, remembers the recently used ones, and
 // holds the server settings as one checkbox panel. Pins and the recent list are the admin's own player preferences.
 //
-// Running a verb from the window sends the same command the verb panel sends (the verb's name with dashes), so the verb's own arguments
-// prompt as they always did, and the verb's body checks the rights again (SSadmin_verbs.dynamic_invoke_verb). A setting checkbox calls the
+// Verbs with their own picker run through dynamic_invoke_verb directly. Other rows use the named command so Dream Seeker
+// can collect required arguments. Both paths check the rights again. A setting checkbox calls the
 // setting's ADMIN_VERB through dynamic_invoke_verb, so its rights check, its log line and its announcement are the verb's own.
 
 /// The pins preference value before the admin chose any: the default set applies.

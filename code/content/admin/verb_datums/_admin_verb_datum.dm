@@ -18,6 +18,10 @@ GENERAL_PROTECT_DATUM(/datum/admin_verb)
 // Admin verbs are singletons.
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/admin_verb)
 
+/// These verbs open their own picker when launched without command-line arguments.
+/datum/admin_verb/proc/button_picker()
+	return istype(src, /datum/admin_verb/Jump) || istype(src, /datum/admin_verb/jumptocoord) || istype(src, /datum/admin_verb/spawn_atom)
+
 /// The command that runs the verb: its name with dashes, as the verb panel sends it.
 /datum/admin_verb/proc/command()
 	return replacetext(replacetext(name, "\"", ""), " ", "-")

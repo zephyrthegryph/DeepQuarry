@@ -1009,10 +1009,13 @@ GLOBAL_VAR_INIT(login_seq, 0)
 		verblist[++verblist.len] = list(category, verb_to_init.name, verb_to_init.desc)
 	// The rest of the admin's verbs are not on the panel, but its search finds them (the browser's list: what their rights allow).
 	var/list/searchable = list()
+	var/list/pickers = list()
 	if(pinned_names)
 		for(var/datum/admin_verb/listed as anything in admin_verbs_listed_for(src))
 			searchable[++searchable.len] = list(listed.category, listed.name)
-	src.stat_panel.send_message("init_verbs", list(panel_tabs = panel_tabs, verblist = verblist, searchable = searchable))
+			if(listed.button_picker())
+				pickers[listed.name] = listed.id
+	src.stat_panel.send_message("init_verbs", list(panel_tabs = panel_tabs, verblist = verblist, searchable = searchable, pickers = pickers))
 
 /client/proc/check_panel_loaded()
 	if(stat_panel && stat_panel.is_ready())
@@ -1024,6 +1027,9 @@ GLOBAL_VAR_INIT(login_seq, 0)
  */
 /client/proc/on_stat_panel_message(type, payload)
 	switch(type)
+		if("Admin-Picker")
+			if(islist(payload) && istext(payload["id"]) && length(payload["id"]) <= 96)
+				SSadmin_verbs.browser_run(src, payload["id"], TRUE)
 		if("Update-Verbs")
 			init_verbs()
 			SSstatpanels.mc_health_forget(src) // a reloaded page holds no MC Health sections
