@@ -106,6 +106,10 @@
 	// The join: a human who still holds the Dark lands at arrivals; a Shadekin Anomaly who holds arrivals lands in the Dark.
 	var/datum/spawnpoint/where = spawnpoint_for_join(prefs, JOB_INTERN, "The Dark")
 	TEST_ASSERT_EQUAL(where?.display_name, "Arrivals Shuttle", "the join moves a human off the Dark")
+	if(!("Gateway" in using_map.allowed_spawns))
+		TEST_ASSERT(!("Gateway" in spawnpoint_choices_for(prefs)), "a retired Gateway cannot appear in setup")
+		where = spawnpoint_for_join(prefs, JOB_INTERN, "Gateway")
+		TEST_ASSERT_EQUAL(where?.display_name, "Arrivals Shuttle", "a retired Gateway selection falls back to arrivals")
 	var/datum/preferences/kin = spawn_audit_prefs(SPECIES_SHADEKIN)
 	where = spawnpoint_for_join(kin, JOB_ANOMALY, "Arrivals Shuttle")
 	TEST_ASSERT_EQUAL(where?.display_name, "The Dark", "the join moves a Shadekin Anomaly to the Dark")

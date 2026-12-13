@@ -9,6 +9,7 @@
 	messenger_bag = /obj/item/storage/backpack/messenger/com
 	id_type = /obj/item/card/id/gold/captain
 	pda_type = /obj/item/pda/captain
+	pda_slot = SLOT_ID_POCKET_L
 
 	headset = /obj/item/radio/headset/heads/captain
 	headset_alt = /obj/item/radio/headset/alt/heads/captain

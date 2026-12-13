@@ -56,6 +56,11 @@
 		return ishuman(M) ? "you have nowhere to wear it" : "you can't wear things"
 	. = reason_text(def.refusal(M, src, actor))
 	if(.)
+		if(slot == SLOT_ID_SUIT_STORAGE && istype(src, /obj/item/storage/belt) && !M.get_equipped_item(SLOT_ID_SUIT))
+			var/obj/item/waist = M.get_equipped_item(SLOT_ID_BELT)
+			if(waist)
+				return "this is Suit Storage. Move \the [waist] out of the Belt slot first"
+			return "this is Suit Storage. Use the Belt slot next to your ID"
 		return .
 	// Capacity: one item per equip slot, unless this one goes on over it.
 	if(isnull(go_over_slot))

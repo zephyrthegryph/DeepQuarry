@@ -83,6 +83,10 @@ GLOBAL_LIST_INIT(spawntypes, populate_spawn_points())
 /// take (the AI is left out: it joins into a core, so no spawn point is ever its reason to pick one).
 /// While the world is still loading the map and the jobs are not known yet, so a saved choice is not judged by them.
 /datum/spawnpoint/proc/refusal(datum/preferences/prefs, rank = null)
+	// Map policy is available before landmarks finish loading. Do not
+	// accept a retired saved choice while waiting for the turf registry.
+	if(using_map && !istype(src, /datum/spawnpoint/vore) && !(display_name in using_map.allowed_spawns))
+		return "not on this map"
 	if(atoms_atom_initialized() == INITIALIZATION_INNEW_REGULAR && !is_on_map())
 		return "not on this map"
 	if(rank)

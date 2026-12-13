@@ -343,6 +343,13 @@ CAPABILITIES(/datum/window_dock)
 			return TRUE
 		part.acknowledged = TRUE
 		cancel_after(part, "column_open")
+	// The panel belongs to this connection across lobby, living and observer
+	// transfers. Its events must resolve against the current mob even when
+	// the old window user is still alive or its lock has been released.
+	if(part == player.stat_panel && (type in list("Admin-Picker", "Update-Verbs", "Remove-Tabs", "Send-Tabs", "Reset-Tabs", "Set-Tab", "Inspect-Act", "Abilities-Act")))
+		if(!player.stat_panel_ui || player.stat_panel_ui.owner() != player || !player.mob || player.mob.client != player)
+			return FALSE
+		return player.stat_panel_ui.ui_raw_message(player.mob, type, payload["payload"])
 	part.on_message(type, payload["payload"], list("document_id" = part.document_id))
 	return TRUE
 

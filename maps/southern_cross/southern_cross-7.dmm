@@ -1,17 +1,11 @@
 //MAP CONVERTED BY dmm2tgm.py THIS HEADER COMMENT PREVENTS RECONVERSION, DO NOT REMOVE
 "aaa" = (
-/obj/effect/landmark{
-	name = "JoinLateGateway"
-	},
 /obj/effect/floor_decal/industrial/warning{
 	dir = 4
 	},
 /turf/simulated/floor/tiled,
 /area/expoutpost/gateway)
 "aab" = (
-/obj/effect/landmark{
-	name = "JoinLateGateway"
-	},
 /obj/effect/floor_decal/industrial/warning{
 	dir = 8
 	},
