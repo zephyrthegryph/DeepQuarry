@@ -180,13 +180,12 @@
 		if(!west || !east || !check_undocked() || !destination.is_valid(src) || !destination.docking_controller() || !shuttle_docking_controller)
 			abort_approach()
 			return
-		if(!call_ext(flight)("grid_route", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME, list(west, NORTH, east, NORTH), sections, dx, 0))
+		var/launch_mode = manual_flight ? "grid_free" : "grid_route"
+		if(!call_ext(flight)(launch_mode, src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME, list(west, NORTH, east, NORTH), sections, dx, 0))
 			abort_approach()
 			return
 		shore_power(null)
 		COOLDOWN_RESET(src, assist_arrival)
-		if(manual_flight)
-			call_ext(flight)("brake", src)
 	else if(!call_ext(flight)("approach", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME))
 		abort_approach()
 		return
@@ -196,6 +195,19 @@
 	create_warning_effect(destination)
 	log_world("Merchant flight approaching [destination.name] with [length(hull)] turfs, [resident ? length(sections) : length(proxies)] exterior sections")
 	after(src, manual_flight ? (1 SECOND) : MERCHANT_APPROACH_TIME, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+
+/// Return through the original airlock without consuming the far reservation.
+/datum/shuttle/autodock/ferry/merchant/engage_local_dock()
+	var/flight = load_ext("rustydream", "flight")
+	var/duration = 2 SECONDS
+	while(duration <= 10 MINUTES)
+		if(call_ext(flight)("grid_return", src, duration))
+			COOLDOWN_START(src, assist_arrival, duration)
+			release_helm()
+			log_world("[name] returning to [current_location()] in [duration / (1 SECOND)] seconds")
+			return TRUE
+		duration *= 2
+	return FALSE
 
 /// Use the standard cancellation path to redock at the source. WAIT_ARRIVE
 /// would otherwise attempt a handshake with the unreachable remote port.
@@ -215,12 +227,24 @@
 			after(src, remaining, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
 			return
 	release_helm()
+	if(grid_enabled() && !QDELETED(start_location) && current_location() == start_location && call_ext(flight)("grid_redock", src, get_turf(start_location)))
+		shore_power(start_location)
+		set_moving_status(SHUTTLE_WARMUP)
+		cancel_launch(null)
+		make_sounds(HYPERSPACE_END)
+		log_world("[name] redocked at [start_location] after manual flight")
+		return
 	var/aligned = !QDELETED(destination) && call_ext(flight)("aligned", src, get_turf(destination), NORTH)
 	var/valid = aligned && !QDELETED(start_location) && current_location() == start_location && destination == next_location()
 	var/committed = FALSE
 	if(world.params[MERCHANT_GRID_PARAMETER] == "1")
 		committed = valid && attempt_move(destination)
 		if(!committed)
+			// A blocked free flight stays at the collision pose. Never snap
+			// its occupants back to a potentially distant departure berth.
+			if(call_ext(flight)("grid_free_active", src))
+				after(src, 1 SECOND, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+				return
 			if(!call_ext(flight)("grid_abort", src))
 				log_world("Merchant grid could not restore its reserved berth, keeping the hull isolated")
 				after(src, 1 SECOND, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
