@@ -52,13 +52,15 @@ test('search is local across job refreshes and only a job click asks to join', (
       },
     });
   applyEmbeddedMessage(backend, 'update', { config: { opening: 1 } });
-  render(
+  const { container } = render(
     <Provider store={backend.store}>
       <EmbeddedContext.Provider value={backend}>
         <Picker />
       </EmbeddedContext.Provider>
     </Provider>,
   );
+  const frame = container.querySelector('.Window');
+  expect(frame?.getAttribute('data-autofit')).toBe('off');
   expect(screen.getByText('Checking available jobs…')).toBeTruthy();
   expect(screen.queryByText('No positions available.')).toBeNull();
   const input = screen.getByPlaceholderText('Search jobs or departments');
@@ -68,6 +70,8 @@ test('search is local across job refreshes and only a job click asks to join', (
   act(() => refresh(2));
   expect(screen.queryByText('Chef')).toBeNull();
   expect(screen.getByText(/Active: 2/)).toBeTruthy();
+  expect(container.querySelector('.Window')).toBe(frame);
+  expect(frame?.getAttribute('data-autofit')).toBe('off');
   expect(sent).toEqual([]);
   fireEvent.click(screen.getByText('Doctor'));
   fireEvent.click(screen.getByText('Doctor'));

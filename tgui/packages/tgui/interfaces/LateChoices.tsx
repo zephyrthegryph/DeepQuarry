@@ -105,7 +105,9 @@ export const LateChoices = () => {
   const { favorites, departments } = splitJobs(visible);
 
   return (
-    <Window width={300} height={660}>
+    // The job list fills the available space. Measuring its empty loading
+    // state would shrink the native frame to the heading and search box.
+    <Window width={300} height={660} autoFit={false}>
       <Window.Content>
         <Stack fill vertical>
           <Stack.Item>
