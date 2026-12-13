@@ -238,6 +238,14 @@
 	next_move_dir_add = 0	// This one I *think* exists so you can tap move and it will move even if delay isn't quite up.
 	next_move_dir_sub = 0 	// I'm not really sure why next_move_dir_sub even exists.
 
+	// Only steer a blocked stride or an approach in space. Keep get_step, reach, AI and
+	// collision queries exact, and run the normal movement checks below.
+	if(direct && isturf(loc) && (!n || (istype(loc, /turf/space) && istype(n, /turf/space))) && world.params[MERCHANT_GRID_PARAMETER] == "1")
+		var/flight = load_ext("rustydream", "flight")
+		var/turf/edge = call_ext(flight)("walk_edge", loc, direct)
+		if(edge)
+			n = edge
+			direct = get_dir(loc, edge)
 	if(!n || !direct)
 		return
 
@@ -380,8 +388,21 @@
 		. = my_mob.SelfMove(n, direct, total_delay)
 		move_cost_end(cost_started, my_mob, cost_from, cost_marks, cost_chunks, cost_lights)
 
+	// The same stride can be diagonal outside and cardinal on deck.
+	// Resolve facing in the frame we actually reached.
+	var/edge_step = FALSE
+	if(my_mob.loc == n && isturf(n) && isturf(pre_move_loc) && world.params[MERCHANT_GRID_PARAMETER] == "1")
+		var/turf/arrived = n
+		var/turf/departed = pre_move_loc
+		if(arrived.z != departed.z || abs(arrived.x - departed.x) > 1 || abs(arrived.y - departed.y) > 1)
+			var/back = get_dir(arrived, departed)
+			if(back && get_step(arrived, back) == departed)
+				edge_step = IS_CARDINAL(back) || IS_CARDINAL(direct)
+				direct = GLOB.reverse_dir[back]
+				my_mob.set_dir(direct)
+
 	// If we ended up moving diagonally, increase delay.
-	if((direct & (direct - 1)) && mob.loc == n)
+	if(!edge_step && (direct & (direct - 1)) && mob.loc == n)
 		total_delay *= SQRT_2
 
 	//total_delay = DS2NEARESTTICK(total_delay) //Rounded to the next tick in equivalent ds
@@ -503,7 +524,12 @@
 
 	switch(mob.incorporeal_move)
 		if(1)
-			var/turf/T = get_step(mob, direct)
+			var/turf/T
+			if(isobserver(mob) && mobloc && world.params[MERCHANT_GRID_PARAMETER] == "1")
+				var/flight = load_ext("rustydream", "flight")
+				T = call_ext(flight)("ghost_step", mobloc, direct)
+			else
+				T = get_step(mob, direct)
 			if(!T)
 				return
 			var/area/A = T.loc	//RS Port #658
@@ -524,7 +550,7 @@
 						var/mob/observer/dead/D = mob
 						D.return_to_spawn()
 					return
-			mob.forceMove(get_step(mob, direct))
+			mob.forceMove(T)
 			mob.set_dir(direct)
 			//RS Port #658 End
 		if(2)

@@ -178,6 +178,8 @@
 			if(resident && T.icon && !istype(T, /turf/space))
 				sections += T
 	var/turf/anchor = interior_origin()
+	// Give each automatic leg a full approach interval for acceleration and braking.
+	var/duration = resident && !manual_flight ? 2 * MERCHANT_APPROACH_TIME : MERCHANT_APPROACH_TIME
 	var/dx = -MERCHANT_APPROACH_DISTANCE // East of Dock 1-E is the Administration berth.
 	if(resident)
 		// Only the two outer hatch cells touch the berth. The two inner doors are wholly onboard.
@@ -187,7 +189,7 @@
 			abort_approach()
 			return
 		var/launch_mode = manual_flight ? "grid_free" : "grid_route"
-		if(!call_ext(flight)(launch_mode, src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME, list(west, NORTH, east, NORTH), sections, dx, 0))
+		if(!call_ext(flight)(launch_mode, src, anchor, hull, get_turf(destination), dx, 0, duration, list(west, NORTH, east, NORTH), sections, dx, 0))
 			abort_approach()
 			return
 		shore_power(null)
@@ -200,7 +202,7 @@
 	var/list/proxies = resident ? list() : project_sections(anchor, hull, FALSE)
 	create_warning_effect(destination)
 	log_world("Merchant flight approaching [destination.name] with [length(hull)] turfs, [resident ? length(sections) : length(proxies)] exterior sections")
-	after(src, manual_flight ? (1 SECOND) : MERCHANT_APPROACH_TIME, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+	after(src, manual_flight ? (1 SECOND) : duration, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
 
 /// Return through the original airlock without consuming the far reservation.
 /datum/shuttle/autodock/ferry/merchant/engage_local_dock()
