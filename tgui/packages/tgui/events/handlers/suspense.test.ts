@@ -24,7 +24,8 @@ it('binds suspend retries and replies to one acquisition of a pooled window', ()
     store.set(suspendedAtom, false);
     suspendStart();
     retry();
-    expect(send.mock.calls.filter(([type]) => type === 'suspend')).toEqual([
+    const calls: readonly (readonly unknown[])[] = send.mock.calls;
+    expect(calls.filter(([type]) => type === 'suspend')).toEqual([
       ['suspend', { generation: 7 }],
       ['suspend', { generation: 7 }],
     ]);

@@ -19,27 +19,15 @@
 	test_driver_begin()
 	var/datum/tgui_window/stub/W = allocate(/datum/tgui_window/stub, null, TGUI_WINDOW_ID(1), TRUE)
 	W.initialize(strict_mode = TRUE)
-	// initialize() has returned with the open still waiting on the client.
-	TEST_ASSERT(W.opening, "the open is in progress after initialize() returns")
-	TEST_ASSERT_EQUAL(W.status, TGUI_WINDOW_LOADING, "the window is loading")
-	TEST_ASSERT_EQUAL(length(W.probes), 1, "one probe is out: does the pooled window exist")
-	TEST_ASSERT_EQUAL(W.probes[1][1], TGUI_WINDOW_ID(1), "it asks about the window's own id")
-	var/document = W.document_id
+	TEST_ASSERT(!W.opening, "the skin defines the target before the page loads")
+	TEST_ASSERT(W.native_shell && !W.is_browser, "a pooled MAIN targets its browser child")
+	TEST_ASSERT_EQUAL(length(W.probes), 0, "no shell creation or skin probe")
+	TEST_ASSERT_EQUAL(W.status, TGUI_WINDOW_LOADING, "page readiness is independent")
 	W.send_message("update", list("hello" = "world"))
-	TEST_ASSERT_EQUAL(length(W.message_queue), 1, "an update sent meanwhile waits in the queue")
-	TEST_ASSERT_EQUAL(length(W.sent), 0, "and nothing is written to the page")
-	W.open_probe_exists("MAIN", document)
-	TEST_ASSERT(W.native_shell, "an existing MAIN window keeps the native alpha reveal")
-	TEST_ASSERT_EQUAL(length(W.probes), 2, "an existing control needs only the final browser probe")
-	// The page reports in before the last probe answered: it is READY but the output control is not known yet, so nothing is flushed.
+	W.send_message("update", list("second" = 1))
+	TEST_ASSERT_EQUAL(length(W.sent), 0, "the page has not yet reported ready")
 	W.became_ready()
 	TEST_ASSERT_EQUAL(W.status, TGUI_WINDOW_READY, "the page's ready is taken")
-	TEST_ASSERT_EQUAL(length(W.sent), 0, "the queue is still held while the last probe is out")
-	W.send_message("update", list("second" = 1))
-	TEST_ASSERT_EQUAL(length(W.sent), 0, "a message sent in that gap is held too")
-	W.open_probe_browser("BROWSER", document)
-	TEST_ASSERT(!W.opening, "the last probe ends the open")
-	TEST_ASSERT(W.is_browser, "and decides the output control")
 	TEST_ASSERT_EQUAL(length(W.sent), 2, "both held messages are delivered")
 	TEST_ASSERT_NULL(W.message_queue, "and the queue is empty")
 	TEST_ASSERT(findtext(W.sent[1], "hello"), "in the order they were sent")
@@ -53,12 +41,12 @@
 /datum/unit_test/tgui_window_open_stale_and_timeout/Run()
 	test_driver_begin()
 	// A late answer of a superseded page is ignored.
-	var/datum/tgui_window/stub/W = allocate(/datum/tgui_window/stub, null, TGUI_WINDOW_ID(2), TRUE)
+	var/datum/tgui_window/stub/W = allocate(/datum/tgui_window/stub, null, "custom-one", FALSE)
 	W.initialize()
 	var/old_document = W.document_id
 	W.initialize()
 	TEST_ASSERT(W.document_id != old_document, "a second initialize() is a new page")
-	W.open_probe_exists("MAIN", old_document)
+	W.open_probe_browser("MAIN", old_document)
 	TEST_ASSERT_EQUAL(length(W.probes), 2, "the old page's answer starts nothing")
 	// A probe that never answers: the open is abandoned and the shell is free again.
 	W.send_message("update", list("lost" = 1))
@@ -67,16 +55,16 @@
 	TEST_ASSERT_EQUAL(W.status, TGUI_WINDOW_CLOSED, "the shell is closed and can be handed out again")
 	TEST_ASSERT_NULL(W.message_queue, "its held messages are dropped")
 	var/new_document = W.document_id
-	W.open_probe_exists("MAIN", new_document)
+	W.open_probe_browser("MAIN", new_document)
 	TEST_ASSERT_EQUAL(length(W.probes), 2, "an answer after the timeout starts nothing")
 	// Closing while the open is waiting ends it the same way.
-	var/datum/tgui_window/stub/C = allocate(/datum/tgui_window/stub, null, TGUI_WINDOW_ID(3), TRUE)
+	var/datum/tgui_window/stub/C = allocate(/datum/tgui_window/stub, null, "custom-two", FALSE)
 	C.initialize()
 	var/closed_document = C.document_id
 	C.close(can_be_suspended = FALSE)
 	TEST_ASSERT(!C.opening, "close() ends an open in progress")
 	TEST_ASSERT_EQUAL(C.status, TGUI_WINDOW_CLOSED, "the window is closed")
-	C.open_probe_exists("MAIN", closed_document)
+	C.open_probe_browser("MAIN", closed_document)
 	TEST_ASSERT_EQUAL(length(C.probes), 1, "and a late answer starts nothing")
 	test_driver_end()
 

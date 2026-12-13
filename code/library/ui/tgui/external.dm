@@ -177,8 +177,6 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
 	if(session)
 		rel_add(session, nameof(session.tgui_windows), null, window_id)
 
-/// Last successfully revealed native size and position by interface.
-/client/var/list/tgui_resolved_geometries
 /// The all-interface HTTP chunk manifest has been dispatched to one browser
 /// shell for this client. Chromium's cache is shared by that client's shells.
 /client/var/tgui_chunk_warm_started = FALSE as num

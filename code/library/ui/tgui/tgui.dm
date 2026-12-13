@@ -133,8 +133,7 @@
 		return FALSE
 	STAMP(src, opened_at, CLOCK_WORLD)
 	tgui_count_open(interface)
-	var/list/default_geometry = SStgui.get_default_geometry(interface)
-	window().acquire_lock(src, default_geometry)
+	window().acquire_lock(src)
 	dock_on_open()
 	if(!window().is_ready() && !preinitialized)
 		window().initialize(
@@ -431,8 +430,6 @@
 			"generation" = window()?.generation || 0,
 			"native_shell" = window()?.native_shell ? TRUE : FALSE,
 			"default_geometry" = default_geometry,
-			"geometry_preapplied" = window()?.geometry_preapplied ? TRUE : FALSE,
-			"preapplied_geometry" = window()?.preapplied_geometry,
 			"docked" = docked ? TRUE : FALSE,
 			"float_at" = float_at,
 			"dockable" = dockable() ? TRUE : FALSE,

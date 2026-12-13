@@ -5,6 +5,7 @@
 /// Interfaces that stay separate windows: prompts that must sit on top of everything until answered.
 GLOBAL_LIST_INIT(window_dock_modal_interfaces, list(
 	"AlertModal" = TRUE,
+	"LateChoices" = TRUE,
 	"BitfieldInput" = TRUE,
 	"CheckboxInput" = TRUE,
 	"ColorPickerModal" = TRUE,

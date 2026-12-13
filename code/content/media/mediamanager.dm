@@ -95,7 +95,7 @@
 	// of CSS visibility. Replaces the legacy browse(player_html) +
 	// output("...:SetMusic") JS interop.
 	var/datum/tgui_window/media_window
-	var/const/WINDOW_ID = "rpane.mediapanel"
+	var/const/WINDOW_ID = SKIN_MEDIA_BROWSER
 
 CAPABILITIES(/datum/media_manager)
 	owns_one(nameof(media_window), /datum/tgui_window)

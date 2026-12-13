@@ -18,13 +18,8 @@
 	var/generation = 0 as num
 	/// Immutable shell/manifest/chunk publication loaded by this browser window.
 	var/tmp/datum/tgui_asset_generation/asset_generation
-	/// TRUE when this pooled shell was cloned from the hidden native skin template.
+	/// This channel uses a predeclared MAIN control with a browser child.
 	var/native_shell = FALSE as num
-	/// TRUE when acquire_lock applied a generated or previously observed size while hidden.
-	var/geometry_preapplied = FALSE as num
-	/// Exact native geometry applied by acquire_lock, included in the initial
-	/// browser payload so React does not repeat an asynchronous storage lookup.
-	var/list/preapplied_geometry
 	/// Rate limit for automatic local-development browser telemetry.
 	COOLDOWN_DECLARE(perf_log_cooldown)
 	/// Opaque token for the page most recently browse()'d into this window. Every
@@ -139,48 +134,17 @@
 		asset.send(client())
 	opening = TRUE
 	log_tgui_lifecycle(client(), "open started ([document_id]).", window = src)
-	after(src, TGUI_OPEN_PROBE_TIMEOUT, PROC_REF(open_probe_timeout), key = "open_probe_timeout", with = list(document_id))
-	// browse() popup options cannot make a newly-created native window hidden.
-	// Clone an already-hidden skin window first, so browse() targets its existing
-	// browser control without ever painting a default popup on screen.
-	if(pooled)
-		open_probe(id, PROC_REF(open_probe_exists))
-	else
-		open_browse()
+	// Skin-backed channels have a fixed output address. Only custom controls
+	// with unknown type need a round trip to determine their output target.
+	if(!pooled && id != SKIN_LOBBY_BROWSER && id != SKIN_CHAT_BROWSER && id != SKIN_MEDIA_BROWSER)
+		after(src, TGUI_OPEN_PROBE_TIMEOUT, PROC_REF(open_probe_timeout), key = "open_probe_timeout", with = list(document_id))
+	open_browse()
 
 /// Asks the client whether control `control_id` exists; the answer arrives in `handler`(type, document_id). Nothing waits.
 /datum/tgui_window/proc/open_probe(control_id, handler)
 	PROC_SLOT(handler)
 	if(!dx_winexists(src, client(), control_id, handler, document_id))
 		abort_open("probe [control_id] could not be issued")
-
-/// Whether a callback issued for `for_document` still belongs to the open in progress.
-/datum/tgui_window/proc/open_current(for_document)
-	return opening && for_document == document_id && status == TGUI_WINDOW_LOADING && reachable()
-
-/// Probe 1: the pooled id exists, or it is cloned from the hidden template.
-/datum/tgui_window/proc/open_probe_exists(exists, for_document)
-	if(!open_current(for_document))
-		return
-	// The skin declares the soft pool hidden. winexists already returned
-	// its control type, so only a newly cloned overflow slot needs a retry.
-	if(exists)
-		open_probe_shell(exists, for_document)
-		return
-	winclone(client(), "tgui_window_template", id)
-	winset(client(), id, "is-visible=false;alpha=0")
-	log_tgui_lifecycle(client(), "Requested hidden shell [id] for [document_id].", window = src)
-	open_probe(id, PROC_REF(open_probe_shell))
-
-/// Probe 2: a cloned skin window is a native shell; hide it before anything paints.
-/datum/tgui_window/proc/open_probe_shell(control_type, for_document)
-	if(!open_current(for_document))
-		return
-	native_shell = control_type == "MAIN"
-	if(native_shell)
-		winshow(client(), id, FALSE)
-		winset(client(), id, "alpha=0;titlebar=[!initial_fancy];can-resize=[!initial_fancy];can-minimize=false;on-close=\"uiclose [id]\"")
-	open_browse()
 
 /// Builds the page and opens it, then asks what the window turned out to be.
 /datum/tgui_window/proc/open_browse()
@@ -241,14 +205,14 @@
 		html = replacetextEx(html, "<!-- tgui:inline-css -->", inline_css)
 	// Open the window
 	client() << browse(html, "window=[id];[options]")
-	if(native_shell)
-		// Defensive across client versions: only the JS geometry transaction may
-		// make a reusable shell visible.
-		winshow(client(), id, FALSE)
-	// Detect whether the control is a browser
-	open_probe(id, PROC_REF(open_probe_browser))
+	if(pooled)
+		open_probe_browser("MAIN", document_id)
+	else if(id == SKIN_LOBBY_BROWSER || id == SKIN_CHAT_BROWSER || id == SKIN_MEDIA_BROWSER)
+		open_probe_browser("BROWSER", document_id)
+	else
+		open_probe(id, PROC_REF(open_probe_browser))
 
-/// Probe 3: a browser control takes the output directly; a window holds a browser child. The open is over.
+/// A browser control takes output directly. A native window holds a browser child.
 /datum/tgui_window/proc/open_probe_browser(control_type, for_document)
 	if(!open_current_or_ready(for_document))
 		return
@@ -397,43 +361,12 @@
  * optional ui /datum/tgui
  */
 /datum/tgui_window/proc/acquire_lock(datum/tgui/ui, list/default_geometry)
-	// A READY pooled window may still be visibly painting its previous interface:
-	// close() sends the browser-side suspend asynchronously, and a rapid reopen can
-	// acquire the shell before that message is processed. Hide it synchronously on
-	// the server before the new owner can send content, otherwise the new content
-	// flashes at the previous interface's geometry and React hides it a frame later.
-	if(client() && pooled)
-		geometry_preapplied = FALSE
-		preapplied_geometry = null
-		#ifdef TGUI_DEV_DIAGNOSTICS
-		log_tgui(client(), "TGUI transition: stage=server-acquire-hide-sending generation=[generation + 1] previous_visible=[visible] status=[status] native_shell=[native_shell].", window = src)
-		#endif
-		if(native_shell)
-			log_tgui(client(), "Native alpha=0 sent: acquire, generation [generation + 1].", window = src)
-			winset(client(), id, "alpha=0")
-		winshow(client(), id, FALSE)
-		var/list/resolved_geometry = LAZYACCESS(client().tgui_resolved_geometries, ui?.interface)
-		if(islist(resolved_geometry))
-			var/list/native_settings = list()
-			if(resolved_geometry["size"])
-				native_settings["size"] = resolved_geometry["size"]
-			if(resolved_geometry["pos"])
-				native_settings["pos"] = resolved_geometry["pos"]
-			if(length(native_settings))
-				winset(client(), id, native_settings)
-				preapplied_geometry = native_settings.Copy()
-			geometry_preapplied = TRUE
-		else if(islist(default_geometry))
-			var/width = default_geometry["width"]
-			var/height = default_geometry["height"]
-			if(isnum(width) && isnum(height))
-				var/default_size = "[width]x[height]"
-				winset(client(), id, "size=[default_size]")
-				preapplied_geometry = list("size" = default_size)
-				geometry_preapplied = TRUE
-		#ifdef TGUI_DEV_DIAGNOSTICS
-		log_tgui(client(), "TGUI transition: stage=server-acquire-hide-sent generation=[generation + 1].", window = src)
-		#endif
+	// The page owns layout and visibility. An ordered suspend for the old
+	// generation precedes any snapshot for the next owner.
+	#ifdef TGUI_DEV_DIAGNOSTICS
+	if(pooled)
+		log_tgui(client(), "TGUI transition: stage=server-acquire generation=[generation + 1] previous_visible=[visible] status=[status] native_shell=[native_shell].", window = src)
+	#endif
 	generation++
 	last_sent = null // the next UI's page starts over
 	locked = TRUE
@@ -494,22 +427,12 @@
 		#ifdef TGUI_DEBUGGING
 		log_tgui_lifecycle(client(), "[id]/close: suspending")
 		#endif
-		// Do not rely on the asynchronous browser suspend handler to hide the shell.
-		// The pool can hand this READY window to another UI immediately after return.
-		if(pooled)
-			#ifdef TGUI_DEV_DIAGNOSTICS
-			log_tgui(client(), "TGUI transition: stage=server-release-hide-sending generation=[generation] previous_visible=[visible] status=[status] native_shell=[native_shell].", window = src)
-			#endif
-			if(native_shell)
-				log_tgui(client(), "Native alpha=0 sent: release, generation [generation].", window = src)
-				winset(client(), id, "alpha=0")
-			winshow(client(), id, FALSE)
-			#ifdef TGUI_DEV_DIAGNOSTICS
-			log_tgui(client(), "TGUI transition: stage=server-release-hide-sent generation=[generation].", window = src)
-			#endif
+		#ifdef TGUI_DEV_DIAGNOSTICS
+		log_tgui(client(), "TGUI transition: stage=server-release generation=[generation] previous_visible=[visible] status=[status] native_shell=[native_shell].", window = src)
+		#endif
 		visible = FALSE
 		status = TGUI_WINDOW_READY
-		send_message("suspend")
+		send_message("suspend", list("generation" = generation))
 		return
 	#ifdef TGUI_DEBUGGING
 	log_tgui_lifecycle(client(), "[id]/close")
@@ -749,18 +672,6 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 			if(pooled && !visible)
 				log_tgui_lifecycle(client(), "Reveal acknowledged for [locked_by()?.interface] generation [generation] in [id] native_shell=[native_shell].", window = src)
 			visible = TRUE
-			var/reported_size = payload?["geometry"]?["size"]
-			var/reported_pos = payload?["geometry"]?["pos"]
-			if(locked_by()?.interface && istext(reported_size))
-				var/static/regex/safe_size = regex(@"^\d+x\d+$")
-				if(safe_size.Find(reported_size))
-					var/list/safe_geometry = list("size" = reported_size)
-					if(istext(reported_pos))
-						var/static/regex/safe_pos = regex(@"^-?\d+,-?\d+$")
-						if(safe_pos.Find(reported_pos))
-							safe_geometry["pos"] = reported_pos
-					var/client/geometry_client = client()
-					LAZYSET(geometry_client.tgui_resolved_geometries, locked_by().interface, safe_geometry)
 			PUBLISH(src, tgui_window_visible, client = client())
 		if("perf/flicker")
 			if(!accept_perf_telemetry())
