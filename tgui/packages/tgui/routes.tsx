@@ -152,6 +152,12 @@ const componentCache = new Map<string, ComponentType>();
 const moduleCache = new Map<string, Promise<any>>();
 const resolvedComponentCache = new Map<string, ComponentType>();
 
+/** A page can supply interfaces it already imports without making every
+ * floating TGUI window load that page's components. */
+export function registerResidentInterface(name: string, view: ComponentType) {
+  resolvedComponentCache.set(name, view);
+}
+
 function loadInterfaceModule(name: string, path: string): Promise<any> {
   const cached = moduleCache.get(name);
   if (cached) return cached;

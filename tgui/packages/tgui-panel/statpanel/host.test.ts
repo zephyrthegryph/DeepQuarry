@@ -40,6 +40,21 @@ describe('StatPanel startup', () => {
     expect(sent).toEqual([['Update-Verbs', undefined]]);
   });
 
+  it('accepts a late snapshot and keeps background pushes across local tab switches', () => {
+    const { host } = mount();
+    const opening = { static_data: { initial_status: ['Map: Southern Cross'] } };
+    host.receive('update', opening);
+    expect(host.store.state.statusParts).toEqual(['Map: Southern Cross']);
+    host.store.setView('Actions');
+    host.receive('update_stat', { global_data: ['Round Time: 2'] });
+    host.receive('update_stat', { global_data: [] });
+    host.receive('update_stat', { global_data: null });
+    host.receive('update', opening);
+    expect(host.store.state.view).toBe('Actions');
+    host.store.setView('Status');
+    expect(host.store.state.statusParts).toEqual(['Round Time: 2']);
+  });
+
   it('recovers a lost Status subscription independently of verb delivery', () => {
     const { host, sent } = mount();
     expect(sent[0]).toEqual(['Set-Tab', { tab: 'Status' }]);

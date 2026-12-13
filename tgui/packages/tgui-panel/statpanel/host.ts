@@ -5,7 +5,7 @@
  * `receive`, and what the panel sends goes out through `send`.
  */
 import { loadMappings, loadStyleSheet } from 'common/assets';
-import { StatStore } from './store';
+import { StatStore, validStationLines } from './store';
 
 export type StatHost = {
   store: StatStore;
@@ -42,7 +42,15 @@ export function createStatHost(
         loadMappings(payload, assetMap);
         return;
       }
-      if (type === 'update_stat' && Array.isArray(payload?.global_data)) {
+      if (type === 'update' && !receivedStatus) {
+        // The first complete update may arrive after a slim push mounted us.
+        // Once subscribed, a repeated opening snapshot must not rewind us.
+        store.receive('update_stat', {
+          global_data: payload?.static_data?.initial_status,
+        });
+        return;
+      }
+      if (type === 'update_stat' && validStationLines(payload?.global_data)) {
         receivedStatus = true;
       }
       store.receive(type, payload);

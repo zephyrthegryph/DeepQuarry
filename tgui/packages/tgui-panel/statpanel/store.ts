@@ -59,7 +59,7 @@ export function initialState(): State {
   return {
     version: 0,
     currentTab: 'Status',
-    statusParts: ['Loading...'],
+    statusParts: ['Waiting for station status…'],
     mcLocation: '',
     mcMetrics: null,
     hrefToken: null,
@@ -358,11 +358,13 @@ export class StatStore {
         break;
       }
       case 'update_stat': {
+        // An incomplete push must not replace the last usable snapshot.
+        if (!validStationLines(payload?.global_data)) break;
         const statusParts = [
           payload.ping_str,
           ...payload.global_data,
-          ...(payload.other_str || []),
-        ].filter((part) => part !== null && part !== undefined);
+          ...(Array.isArray(payload.other_str) ? payload.other_str : []),
+        ].filter((part): part is string => typeof part === 'string');
         // Unchanged lines: no new state, so nothing re-renders.
         if (sameLines(statusParts, state.statusParts)) break;
         this.changed({ statusParts });
@@ -513,4 +515,11 @@ export class StatStore {
     this.changed({ verbs: [] });
     this.host.sendMessage('Update-Verbs');
   }
+}
+
+export function validStationLines(lines: unknown): lines is string[] {
+  return (
+    Array.isArray(lines) &&
+    lines.some((line) => typeof line === 'string' && line.trim())
+  );
 }

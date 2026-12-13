@@ -37,7 +37,9 @@ import { ReloadBoundary } from 'tgui/ReloadBoundary';
 import 'tgui/embeddedStyles';
 import { type Pair, TITLE_GRAB } from 'tgui/floatPlacement';
 import { FIT_STEP, measureFitHeight } from 'tgui/layouts/fitWindow';
-import { EmbeddedInterface } from 'tgui/routes';
+import { Chat } from 'tgui/interfaces/Chat';
+import { StatPanel } from 'tgui/interfaces/StatPanel';
+import { EmbeddedInterface, registerResidentInterface } from 'tgui/routes';
 import { Button } from 'tgui-core/components';
 import { MapSplitHandle } from '../layout/ChatLayout';
 import { POP_OUT_DISTANCE } from '../layout/model';
@@ -54,6 +56,10 @@ import {
   fitHeights,
   type Measured,
 } from './model';
+
+// The column's first frame and chat handoff need no lazy chunk request.
+registerResidentInterface('Chat', Chat);
+registerResidentInterface('StatPanel', StatPanel);
 
 /** Presses here keep their own meaning (buttons click, tabs select and re-arrange). */
 const NO_DRAG = 'button, input, .Button, .Tab, [data-tab]';

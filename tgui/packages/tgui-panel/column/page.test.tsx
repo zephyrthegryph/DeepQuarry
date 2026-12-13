@@ -75,6 +75,7 @@ function openStatPanel() {
         status: 2,
         user: { name: 'Nick Price', observer: 0 },
       },
+      static_data: { initial_status: ['Map: Southern Cross'] },
       data: {},
     }),
   });
@@ -123,8 +124,17 @@ describe('the column page', () => {
       Array.from(page.container.querySelectorAll('[data-column-group]'));
     expect(groups()).toHaveLength(2);
     // The stat panel (the real StatPanel interface) docks first; the chat fills the rest below.
-    // Its header is titled from its first update; its body is the real interface, loaded on demand (as its chunk would be).
+    // The resident routes render from the first payload without a chunk or tab request.
     expect(groups()[0].textContent).toContain('Status');
+    expect(groups()[0].textContent).toContain('Map: Southern Cross');
+    expect(groups()[1].querySelector('.ChatTabs')).toBeTruthy();
+    act(() => {
+      columnHost.receive('col/msg', {
+        wid: 'col-stat',
+        ...msg('update_stat', { global_data: ['Round Time: 2'] }),
+      });
+    });
+    expect(groups()[0].textContent).toContain('Round Time: 2');
     await waitFor(
       () =>
         expect(
