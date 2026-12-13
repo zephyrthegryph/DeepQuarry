@@ -2,15 +2,6 @@
 // edits are mechanical and span the whole file; the commit SHA
 // is the source of truth for per-line diff context.
 
-/client/var/inquisitive_ghost = 1 as num
-/mob/observer/dead/proc/toggle_inquisition() // warning: unexpected inquisition
-	if(!client) return
-	client.inquisitive_ghost = !client.inquisitive_ghost
-	if(client.inquisitive_ghost)
-		to_chat(src, span_notice("You will now examine everything you click on."))
-	else
-		to_chat(src, span_notice("You will no longer examine things you click on."))
-
 /mob/observer/dead/DblClickOn(atom/A, params)
 	if(check_click_intercept(params,A))
 		return
@@ -33,7 +24,7 @@
 		forceMove(get_turf(A))
 
 // Ghost clicks route through the input router: observer interactions (INTERACT_OBSERVER),
-// then the ghost adapter's default (an object's UI to view, an inquisitive ghost's examine).
+// then the ghost adapter's default (an object's UI to view).
 
 // ---------------------------------------
 // And here are some good things for free:

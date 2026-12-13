@@ -338,12 +338,10 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 		return TRUE
 	default_use(user, target)
 
-/// A ghost's Use when no op answers: an object's UI, to view; an inquisitive ghost examines.
+/// A ghost's Use when no op answers: view the UI. Inspect stays on its own binding.
 /datum/input_adapter/ghost/default_use(mob/observer/dead/user, atom/target)
 	if(isobj(target))
 		target.tgui_interact(user)
-	if(user.client?.inquisitive_ghost)
-		user.examinate(target)
 	return TRUE
 
 // ---------------------------------------------------------------------------

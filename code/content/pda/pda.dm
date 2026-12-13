@@ -82,7 +82,10 @@ CAPABILITIES(/obj/item/pda)
 	op("Ringtone", ui_act("Ringtone"), then(PROC_REF(ui_act_ringtone)))
 	op("vv_fakepdapropconvo", topic_in(VV_TOPIC, VV_HK_FAKE_CONVO), needs(req_rights(R_FUN)), then(PROC_REF(vv_topic_fake_convo)))
 	op("item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(interaction_item)))
-	op("alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), when(req_actor_kind(/mob/living/silicon, not = TRUE)), then(PROC_REF(interaction_alt)))
+	// Pin the ordinary hand click so our Alt action never steals pickup, in-hand use or an ID swipe.
+	without("pick_up_item")
+	op("pda_take", hand(), gesture(GESTURE_CLICK), label("Pick up"), when(req_empty_hand()), priority(OP_PRIORITY_DEFAULT - 10), then(PROC_REF(interaction_pick_up_item)))
+	op("alt", hand(), ungated(), gesture(GESTURE_ALT), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), when(req_actor_kind(/mob/living/silicon, not = TRUE)), then(PROC_REF(interaction_alt)))
 	op("pda_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(pda_self)))
 	// The Settings section's buttons: reset to the home screen and take the slotted pen out (the ID and the cartridge already eject there and by Alt-click).
 	op("ResetPda", ui_act("ResetPda"), then(PROC_REF(ui_act_reset_pda)))
@@ -396,21 +399,17 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 		if (id)
 			remove_id(user)
 			return 1
-		else
-			var/obj/item/I = user.get_active_hand()
-			if (istype(I, /obj/item/card/id))
-				move_into(src, nameof(src.id), I, user)
-			return 1
-	else
-		var/obj/item/card/I = user.get_active_hand()
-		if (istype(I, /obj/item/card/id) && I:registered_name)
-			var/obj/old_id = rel_take(src, nameof(src.id)) // handed back below, not disposed of
-			if(!move_into(src, nameof(src.id), I, user))
-				rel_set(src, nameof(src.id), old_id)
-				return 0
-			user.put_in_hands(old_id)
-			return 1
-	return 0
+	var/obj/item/card/id/card = user.get_active_hand()
+	if(!istype(card) || (choice != 1 && !card.registered_name))
+		return FALSE
+	var/obj/item/card/id/old_id = id ? rel_take(src, nameof(id)) : null
+	if(!move_into(src, nameof(id), card, user))
+		if(old_id)
+			rel_set(src, nameof(id), old_id)
+		return FALSE
+	if(old_id)
+		user.put_in_hands(old_id)
+	return TRUE
 
 // access to status display signals
 
@@ -438,11 +437,13 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 			ownrank = idcard.rank
 			name = "PDA-[owner] ([ownjob])"
 			to_chat(user, span_notice("Card scanned."))
+			return OP_OK
 		else
 			//Basic safety check. If either both objects are held by user or PDA is on ground and card is in hand.
 			if(((src?.loc == user) && (C?.loc == user)) || (istype(loc, /turf) && in_range(src, user) && (C?.loc == user)) )
 				if(id_check(user, 2))
 					to_chat(user, span_notice("You put the ID into \the [src]'s slot."))
+					return OP_OK
 			return OP_PASS
 	else if(istype(C, /obj/item/paicard) && !src.pai)
 		if(!move_into(src, nameof(src.pai), C, user))

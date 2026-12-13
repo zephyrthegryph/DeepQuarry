@@ -22,7 +22,9 @@
 	var/list/toggle_ids = list()
 	for(var/list/toggle as anything in data["toggles"])
 		toggle_ids[toggle["id"]] = TRUE
-	for(var/id in list(GHOST_SET_INQUISITIVE, GHOST_SET_MEDHUD, GHOST_SET_SECHUD, GHOST_SET_ANTAGHUD, GHOST_SET_INTERACTIONS, GHOST_SET_VISIBILITY,
+	TEST_ASSERT(!toggle_ids["toggle_inquisition"], "plain clicks cannot be redirected to Inspect")
+	TEST_ASSERT(!panel.run_action(ghost, "toggle_inquisition"), "stale clients cannot re-enable plain-click Inspect")
+	for(var/id in list(GHOST_SET_MEDHUD, GHOST_SET_SECHUD, GHOST_SET_ANTAGHUD, GHOST_SET_INTERACTIONS, GHOST_SET_VISIBILITY,
 			GHOST_SET_ANONSAY, GHOST_SET_GHOSTSEE, GHOST_SET_DARKNESS))
 		TEST_ASSERT(toggle_ids[id], "the window offers the setting [id]")
 	var/list/reenter
