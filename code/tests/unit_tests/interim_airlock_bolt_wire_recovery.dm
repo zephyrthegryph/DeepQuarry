@@ -79,6 +79,9 @@
 	var/obj/machinery/door/airlock/door = allocate(/obj/machinery/door/airlock, T)
 	TEST_ASSERT(!cabin.get_apc() && cabin.powered(EQUIP), "the vessel has automatic service and no APC")
 	TEST_ASSERT(electrocute_mob(user, cabin, door, 0.7) > 0, "a live onboard supply reaches the body through the normal damage path")
+	// The successful shock leaves transient sparks on the fixture's floor.
+	for(var/obj/effect/effect/sparks/S in range(2, T))
+		own(S)
 	set_var(cabin, nameof(cabin.requires_power), TRUE)
 	TEST_ASSERT_EQUAL(electrocute_mob(user, cabin, door, 0.7), 0, "a vessel requiring its own APC does not get free power")
 	qdel(cabin)
