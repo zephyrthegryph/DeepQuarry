@@ -354,10 +354,12 @@
  * optional force bool Send an update even if UI is not interactive.
  */
 /datum/tgui/proc/send_full_update(custom_data, force)
-	if(!user?.client || !initialized || closing)
+	if(closing)
 		return
-	if(view_hidden)
-		view_stale = TRUE // docked off screen: one full update when shown (window_dock.dm)
+	if(!initialized || view_hidden)
+		view_stale = TRUE
+		return
+	if(!user?.client)
 		return
 	var/should_update_data = force || status >= STATUS_UPDATE
 	window().send_message("update", get_payload(
@@ -374,10 +376,12 @@
  * optional force bool Send an update even if UI is not interactive.
  */
 /datum/tgui/proc/send_update(custom_data, force)
-	if(!user?.client || !initialized || closing)
+	if(closing)
 		return
-	if(view_hidden)
+	if(!initialized || view_hidden)
 		view_stale = TRUE
+		return
+	if(!user?.client)
 		return
 	var/should_update_data = force || status >= STATUS_UPDATE
 	// A data push the page already shows (the reads that marked the window changed, the data did not) is dropped by the window.
@@ -658,23 +662,24 @@
 		input_submit(new /datum/input_event/ui_act(user, src, act_type, payload, state()))
 		return FALSE
 	switch(type)
-		if("ready")
-			// Send a full update when the user manually refreshes the UI
-			if(initialized)
-				send_full_update()
-				if(window()?.id == SKIN_LOBBY_BROWSER)
-					dock_message("wm/replay", null)
+		if("ready", "ping/reply")
+			// An update between the initial snapshot and the first acknowledgement
+			// would otherwise be lost. Rebuild once from current authorized data.
+			var/reloaded = initialized && type == "ready"
 			initialized = TRUE
 			ping_rounds = 0
 			cancel_after(src, "ping")
-			log_tgui_lifecycle(user, "UI [interface] reported ready: window [window()?.id] document [window()?.document_id].", window = window(), context = "tgui/ready")
+			if(reloaded || (view_stale && !view_hidden))
+				view_stale = FALSE
+				send_full_update()
+			if(reloaded && window()?.id == SKIN_LOBBY_BROWSER)
+				dock_message("wm/replay", null)
+			if(type == "ready")
+				log_tgui_lifecycle(user, "UI [interface] reported ready: window [window()?.id] document [window()?.document_id].", window = window(), context = "tgui/ready")
 		if("wm/child", "wm/dock", "wm/float", "wm/floated", "wm/geometry", "wm/dropped", "wm/drophint", "wm/view", "wm/log")
 			dock_message(type, payload)
 		if("wm/error")
 			log_tgui_client_error(user, payload, window(), href_list?["document_id"])
-		if("ping/reply")
-			initialized = TRUE
-			cancel_after(src, "ping")
 		if("suspend")
 			if(keeps_open("the page asked to suspend it"))
 				return TRUE

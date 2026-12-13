@@ -10,6 +10,25 @@
 	var/probe_sent = 0
 	var/probe_range = 1
 
+/datum/tgui/status_probe/loading/send_full_update(custom_data, force)
+	probe_sent++
+
+/datum/unit_test/engine/tgui_pending_snapshot
+/datum/unit_test/engine/tgui_pending_snapshot/run_engine(list/made)
+	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
+	var/obj/item/host = allocate(/obj/item, run_loc_floor_bottom_left)
+	for(var/ack in list("ready", "ping/reply"))
+		var/datum/tgui/status_probe/loading/ui = new(user, host, "Probe")
+		ui.send_update()
+		ui.send_update()
+		TEST_ASSERT(ui.view_stale, "a push before [ack] is owed")
+		ui.on_message(ack, list(), list())
+		TEST_ASSERT_EQUAL(ui.probe_sent, 1, "one current snapshot fulfills both pushes")
+		TEST_ASSERT(!ui.view_stale, "the snapshot is no longer owed")
+		ui.on_message("ping/reply", list(), list())
+		TEST_ASSERT_EQUAL(ui.probe_sent, 1, "another ping cannot replay the same updates")
+		qdel(ui)
+
 /datum/tgui/status_probe/ui_participants_alive()
 	if(QDELETED(user) || QDELETED(src_object()))
 		close()
@@ -288,7 +307,6 @@
 
 /datum/tgui_window/resend_probe/reinitialize()
 	resent++
-	opening = FALSE
 	document_id = "[id]-resent-[resent]"
 
 /// The login sequence of the log that left the chat column grey (round-23.30.42): the column page is opened, opened again, the first
@@ -298,15 +316,12 @@
 /datum/unit_test/engine/tgui_stale_ready_never_resends_the_page/run_engine(list/made)
 	var/datum/tgui_window/resend_probe/window = new(null, "resend-probe")
 	window.status = TGUI_WINDOW_LOADING
-	window.opening = TRUE
 	window.document_id = "resend-probe-3"
 	window.on_message("ready", list(), list("document_id" = "resend-probe-1"))
-	TEST_ASSERT_EQUAL(window.resent, 0, "a stale ready while the open is still probing sends nothing")
-	window.open_probe_browser("BROWSER", "resend-probe-3")
-	TEST_ASSERT_EQUAL(window.resent, 0, "the open finishing with the document still silent sends nothing: it arms the watch")
+	TEST_ASSERT_EQUAL(window.resent, 0, "a stale ready arms the missing watch without resending")
 	TEST_ASSERT(after_pending(window, "ready_watch"), "the watch is armed for the silent document")
 	window.on_message("ready", list(), list("document_id" = "resend-probe-1"))
-	TEST_ASSERT_EQUAL(window.resent, 0, "a stale ready on a window that is not opening sends nothing either")
+	TEST_ASSERT_EQUAL(window.resent, 0, "another stale ready leaves the watch alone")
 	scheduler_advance(TGUI_READY_WATCH / 10 - 0.5)
 	TEST_ASSERT_EQUAL(window.resent, 0, "nothing is sent before the watch's first delay")
 	scheduler_advance(1)
@@ -328,10 +343,9 @@
 /datum/unit_test/engine/tgui_dedicated_window_silence_is_watched/run_engine(list/made)
 	var/datum/tgui_window/resend_probe/window = new(null, SKIN_CHAT_BROWSER)
 	window.status = TGUI_WINDOW_LOADING
-	window.opening = TRUE
 	window.document_id = "[SKIN_CHAT_BROWSER]-1"
 	var/frozen_world_time = world.time
-	window.open_probe_browser("BROWSER", window.document_id)
+	window.arm_ready_watch()
 	var/list/gaps = list(3, 6, 12, 30, 30, 30)
 	for(var/round in 1 to length(gaps))
 		var/gap = gaps[round]
