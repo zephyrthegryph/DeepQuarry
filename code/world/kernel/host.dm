@@ -642,7 +642,7 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 	return TRUE
 #endif
 
-/// The map's first draws were left to the presentation lane at boot and the refresh queue has not yet been empty since.
+/// The map's first draws were left to the presentation lane at boot and the presentation lane still owes initial appearances.
 GLOBAL_VAR_INIT(boot_draws_outstanding, FALSE)
 /// REALTIMEOFDAY when the first draws were deferred (for the log line when they finish).
 GLOBAL_VAR_INIT(boot_draws_deferred_at, 0)
@@ -655,16 +655,19 @@ GLOBAL_VAR_INIT(boot_drain_boost_draws, 0)
 /proc/boot_drain_boost_end()
 	if(length(GLOB.refresh_queue) || length(GLOB.draw_buckets))
 		return
+	// Latch readiness here. Recurring changes can refill the queues before
+	// the ticker next checks them, after every initial draw has finished.
+	boot_draws_pending()
 	GLOB.boot_drain_boost = FALSE
 	log_world("Boot drain finished [(REALTIMEOFDAY - GLOB.boot_draws_deferred_at) / 10]s after init: [GLOB.look_cost_all_draws - GLOB.boot_drain_boost_draws] draws, [round(GLOB.draw_drain_ms)] ms of draw drain in all. [look_kinds_text(8)]")
 
 /// Whether the map's deferred first draws are still being made: until then no player enters the map (round start, observing, an
-/// admin ghost), so nobody ever sees an atom that has not been drawn. Clears for good the first time the refresh queue is empty.
+/// admin ghost), so nobody ever sees an atom that has not been drawn. Clears once both queues have drained together.
 /proc/boot_draws_pending()
 	if(!GLOB.boot_draws_outstanding)
 		return FALSE
-	if(length(GLOB.refresh_queue))
-		return TRUE // (the filed draws are not waited for: the drain draws the chunks nearest a client first, so what a joiner sees is drawn)
+	if(length(GLOB.refresh_queue) || GLOB.draw_working || length(GLOB.draw_buckets))
+		return TRUE
 	GLOB.boot_draws_outstanding = FALSE
 	log_world("Boot draws finished [(REALTIMEOFDAY - GLOB.boot_draws_deferred_at) / 10]s after init; the map is open.")
 	return FALSE

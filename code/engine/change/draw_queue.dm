@@ -103,6 +103,16 @@ GLOBAL_ALIST_EMPTY(draw_filed_types)
 		var/turf/T = GLOB.gaze_at[token]
 		if(T)
 			LAZYADD(eyes, list(list(T.z, GAZE_CHUNK_OF(T.x), GAZE_CHUNK_OF(T.y))))
+	// Before anyone enters the map every chunk has the same priority.
+	// Skip sorting and coordinate decoding on every budgeted boot pass.
+	if(!eyes)
+		. = list()
+		for(var/key in GLOB.draw_buckets)
+			if(key != DRAW_ANYWHERE)
+				. += key
+		if(GLOB.draw_buckets[DRAW_ANYWHERE])
+			. += DRAW_ANYWHERE
+		return
 	var/list/rings = list()
 	rings.len = DRAW_RINGS
 	var/list/nowhere

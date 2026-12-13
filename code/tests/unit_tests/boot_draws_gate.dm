@@ -9,7 +9,14 @@
 	TEST_ASSERT(boot_draws_pending(), "first draws are still queued, so they are pending")
 	TEST_ASSERT(SSticker.round_start_blocked(), "the round may not start while the map's first draws are still queued")
 	set_global("refresh_queue", list())
-	TEST_ASSERT(!boot_draws_pending(), "an empty queue opens the map")
+	set_global(nameof(GLOB.draw_buckets), alist())
+	GLOB.draw_buckets[1] = list(pending)
+	TEST_ASSERT(boot_draws_pending(), "look-only chunks still owe their initial art")
+	GLOB.draw_buckets -= 1
+	set_global(nameof(GLOB.draw_working), list(pending))
+	TEST_ASSERT(boot_draws_pending(), "the last bucket is still being drawn")
+	GLOB.draw_working = null
+	TEST_ASSERT(!boot_draws_pending(), "empty presentation queues open the map")
 	TEST_ASSERT(isnull(SSticker.round_start_blocked()), "with the draws done the round may start")
 	set_global("refresh_queue", list(pending))
 	TEST_ASSERT(!boot_draws_pending(), "once open the gate stays open (later draws are ordinary refreshes)")
