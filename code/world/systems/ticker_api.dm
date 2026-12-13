@@ -10,6 +10,9 @@
 		return
 	log_world("Ticker state [current_state] -> [new_state]")
 	current_state = new_state
+	if(world.params["rustydream-session"] == "1")
+		var/session_api = load_ext("rustydream", "session")
+		call_ext(session_api)(new_state)
 	tracked_changed(src, nameof(current_state))
 	refresh_lobbies("state change to [new_state]")
 

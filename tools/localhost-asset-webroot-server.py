@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 import gzip
 import io
+import json
+import struct
+from urllib.parse import parse_qsl
 import mimetypes
 import os
 import re
@@ -58,6 +61,25 @@ class AssetHTTPServer(ThreadingHTTPServer):
         return request, address
 
 
+def session_snapshot(port):
+    """Ask the Rust connection task. No login, DM callback or log scraping."""
+    body = bytes(5) + b'?rustydream/session\0'
+    with socket.create_connection(('127.0.0.1', port), timeout=1) as conn:
+        conn.sendall(struct.pack('!HH', 0x83, len(body)) + body)
+        with conn.makefile('rb') as stream:
+            header = stream.read(4)
+            if len(header) != 4:
+                raise ValueError('missing session reply')
+            kind, size = struct.unpack('!HH', header)
+            if kind != 0x83 or not 3 <= size <= 512:
+                raise ValueError('invalid session reply')
+            data = stream.read(size)
+            if len(data) != size or data[0] != 6 or data[-1] != 0:
+                raise ValueError('invalid session snapshot')
+            fields = dict(parse_qsl(data[1:-1].decode('ascii'), strict_parsing=True))
+            return {key: int(fields[key]) for key in ('revision', 'phase', 'accepting', 'players')}
+
+
 class CORSRequestHandler(SimpleHTTPRequestHandler):
     # The old helper inherited HTTP/1.0, forcing a fresh TCP connection for every
     # code-split UI chunk. Persistent HTTP/1.1 matches production webroot hosting.
@@ -71,7 +93,7 @@ class CORSRequestHandler(SimpleHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS')
         self.send_header('Timing-Allow-Origin', '*')
-        self.send_header('Cache-Control', 'public, max-age=31536000, immutable')
+        self.send_header('Cache-Control', 'no-store' if self.path in ('/session.json', '/session.html') else 'public, max-age=31536000, immutable')
         return super().end_headers()
 
     def do_OPTIONS(self):
@@ -80,6 +102,24 @@ class CORSRequestHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def send_head(self):
+        if HOST == '127.0.0.1' and os.environ.get('BWORLD_SESSION_GATE') == '1' and self.path in ('/session.json', '/session.html'):
+            port = int(os.environ['BWORLD_PORT'])
+            if self.path == '/session.html':
+                with open(os.path.join(os.path.dirname(__file__), 'session.html'), 'rb') as page:
+                    data = page.read().replace(b'__PORT__', str(port).encode('ascii'))
+                media = 'text/html; charset=utf-8'
+            else:
+                try:
+                    state = session_snapshot(port)
+                except (OSError, ValueError, KeyError):
+                    state = {'accepting': 0, 'phase': 0, 'players': 0, 'revision': 0}
+                data = json.dumps(state).encode('ascii')
+                media = 'application/json'
+            self.send_response(200)
+            self.send_header('Content-Type', media)
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            return io.BytesIO(data)
         path = self.translate_path(self.path)
         accepts_gzip = 'gzip' in self.headers.get('Accept-Encoding', '').lower()
         extension = os.path.splitext(path)[1].lower()
