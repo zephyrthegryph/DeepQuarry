@@ -320,9 +320,9 @@ describe('fitting the entries to the column', () => {
     const groups = [group('a', 300), group('b', 300), group('chat', 260)];
     const [a, b] = fitHeights(groups, 2, 600);
     expect(a).toBe(b);
-    // The column's padding, two gaps, the chat's header and its least room, and the two entries: all within 600.
+    // The column's padding, two gaps, the chat's minimum frame, and the two entries: all within 600.
     expect(
-      a + b + COLUMN_PAD + 2 * COLUMN_GAP + COLUMN_HEAD + FILL_MIN,
+      a + b + COLUMN_PAD + 2 * COLUMN_GAP + FILL_MIN,
     ).toBeLessThanOrEqual(600);
     expect(groups[0].height).toBe(300);
   });
@@ -330,10 +330,23 @@ describe('fitting the entries to the column', () => {
   it('collapses the border between neighbouring entries: the seam is an overlap of one border width', () => {
     expect(COLUMN_GAP).toBe(-3);
     const groups = [group('a', 300), group('b', 300), group('chat', 260)];
-    // Two seams give two border widths back to the entries: the budget is 416, not 410.
+    // Padding and two seams cancel, leaving all but the chat minimum.
     const [a, b] = fitHeights(groups, 2, 600);
-    expect(a + b).toBeGreaterThan(410);
-    expect(a + b).toBeLessThanOrEqual(416);
+    expect(a + b).toBe(600 - FILL_MIN);
+  });
+
+  it('keeps the final row reachable when one group is already minimal', () => {
+    const groups = [group('a', FIT_MIN), group('b', 800), group('chat', 260)];
+    const [a, b] = fitHeights(groups, 2, 600);
+    expect(a).toBe(FIT_MIN);
+    expect(a + b + FILL_MIN).toBe(600);
+  });
+
+  it('reserves the collapsed frame only when the host actually folds it', () => {
+    const groups = [group('a', 800, true), group('b', 800), group('chat', 260)];
+    expect(fitHeights(groups, 2, 600)[1]).toBe(600 - FILL_MIN - COLUMN_HEAD);
+    const [a, b] = fitHeights(groups, 2, 600, () => false);
+    expect(a + b + FILL_MIN).toBe(600);
   });
 
   it('never cuts an entry under its least: 25 entries on a minimal column scroll instead', () => {

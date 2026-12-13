@@ -266,10 +266,14 @@ export async function fitChatBrowser(reason: string): Promise<void> {
     }
     const size = fitBrowserSize(pane, isPoint(column) ? column : null);
     console.log('column: fit the page browser', { reason, pane, column, size });
+    // winget reports native pixels, while the WebView viewport is rounded
+    // to CSS pixels. A matched pane already tracks its parent via anchors.
+    const ratio = pixelRatio();
     if (
       size.x > 0 &&
       size.y > 0 &&
-      (size.x !== window.innerWidth || size.y !== window.innerHeight)
+      (Math.round(size.x / ratio) !== window.innerWidth ||
+        Math.round(size.y / ratio) !== window.innerHeight)
     ) {
       Byond.winset(CHAT_BROWSER, { pos: '0,0', size: `${size.x}x${size.y}` });
     }

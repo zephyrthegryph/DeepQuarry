@@ -192,8 +192,10 @@ describe('the column page', () => {
       { timeout: 6000 },
     );
     // A docked PDA: opened by the server, named and drawn from its own update.
+    act(() => columnHost.receive('col/open', { wid: 'col-7', kind: 'tgui' }));
+    // Opening the transport must not insert an empty frame above the chat.
+    expect(groups()).toHaveLength(2);
     act(() => {
-      columnHost.receive('col/open', { wid: 'col-7', kind: 'tgui' });
       columnHost.receive('col/msg', {
         wid: 'col-7',
         ...msg('update', {

@@ -55,6 +55,7 @@ import {
   fillIndexOf,
   fitHeights,
   type Measured,
+  STATUS_INTERFACE,
 } from './model';
 
 // The column's first frame and chat handoff need no lazy chunk request.
@@ -636,7 +637,10 @@ const Group = memo(function Group(
   // Auto-fit (tgui/layouts/fitWindow.ts): a docked entry the player has not sized takes its content's height, on open and as
   // the content changes. The chat (the filling entry) and a window that keeps its size are left alone.
   const groupRef = useRef<HTMLDivElement>(null);
-  const fits = !fill && !collapsed && !group.sized;
+  // Status owns a scrolling viewport. Live rows and tab changes must not
+  // resize that viewport and the chat below it on every update.
+  const fits =
+    !fill && !collapsed && !group.sized && active?.iface !== STATUS_INTERFACE;
   useLayoutEffect(() => {
     const el = groupRef.current;
     if (!fits || !el) return;
@@ -831,7 +835,11 @@ export function Column() {
   const host = columnHost;
   const version = useSyncExternalStore(host.subscribe, host.getVersion);
   const [drag, setDrag] = useState<GroupDrag | null>(null);
-  const { groups } = host.state;
+  // col/open establishes transport only. Wait for the first snapshot to
+  // place the entry once, with its real title and saved dimensions.
+  const groups = host.state.groups.filter((group) =>
+    group.windows.some((id) => host.state.windows[id]?.iface),
+  );
   // The chat fills what the others leave, wherever it sits (else the last expanded entry).
   const fillAt = fillIndexOf(groups, host.state.windows, (g) =>
     host.collapsed(g),
@@ -845,7 +853,9 @@ export function Column() {
     window.addEventListener('resize', resized);
     return () => window.removeEventListener('resize', resized);
   }, []);
-  const heights = fitHeights(groups, fillAt, pageHeight);
+  const heights = fitHeights(groups, fillAt, pageHeight, (g) =>
+    host.collapsed(g),
+  );
   return (
     <div className={`column${drag ? ' column--dragging' : ''}`}>
       <MapSplitHandle />

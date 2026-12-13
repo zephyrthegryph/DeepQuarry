@@ -26,6 +26,28 @@ describe('column geometry while the host is delayed', () => {
     expect(applied).toEqual([{ pos: '0,0', size: '475x575' }]);
   });
 
+  it('leaves the anchored pane alone at fractional display scale', async () => {
+    const ratio = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    const applied: unknown[] = [];
+    byond.winset = (_id: string, value: unknown) => applied.push(value);
+    byond.winget = async () => ({
+      x: Math.round(window.innerWidth * 1.25),
+      y: Math.round(window.innerHeight * 1.25),
+    });
+    try {
+      Object.defineProperty(window, 'devicePixelRatio', {
+        configurable: true,
+        value: 1.25,
+      });
+      await fitChatBrowser('start');
+      await fitChatBrowser('start-settled');
+      expect(applied).toEqual([]);
+    } finally {
+      if (ratio) Object.defineProperty(window, 'devicePixelRatio', ratio);
+      else Reflect.deleteProperty(window, 'devicePixelRatio');
+    }
+  });
+
   it('coalesces hover and drag probes and never replays a drag after blur', async () => {
     let release!: (value: unknown) => void;
     let calls = 0;
