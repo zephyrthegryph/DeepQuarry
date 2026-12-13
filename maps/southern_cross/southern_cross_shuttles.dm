@@ -165,9 +165,12 @@
 		return
 	var/flight = load_ext("rustydream", "flight")
 	var/list/hull = list()
+	var/list/sections = list()
 	for(var/area/A in shuttle_area)
 		for(var/turf/T in contents_of(A))
 			hull += T
+			if(resident && T.icon && !istype(T, /turf/space))
+				sections += T
 	var/turf/anchor = interior_origin()
 	var/dx = -MERCHANT_APPROACH_DISTANCE // East of Dock 1-E is the Administration berth.
 	if(resident)
@@ -177,7 +180,7 @@
 		if(!west || !east || !check_undocked() || !destination.is_valid(src) || !destination.docking_controller() || !shuttle_docking_controller)
 			abort_approach()
 			return
-		if(!call_ext(flight)("grid_approach", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME, list(west, NORTH, east, NORTH)))
+		if(!call_ext(flight)("grid_approach", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME, list(west, NORTH, east, NORTH), sections))
 			abort_approach()
 			return
 		shore_power(null)
@@ -187,9 +190,11 @@
 	else if(!call_ext(flight)("approach", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME))
 		abort_approach()
 		return
-	var/list/proxies = project_sections(anchor, hull, resident)
+	// A resident flight projects the backing turfs directly. Only the old
+	// nonresident route creates temporary objects that need deletion.
+	var/list/proxies = resident ? list() : project_sections(anchor, hull, FALSE)
 	create_warning_effect(destination)
-	log_world("Merchant flight approaching [destination.name] with [length(hull)] turfs, [length(proxies)] exterior sections")
+	log_world("Merchant flight approaching [destination.name] with [length(hull)] turfs, [resident ? length(sections) : length(proxies)] exterior sections")
 	after(src, manual_flight ? (1 SECOND) : MERCHANT_APPROACH_TIME, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
 
 /// Use the standard cancellation path to redock at the source. WAIT_ARRIVE
