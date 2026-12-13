@@ -187,7 +187,6 @@ export function useChatPersistence() {
         await loadStoredLog();
       }
 
-      chatRenderer.onStateLoaded();
       logLoadedNow();
     }
 

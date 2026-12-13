@@ -9,6 +9,8 @@ import { userDataAtom } from '../game/atoms';
 
 const { Column } = await import('./Column');
 const { columnHost } = await import('./host');
+const { bus } = await import('../events/listeners');
+const { lastShownSequence } = await import('../chat/handlers');
 
 const byond = (globalThis as any).Byond;
 const saved = {
@@ -148,6 +150,20 @@ describe('the column page', () => {
     expect(groups()[1].className).toContain('column-group--fill');
     // It starts with the draft the server kept, and asks for what it has not shown.
     expect(input!.value).toBe('half a sente');
+    // The real page bus can receive the welcome before telemetry has supplied
+    // the player, so no saved log can have finished loading yet.
+    act(() => {
+      bus.dispatch({
+        type: 'chat/message',
+        payload: JSON.stringify({
+          sequence: (lastShownSequence() ?? -1) + 1,
+          content: { html: '<span class="notice">Welcome to the station</span>' },
+        }),
+      });
+    });
+    expect(groups()[1].querySelector('.Chat')?.textContent).toContain(
+      'Welcome to the station',
+    );
     // The page's own config (its `update` sets who the player is) loads the stored log; then it asks for what follows.
     act(() => store.set(userDataAtom, { ckey: 'nick', token: '' }));
     await waitFor(

@@ -1,7 +1,8 @@
-// A message from the server (chatMessage) shows in the Main tab: the renderer, mounted and loaded with the Main page, puts it in the chat box.
+// The live feed is usable as soon as the panel mounts, even when storage never answers.
 import './../column/requireContext.testing';
 import { describe, expect, it } from 'bun:test';
 import { mainPage } from './atoms';
+import { createMessage } from './model';
 
 const { chatMessage } = await import('./handlers');
 const { chatRenderer } = await import('./renderer');
@@ -20,7 +21,6 @@ describe('chat message delivery', () => {
     document.body.appendChild(root);
     // A new profile has no stored page to migrate and has not clicked a tab.
     chatRenderer.mount(root);
-    chatRenderer.onStateLoaded();
     expect(root.textContent).toContain('queued hello');
     // Once ready it shows at once.
     chatMessage(
@@ -31,6 +31,14 @@ describe('chat message delivery', () => {
     );
     expect(root.textContent).toContain('live hello');
     expect(mainPage.isMain).toBe(true);
+    // The archive can arrive after the live feed. Rebuilding the tab must
+    // preserve the same oldest-to-newest order as the visible DOM.
+    chatRenderer.processBatch(
+      [createMessage({ type: 'info', html: '<span>earlier line</span>' })],
+      { prepend: true },
+    );
+    chatRenderer.changePage(mainPage);
+    expect(root.textContent).toMatch(/earlier line.*queued hello.*live hello/s);
   });
 
   it('keeps rendering after the stored options arrive, with no setting for limits, highlights or timestamps', () => {
@@ -41,7 +49,7 @@ describe('chat message delivery', () => {
     chatRenderer.mount(root);
     chatMessage(
       JSON.stringify({
-        sequence: 3,
+        sequence: 2,
         content: { type: 'info', html: '<span>after options</span>' },
       }),
     );

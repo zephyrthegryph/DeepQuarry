@@ -126,7 +126,6 @@ function updateMessageBadge(message: SerializedMessage) {
 }
 
 class ChatRenderer {
-  loaded: boolean;
   rootNode: HTMLElement | null;
   queue: SerializedMessage[];
   messages: SerializedMessage[];
@@ -152,7 +151,6 @@ class ChatRenderer {
   ttsCategories: Record<string, boolean> = {};
 
   constructor() {
-    this.loaded = false;
     this.rootNode = null;
     this.queue = [];
     this.messages = [];
@@ -205,7 +203,7 @@ class ChatRenderer {
   }
 
   isReady() {
-    return this.loaded && this.rootNode && this.page;
+    return this.rootNode && this.page;
   }
 
   mount(node) {
@@ -224,7 +222,9 @@ class ChatRenderer {
     }
     // Attempts to find the scroll node on mount
     this.tryFindScrollable();
-    // Flush the queue
+    // A real browser can mount before storage or player telemetry answers.
+    // Start with the active tab now; a restored layout can change it later.
+    this.page ??= store.get(currentPageAtom);
     this.tryFlushQueue();
     this.restoreScroll();
   }
@@ -269,13 +269,6 @@ class ChatRenderer {
       apply();
       setTimeout(stop, RESTORE_HOLD_MS);
     });
-  }
-
-  onStateLoaded() {
-    // Fresh profiles have no stored settings to select a tab during migration.
-    this.page ??= store.get(currentPageAtom);
-    this.loaded = true;
-    this.tryFlushQueue();
   }
 
   tryFlushQueue(doArchive = false) {
@@ -450,12 +443,16 @@ class ChatRenderer {
     }
     // Insert messages
     const fragment = document.createDocumentFragment();
+    // Keep the late history before live lines in the saved and visible lists
+    // as well as the DOM, including after a tab switch or a remount.
+    const messages = prepend ? [] : this.messages;
+    const visible = prepend ? [] : this.visibleMessages;
     const countByType = {};
     let node;
     for (const payload of batch) {
       const message = createMessage(payload);
       // Combine messages
-      const combinable = this.getCombinableMessage(message);
+      const combinable = prepend ? null : this.getCombinableMessage(message);
       if (combinable) {
         combinable.times = (combinable.times || 1) + 1;
         updateMessageBadge(combinable);
@@ -570,7 +567,7 @@ class ChatRenderer {
       }
       countByType[message.type] += 1;
       // TODO: Detect duplicates
-      this.messages.push(message);
+      messages.push(message);
 
       // TTS
       // Only TTS on new messages
@@ -603,8 +600,12 @@ class ChatRenderer {
       }
       if (this.page && canPageAcceptType(this.page, message.type)) {
         fragment.appendChild(node);
-        this.visibleMessages.push(message);
+        visible.push(message);
       }
+    }
+    if (prepend) {
+      this.messages = messages.concat(this.messages);
+      this.visibleMessages = visible.concat(this.visibleMessages);
     }
     if (node && this.rootNode) {
       const firstChild = this.rootNode.childNodes[0];
