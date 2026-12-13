@@ -232,7 +232,9 @@
 		// A tag can also name a remote dispatch desk. A pilot riding the ferry must use its onboard helm.
 		if((world.params[SHUTTLE_GRID_PARAMETER] == "1" || (F.name == "Merchant" && world.params[MERCHANT_GRID_PARAMETER] == "1")) && !(get_area(console) in F.shuttle_area))
 			continue
-		if(!(F in .))
+		// Exercise the vestibule helm on Merchant, even when the private
+		// bridge console was created first.
+		if(!(F in .) || (F.name == "Merchant" && (ACCESS_PILOT in console.req_one_access)))
 			.[F] = console
 
 /datum/unit_test/docking_end_to_end/ferry_console/run_flow()
@@ -252,6 +254,21 @@
 		if(start_failure)
 			return
 		// Leg 1 launches the moment the start port reports docked, while its doors may still be swinging open: a quick pilot.
+		// hc_ui exercises buttons directly. Also check the actual hand entry
+		// so a console whose window can never open does not pass this test.
+		if(F.name == "Merchant" && world.params[MERCHANT_GRID_PARAMETER] == "1")
+			TEST_ASSERT(ACCESS_PILOT in console.req_one_access, "The vestibule helm accepts station pilots")
+			var/obj/item/card/id/pilot_badge = locate(/obj/item/card/id) in actor
+			TEST_ASSERT_NOTNULL(pilot_badge, "Pilot has a badge")
+			pilot_badge.set_access(list())
+			TEST_ASSERT(!console.allowed(actor), "Uncredentialled pilots cannot use the helm")
+			pilot_badge.set_access(SSaccess.get_all_station_access().Copy())
+			TEST_ASSERT(console.allowed(actor), "Captain station access suffices without private Trader credentials")
+		var/list/open_row
+		for(var/list/row as anything in op_menu(actor, console, null))
+			if(row["key"] == "ui_open")
+				open_row = row
+		TEST_ASSERT(open_row?["enabled"], "[F.name] has an enabled open-controls action")
 		var/merchant_grid = world.params[MERCHANT_GRID_PARAMETER] == "1" && F.name == "Merchant"
 		var/turf/open/cabin = get_turf(console)
 		var/list/resident = resident_snapshot(F, cabin)
