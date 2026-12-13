@@ -42,8 +42,17 @@ export function cancelPendingResume(): void {
 
 export function update(payload: UpdatePayload): void {
   const wasSuspended = Boolean(store.get(suspendedAtom));
-  const interfaceName = payload.config?.interface?.name;
-  const generation = payload.config?.window?.generation;
+  // slim_config() omits both identity fields. It can update an opening
+  // snapshot, but cannot claim a released shell or start a new resume.
+  const slimResume =
+    wasSuspended && !payload.config?.interface && !payload.config?.window;
+  if (slimResume && !pendingResume) return;
+  const interfaceName = slimResume
+    ? pendingResume?.interfaceName
+    : payload.config?.interface?.name;
+  const generation = slimResume
+    ? pendingResume?.generation
+    : payload.config?.window?.generation;
   const previousInterface = store.get(configAtom)?.interface?.name;
   const coalescingResume = Boolean(
     wasSuspended &&
@@ -146,7 +155,7 @@ export function update(payload: UpdatePayload): void {
         if (profiling) {
           profileStartup('interface_preparation_finished', interfaceName);
         }
-        resume(resumeState.latestPayload);
+        resume({ ...resumeState.latestPayload, config: currentConfig });
         store.set(suspendedAtom, false);
         if (profiling) profileTransition('backend-applied-and-unsuspended');
       };

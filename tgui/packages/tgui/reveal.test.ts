@@ -65,6 +65,24 @@ describe('native window reveal', () => {
     expect(browserViewportMatches('550x700', 400, 500, 1.25)).toBe(false);
   });
 
+  test('restores opacity on a fallback shell when revealing it', async () => {
+    const winset = mock(() => {});
+    Byond.winset = winset;
+    Byond.sendMessage = mock(() => {});
+    store.set(configAtom, {
+      interface: { name: 'TestInterface' },
+      window: { generation: 5, native_shell: 0 },
+    } as Config);
+    store.set(suspendedAtom, false);
+
+    expect(await revealWindow(5)).toBeTrue();
+    expect(winset).toHaveBeenCalledTimes(1);
+    expect(winset).toHaveBeenCalledWith('test-window', {
+      alpha: 255,
+      'is-visible': true,
+    });
+  });
+
   test('rejects stale generations before touching the native window', async () => {
     const winset = mock(() => {});
     const sendMessage = mock(() => {});

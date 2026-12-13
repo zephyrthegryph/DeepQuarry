@@ -9,13 +9,14 @@ import {
   suspendedAtom,
 } from '../store';
 import type { BackendState, Config } from '../types';
-import { update } from './update';
+import { cancelPendingResume, update } from './update';
 
 type UpdatePayload = Omit<BackendState<Record<string, unknown>>, 'act'> & {
   static_data: Record<string, unknown>;
 };
 
 afterEach(() => {
+  cancelPendingResume();
   registerInterfacePreparer(undefined);
   store.set(configAtom, {} as Config);
   store.set(gameDataAtom, {});
@@ -89,6 +90,45 @@ describe('backend resume ordering', () => {
     finishPreparation?.();
     await Promise.resolve();
     expect(store.get(suspendedAtom)).toBeFalse();
+  });
+
+  test('applies slim pushes while the opening snapshot is preparing', async () => {
+    let finishPreparation: (() => void) | undefined;
+    registerInterfacePreparer(
+      () =>
+        new Promise<void>((resolve) => {
+          finishPreparation = resolve;
+        }),
+    );
+    update({
+      config: {
+        interface: { name: 'ColdInterface' },
+        window: { generation: 6 },
+      },
+      data: { old: true },
+      static_data: { catalog: 'ready' },
+    } as unknown as UpdatePayload);
+    const config = { status: 2, title: 'Updated', refreshing: 0, mapZLevel: 1 };
+    update({ config, data: { fresh: true } } as unknown as UpdatePayload);
+    update({ config } as unknown as UpdatePayload);
+    expect(Boolean(store.get(suspendedAtom))).toBeTrue();
+    finishPreparation?.();
+    await Promise.resolve();
+    expect(store.get(suspendedAtom)).toBeFalse();
+    expect(store.get(configAtom)).toMatchObject({
+      ...config,
+      interface: { name: 'ColdInterface' },
+      window: { generation: 6 },
+    });
+    expect(store.get(backendStateAtom).data).toEqual({
+      catalog: 'ready',
+      fresh: true,
+    });
+  });
+
+  test('a slim push alone cannot wake a released shell', () => {
+    update({ config: { status: 2 } } as unknown as UpdatePayload);
+    expect(Boolean(store.get(suspendedAtom))).toBeTrue();
   });
 
   test('does not resume a superseded cold interface', async () => {

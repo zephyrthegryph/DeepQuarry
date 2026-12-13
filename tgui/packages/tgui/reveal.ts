@@ -407,10 +407,12 @@ export async function revealWindow(
     requested_size: nativeGeometry.size,
     requested_pos: nativeGeometry.pos,
   });
-  if (nativeShell) traceAlpha(255, 'reveal-opaque');
+  // A fallback browse can inherit alpha=0 from a prewarmed clone even
+  // when the server could not confirm the shell type before opening.
+  traceAlpha(255, 'reveal-opaque');
   Byond.winset(
     Byond.windowId,
-    nativeShell ? { alpha: 255 } : { 'is-visible': true },
+    nativeShell ? { alpha: 255 } : { alpha: 255, 'is-visible': true },
   );
   revealedGeneration = currentGeneration;
   profileTransition('opacity-reveal-sent');
