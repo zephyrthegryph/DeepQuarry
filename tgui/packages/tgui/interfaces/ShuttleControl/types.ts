@@ -7,7 +7,10 @@ export type Data = Partial<
       helm: {
         manual: BooleanLike;
         occupied: BooleanLike;
-        telemetry: string;
+        origin: string;
+        destination: string;
+        chart: string | null;
+        reversible: BooleanLike;
       } | null;
       shuttle_status: string | null;
       shuttle_state: string | null;

@@ -92,29 +92,26 @@
 		release_helm()
 	return ..()
 
-/// A finite pulse. An overlapping command replaces the pending cutoff. Taking the helm
-/// brakes the automatic leg once, then preserves momentum between subsequent impulses.
-/datum/shuttle/autodock/ferry/proc/helm_command(mob/pilot, command)
+/// A pilot sends one authoritative vector per change and refreshes it
+/// while held. The native frame expires abandoned vectors independently.
+/datum/shuttle/autodock/ferry/proc/helm_command(mob/pilot, command, lateral = 0, forward = 0, turn = 0)
 	var/flight = load_ext("rustydream", "flight")
-	if(helm_pilot != pilot)
-		rel_set(src, nameof(helm_pilot), pilot)
-	if(!manual_flight)
-		manual_flight = TRUE
-		call_ext(flight)("brake", src)
 	if(command == "dock")
 		return engage_docking_assist()
+	if(command == "return")
+		return engage_local_dock()
 	if(command == "brake")
 		call_ext(flight)("brake", src)
-		return TRUE
-	var/turn = command == "right" ? 3 : (command == "left" ? -3 : 0)
-	call_ext(flight)("thrust", src, 0, command == "thrust" ? 5 : 0, turn)
-	after(src, 0.2 SECONDS, PROC_REF(end_helm_burn), key = "helm_burn")
+	else if(!call_ext(flight)("pilot", src, lateral, forward, turn))
+		return FALSE
+	if(helm_pilot != pilot)
+		rel_set(src, nameof(helm_pilot), pilot)
+	manual_flight = TRUE
 	return TRUE
 
-/datum/shuttle/autodock/ferry/proc/end_helm_burn()
-	if(manual_flight && moving_status == SHUTTLE_INTRANSIT)
-		var/flight = load_ext("rustydream", "flight")
-		call_ext(flight)("thrust", src, 0, 0, 0)
+/// Only ferries with a reversible departure lane can dock at the origin.
+/datum/shuttle/autodock/ferry/proc/engage_local_dock()
+	return FALSE
 
 /datum/shuttle/autodock/ferry/proc/engage_docking_assist()
 	var/flight = load_ext("rustydream", "flight")
@@ -133,9 +130,9 @@
 /datum/shuttle/autodock/ferry/proc/helm_wait()
 	if(manual_flight)
 		var/obj/machinery/computer/shuttle_control/console = in_use
-		if(istype(console) && console.helm_access(helm_pilot))
+		if(!helm_pilot || (istype(console) && console.helm_access(helm_pilot)))
 			return 1 SECOND
-		if(!engage_docking_assist())
+		if(!engage_local_dock() && !engage_docking_assist())
 			log_world("[name] lost helm outside docking assist range")
 	if(COOLDOWN_RUNNING(src, assist_arrival))
 		return COOLDOWN_TIMELEFT(src, assist_arrival)

@@ -1,3 +1,4 @@
+import { Helm } from './Helm';
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
 import type { ShuttleControlActions } from '../generated/ShuttleControl';
@@ -14,13 +15,18 @@ export const ShuttleControl = (props) => {
   const { subtemplate, destination_name } = data;
   return (
     <Window
-      width={470}
-      height={subtemplate === 'ShuttleControlConsoleWeb' || data.helm ? 560 : 370}
+      width={data.helm ? 768 : 470}
+      height={
+        data.helm ? 588 : subtemplate === 'ShuttleControlConsoleWeb' ? 560 : 370
+      }
     >
       <Window.Content>
-        {(subtemplate === 'ShuttleControlConsoleDefault' && (
-          <ShuttleControlConsoleDefault />
-        )) ||
+        {data.helm ? (
+          <Helm helm={data.helm} />
+        ) : (
+          (subtemplate === 'ShuttleControlConsoleDefault' && (
+            <ShuttleControlConsoleDefault />
+          )) ||
           (subtemplate === 'ShuttleControlConsoleMulti' && (
             <ShuttleControlConsoleMulti destination_name={destination_name!} />
           )) ||
@@ -29,7 +35,8 @@ export const ShuttleControl = (props) => {
           )) ||
           (subtemplate === 'ShuttleControlConsoleWeb' && (
             <ShuttleControlConsoleWeb />
-          ))}
+          ))
+        )}
       </Window.Content>
     </Window>
   );

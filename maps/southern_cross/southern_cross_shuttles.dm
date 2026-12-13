@@ -243,6 +243,8 @@
 			// A blocked free flight stays at the collision pose. Never snap
 			// its occupants back to a potentially distant departure berth.
 			if(call_ext(flight)("grid_free_active", src))
+				// A failed approach must leave a usable helm for the next pilot.
+				manual_flight = TRUE
 				after(src, 1 SECOND, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
 				return
 			if(!call_ext(flight)("grid_abort", src))

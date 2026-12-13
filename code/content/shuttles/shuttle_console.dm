@@ -178,7 +178,7 @@
 
 /obj/machinery/computer/shuttle_control/proc/helm_flight_refusal(datum/act/op/A)
 	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()[shuttle_tag]
-	if(!istype(F) || F.in_use != src || F.moving_status != SHUTTLE_INTRANSIT)
+	if(!istype(F) || F.in_use != src || F.moving_status != SHUTTLE_INTRANSIT || !F.manual_flight)
 		return "Wait for departure."
 	return null
 
@@ -194,14 +194,19 @@
 	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()[shuttle_tag]
 	return F.helm_command(A.actor, command)
 
+/obj/machinery/computer/shuttle_control/proc/helm_axes(datum/act/op/A, lateral, forward, turn)
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()[shuttle_tag]
+	return F.helm_command(A.actor, "pilot", lateral, forward, turn)
+
 CAPABILITIES(/obj/machinery/computer/shuttle_control)
 	interface("ShuttleControl")
-	ui_shape(helm = nullable(row(manual = bool(), occupied = bool(), telemetry = schema_text())), shuttle_status = nullable(schema_text()), shuttle_state = nullable(schema_text()), has_docking = bool(), docking_status = nullable(schema_text()), docking_override = bool(), can_launch = bool(), can_cancel = bool(), can_force = bool(), docking_codes = nullable(schema_text()), subtemplate = schema_text(), destination_name = schema_text(), can_pick = bool(), can_cloak = bool(), cloaked = bool(), legit = bool(), fuel_usage = num(), remaining_fuel = num(), fuel_span = schema_text(), can_plot_expedition = bool(), expedition = nullable(row(name = schema_text(), objective = schema_text(), progress = schema_text(), complete = bool())), shuttle_location = schema_text(), future_location = nullable(schema_text()), routes = list_of(row(name = schema_text(), index = int(), travel_time = schema_text())), skip_docking = bool(), is_moving = bool(), is_in_transit = bool(), travel_progress = num(), time_left = num(), can_autopilot = bool(), autopilot = bool(), can_rename = bool(), doors = map_of(schema_text(), row(bolted = bool(), open = bool())), sensors = map_of(schema_text(), row(reading = bool(), pressure = nullable(schema_text()), n2 = nullable(schema_text()), o2 = nullable(schema_text()), co2 = nullable(schema_text()), plasma = nullable(schema_text()), methane = nullable(schema_text()), other = nullable(schema_text()), temp = nullable(schema_text()))))
+	ui_shape(helm = nullable(row(manual = bool(), occupied = bool(), chart = nullable(schema_text()), origin = schema_text(), destination = schema_text(), reversible = bool())), shuttle_status = nullable(schema_text()), shuttle_state = nullable(schema_text()), has_docking = bool(), docking_status = nullable(schema_text()), docking_override = bool(), can_launch = bool(), can_cancel = bool(), can_force = bool(), docking_codes = nullable(schema_text()), subtemplate = schema_text(), destination_name = schema_text(), can_pick = bool(), can_cloak = bool(), cloaked = bool(), legit = bool(), fuel_usage = num(), remaining_fuel = num(), fuel_span = schema_text(), can_plot_expedition = bool(), expedition = nullable(row(name = schema_text(), objective = schema_text(), progress = schema_text(), complete = bool())), shuttle_location = schema_text(), future_location = nullable(schema_text()), routes = list_of(row(name = schema_text(), index = int(), travel_time = schema_text())), skip_docking = bool(), is_moving = bool(), is_in_transit = bool(), travel_progress = num(), time_left = num(), can_autopilot = bool(), autopilot = bool(), can_rename = bool(), doors = map_of(schema_text(), row(bolted = bool(), open = bool())), sensors = map_of(schema_text(), row(reading = bool(), pressure = nullable(schema_text()), n2 = nullable(schema_text()), o2 = nullable(schema_text()), co2 = nullable(schema_text()), plasma = nullable(schema_text()), methane = nullable(schema_text()), other = nullable(schema_text()), temp = nullable(schema_text()))))
 	extend("ui_open", needs(req_access(), req(PROC_REF(controls_refusal))))
 	extend(TAG_UI, needs(req_access(), req(PROC_REF(controls_refusal))))
 	extend(TAG_UI, then(PROC_REF(controls_touched), early = TRUE))
 	op("helm_launch", ui_act("helm_launch"), needs(req(PROC_REF(helm_refusal)), req(PROC_REF(helm_launch_refusal))), then(PROC_REF(helm_launch)))
-	op("helm_control", ui_act("helm_control", arg("command", enum(list("thrust", "left", "right", "brake", "dock")))), needs(req(PROC_REF(helm_refusal)), req(PROC_REF(helm_flight_refusal))), then(PROC_REF(helm_control)))
+	op("helm_axes", ui_act("helm_axes", arg("lateral", int(-1, 1)), arg("forward", int(-1, 1)), arg("turn", int(-1, 1))), needs(req(PROC_REF(helm_refusal)), req(PROC_REF(helm_flight_refusal))), then(PROC_REF(helm_axes)))
+	op("helm_control", ui_act("helm_control", arg("command", enum(list("brake", "dock", "return")))), needs(req(PROC_REF(helm_refusal)), req(PROC_REF(helm_flight_refusal))), then(PROC_REF(helm_control)))
 	op("move", ui_act("move"), needs(req(PROC_REF(plain_buttons_refusal))), then(PROC_REF(ui_act_move)))
 	op("force", ui_act("force"), needs(req(PROC_REF(plain_buttons_refusal))), then(PROC_REF(ui_act_force)))
 	op("cancel", ui_act("cancel"), needs(req(PROC_REF(plain_buttons_refusal))), then(PROC_REF(ui_act_cancel)))
@@ -231,13 +236,21 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control)
 	var/list/data = shuttlerich_tgui_data(shuttle)
 	var/datum/shuttle/autodock/ferry/F = shuttle
 	if(istype(F) && F.grid_enabled() && (get_area(src) in F.shuttle_area))
-		var/telemetry = "Launch manually to hold position on departure."
-		if(F.moving_status == SHUTTLE_INTRANSIT)
-			var/flight = load_ext("rustydream", "flight")
-			var/list/pose = call_ext(flight)("state", F)
-			if(pose)
-				telemetry = "X [pose[1]] Y [pose[2]] | Heading [round(pose[6], 0.01)] rad | Velocity [round(pose[7], 0.1)], [round(pose[8], 0.1)] | Spin [round(pose[9], 0.1)]"
-		data["helm"] = list("manual" = F.manual_flight, "occupied" = !!(F.helm_pilot && F.helm_pilot != user && helm_access(F.helm_pilot)), "telemetry" = telemetry)
+		var/flight = load_ext("rustydream", "flight")
+		var/list/points = list()
+		for(var/tag in shuttles_registered_shuttle_landmarks())
+			var/obj/effect/shuttle_landmark/L = handle_get(shuttles_registered_shuttle_landmarks()[tag])
+			if(L && L.name && get_turf(L))
+				points += get_turf(L)
+				points += L.name
+		data["helm"] = list(
+			"manual" = F.manual_flight,
+			"occupied" = !!(F.helm_pilot && F.helm_pilot != user && helm_access(F.helm_pilot)),
+			"chart" = call_ext(flight)("chart", F, F.interior_origin(), F.shuttle_area, points),
+			"origin" = F.get_location_name(),
+			"destination" = F.get_destination_name(),
+			"reversible" = !!call_ext(flight)("grid_free_active", F),
+		)
 	return data
 
 // Call to set the linked shuttle tag; override to add behaviour to shuttle tag changes
