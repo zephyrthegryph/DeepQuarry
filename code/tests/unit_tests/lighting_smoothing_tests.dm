@@ -3,13 +3,8 @@
 
 /// The screen objects client_glow_screen_objects() makes on first use: restored so the state guard sees no leak.
 /proc/smoothing_keep_screens(datum/unit_test/T)
-	T.set_global(nameof(GLOB.client_glow_base), GLOB.client_glow_base)
-	T.set_global(nameof(GLOB.client_walls_plane_master), GLOB.client_walls_plane_master)
-	T.set_global(nameof(GLOB.client_spread_plane_master), GLOB.client_spread_plane_master)
-	T.set_global(nameof(GLOB.client_glow_spread_relay), GLOB.client_glow_spread_relay)
-	T.set_global(nameof(GLOB.client_visible_plane_master), GLOB.client_visible_plane_master)
-	T.set_global(nameof(GLOB.client_floor_plane_master), GLOB.client_floor_plane_master)
-	T.set_global(nameof(GLOB.client_flat_plane_master), GLOB.client_flat_plane_master)
+	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
+		T.defer_cleanup(null, GLOBAL_PROC_REF(rel_set), GLOB, screen_var, GLOB.get_var_by_name(screen_var))
 	for(var/counter in list(nameof(GLOB.lighting_smooth_samples_taken), nameof(GLOB.lighting_smooth_samples_changed), nameof(GLOB.lighting_smooth_corner_updates), nameof(GLOB.lighting_smooth_redraws), nameof(GLOB.lighting_smooth_ms), nameof(GLOB.lighting_smooth_log_next), nameof(GLOB.lighting_smooth_logged_samples), nameof(GLOB.lighting_smooth_logged_corners), nameof(GLOB.lighting_smooth_logged_redraws), nameof(GLOB.lighting_smooth_logged_ms), nameof(GLOB.lighting_smooth_logged_at), nameof(GLOB.lighting_smooth_rust_ms), nameof(GLOB.lighting_smooth_apply_ms), nameof(GLOB.lighting_smooth_applied), nameof(GLOB.lighting_smooth_logged_rust_ms), nameof(GLOB.lighting_smooth_logged_apply_ms), nameof(GLOB.lighting_smooth_look_hits), nameof(GLOB.lighting_smooth_look_made), nameof(GLOB.lighting_smooth_dark_joined)))
 		T.set_global(counter, 0)
 	for(var/table in list(nameof(GLOB.lighting_smooth_dirty), nameof(GLOB.lighting_smooth_underlays), nameof(GLOB.lighting_smooth_looks), nameof(GLOB.lighting_smooth_wall_kept)))
@@ -468,6 +463,7 @@
 	smoothing_keep_screens(src)
 	var/turf/T = run_loc_floor_bottom_left
 	var/original = T.type
+	atmos_test_snapshot_air_around(T)
 	defer_cleanup(T, TYPE_PROC_REF(/turf, ChangeTurf), original)
 	allocate(/obj/machinery/light, get_step(T, EAST))
 	smoothing_drain()
