@@ -1,4 +1,4 @@
-// FluffAdd — Helper components for canvas-backed sprite rendering, ported from the deleted
+// Helper components for canvas-backed sprite rendering, ported from the deleted
 // bay_prefs/helper_components.tsx. Lets editors render colorized in-game icons over an
 // off-screen canvas (e.g. marking sprites tinted by user color, with a human silhouette
 // background for context). See BodyMarkingsEditor for a consumer.
@@ -37,7 +37,7 @@ export const getImage = (url: string): Promise<HTMLImageElement> => {
 
 /// Preload an image (e.g. on hover) so the click-to-open path renders instantly.
 export const preloadImage = (url: string): void => {
-  void getImage(url);
+  void getImage(url).catch(() => undefined);
 };
 
 /// Cache of finished CanvasBackedImage data: URLs by render key. Lets the
@@ -104,19 +104,30 @@ export const CanvasBackedImage = (props: {
 }) => {
   const cached = props.cacheKey ? bitmapCache.get(props.cacheKey) : undefined;
   const [bitmap, setBitmap] = useState<string>(cached ?? '');
+  const [failed, setFailed] = useState(false);
   const size = props.size ?? 64;
   const [placeholder, near] = useNearView<HTMLSpanElement>(!bitmap);
 
   useEffect(() => {
+    setFailed(false);
     // Fast path: cached value already populated, no need to re-render.
     if (props.cacheKey && bitmapCache.has(props.cacheKey)) {
       setBitmap(bitmapCache.get(props.cacheKey) ?? '');
       return;
     }
-    if (!near) return;
+    // A cached first paint never installed the visibility observer. If a
+    // local color edit changes that cache key, this is already a visible image.
+    if (!near && !bitmap) return;
+    if (typeof OffscreenCanvas === 'undefined') {
+      setFailed(true);
+      return;
+    }
     const offscreenCanvas = new OffscreenCanvas(size, size);
     const ctx = offscreenCanvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) {
+      setFailed(true);
+      return;
+    }
 
     let active = true;
     let url = '';
@@ -138,8 +149,13 @@ export const CanvasBackedImage = (props: {
         if (props.cacheKey) bitmapCache.set(props.cacheKey, url);
         setBitmap(url);
       };
+      reader.onerror = () => {
+        if (active) setFailed(true);
+      };
       reader.readAsDataURL(blob);
-    })();
+    })().catch(() => {
+      if (active) setFailed(true);
+    });
 
     return () => {
       active = false;
@@ -148,6 +164,23 @@ export const CanvasBackedImage = (props: {
 
   // imageRendering: 'pixelated' — the OffscreenCanvas draws at 1 px = 1 source-px, but at
   // HiDPI scaling the <img> picks bilinear by default and DMI sprites end up blurry.
+  // A missing sprite must not become a cached red square or reject the picker.
+  if (failed)
+    return (
+      <span
+        role="img"
+        aria-label="Sprite unavailable"
+        title="Sprite unavailable"
+        style={{
+          display: 'inline-grid',
+          placeItems: 'center',
+          width: size,
+          height: size,
+        }}
+      >
+        ?
+      </span>
+    );
   return bitmap ? (
     <img
       src={bitmap}
@@ -187,16 +220,9 @@ export const ColorizedImage = (props: {
 
       const finalDir = dir || '2';
 
-      let image: HTMLImageElement;
-      try {
-        image = await getImage(
-          `${iconRef}?state=${iconState}&dir=${finalDir}&frame=1`,
-        );
-      } catch {
-        ctx.fillStyle = '#ff0000';
-        ctx.fillRect(0, 0, px, px);
-        return;
-      }
+      const image = await getImage(
+        `${iconRef}?state=${iconState}&dir=${finalDir}&frame=1`,
+      );
 
       ctx.drawImage(image, 0, 0, px, px);
 
@@ -219,7 +245,7 @@ export const ColorizedImage = (props: {
 
   // Stable cache key so repeated renders + remounts (e.g. switching tabs back
   // to the hair picker) reuse the previously-drawn data URL.
-  const cacheKey = `${iconRef}|${iconState}|${color ?? ''}|${dir ?? ''}|${size ?? 64}`;
+  const cacheKey = `${!!preRender}|${!!postRender}|${iconRef}|${iconState}|${color ?? ''}|${dir ?? ''}|${size ?? 64}`;
   return <CanvasBackedImage render={render} size={size} cacheKey={cacheKey} />;
 };
 
@@ -328,6 +354,7 @@ export const LayeredImage = (props: {
           ),
         ),
       );
+      if (!images.some(Boolean)) throw new Error('No sprite layer loaded');
       const placements = layerPlacements(px, images);
       images.forEach((image, index) => {
         const place = placements[index];

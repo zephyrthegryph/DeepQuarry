@@ -101,9 +101,6 @@ export const looksHasBody = (page: PrefCategory) =>
     ),
   );
 
-/// Remembered across tab switches (the page remounts).
-let rememberedRegion: Region = 'body';
-
 const PREVIEW_KEYS = ['preview_loadout', 'preview_job', 'animations_toggle'];
 
 const isNoStyle = (value: unknown) => {
@@ -121,11 +118,8 @@ type Props = {
 };
 
 export const LooksPage = ({ page, staticData, values, editorData }: Props) => {
-  const [region, setRegionState] = useState<Region>(rememberedRegion);
-  const setRegion = (r: Region) => {
-    rememberedRegion = r;
-    setRegionState(r);
-  };
+  // Activity keeps this mounted on tab changes. A character switch resets it.
+  const [region, setRegion] = useState<Region>('body');
 
   // Index what the server sent: widgets by key, editors by key, and the groups they came from.
   const widgets: Record<string, PrefWidgetItem> = {};

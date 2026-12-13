@@ -23,54 +23,68 @@ type PreviewPayload = {
   character_preview_version?: number;
 };
 
-let frames: CharacterPreviewAssets = {};
-/// The server version of the frames held (0: none).
-let heldVersion = 0;
-/// The newest version any message announced.
-let announcedVersion = 0;
-let askedVersion = 0;
-let askedAt = 0;
+// One frame stream per mounted character. A second embedded editor may share this document.
+export const createPreviewFrames = () => {
+  let frames: CharacterPreviewAssets = {};
+  /// The server version of the frames held (0: none).
+  let heldVersion = 0;
+  /// The newest version any message announced.
+  let announcedVersion = 0;
+  let askedVersion = 0;
+  let askedAt = 0;
 
-export const heldPreviewFrames = (): CharacterPreviewAssets => frames;
-export const heldPreviewVersion = (): number => heldVersion;
+  const heldPreviewFrames = (): CharacterPreviewAssets => frames;
+  const heldPreviewVersion = (): number => heldVersion;
 
-export const resetPreviewFrames = () => {
-  frames = {};
-  heldVersion = 0;
-  announcedVersion = 0;
-  askedVersion = 0;
-  askedAt = 0;
-};
+  /// Keeps the frames a message carries (and notes the version it announces). True when new frames were kept.
+  const takePreviewFrames = (data: PreviewPayload | undefined): boolean => {
+    if (!data) return false;
+    if (typeof data.character_preview_version === 'number') {
+      if (data.character_preview_version < announcedVersion) return false;
+      announcedVersion = data.character_preview_version;
+    }
+    const assets = data.character_preview_assets;
+    if (
+      !assets ||
+      assets === frames ||
+      !(assets.south || assets.east || assets.west || assets.north)
+    )
+      return false;
+    frames = assets;
+    heldVersion = data.character_preview_version ?? announcedVersion;
+    const lengths = Object.entries(assets)
+      .map(([key, value]) => `${key}=${value ? value.length : 0}`)
+      .join(' ');
+    logger.info(
+      `frames kept: version ${heldVersion}, base64 lengths ${lengths}`,
+    );
+    return true;
+  };
 
-/// Keeps the frames a message carries (and notes the version it announces). True when new frames were kept.
-export const takePreviewFrames = (data: PreviewPayload | undefined): boolean => {
-  if (!data) return false;
-  if (typeof data.character_preview_version === 'number') {
-    announcedVersion = data.character_preview_version;
-  }
-  const assets = data.character_preview_assets;
-  if (!assets || assets === frames) return false;
-  frames = assets;
-  heldVersion = data.character_preview_version ?? announcedVersion;
-  const lengths = Object.entries(assets)
-    .map(([key, value]) => `${key}=${value ? value.length : 0}`)
-    .join(' ');
-  logger.info(`frames kept: version ${heldVersion}, base64 lengths ${lengths}`);
-  return true;
-};
+  /// True when the server announced a version this window holds no frames for, and has waited long enough.
+  const previewResendDue = (now: number): boolean => {
+    if (announcedVersion === 0 || heldVersion === announcedVersion)
+      return false;
+    if (
+      askedVersion === announcedVersion &&
+      now - askedAt < PREVIEW_RESEND_REPEAT_MS
+    ) {
+      return false;
+    }
+    askedVersion = announcedVersion;
+    askedAt = now;
+    logger.info(
+      `frames missing: held version ${heldVersion}, server announced ${announcedVersion}; asking for them`,
+    );
+    return true;
+  };
 
-/// True when the server announced a version this window holds no frames for, and has waited long enough.
-export const previewResendDue = (now: number): boolean => {
-  if (announcedVersion === 0 || heldVersion === announcedVersion) return false;
-  if (askedVersion === announcedVersion && now - askedAt < PREVIEW_RESEND_REPEAT_MS) {
-    return false;
-  }
-  askedVersion = announcedVersion;
-  askedAt = now;
-  logger.info(
-    `frames missing: held version ${heldVersion}, server announced ${announcedVersion}; asking for them`,
-  );
-  return true;
+  return {
+    heldPreviewFrames,
+    heldPreviewVersion,
+    takePreviewFrames,
+    previewResendDue,
+  };
 };
 
 /// Logs what one frame's <img> did, so a preview that does not show says why in tgui.log.
@@ -79,6 +93,7 @@ export const reportPreviewImage = (
   outcome: 'loaded' | 'failed',
   img: HTMLImageElement,
   source: string,
+  heldVersion: number,
 ) => {
   const box = img.parentElement?.getBoundingClientRect();
   logger.info(

@@ -12,6 +12,7 @@ import {
   screen,
 } from '@testing-library/react';
 import { useAtomValue } from 'jotai';
+import { createEmbeddedBackend, EmbeddedContext } from 'tgui/embedded';
 
 const sent: [string, Record<string, unknown> | undefined][] = [];
 mock.module('../../../events/act', () => ({
@@ -164,5 +165,97 @@ describe('the character setup across updates', () => {
     expect(visibleTabs(['identity', 'game'], new Set(['game']))).toEqual([
       'identity',
     ]);
+  });
+});
+
+describe('embedded character setup', () => {
+  it('shows picks while the server is stalled, retains conflicting edits and scopes previews by character', async () => {
+    const backend = createEmbeddedBackend('preferences', (type, payload) =>
+      sent.push([type, payload]),
+    );
+    const EmbeddedHost = () => {
+      useAtomValue(backendStateAtom, { store: backend.store });
+      return (
+        <EmbeddedContext.Provider value={backend}>
+          <CharacterSetup />
+        </EmbeddedContext.Provider>
+      );
+    };
+    const page = {
+      category: 'appearance',
+      groups: [
+        {
+          group: 'style',
+          items: [
+            {
+              type: 'widget',
+              key: 'animations_toggle',
+              widget: 'boolean',
+              props: {},
+            },
+            { type: 'editor', key: 'body_markings' },
+          ],
+        },
+      ],
+    };
+    const data = {
+      open_category: 'appearance',
+      category_index: ['appearance', 'identity'],
+      catalog_cache_key: 'owner-a',
+      character_preview_version: 2,
+      current_values: { animations_toggle: 0 },
+    };
+    const deliver = (patch: Record<string, unknown>) =>
+      backend.store.set(gameDataAtom, { ...data, ...patch });
+    deliver({
+      category_patch: {
+        appearance: page,
+        identity: { category: 'identity', groups: [] },
+      },
+      character_preview_assets: { south: 'abc' },
+    });
+    const { container } = render(<EmbeddedHost />);
+    const toggle = () =>
+      screen.getByText('Animate').closest('[role=switch]') as HTMLElement;
+    fireEvent.click(toggle());
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    expect(sent).toContainEqual([
+      'act/update_preference',
+      { key: 'animations_toggle', value: true },
+    ]);
+    expect(screen.getByText(/awaiting confirmation/)).toBeTruthy();
+    await rtlAct(async () => {
+      deliver({});
+    });
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByText('Show server values'));
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle());
+    await rtlAct(async () => {
+      deliver({ current_values: { animations_toggle: 1 } });
+    });
+    expect(screen.queryByText(/awaiting confirmation/)).toBeNull();
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    await rtlAct(async () => {
+      deliver({
+        character_preview_version: 3,
+        character_preview_assets: { south: 'fresh' },
+      });
+      deliver({ character_preview_version: 3 });
+    });
+    expect(
+      container.querySelector('img[src="data:image/png;base64,fresh"]'),
+    ).toBeTruthy();
+    fireEvent.click(toggle());
+    await rtlAct(async () => {
+      deliver({ catalog_cache_key: 'owner-b' });
+    });
+    expect(screen.queryByText(/awaiting confirmation/)).toBeNull();
+    expect(
+      container.querySelector('img[src="data:image/png;base64,fresh"]'),
+    ).toBeNull();
+    expect(screen.queryByText('Animate')).toBeNull();
+    fireEvent.click(screen.getByText('Close'));
+    expect(sent.at(-1)?.[0]).toBe('close');
   });
 });
