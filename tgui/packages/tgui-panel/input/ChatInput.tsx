@@ -8,6 +8,7 @@ import {
   toggleMarker,
 } from 'tgui/kit';
 import { focusMap } from 'tgui/focus';
+import { releaseHeldKeys } from 'tgui/hotkeys';
 import { classes } from 'tgui-core/react';
 import {
   availableChannelsAtom,
@@ -259,7 +260,12 @@ export function ChatInput() {
           maxLength={MAX_LENGTH}
           placeholder={`${channel}...`}
           value={value}
-          onFocus={() => input.open(channel)}
+          onFocus={() => {
+            // Release browser-held keys before the existing chat open event
+            // clears movement that started on the native map.
+            releaseHeldKeys();
+            input.open(channel);
+          }}
           onBlur={() => input.close()}
           onSelect={(event) =>
             setCaret(event.currentTarget.selectionStart ?? 0)

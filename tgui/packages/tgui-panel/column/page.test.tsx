@@ -161,6 +161,9 @@ describe('the column page', () => {
     expect(groups()[1].className).toContain('column-group--fill');
     // It starts with the draft the server kept, and asks for what it has not shown.
     expect(input!.value).toBe('half a sente');
+    act(() => input!.focus());
+    expect(sent.filter((m) => m.type === 'open')).toHaveLength(1);
+    act(() => input!.blur());
     // The real page bus can receive the welcome before telemetry has supplied
     // the player, so no saved log can have finished loading yet.
     act(() => {

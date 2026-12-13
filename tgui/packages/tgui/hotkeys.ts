@@ -20,8 +20,10 @@ const hotKeysAcquired = [
   keycodes.KEY_F5,
 ];
 
-// State of passed-through keys.
-const keyState: Record<string, boolean> = {};
+// Pair each forwarded press with the command that was bound at that
+// instant. A one-shot macro has no release, but still suppresses repeats.
+const held = new Map<string, string | undefined>();
+const releasedOnBlur = new Set<string>();
 
 // Custom listeners for key events
 const keyListeners: ((key: KeyEvent) => void)[] = [];
@@ -63,6 +65,26 @@ function keyCodeToByond(keyCode: number) {
  * in game while the browser window is focused.
  */
 function handlePassthrough(key: KeyEvent) {
+  const code = keyCodeToByond(key.code);
+  // Focus and modal controls can consume the release of a press already
+  // forwarded to the game. Release it before applying key-down filters.
+  if (key.isUp()) {
+    if (!code || releasedOnBlur.delete(code)) return;
+    const release = held.get(code);
+    if (held.delete(code)) {
+      if (release) Byond.command(release);
+    } else if (
+      !key.event.defaultPrevented &&
+      !hotKeysAcquired.includes(key.code)
+    ) {
+      // A native map press can end over a browser.
+      const macro = byondMacros[`${code}+UP`];
+      if (macro) Byond.command(macro);
+    }
+    return;
+  }
+  if (!code || key.event.repeat || held.has(code)) return;
+  releasedOnBlur.delete(code);
   const keyString = String(key);
   // In addition to F5, support reloading with Ctrl+R and Ctrl+F5
   if (keyString === 'Ctrl+F5' || keyString === 'Ctrl+R') {
@@ -78,42 +100,18 @@ function handlePassthrough(key: KeyEvent) {
   if (
     key.event.defaultPrevented ||
     key.isModifierKey() ||
-    hotKeysAcquired.includes(key.code) ||
-    key.repeat // no repeating
+    hotKeysAcquired.includes(key.code)
   ) {
     return;
   }
-  const byondKeyCode = keyCodeToByond(key.code);
-  if (!byondKeyCode) {
-    return;
-  }
-  let byondKeyCodeIdent = byondKeyCode;
-  if (key.isUp()) {
-    byondKeyCodeIdent += '+UP';
-  }
-  // Macro
-  const macro = byondMacros[byondKeyCodeIdent];
-  if (macro) {
-    return Byond.command(macro);
-  }
-  // KeyDown
-  if (key.isDown() && !keyState[byondKeyCode]) {
-    keyState[byondKeyCode] = true;
-    const command = keyPassthroughConfig.verbParamsFn(
-      keyPassthroughConfig.keyDownVerb,
-      byondKeyCode,
-    );
-    return Byond.command(command);
-  }
-  // KeyUp
-  if (key.isUp() && keyState[byondKeyCode]) {
-    keyState[byondKeyCode] = false;
-    const command = keyPassthroughConfig.verbParamsFn(
-      keyPassthroughConfig.keyUpVerb,
-      byondKeyCode,
-    );
-    return Byond.command(command);
-  }
+  const macro = byondMacros[code];
+  const { verbParamsFn, keyDownVerb, keyUpVerb } = keyPassthroughConfig;
+  held.set(
+    code,
+    byondMacros[`${code}+UP`] ||
+      (macro ? undefined : verbParamsFn(keyUpVerb, code)),
+  );
+  Byond.command(macro || verbParamsFn(keyDownVerb, code));
 }
 
 /**
@@ -135,16 +133,10 @@ export function releaseHotKey(keyCode: number) {
 }
 
 export function releaseHeldKeys() {
-  for (const byondKeyCode in keyState) {
-    if (keyState[byondKeyCode]) {
-      keyState[byondKeyCode] = false;
-      Byond.command(
-        keyPassthroughConfig.verbParamsFn(
-          keyPassthroughConfig.keyUpVerb,
-          byondKeyCode,
-        ),
-      );
-    }
+  for (const [code, release] of held) {
+    held.delete(code);
+    releasedOnBlur.add(code);
+    if (release) Byond.command(release);
   }
 }
 
@@ -214,22 +206,31 @@ export function setupHotKeys(config?: KeyPassthroughConfig) {
     });
   });
 
-  // Setup event handlers
-  globalEvents.on('window-blur', () => {
-    releaseHeldKeys();
-  });
-  globalEvents.on('input-focus', () => {
-    releaseHeldKeys();
-  });
   startKeyPassthrough();
 }
 
+let listening = false;
+
 export function startKeyPassthrough() {
+  if (listening) return;
+  listening = true;
   globalEvents.on('key', keyEvent);
+  globalEvents.on('input-focus', releaseHeldKeys);
+  globalEvents.on('window-blur', releaseHeldKeys);
+  // Core may defer or ignore focus changes when moving between WebViews.
+  window.addEventListener('blur', releaseHeldKeys);
+  window.addEventListener('pagehide', releaseHeldKeys);
 }
 
 export function stopKeyPassthrough() {
+  if (!listening) return;
+  listening = false;
   globalEvents.off('key', keyEvent);
+  globalEvents.off('input-focus', releaseHeldKeys);
+  globalEvents.off('window-blur', releaseHeldKeys);
+  window.removeEventListener('blur', releaseHeldKeys);
+  window.removeEventListener('pagehide', releaseHeldKeys);
+  releaseHeldKeys();
 }
 
 function keyEvent(key: KeyEvent) {
