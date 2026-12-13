@@ -330,9 +330,35 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 			return origin
 	return get_turf(current_location())
 
+/// Only projected by RustyDream. Nullspace avoids a second physical hull.
+/obj/effect/shuttle_section
+	name = "shuttle"
+	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	anchored = TRUE
+	density = FALSE
+	plane = OBJ_PLANE
+	layer = OBJ_LAYER
+
+/// Only turf art needs a section. The map stream publishes the live fixtures
+/// and passengers using their original object IDs during resident flight.
+/datum/shuttle/proc/project_sections(turf/anchor, list/hull, rotate_sections)
+	var/flight = load_ext("rustydream", "flight")
+	var/list/proxies = list()
+	for(var/turf/T as anything in hull)
+		if(!T.icon || istype(T, /turf/space))
+			continue
+		var/obj/effect/shuttle_section/section_sprite = make(/obj/effect/shuttle_section, at = null)
+		proxies += section_sprite
+		section_sprite.set_icon(T.icon)
+		section_sprite.set_icon_state(T.icon_state)
+		call_ext(flight)("proxy", src, section_sprite, T.x - anchor.x, T.y - anchor.y, T.z - anchor.z)
+		if(rotate_sections)
+			call_ext(flight)("rotate", section_sprite, TRUE)
+	return proxies
+
 // Move the shuttle to destination if possible.
 // Returns TRUE if we actually moved, otherwise FALSE.
-/datum/shuttle/proc/attempt_move(obj/effect/shuttle_landmark/destination, interim = FALSE) as num
+/datum/shuttle/proc/attempt_move(obj/effect/shuttle_landmark/destination, interim = FALSE, scheduled = FALSE) as num
 	if(!destination)
 		log_shuttle("Shuttle [src] aborting attempt_move(): null destination landmark.")
 		return FALSE
@@ -363,7 +389,8 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 			for(var/area/A in shuttle_area)
 				for(var/turf/T in contents_of(A))
 					hull += T
-		if(!call_ext(flight)("grid_transfer", src, anchor, get_turf(old_location), get_turf(destination), hull))
+		var/committed = scheduled ? call_ext(flight)("grid_dock", src, get_turf(destination), NORTH) : call_ext(flight)("grid_transfer", src, anchor, get_turf(old_location), get_turf(destination), hull)
+		if(!committed)
 			log_shuttle("Resident shuttle [src] could not reserve [destination] from [old_location].")
 			return FALSE
 		log_world("SHUTTLE_GRID: [src] docked at [destination] with origin [REF(anchor)], registered [length(hull)] turfs")

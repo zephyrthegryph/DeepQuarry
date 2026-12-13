@@ -110,19 +110,23 @@
 	var/waited = 0
 	var/resident = world.params[MERCHANT_GRID_PARAMETER] == "1"
 	var/verify_approach = (resident || world.params[MERCHANT_FLIGHT_PARAMETER] == "1") && S.name == "Merchant" && S.current_location() != destination
+	var/datum/shuttle/autodock/ferry/arrivals/arrivals = S
+	var/scheduled = istype(arrivals) && arrivals.approach_distance && world.params[SHUTTLE_GRID_PARAMETER] == "1" && S.current_location() != destination
 	var/saw_motion = FALSE
 	while(waited < DOCK_E2E_FLIGHT_LIMIT)
 		wait_real(2 SECONDS)
 		waited += 2 SECONDS
-		if(verify_approach)
+		if(verify_approach || scheduled)
 			var/flight = load_ext("rustydream", "flight")
 			var/list/pose = call_ext(flight)("state", S)
 			if(pose && (!resident || S.moving_status == SHUTTLE_INTRANSIT))
 				if(S.moving_status != SHUTTLE_INTRANSIT || S.current_location() == destination || pose[10])
-					return "Merchant hull blocked or transferred before arrival"
-				if(pose[7] && abs(text2num(pose[1]) - destination.x) < MERCHANT_APPROACH_DISTANCE)
+					return "[S.name] hull blocked or transferred before arrival"
+				var/distance = scheduled ? abs(arrivals.approach_distance) : MERCHANT_APPROACH_DISTANCE
+				var/remaining = scheduled ? abs(text2num(pose[2]) + pose[5] - destination.y) : abs(text2num(pose[1]) + pose[4] - destination.x)
+				if(pose[scheduled ? 8 : 7] && remaining > 0 && remaining < distance)
 					saw_motion = TRUE
-				if(resident)
+				if(resident && !scheduled)
 					var/turf/hatch = get_step(S.interior_origin(), NORTH)
 					if(get_step(hatch, NORTH))
 						return "Resident hatch still exposes a berth in flight"
@@ -130,7 +134,7 @@
 					if(!plug || plug.id)
 						return "Shore power failed to release during departure"
 			else if(S.current_location() == destination && !saw_motion)
-				return "Merchant docked without a moving native hull"
+				return "[S.name] docked without a moving native hull"
 		if(S.current_location() != destination || S.moving_status != SHUTTLE_IDLE || S.process_state != IDLE_STATE)
 			continue
 		if(S.shuttle_docking_controller?.docked() && S.active_docking_controller()?.docked())

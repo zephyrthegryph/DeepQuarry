@@ -182,17 +182,7 @@
 	else if(!call_ext(flight)("approach", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME))
 		abort_approach()
 		return
-	var/list/proxies = list()
-	for(var/turf/T as anything in hull)
-		if(!T.icon || istype(T, /turf/space))
-			continue
-		var/obj/effect/merchant_section/section_sprite = make(/obj/effect/merchant_section, at = null)
-		proxies += section_sprite
-		section_sprite.set_icon(T.icon)
-		section_sprite.set_icon_state(T.icon_state)
-		call_ext(flight)("proxy", src, section_sprite, T.x - anchor.x, T.y - anchor.y, T.z - anchor.z)
-		if(resident)
-			call_ext(flight)("rotate", section_sprite, TRUE)
+	var/list/proxies = project_sections(anchor, hull, resident)
 	create_warning_effect(destination)
 	log_world("Merchant flight approaching [destination.name] with [length(hull)] turfs, [length(proxies)] exterior sections")
 	after(src, manual_flight ? (1 SECOND) : MERCHANT_APPROACH_TIME, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
@@ -236,7 +226,7 @@
 	else
 		call_ext(flight)("unregister", src)
 		committed = valid && attempt_move(destination)
-	for(var/obj/effect/merchant_section/section_sprite as anything in proxies)
+	for(var/obj/effect/shuttle_section/section_sprite as anything in proxies)
 		qdel(section_sprite)
 	if(!committed)
 		abort_approach()
@@ -271,15 +261,6 @@
 	log_world("Merchant grid committed at [destination.name] in [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - start), 0.1)] ms")
 	return TRUE
 
-/// Only projected by RustyDream. Nullspace avoids a second physical hull.
-/obj/effect/merchant_section
-	name = "merchant shuttle"
-	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
-	anchored = TRUE
-	density = FALSE
-	plane = OBJ_PLANE
-	layer = OBJ_LAYER
-
 /obj/effect/shuttle_landmark/southern_cross/merchant_offsite
 	name = "Trade Station"
 	landmark_tag = "merchant_offsite"
@@ -295,6 +276,7 @@
 // Arrivals Shuttle
 /datum/shuttle/autodock/ferry/arrivals/southern_cross
 	name = "Arrivals"
+	approach_distance = -32 // The only clear long approach is along the channel south of Dock 2-C/D.
 	location = FERRY_LOCATION_OFFSITE
 	shuttle_area = list(/area/shuttle/arrival/pre_game)
 	landmark_offsite_tag = "arrivals_offsite"
