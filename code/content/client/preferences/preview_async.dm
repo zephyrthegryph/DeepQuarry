@@ -490,7 +490,12 @@ CAPABILITIES(/datum/preview_poll)
 		// Don't show a half-rendered or wrong preview: redo it the old synchronous way.
 		last_preview_fallback = "iconforge job failed"
 		preview_force_sync = TRUE
-		update_preview_icon()
+		// A UI retry can collect a failed poll during a client action.
+		// Coalesce its fallback with any draft already awaiting a render.
+		if(length(open_tguis))
+			queue_creator_build("preview:render")
+		else
+			update_preview_icon()
 		return
 	apply_preview_result(generation, result)
 

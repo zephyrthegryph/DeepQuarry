@@ -119,8 +119,11 @@ CAPABILITIES(/datum/system/character_setup)
 		var/mob/living/carbon/human/dummy/mannequin/M = get_mannequin("__creator_warmup__")
 		if(!M.dna)
 			rel_set(M, nameof(M.dna), new /datum/dna(null))
+		// Construction supplies a human body. A species change also makes
+		// its own organs. Only an early, incomplete dummy needs repair.
 		M.set_species(SPECIES_HUMAN)
-		M.species.create_organs(M)
+		if(!M.organs_by_name?[BP_TORSO])
+			M.species.create_organs(M)
 		var/built_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 		var/datum/preview_flattener/flattener = new
 		for(var/dir in GLOB.cardinal)

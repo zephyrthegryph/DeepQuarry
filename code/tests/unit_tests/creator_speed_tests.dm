@@ -149,11 +149,19 @@
 	var/datum/preference_editor/organs/organs = GLOB.preference_editors_by_key["organs"]
 	TEST_ASSERT_EQUAL(organs.handle_action(P, "set_external_status", list("limb" = BP_L_ARM, "status" = "amputated"), null), PREF_UPDATE_ACCEPTED, "the left arm is amputated")
 	cancel_after(P, CREATOR_TEST_RENDER_KEY)
+	var/prepared_generation = P.preview_generation
+	var/prepared_count = P.previews_rendered
+	P.render_preview(prepare_only = TRUE)
+	TEST_ASSERT_EQUAL(P.preview_generation, prepared_generation, "cold preparation submitted no images")
+	TEST_ASSERT_EQUAL(P.previews_rendered, prepared_count, "the preparation step is not a render")
+	var/obj/item/organ/external/prepared_chest = P.mannequin_body?.organs_by_name?[BP_TORSO]
 	var/started = TICK_USAGE_REAL
 	P.render_requested_preview()
 	var/first_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 	var/mob/living/carbon/human/dummy/mannequin/M = get_mannequin(P.client_ckey)
 	var/obj/item/organ/external/chest = M.organs_by_name[BP_TORSO]
+	if(prepared_chest)
+		TEST_ASSERT_EQUAL(chest, prepared_chest, "the prepared human keeps its original torso")
 	var/obj/item/organ/external/arm = M.organs_by_name[BP_L_ARM]
 	TEST_ASSERT(!arm || arm.is_stump(), "the arm is gone from the mannequin")
 

@@ -261,6 +261,10 @@
 	// pass. The ordinary timer queue can lag behind startup work for many seconds.
 	if(length(open_tguis))
 		cancel_after(src, "preferences_preview_render")
+		// Keep cold construction in its own budgeted step. The render
+		// reads current settings after construction, never a stale draft.
+		if(!mannequin_body && !("preview:render" in catalog_build_queue))
+			queue_creator_build("preview:prepare")
 		queue_creator_build("preview:render")
 		return
 	if(after_pending(src, "preferences_preview_render"))
@@ -340,8 +344,10 @@
 	for(var/datum/tgui/window as anything in open_tguis)
 		window.send_update()
 
-/datum/preferences/proc/render_preview(south_only = FALSE)
+/datum/preferences/proc/render_preview(south_only = FALSE, prepare_only = FALSE)
 	var/play_mode = read_preference(/datum/preference/text/human/play_mode) || "human"
+	if(prepare_only && play_mode != "human")
+		return
 	if(play_mode != "human")
 		// Robot/pAI previews are written synchronously; don't let a pending human render overwrite them.
 		preview_generation++
@@ -351,16 +357,29 @@
 	if(play_mode == "pai")
 		update_pai_preview(south_only)
 		return
+	var/started = TICK_USAGE_REAL
+	var/fresh = isnull(GLOB.mannequins[isnull(client_ckey) ? "NULL" : client_ckey])
 	var/mob/living/carbon/human/dummy/mannequin/mannequin = get_mannequin(client_ckey)
+	// A new dummy's human parts are already pristine. Never assume this
+	// for a reused dummy, even on the same account after reconnecting.
+	if(fresh && mannequin.species?.name == SPECIES_HUMAN && mannequin.organs_by_name?[BP_TORSO] && read_preference(/datum/preference/choiced/species) == SPECIES_HUMAN)
+		rel_set(src, nameof(mannequin_body), mannequin)
+		mannequin_body_key = mannequin_body_key_now()
+	if(prepare_only)
+		log_world("PREFS_PREPARE: [client_ckey] mannequin fresh=[fresh] ready=[mannequin_body == mannequin] in [round(TICK_USAGE_TO_MS(started), 0.1)] ms")
+		return
 	if(!mannequin.dna)
 		rel_set(mannequin, nameof(mannequin.dna), new /datum/dna(null))
 	mannequin.delete_inventory(TRUE)
+	var/cleared = TICK_USAGE_REAL
 	dress_preview_mob(mannequin, open_category == "loadout")
+	var/dressed = TICK_USAGE_REAL
 	mannequin.update_transform()
 	var/_animations_toggle = read_preference(/datum/preference/toggle/human/animations_toggle)
 	mannequin.toggle_tail(setting = _animations_toggle)
 	mannequin.toggle_wing(setting = _animations_toggle)
 	update_character_previews(mannequin, south_only)
+	log_world("PREFS_RENDER: [client_ckey] prepare [round(TICK_DELTA_TO_MS(cleared - started), 0.1)] ms, dress [round(TICK_DELTA_TO_MS(dressed - cleared), 0.1)] ms, submit [round(TICK_USAGE_TO_MS(dressed), 0.1)] ms")
 
 // get_highest_job() moved to
 // code/content/client/preferences/types/character/job_priorities.dm. It now

@@ -654,6 +654,14 @@ GLOBAL_LIST_INIT(group_order, list(
 		return JOB_DONE
 	var/editor_key = catalog_build_queue[1]
 	catalog_build_queue.Cut(1, 2)
+	if(editor_key == "preview:prepare")
+		if(length(open_tguis) && client() && !mannequin_body)
+			try
+				render_preview(prepare_only = TRUE)
+			catch(var/exception/e)
+				report_caught_exception(e, "cold preview mannequin for [client_ckey]")
+		// The queued render remains the fallback if preparation failed.
+		return length(catalog_build_queue) ? JOB_MORE : JOB_DONE
 	if(editor_key == "preview:render" || editor_key == "preview:push")
 		if(editor_key == "preview:render")
 			render_requested_preview()

@@ -331,8 +331,10 @@ CAPABILITIES(/datum/preferences)
 		// changed since it was last built; an edit of anything else (a colour, a name, a loadout item) keeps it (100-1100 ms a render).
 		var/body_key = mannequin_body_key_now()
 		if(mannequin_body != character || body_key != mannequin_body_key || character.species?.name != species_name)
-			character.set_species(species_name)
-			character.species.create_organs(character)
+			// A successful species change already creates the full organ set.
+			// A same-species change (e.g. restoring a limb) still needs a reset.
+			if(!character.set_species(species_name))
+				character.species.create_organs(character)
 			rel_set(src, nameof(mannequin_body), character)
 			mannequin_body_key = body_key
 			log_world("preferences preview ([client_ckey]): the mannequin's body rebuilt as [character.species.name] (its body settings changed) before the limb settings apply")
