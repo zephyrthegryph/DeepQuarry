@@ -59,7 +59,7 @@ CAPABILITIES(/datum/window_dock)
 		wants_cache = window_dock_wanted(owner()?.prefs?.read_preference(/datum/preference/text/window_layout))
 	if(interface in wants_cache)
 		return !!wants_cache[interface]
-	return !!GLOB.window_dock_default_docked[interface] || (!GLOB.window_dock_modal_interfaces[interface] && !GLOB.window_dock_never_docked[interface])
+	return !!GLOB.window_dock_default_docked[interface]
 
 /// Whether `name` is a column window's id rather than an interface name (older layouts saved those by mistake).
 /proc/window_dock_is_part_id(name)
@@ -324,7 +324,7 @@ CAPABILITIES(/datum/window_dock)
 
 /// The column page's message for one of its windows (`col/msg`): handed to that window as if its own page sent it. Only a column part of
 /// this client is ever reached; anything else is dropped.
-/proc/column_route(client/player, list/payload, datum/tgui_window/page = null)
+/proc/column_route(client/player, list/payload)
 	if(!player?.session || !islist(payload))
 		return FALSE
 	var/wid = payload["wid"]
@@ -335,7 +335,7 @@ CAPABILITIES(/datum/window_dock)
 	if(!istype(part) || part.status == TGUI_WINDOW_CLOSED || !part.document_id || payload["document"] != part.document_id)
 		return FALSE
 	// An envelope may address only a child of the sending document.
-	if(part.host() != (page || player.tgui_panel?.window) || type == "wm/child")
+	if(part.host() != player.tgui_panel?.window)
 		return FALSE
 	if(type == "ready")
 		if(part.acknowledged)
@@ -345,16 +345,6 @@ CAPABILITIES(/datum/window_dock)
 	return TRUE
 
 /datum/tgui/dock_window()
-	// The lobby already has a full-size document. Use the same isolated
-	// channels as the column without allocating a pop-up for each menu.
-	if(isnewplayer(user) && interface != "LobbyMenu" && !GLOB.window_dock_default_docked[interface] && !GLOB.window_dock_modal_interfaces[interface])
-		var/mob/new_player/player = user
-		if(player.lobby_window?.is_ready())
-			var/datum/window_dock/lobby_dock = window_dock_of(user.client)
-			var/datum/tgui_window/column_part/child = lobby_dock?.new_part(interface)
-			if(child)
-				child.kind = COLUMN_PART_LOBBY
-				return child
 	if(!dockable_interface())
 		return null
 	var/datum/window_dock/dock = window_dock_of(user?.client)
@@ -372,15 +362,6 @@ CAPABILITIES(/datum/window_dock)
 /datum/tgui/dock_message(type, list/payload)
 	var/datum/window_dock/dock = window_dock_of(user?.client)
 	switch(type)
-		if("wm/replay")
-			var/client/player = user?.client
-			for(var/wid in player?.session?.tgui_windows)
-				var/datum/tgui_window/column_part/part = player.session.tgui_windows[wid]
-				if(istype(part) && part.kind == COLUMN_PART_LOBBY && part.host() == window() && part.locked_by() && part.status != TGUI_WINDOW_CLOSED)
-					part.reinitialize()
-		if("wm/child")
-			if(window()?.id == SKIN_LOBBY_BROWSER && isnewplayer(user))
-				column_route(user.client, payload, window())
 		if("wm/dock")
 			// The dock button in a native window's title bar.
 			dock?.dock(src, height = payload?["height"])

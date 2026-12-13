@@ -68,7 +68,7 @@
 	TEST_ASSERT(scrubbed["APC"], "a real interface beside them still counts")
 	var/datum/window_dock/dock = new(null)
 	TEST_ASSERT(dock.wants("StatPanel"), "the stat panel opens docked by default")
-	TEST_ASSERT(dock.wants("Vending"), "an ordinary interface opens in the client host by default")
+	TEST_ASSERT(!dock.wants("Vending"), "an interface with no saved word floats")
 	dock.wants_cache = list("Chat" = FALSE)
 	TEST_ASSERT(!dock.wants("Chat"), "a chat the player floated stays floating")
 	qdel(dock)

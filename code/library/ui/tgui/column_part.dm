@@ -21,8 +21,6 @@
 
 /// The page that hosts the column: the chat's panel window.
 /datum/tgui_window/column_part/proc/host() as /datum/tgui_window
-	if(kind == COLUMN_PART_LOBBY)
-		return client()?.tgui_window_of(SKIN_LOBBY_BROWSER)
 	return client()?.tgui_panel?.window
 
 /datum/tgui_window/column_part/reachable()
@@ -50,16 +48,12 @@
 	var/datum/tgui_window/page = host()
 	open_queued = !page.is_ready()
 	acknowledged = FALSE
-	page.send_message("col/open", list("wid" = id, "kind" = kind, "interface" = locked_by()?.interface, "document" = document_id, "at" = at, "height" = height))
+	page.send_message("col/open", list("wid" = id, "kind" = kind, "document" = document_id, "at" = at, "height" = height))
 	at = null
 	height = null
 	log_tgui_lifecycle(client(), "Column window opened ([kind], [document_id]).", window = src)
 	// A new document for the window: the zombie timer of the one it replaced no longer counts, and the new one starts now.
 	locked_by()?.ping_new_document()
-	// A live parent consumes ordered open + snapshot messages in one
-	// document. Transport readiness does not imply that the child mounted.
-	if(kind == COLUMN_PART_LOBBY && !open_queued)
-		became_ready()
 
 /// Everything this window sends leaves through the column page, tagged with its id.
 /// A column window's message is the panel page's `col/msg {wid, type, payload}`: the payload JSON nested in one envelope, url-encoded

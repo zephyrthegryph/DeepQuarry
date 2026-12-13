@@ -1,7 +1,6 @@
 import { loadStyleSheet } from 'common/assets';
 import { EventBus } from 'tgui-core/eventbus';
 import { warmChunkPublicPath } from '../chunkPublicPath';
-import { lobbyHost } from '../windowHost';
 import { handleLoadAssets } from './handlers/assets';
 import {
   acknowledgePayloadChunk,
@@ -16,9 +15,6 @@ import { update } from './handlers/update';
  * Ideally, these reference a function named after the respective event type.
  */
 const listeners = {
-  'col/open': lobbyHost.open,
-  'col/msg': lobbyHost.receive,
-  'col/close': lobbyHost.revoke,
   // Assets
   'asset/mappings': handleLoadAssets,
   'asset/stylesheet': loadStyleSheet,

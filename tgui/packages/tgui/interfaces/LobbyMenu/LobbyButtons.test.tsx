@@ -42,6 +42,12 @@ function mount(state: typeof playing) {
 }
 
 describe('lobby round actions', () => {
+  it('sends character setup directly to its standalone window', () => {
+    const { sent } = mount(playing);
+    fireEvent.click(screen.getByText('Setup Character'));
+    expect(sent).toEqual(['act/character_setup']);
+  });
+
   it('offers only late join on first paint during an active round', () => {
     const { sent } = mount(playing);
     expect(!!screen.queryByText('Ready')).toBeFalse();

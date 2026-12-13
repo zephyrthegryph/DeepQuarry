@@ -1,5 +1,4 @@
 import { useBackend } from 'tgui/backend';
-import { lobbyHost } from 'tgui/windowHost';
 import { Box, Section, Stack } from 'tgui-core/components';
 import type { LobbyMenuActions } from '../generated/LobbyMenu';
 import { LobbyButton, TimedDivider } from './LobbyElements';
@@ -77,11 +76,7 @@ export const LobbyButtons = (props: {
 
         <LobbyButton
           index={1}
-          onClick={() =>
-            lobbyHost.request('PreferencesMenu', 'Setup Character', () =>
-              act('character_setup'),
-            )
-          }
+          onClick={() => act('character_setup')}
           icon="file-lines"
         >
           Setup Character

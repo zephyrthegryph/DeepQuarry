@@ -672,11 +672,9 @@
 			if(reloaded || (view_stale && !view_hidden))
 				view_stale = FALSE
 				send_full_update()
-			if(reloaded && window()?.id == SKIN_LOBBY_BROWSER)
-				dock_message("wm/replay", null)
 			if(type == "ready")
 				log_tgui_lifecycle(user, "UI [interface] reported ready: window [window()?.id] document [window()?.document_id].", window = window(), context = "tgui/ready")
-		if("wm/child", "wm/dock", "wm/float", "wm/floated", "wm/geometry", "wm/dropped", "wm/drophint", "wm/view", "wm/log")
+		if("wm/dock", "wm/float", "wm/floated", "wm/geometry", "wm/dropped", "wm/drophint", "wm/view", "wm/log")
 			dock_message(type, payload)
 		if("wm/error")
 			log_tgui_client_error(user, payload, window(), href_list?["document_id"])
