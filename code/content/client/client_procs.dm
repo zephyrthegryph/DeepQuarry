@@ -324,6 +324,12 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 		report_caught_exception(prefs_error, "client/New: sanitize_preferences runtimed for [key]; continuing login")
 	if(prefs)
 		prefs.selecting_slots = FALSE
+		// Loading defaults can enqueue a mannequin for both the temporary
+		// guest and the authenticated login. The first editor open already
+		// requests missing frames. Leave live editors and cached edits alone.
+		if(!length(prefs.open_tguis) && !prefs.character_preview_b64 && !prefs.preview_jobs_in_flight && after_pending(prefs, "preferences_preview_render"))
+			cancel_after(prefs, "preferences_preview_render")
+			log_world("preferences preview: deferred cold login render until the editor opens")
 
 	after(src, 30 SECONDS, PROC_REF(check_panel_loaded))
 

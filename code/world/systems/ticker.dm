@@ -85,6 +85,19 @@ SYSTEM_DEF(ticker)
 
 /datum/system/ticker/initialize()
 	lifecycle_decls_init(src) // a non-atom has no materialize
+	// A human's first medical step consults these world-wide tables.
+	// Populate the existing caches before opening admission. Match the
+	// exclusions in check_chem_conditions() for generated strains.
+	var/started = TICK_USAGE_REAL
+	var/list/triggers = affliction_triggers_registry()
+	var/list/effects = GLOBAL_TABLE_GET(medical_effect_registry)
+	var/registry_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
+	var/prototypes = 0
+	for(var/T in subtypesof(/datum/affliction))
+		if(!ispath(T, /datum/affliction/contagion))
+			proto_of(T)
+			prototypes++
+	log_world("LIFE_PREP: [length(triggers)] triggers and [length(effects)] effects in [round(registry_ms, 0.1)] ms, [prototypes] prototypes in [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) - registry_ms, 0.1)] ms")
 	COOLDOWN_START(src, start_at, (CONFIG_GET(number/lobby_countdown) * 10))
 
 /// The round state machine runs every `wait` (phase K).
