@@ -50,7 +50,7 @@
 	TEST_ASSERT(!actor.input_map_pick(target, "left=1;shift=1"), "examine does not throw")
 	TEST_ASSERT(actor.input_map_pick(target, "left=1"), "throw dispatches before table placement")
 	TEST_ASSERT_NULL(actor.get_active_hand(), "the throw releases the item")
-	TEST_ASSERT(!STATE_PEEK(actor, mob_misc, in_throw_mode), "one successful throw consumes the mode")
+	TEST_ASSERT(!STATE_GET(actor, mob_misc, in_throw_mode), "one successful throw consumes the mode")
 
 /datum/unit_test/throw_drag_targets_release_tile/Run()
 	var/turf/T = run_loc_floor_bottom_left
@@ -65,4 +65,4 @@
 	TEST_ASSERT(input_dispatch(start, actor, INPUT_DRAG_ONTO, "left=1", finish), "the drop aims at the release turf")
 	TEST_ASSERT_NULL(actor.get_active_hand(), "the aimed item leaves the hand")
 	TEST_ASSERT_EQUAL(held.throwing?.target_turf, finish, "the item travels to the release tile")
-	TEST_ASSERT(!STATE_PEEK(actor, mob_misc, in_throw_mode), "the drop consumes throw mode once")
+	TEST_ASSERT(!STATE_GET(actor, mob_misc, in_throw_mode), "the drop consumes throw mode once")

@@ -151,7 +151,7 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 /mob/living/input_map_pick(atom/target, params)
 	if(..())
 		return TRUE
-	if(!STATE_PEEK(src, mob_misc, in_throw_mode) || !target || !(isturf(target) || isturf(target.loc)))
+	if(!STATE_GET(src, mob_misc, in_throw_mode) || !target || !(isturf(target) || isturf(target.loc)))
 		return FALSE
 	if(!get_active_hand() || input_adapter() != INPUT_ADAPTER(hands) || !input_click_plain(params))
 		return FALSE
@@ -165,7 +165,7 @@ CAPABILITIES_PART(/turf, turf_throw)
 
 /turf/proc/throw_drag(datum/act/input/A)
 	var/mob/living/user = A.actor
-	if(!istype(user) || user.client?.click_intercept() || !STATE_PEEK(user, mob_misc, in_throw_mode))
+	if(!istype(user) || user.client?.click_intercept() || !STATE_GET(user, mob_misc, in_throw_mode))
 		return INPUT_FALLTHROUGH
 	if(!user.input_map_pick(A.over, A.params))
 		return INPUT_FALLTHROUGH
