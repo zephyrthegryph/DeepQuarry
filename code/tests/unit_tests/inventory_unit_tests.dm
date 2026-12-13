@@ -61,13 +61,19 @@
 
 	// Unequip each; taking the jumpsuit off drops the ID and pockets.
 	var/obj/item/uniform = worn[SLOT_ID_UNIFORM]
-	TEST_ASSERT(H.unEquip(uniform), "the jumpsuit comes off")
+	var/obj/item/vest = worn[SLOT_ID_SUIT]
+	TEST_ASSERT(!H.unEquip(uniform), "the hazard vest covers the jumpsuit")
+	assert_in_slot(H, uniform, SLOT_ID_UNIFORM, "a covered uniform stays equipped")
+	TEST_ASSERT(H.unEquip(vest), "the covering vest comes off first")
+	TEST_ASSERT_EQUAL(vest.loc, T, "the vest lands on the floor")
+	TEST_ASSERT_NULL(H.get_equipped_item(SLOT_ID_SUIT), "the suit slot is now empty")
+	TEST_ASSERT(H.unEquip(uniform), "the uncovered jumpsuit comes off")
 	TEST_ASSERT_EQUAL(uniform.loc, T, "the jumpsuit lands on the floor")
 	for(var/id in list(SLOT_ID_ID, SLOT_ID_POCKET_L, SLOT_ID_POCKET_R))
 		var/obj/item/I = worn[id]
 		TEST_ASSERT_NULL(H.get_equipped_item(id), "[id] empties with the jumpsuit")
 		TEST_ASSERT_EQUAL(I.loc, T, "[id]'s item falls to the floor")
-	for(var/id in list(SLOT_ID_SUIT, SLOT_ID_BACK, SLOT_ID_BELT, SLOT_ID_HEAD, SLOT_ID_MASK, SLOT_ID_GLOVES, SLOT_ID_SHOES, SLOT_ID_EYES, SLOT_ID_EAR_L))
+	for(var/id in list(SLOT_ID_BACK, SLOT_ID_BELT, SLOT_ID_HEAD, SLOT_ID_MASK, SLOT_ID_GLOVES, SLOT_ID_SHOES, SLOT_ID_EYES, SLOT_ID_EAR_L))
 		var/obj/item/I = worn[id]
 		H.drop_from_inventory(I)
 		TEST_ASSERT_NULL(H.get_equipped_item(id), "[id] is empty after dropping")
