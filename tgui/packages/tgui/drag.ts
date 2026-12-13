@@ -357,46 +357,15 @@ type RecallOptions = Partial<{
 // Recall window geometry from local storage and apply it
 export async function recallWindowGeometry(
   options: RecallOptions = {},
-  preapplied?: ResolvedWindowGeometry,
 ): Promise<ResolvedWindowGeometry> {
-  // The server's pre-applied geometry is where this interface was last revealed, not where the player left it: a window moved or sized
-  // after its reveal would come back there. What the player kept (usableStoredGeometry) wins; the pre-applied one stands only without.
-  if (preapplied) {
-    const kept =
-      geometryCache.get(windowKey) ??
-      (await prepareWindowGeometry(windowKey)) ??
-      geometryCache.get(windowKey) ??
-      null;
-    if (!kept) {
-      // The server has already applied this exact native geometry while the
-      // pooled shell was hidden. Preserve the normal scale/drag initialization,
-      // but skip persistent storage and coordinate recomputation.
-      if (!options.scale) {
-        document.body.style.zoom = `${100 / window.devicePixelRatio}%`;
-        document.documentElement.style.setProperty(
-          '--scaling-amount',
-          window.devicePixelRatio.toString(),
-        );
-      } else {
-        document.body.style.zoom = '';
-        document.documentElement.style.setProperty('--scaling-amount', null);
-      }
-      await setupDrag();
-      return preapplied;
-    }
-    logger.log('kept geometry wins over the pre-applied one', {
-      kept,
-      preapplied,
-    });
-  }
-  let geometry = geometryCache.get(windowKey);
+  const key = windowKey;
+  let geometry = geometryCache.get(key);
   if (geometry === undefined) {
     geometry =
-      (await prepareWindowGeometry(windowKey)) ??
-      geometryCache.get(windowKey) ??
-      null;
-    geometryCache.set(windowKey, geometry);
+      (await prepareWindowGeometry(key)) ?? geometryCache.get(key) ?? null;
+    geometryCache.set(key, geometry);
   }
+  if (windowKey !== key) return {};
   if (geometry) {
     logger.log('recalled geometry:', geometry);
   }

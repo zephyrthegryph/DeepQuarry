@@ -14,10 +14,12 @@ import { cancelPendingResume } from './update';
 
 /// --------- Handlers ------------------------------------------------------///
 
-let suspendInterval: NodeJS.Timeout | null = null;
+let cancelRetry: (() => void) | undefined;
 
 /** Resets all state and refocuses byond window */
-export function suspend(): void {
+export function suspend(payload?: { generation?: number } | null): void {
+  if (payload?.generation !== store.get(configAtom)?.window?.generation) return;
+  cancelRetry?.();
   cancelPendingResume();
   profileTransition('browser-suspend-received');
   suspendRenderer();
@@ -25,8 +27,6 @@ export function suspend(): void {
   // Release the reveal claim: a pooled window may be reused for a different
   // interface next open, which might rely on the route-level fallback reveal.
   resetReveal();
-
-  if (suspendInterval) clearInterval(suspendInterval);
 
   store.set(configAtom, (prev) => ({
     ...prev,
@@ -53,14 +53,10 @@ export function suspend(): void {
 
 const TWO_SECONDS = 2000;
 
-function suspendMsg(): void {
-  Byond.sendMessage('suspend');
-}
-
 /** Signals Byond to dismiss the window */
 export function suspendStart(): void {
-  if (suspendInterval) clearInterval(suspendInterval);
-
+  cancelRetry?.();
+  const generation = store.get(configAtom)?.window?.generation;
   store.set(suspendingAtom, true);
 
   logger.log(`suspending (${Byond.windowId})`);
@@ -68,6 +64,31 @@ export function suspendStart(): void {
   // and it still does the state reset when it arrives.
   Byond.winset(Byond.windowId, { 'is-visible': false });
   profileTransition('browser-suspend-optimistic-hide');
-  suspendMsg();
-  suspendInterval = setInterval(suspendMsg, TWO_SECONDS);
+  // A pooled shell may be reacquired before the server answers. Bind both
+  // the initial request and any already-queued timer callback to this lease.
+  const check = () => {
+    if (
+      store.get(configAtom)?.window?.generation !== generation ||
+      store.get(suspendedAtom)
+    )
+      cancel();
+  };
+  const send = () => {
+    check();
+    if (cancelRetry === cancel) Byond.sendMessage('suspend', { generation });
+  };
+  const timer =
+    generation === undefined ? undefined : setInterval(send, TWO_SECONDS);
+  const unwatchConfig = store.sub(configAtom, check);
+  const unwatchSuspended = store.sub(suspendedAtom, check);
+  const cancel = () => {
+    if (cancelRetry !== cancel) return;
+    cancelRetry = undefined;
+    if (timer !== undefined) clearInterval(timer);
+    unwatchConfig();
+    unwatchSuspended();
+    store.set(suspendingAtom, false);
+  };
+  cancelRetry = cancel;
+  send();
 }

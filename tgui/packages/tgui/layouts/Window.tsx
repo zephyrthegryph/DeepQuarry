@@ -63,19 +63,6 @@ const logger = createLogger('Window');
 const DEFAULT_SIZE: [number, number] = [400, 600];
 let resetPositionSubscribed = false;
 
-function parsePreappliedGeometry(geometry?: {
-  pos?: string;
-  size?: string;
-}): ResolvedWindowGeometry | undefined {
-  const size = geometry?.size?.match(/^(\d+)x(\d+)$/);
-  const pos = geometry?.pos?.match(/^(-?\d+),(-?\d+)$/);
-  if (!size || !pos) return;
-  return {
-    size: [Number(size[1]), Number(size[2])],
-    pos: [Number(pos[1]), Number(pos[2])],
-  };
-}
-
 let floatDoneSubscribed = false;
 
 /** The column page finished a live drag of this window (it floated with the button down): its place is kept like any other drag's. */
@@ -366,10 +353,7 @@ function NativeWindow(props: Props) {
         let geometry: ResolvedWindowGeometry | undefined;
         try {
           if (!fitted) {
-            geometry = await recallWindowGeometry(
-              options,
-              parsePreappliedGeometry(config.window?.preapplied_geometry),
-            );
+            geometry = await recallWindowGeometry(options);
           }
         } catch (error) {
           logger.error('failed to resolve window geometry', error);

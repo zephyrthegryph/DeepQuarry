@@ -28,7 +28,12 @@
 
 import { getNativeWindowPosition, type ResolvedWindowGeometry } from './drag';
 import { sendByondMessage } from './events/sendMessage';
-import { configAtom, store, suspendedAtom } from './events/store';
+import {
+  configAtom,
+  store,
+  suspendedAtom,
+  suspendingAtom,
+} from './events/store';
 import { profileStartup } from './profiling/hooks';
 import {
   observedNativeGeometry,
@@ -81,6 +86,7 @@ export function isProfiling(): boolean {
 function isCurrentGeneration(generation?: number): boolean {
   return (
     !store.get(suspendedAtom) &&
+    !store.get(suspendingAtom) &&
     (generation === undefined ||
       generation === store.get(configAtom)?.window?.generation)
   );
@@ -324,10 +330,6 @@ export async function revealWindow(
     return false;
   }
   const nativeGeometry = buildNativeGeometryPayload(geometry);
-  const warmGeometry =
-    Boolean(config?.window?.geometry_preapplied) &&
-    browserViewportMatches(nativeGeometry.size) &&
-    browserPositionMatches(nativeGeometry.pos);
   profileTransition('reveal-start', {
     requested_size: nativeGeometry.size,
     requested_pos: nativeGeometry.pos,
@@ -341,7 +343,7 @@ export async function revealWindow(
     Byond.winset(Byond.windowId, { alpha: 0, 'is-visible': true });
     profileTransition('transparent-native-show-sent');
   }
-  if ((nativeGeometry.size || nativeGeometry.pos) && !warmGeometry) {
+  if (nativeGeometry.size || nativeGeometry.pos) {
     // Keep the shell hidden while DreamSeeker applies geometry. A single
     // winset containing is-visible can be painted in property order on cold
     // browser windows, exposing the template size for one frame. winget is a
@@ -401,7 +403,6 @@ export async function revealWindow(
   profileStartup('window_revealed', config?.interface?.name, {
     generation: currentGeneration,
     verifiedGeometry: Boolean(nativeGeometry.size || nativeGeometry.pos),
-    warmGeometry,
   });
   profileTransition('opacity-reveal-sending', {
     requested_size: nativeGeometry.size,
