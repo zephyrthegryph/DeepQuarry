@@ -134,6 +134,8 @@ SETTER(/datum/shuttle, process_state)
 
 // This creates a graphical warning to where the shuttle is about to land, in approximately five seconds.
 /datum/shuttle/proc/create_warning_effect(obj/effect/shuttle_landmark/destination)
+	if(world.params[SHUTTLE_GRID_PARAMETER] == "1")
+		return // No landing crush on resident grids.
 	if(!destination) // No landmark, no warning to draw — callers may legitimately pass a null interim.
 		return
 	destination.create_warning_effect(src)
@@ -321,6 +323,11 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 
 /// Physical origin of the mapped interior. A resident grid keeps this origin through every docking.
 /datum/shuttle/proc/interior_origin() as /turf
+	if(world.params[SHUTTLE_GRID_PARAMETER] == "1")
+		var/flight = load_ext("rustydream", "flight")
+		var/turf/origin = call_ext(flight)("grid_origin", src)
+		if(origin)
+			return origin
 	return get_turf(current_location())
 
 // Move the shuttle to destination if possible.
@@ -343,18 +350,37 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 			log_shuttle("Shuttle [src] aborting attempt_move() because current_location=[current_location()] refuses.")
 		return FALSE
 
+	// The native transaction can reject a stale or occupied berth. Never publish
+	// departure, change controllers or fall back to translating turfs on refusal.
+	var/obj/effect/shuttle_landmark/old_location = current_location()
+	var/resident = world.params[SHUTTLE_GRID_PARAMETER] == "1"
+	if(resident)
+		var/flight = load_ext("rustydream", "flight")
+		var/turf/anchor = call_ext(flight)("grid_origin", src)
+		var/list/hull = list()
+		if(!anchor)
+			anchor = get_turf(old_location)
+			for(var/area/A in shuttle_area)
+				for(var/turf/T in contents_of(A))
+					hull += T
+		if(!call_ext(flight)("grid_transfer", src, anchor, get_turf(old_location), get_turf(destination), hull))
+			log_shuttle("Resident shuttle [src] could not reserve [destination] from [old_location].")
+			return FALSE
+		log_world("SHUTTLE_GRID: [src] docked at [destination] with origin [REF(anchor)], registered [length(hull)] turfs")
+
 	// Observer pattern pre-move
-	var/old_location = current_location()
 	PUBLISH(src, observer_shuttle_pre_move, old_location = old_location, destination = destination)
 	current_location().shuttle_departed(src)
 
 	if(debug_logging)
 		log_shuttle("[src] moving to [destination]. Areas are [english_list(shuttle_area)]")
-	var/list/translation = list()
-	for(var/area/A in shuttle_area)
-		if(debug_logging)
-			log_shuttle("Translating [A]")
-		translation += get_turf_translation(get_turf(current_location()), get_turf(destination), A.contents)
+	var/list/translation
+	if(!resident)
+		translation = list()
+		for(var/area/A in shuttle_area)
+			if(debug_logging)
+				log_shuttle("Translating [A]")
+			translation += get_turf_translation(get_turf(current_location()), get_turf(destination), A.contents)
 
 	// Actually do it! (This never fails)
 	perform_shuttle_move(destination, translation)
@@ -382,6 +408,12 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 		for(var/area/our_area in shuttle_area)
 			if(our_area.get_gravity() != new_grav)
 				our_area.gravitychange(new_grav)
+
+	// The same subtype callbacks handle ferry direction, docking and route state.
+	// A committed resident frame owns its turfs and power nodes for the entire round.
+	if(world.params[SHUTTLE_GRID_PARAMETER] == "1")
+		rel_set(src, nameof(current_location), destination)
+		return
 
 	// TODO - Old code used to throw stuff out of the way instead of squashing. Should we?
 

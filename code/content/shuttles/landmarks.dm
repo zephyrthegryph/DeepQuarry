@@ -88,6 +88,8 @@ CAPABILITIES(/obj/effect/shuttle_landmark)
 /obj/effect/shuttle_landmark/proc/is_valid(datum/shuttle/shuttle)
 	if(shuttle.current_location() == src)
 		return FALSE
+	if(world.params[SHUTTLE_GRID_PARAMETER] == "1" && shuttle.interior_origin() == get_turf(src))
+		return TRUE // Home still holds our cabin. Native reservation verifies ownership.
 	for(var/area/A in shuttle.shuttle_area)
 		var/list/translation = get_turf_translation(shuttle.interior_origin(), get_turf(src), A.contents)
 		if(check_collision(landing_area(), list_values(translation)))
