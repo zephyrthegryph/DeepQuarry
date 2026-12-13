@@ -116,18 +116,28 @@ const geometryRequestCache = new Map<
 async function readStoredGeometry(
   key: string,
 ): Promise<StoredWindowGeometry | null> {
-  const query = storage.get(key).then((value) => {
-    const geometry = usableStoredGeometry(
-      value as StoredWindowGeometry | undefined,
-      ratioNow(),
-    );
-    geometryCache.set(key, geometry);
-    return geometry;
-  });
+  // Geometry is optional. Allow a fast local read during route loading, but
+  // never strand a hidden window on rejected or unavailable browser storage.
+  const query = storage
+    .get(key)
+    .then((value) => {
+      const geometry = usableStoredGeometry(
+        value as StoredWindowGeometry | undefined,
+        ratioNow(),
+      );
+      // A drag while this read was outstanding wins over the old position.
+      if (!geometryCache.get(key)) geometryCache.set(key, geometry);
+      return geometryCache.get(key) ?? null;
+    })
+    .catch((error) => {
+      logger.warn('Failed to read saved window geometry', error);
+      return null;
+    });
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
-    setTimeout(() => resolve(null), 500);
+    timer = setTimeout(() => resolve(null), 50);
   });
-  return Promise.race([query, timeout]);
+  return Promise.race([query, timeout]).finally(() => clearTimeout(timer));
 }
 
 /** Begin the asynchronous storage lookup before the interface route mounts. */

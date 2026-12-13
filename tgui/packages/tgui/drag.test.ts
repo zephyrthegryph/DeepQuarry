@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
+import { storage } from 'common/storage';
 import {
   pointInColumn,
   pointerOnSeam,
+  prepareWindowGeometry,
   resizeStartHandler,
   setWindowKey,
   usableStoredGeometry,
@@ -126,4 +128,27 @@ describe('usableStoredGeometry', () => {
       usableStoredGeometry({ pos: [Number.NaN, 0], size: [500, 500] }, 1),
     ).toBeNull();
   });
+});
+
+describe('opening without saved geometry', () => {
+  it('continues with defaults on a failed read', async () => {
+    const read = spyOn(storage, 'get').mockRejectedValue(new Error('offline'));
+    try {
+      expect(await prepareWindowGeometry('failed-read')).toBeNull();
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it('bounds a pending read and shares it across the route and layout', async () => {
+    const read = spyOn(storage, 'get').mockReturnValue(new Promise(() => {}));
+    try {
+      const query = prepareWindowGeometry('slow-read');
+      expect(prepareWindowGeometry('slow-read')).toBe(query);
+      expect(await query).toBeNull();
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      read.mockRestore();
+    }
+  }, 300);
 });
