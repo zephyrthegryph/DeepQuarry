@@ -755,6 +755,8 @@ Example: `interface("AccessViewer", title = "Access Viewer", rights = R_DEBUG)`,
 Replaces / bans: `DECLARE_UI`, `DECLARE_UI_STATE`, `UI_ACT_FORWARD`, `UI_ACT`, `UI_DATA`, `UI_SUBACT` (all banned); `ui_window(mob/user)` (`code/library/sys/ui.dm:53`) survives only for `preinitialized = TRUE` hosts.
 Notes: `interface("Foo")` maps to `tgui/packages/tgui/interfaces/<Name>.tsx` or `<Name>/index.tsx` (`tgui/packages/tgui/routes.tsx:51`). `tgui/packages/tgui/interfaces/generated/` is build output; never edit it.
 
+For data that advances without DM writes, use `interface("Window", autoupdate = TRUE)` for ordinary monitors. A live instrument may call `ui.set_autoupdate(TRUE, fast = TRUE)` in `ui_opening(mob/user, datum/tgui/ui)`. The two shared passes run every 0.9 and 0.2 game seconds respectively. A window subscribes to only one pass and leaves it on close. See `code/content/shuttles/shuttle_console.dm`.
+
 #### `ui_data(datum/act/eval/A)`
 Need: return the window's data (`A.actor` is the viewer, `A.holder` the holder).
 Defined: `code/engine/present/outputs.dm:154`
