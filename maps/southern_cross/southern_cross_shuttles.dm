@@ -155,7 +155,7 @@
 		return ..()
 	// A projection will not crush anything at the berth. Never create landing effects in the cabin.
 
-/// Both ends have independent map levels. Fly the final approach in the destination's frame.
+/// Depart west, cross the deck boundary and enter the second west lane under one reservation.
 /datum/shuttle/autodock/ferry/merchant/short_jump_transfer(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
 	var/resident = world.params[MERCHANT_GRID_PARAMETER] == "1"
 	if(!resident && world.params[MERCHANT_FLIGHT_PARAMETER] != "1")
@@ -180,7 +180,7 @@
 		if(!west || !east || !check_undocked() || !destination.is_valid(src) || !destination.docking_controller() || !shuttle_docking_controller)
 			abort_approach()
 			return
-		if(!call_ext(flight)("grid_approach", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME, list(west, NORTH, east, NORTH), sections))
+		if(!call_ext(flight)("grid_route", src, anchor, hull, get_turf(destination), dx, 0, MERCHANT_APPROACH_TIME, list(west, NORTH, east, NORTH), sections, dx, 0))
 			abort_approach()
 			return
 		shore_power(null)
@@ -279,6 +279,7 @@
 // Arrivals Shuttle
 /datum/shuttle/autodock/ferry/arrivals/southern_cross
 	name = "Arrivals"
+	through_corridor = TRUE
 	approach_y = -6 // A seventh step south overlaps the Administration berth.
 	location = FERRY_LOCATION_OFFSITE
 	shuttle_area = list(/area/shuttle/arrival/pre_game)

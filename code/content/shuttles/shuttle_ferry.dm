@@ -13,6 +13,8 @@
 	var/approach_x = 0 as num
 	var/approach_y = 0 as num
 	var/station_corridor = FALSE as num
+	/// Both berths have clear lanes pointing in opposite directions.
+	var/through_corridor = FALSE as num
 	/// Transit-deck exit for enclosed recovery berths. An enclosed launch
 	/// bay uses the opposite end of this corridor for entry.
 	var/transit_x = 0 as num
@@ -175,9 +177,13 @@
 			if(T.icon && !istype(T, /turf/space))
 				sections += T
 	var/command = outbound ? "grid_leave" : "grid_depart"
-	if(!call_ext(flight)(command, src, anchor, hull, get_turf(destination), dx, dy, duration, get_turf(start_location), sections))
+	if(through_corridor)
+		command = "grid_route"
+		if(!call_ext(flight)(command, src, anchor, hull, get_turf(destination), dx, dy, duration, get_turf(start_location), sections, -dx, -dy))
+			return FALSE
+	else if(!call_ext(flight)(command, src, anchor, hull, get_turf(destination), dx, dy, duration, get_turf(start_location), sections))
 		return FALSE
-	if(station_corridor || outbound || dx || destination == landmark_transition())
+	if(through_corridor || station_corridor || outbound || dx || destination == landmark_transition())
 		log_world("SHUTTLE_GRID: [src] [command] to [destination] via ([dx], [dy]) with [length(hull)] turfs and [length(sections)] exterior sections")
 	else
 		log_world("SHUTTLE_GRID: [src] approaching [destination] from [dy] tiles on Y with [length(hull)] turfs and [length(sections)] exterior sections")

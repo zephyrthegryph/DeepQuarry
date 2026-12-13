@@ -112,10 +112,13 @@
 	var/verify_approach = (resident || world.params[MERCHANT_FLIGHT_PARAMETER] == "1") && S.name == "Merchant" && S.current_location() != destination
 	var/datum/shuttle/autodock/ferry/ferry = S
 	var/scheduled = istype(ferry) && (ferry.approach_x || ferry.approach_y) && world.params[SHUTTLE_GRID_PARAMETER] == "1" && S.current_location() != destination
+	var/through_route = (resident && verify_approach) || (scheduled && ferry.through_corridor)
+	var/saw_departure = FALSE
 	var/saw_motion = FALSE
 	while(waited < DOCK_E2E_FLIGHT_LIMIT)
-		wait_real(2 SECONDS)
-		waited += 2 SECONDS
+		var/sample_interval = through_route ? (0.5 SECONDS) : (2 SECONDS)
+		wait_real(sample_interval)
+		waited += sample_interval
 		if(verify_approach || scheduled)
 			var/flight = load_ext("rustydream", "flight")
 			var/list/pose = call_ext(flight)("state", S)
@@ -128,6 +131,10 @@
 				var/remaining = horizontal ? abs(text2num(pose[1]) + pose[4] - reference.x) : abs(text2num(pose[2]) + pose[5] - reference.y)
 				if(pose[horizontal ? 7 : 8] && remaining > 0 && remaining < distance && text2num(pose[3]) == reference.z)
 					saw_motion = TRUE
+				if(through_route && pose[horizontal ? 7 : 8] && text2num(pose[3]) == S.current_location().z)
+					var/travelled = horizontal ? abs(text2num(pose[1]) + pose[4] - S.current_location().x) : abs(text2num(pose[2]) + pose[5] - S.current_location().y)
+					if(travelled > 0 && travelled < distance)
+						saw_departure = TRUE
 				if(resident && !scheduled)
 					var/turf/hatch = get_step(S.interior_origin(), NORTH)
 					if(get_step(hatch, NORTH))
@@ -135,6 +142,8 @@
 					var/obj/structure/cable/ender/berth/plug/plug = locate() in hatch
 					if(!plug || plug.id)
 						return "Shore power failed to release during departure"
+			else if(S.current_location() == destination && through_route && !saw_departure)
+				return "[S.name] left without a moving native hull at departure"
 			else if(S.current_location() == destination && !saw_motion)
 				return "[S.name] docked without a moving native hull"
 		if(S.current_location() != destination || S.moving_status != SHUTTLE_IDLE || S.process_state != IDLE_STATE)
