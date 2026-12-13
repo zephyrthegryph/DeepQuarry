@@ -18,6 +18,8 @@ export const LobbyButtons = (props: {
     map,
     station_time,
     round_start,
+    round_playing,
+    display_loading,
     round_time,
     ready,
     new_news,
@@ -62,7 +64,7 @@ export const LobbyButtons = (props: {
                 </Stack.Item>
                 <Stack.Item>
                   <Box className="typeEffect">
-                    Round Time: {round_start
+                    Round Time: {round_start || display_loading
                       ? 'Initializing...'
                       : round_time}{' '}
                   </Box>
@@ -147,20 +149,20 @@ export const LobbyButtons = (props: {
           >
             {ready ? 'Unready' : 'Ready'}
           </LobbyButton>
-        ) : (
+        ) : round_playing ? (
           <LobbyButton
             index={9}
-            onClick={() =>
-              lobbyHost.request('LateChoices', 'Join Game', () =>
-                act('late_join'),
-              )
-            }
+            onClick={() => act('late_join')}
             icon="users"
           >
             Join Game
           </LobbyButton>
+        ) : (
+          <LobbyButton index={9} disabled icon="clock">
+            {display_loading ? 'Starting round…' : 'Round ended'}
+          </LobbyButton>
         )}
-        {!!can_start_now && (
+        {!!round_start && !!can_start_now && (
           <LobbyButton
             index={10}
             disabled={!!immediate_start}

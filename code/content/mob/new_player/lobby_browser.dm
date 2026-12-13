@@ -44,16 +44,20 @@
 	data["server_name"] = displayed_name
 	data["map"] = using_map.full_name
 	data["station_time"] = stationtime2text()
-	data["display_loading"] = ticker_current_state() == GAME_STATE_STARTUP
-	data["round_start"] = !ticker_mode() || ticker_current_state() <= GAME_STATE_PREGAME
+	// The mode can still be absent after readiness has closed. Use the
+	// same state boundaries as the Ready and Late Join handlers below.
+	var/round_state = ticker_current_state()
+	data["display_loading"] = round_state == GAME_STATE_STARTUP || round_state == GAME_STATE_SETTING_UP
+	data["round_start"] = round_state <= GAME_STATE_PREGAME
+	data["round_playing"] = round_state == GAME_STATE_PLAYING
 	data["round_time"] = roundduration2text()
 	data["new_news"] = !!client?.check_for_new_server_news()
 	data["can_submit_feedback"] = SSsqlite.can_submit_feedback(client)
 	data["show_station_news"] = !!GLOB.news_data.station_newspaper()
 	data["new_station_news"] = client.prefs.lastlorenews != GLOB.news_data.newsindex
 	data["new_changelog"] = read_preference(/datum/preference/text/lastchangelog) != GLOB.changelog_hash
-	data["can_start_now"] = client.is_localhost() && check_rights_for(client, R_SERVER)
-	data["immediate_start"] = ticker_start_immediately() || ticker_current_state() > GAME_STATE_PREGAME
+	data["can_start_now"] = round_state <= GAME_STATE_PREGAME && client.is_localhost() && check_rights_for(client, R_SERVER)
+	data["immediate_start"] = ticker_start_immediately()
 
 	return data
 
@@ -142,7 +146,7 @@
 
 /mob/new_player/proc/ui_act_start_immediately(datum/act/op/A)
 	var/mob/user = A.actor
-	if(!user.client.is_localhost() || !check_rights_for(user.client, R_SERVER))
+	if(ticker_current_state() > GAME_STATE_PREGAME || !user.client.is_localhost() || !check_rights_for(user.client, R_SERVER))
 		return FALSE
 
 	SSticker.request_immediate_start(TRUE)
