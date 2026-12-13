@@ -474,6 +474,9 @@ CAPABILITIES(/datum/cap_data/wires)
 /datum/cap_data/wires/proc/changed_wires()
 	if(owner && !QDELETED(owner))
 		PUBLISH_CHANGE(owner, WIRES_KEY)
+		// Wire effects run through dynamic hooks. Reconcile the final owner
+		// look once in phase R after all cut, mend or pulse effects landed.
+		look_key_changed(owner)
 
 /// Runs the wire's effects on each capability that brought it, for the event "cut", "mend" or "pulse".
 /datum/cap_data/wires/proc/wire_effects(wire, event, mob/user)
@@ -508,6 +511,7 @@ CAPABILITIES(/datum/cap_data/wires)
 		return FALSE
 	wire_effects(wire, "pulse", user)
 	wires_publish(owner, /datum/notice/wire_pulsed, wire, FALSE, user)
+	changed_wires()
 	return TRUE
 
 /// Puts signaler S on the wire of `color`: S, or null when the wire already has one.
@@ -552,6 +556,13 @@ CAPABILITIES(/datum/cap_data/wires)
 /// The window follows the owner: its distance, its view.
 /datum/cap_data/wires/tgui_host()
 	return owner
+
+/// The displayed colours and tool annotations depend on the viewer. The
+/// status callback reads through the wire record to its owning machine.
+/datum/cap_data/wires/ui_watch_data(datum/tgui/ui)
+	..()
+	ui.watch_data(ui.user, list(MOB_KEY_HANDS, MOB_KEY_EQUIPMENT, MOB_KEY_CONDITIONS))
+	ui.watch_data(owner, list(WIRES_KEY, MACHINE_KEY_STAT))
 
 /// The wires' reach for the actor: the space they sit in is open to them and the owner's own condition holds. Pure.
 /datum/cap_data/wires/proc/reach_reason(mob/user)
@@ -711,7 +722,7 @@ CAPABILITIES(/datum/cap_data/wires)
 			"color_name" = color_name,
 			"color" = color,
 			"wire" = see_names && !wire_is_dud(colors[color]) ? colors[color] : null,
-			"cut" = is_cut(colors[color]) ? TRUE : FALSE,
+			"cut" = (colors[color] in cut) ? TRUE : FALSE,
 			"attached" = LAZYACCESS(assemblies, color) ? TRUE : FALSE))
 	var/list/status = status_lines()
 	if(replace_colors)

@@ -1357,6 +1357,17 @@ CAPABILITIES(/datum/cap_data/wires/airlock)
 	door?.set_frequency(null)
 	return OP_OK
 
+/// Status lamps read the door through wire_lights(). A breaker recovery,
+/// remote switch or expiry can change them without touching a wire row.
+/datum/cap_data/wires/airlock/ui_watch_data(datum/tgui/ui)
+	..()
+	var/obj/machinery/door/airlock/door = owner
+	if(istype(door))
+		ui.watch_data(door, list(nameof(door.main_power_out), nameof(door.backup_power_out),
+			nameof(door.bolted), nameof(door.lights), nameof(door.aiControlDisabled),
+			nameof(door.safe), nameof(door.normalspeed), nameof(door.aiDisabledIdScanner),
+			nameof(door.id_tag), nameof(door.frequency), "capkey:[EMAG_EMAGGED]"))
+
 /datum/cap_data/wires/airlock/ui_data(datum/act/eval/A)
 	. = ..()
 	var/obj/machinery/door/airlock/door = owner

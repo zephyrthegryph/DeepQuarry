@@ -201,9 +201,12 @@ PROC_SUMMARY(/proc/vg_power_region_read)
 	return grid?.nodes || list()
 
 /proc/power_electrocute_damage(id)
+	return power_discharge_damage(power_avail(id))
+
+/// Shared electrical discharge curve for real circuits and onboard utility supplies.
+/proc/power_discharge_damage(avail)
 	// Logarithmic damage scaling:
 	// 1kW=5, 10kW=24, 100kW=45, 250kW=53, 1MW=66, 10MW=88, 100MW=110, 1GW=132
-	var/avail = power_avail(id)
 	if(avail >= 1000)
 		var/damage = log(1.1, avail)
 		damage = damage - (log(1.1, damage) * 1.5)

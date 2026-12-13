@@ -760,7 +760,7 @@ Need: return the window's data (`A.actor` is the viewer, `A.holder` the holder).
 Defined: `code/engine/present/outputs.dm:154`
 Example: `/datum/access_viewer/ui_data(datum/act/eval/A)`, `code/content/admin/access_viewer.dm:69`
 Replaces / bans: `UI_DATA`, `UI_DATA_REPLACE`.
-Notes: merged over the capabilities' data under `data["caps"]`. Do not query the database inside it; load with `sql_ask` and show "loading".
+Notes: merged over the capabilities' data under `data["caps"]`. Do not query the database inside it; load with `sql_ask` and show "loading". For data read through another datum or a dynamic callback, override `ui_watch_data(datum/tgui/ui)`, chain `..()` and call `ui.watch_data(source, list(keys...))`. The existing status watch tears the observers down on transfer or close and phase R coalesces pushes. See `code/library/ui/tgui/ui_status.dm` and the airlock wire record in `code/content/machinery/doors/airlock.dm`.
 
 #### `verb_entry(path, login =, when =, hidden =, name =, desc =, on =)` and `granted_verb(path)`
 Need: declare a verb a type or capability has; grant one at run time.
