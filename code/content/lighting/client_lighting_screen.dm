@@ -196,14 +196,24 @@ GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0,
 
 DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_build), SC_NEVER)
 
-/// This turf, outside dynamic lighting inside a dynamic area, takes its white tile on the lighting plane (a turf in an area outside dynamic lighting is covered
-/// by the area's tile). TRUE when it carries one.
+/// Opaque walls have no floor gradient. Light the actual exterior surface
+/// on the multiply plane even when the adjacent vacuum is not on screen.
+/// Only a shared face counts. A diagonal gap cannot light an enclosed room.
 /turf/proc/client_glow_white()
-	underlays -= CACHED_FAST(client_glow_white_tiles, "[PLANE_LIGHTING]")
 	var/area/A = loc
-	if(!IS_DYNAMIC_LIGHTING(src) && IS_DYNAMIC_LIGHTING(A))
-		underlays += CACHED_FAST(client_glow_white_tiles, "[PLANE_LIGHTING]")
+	var/bright = !IS_DYNAMIC_LIGHTING(src)
+	if(!bright && SSskybox.starlight_value() > 0)
+		for(var/direction in GLOB.cardinal)
+			if(istype(get_step(src, direction), /turf/space))
+				bright = TRUE
+				break
+	var/mutable_appearance/white = CACHED_FAST(client_glow_white_tiles, "[PLANE_LIGHTING]")
+	if(bright && IS_DYNAMIC_LIGHTING(A))
+		if(!(white in underlays))
+			underlays += white
 		return TRUE
+	if(white in underlays)
+		underlays -= white
 	return FALSE
 
 /// The white tile an opaque turf carries on the walls plane.
@@ -270,7 +280,7 @@ DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_
 		for(var/turf/T as anything in contents_of(A, /turf))
 			if(T.directional_opacity == ALL_CARDINALS)
 				T.client_glow_wall_sync()
-			if(!IS_DYNAMIC_LIGHTING(T) && T.client_glow_white())
+			if(T.client_glow_white())
 				n++
 	log_world("client lighting: [n] area(s) and turf(s) outside dynamic lighting carry a white tile ([(REALTIMEOFDAY - start) * 100] ms)")
 	return n

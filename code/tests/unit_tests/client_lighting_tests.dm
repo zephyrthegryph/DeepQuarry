@@ -789,3 +789,21 @@
 			TEST_ASSERT(keyed[i] == plain[i], "turf [i] is the same (range [range])")
 		TEST_ASSERT_EQUAL(key, test_glow_shape_key(T, margin, plain), "the key is the one DM builds (range [range])")
 	qdel(B)
+
+/datum/unit_test/client_starlight_exposed_face
+
+/datum/unit_test/client_starlight_exposed_face/Run()
+	var/turf/edge_tile = get_step(get_step(run_loc_floor_bottom_left, NORTHEAST), NORTHEAST)
+	var/turf/corner_tile = get_step(edge_tile, NORTH)
+	var/turf/outside = get_step(edge_tile, EAST)
+	var/old_path = outside.type
+	var/mutable_appearance/white = CACHED_FAST(client_glow_white_tiles, "[PLANE_LIGHTING]")
+	if(SSskybox.starlight_value() <= 0)
+		return
+	outside = outside.ChangeTurf(/turf/space)
+	var/exposed = (white in edge_tile.underlays)
+	var/leaked = (white in corner_tile.underlays)
+	outside.ChangeTurf(old_path)
+	TEST_ASSERT(exposed, "The exposed face needs the ambient lighting mask")
+	TEST_ASSERT(!leaked, "Diagonal exposure cannot light an interior tile")
+	TEST_ASSERT(!(white in edge_tile.underlays), "Sealing a breach removes its ambient lighting mask")

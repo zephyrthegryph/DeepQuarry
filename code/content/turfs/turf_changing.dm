@@ -50,11 +50,15 @@ GLOBAL_VAR_INIT(turf_move_new_ms, 0)
 		for(var/turf/changed_turf as anything in GLOB.turf_move_changed)
 			if(QDELETED(changed_turf)) // replaced again during the move: its replacement is in the list
 				continue
-			for(var/turf/space/S in RANGE_TURFS(1, changed_turf))
+			for(var/turf/S as anything in RANGE_TURFS(1, changed_turf))
 				if(seen[S])
 					continue
 				seen[S] = TRUE
-				S.update_starlight()
+				if(istype(S, /turf/space))
+					var/turf/space/vacuum = S
+					vacuum.update_starlight()
+				else
+					S.client_glow_white()
 	var/list/queued = GLOB.turf_move_edges.Copy()
 	GLOB.turf_move_edges.Cut()
 	for(var/turf/simulated/S as anything in queued)
@@ -206,8 +210,12 @@ GLOBAL_VAR_INIT(turf_move_new_ms, 0)
 			set_luminosity(1) // outside dynamic lighting BYOND shows the turf whole
 
 		if(CONFIG_GET(number/starlight) && !defer_explosion_appearance && !move_batch)
-			for(var/turf/space/space_tile in RANGE_TURFS(1, src))
-				space_tile.update_starlight()
+			for(var/turf/nearby as anything in RANGE_TURFS(1, src))
+				if(istype(nearby, /turf/space))
+					var/turf/space/space_tile = nearby
+					space_tile.update_starlight()
+				else
+					nearby.client_glow_white()
 
 	// The Rust opacity layer still holds the old turf's mask (the new turf only marks itself when it starts opaque).
 	if(directional_opacity != old_directional_opacity)
@@ -253,6 +261,8 @@ GLOBAL_VAR_INIT(turf_move_new_ms, 0)
 		if(istype(src, /turf/space))
 			var/turf/space/S = src
 			S.update_starlight()
+		else
+			client_glow_white()
 
 
 /turf/proc/propogate_sunlight_changes(oldtype, old_density, new_turf, above = FALSE)
