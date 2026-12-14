@@ -1,4 +1,4 @@
-// The look builder (doc/rewrite/dx_conventions.md §3). draw(look) describes the whole presentation;
+// The look builder (doc/rewrite/dx_conventions.md Â§3). draw(look) describes the whole presentation;
 // the builder produces a change key, so an identical result costs a string compare and churns no
 // overlays. One builder is reused for every draw (draws never sleep). Everything an atom shows goes
 // through it: raw add_overlay()/overlays += outside it is banned (dx_raw_overlays), because it would
@@ -15,6 +15,8 @@
 	var/plane
 	var/layer
 	var/list/overlays
+	/// Borrowed from the last immutable overlay set added by shared_overlays().
+	var/list/shared_part_keys
 	/// look.underlay(): icon_states (or images) drawn beneath the base sprite.
 	var/list/underlays
 	/// Names from look.variant(): each replaces the base state by "<base>-name" when the icon has it.
@@ -66,6 +68,7 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 	plane = null
 	layer = null
 	overlays = null
+	shared_part_keys = null
 	underlays = null
 	variants = null
 	parts = null
@@ -104,6 +107,23 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 	if(!when || isnull(name))
 		return
 	LAZYADD(overlays, icon ? look_image(icon, name) : name)
+
+/// Called once by a shared cache builder on its own fresh, read-only image list.
+/// Keep the key on the same entry so cache invalidation retires both together.
+/proc/key_look_images(list/images) as /list
+	for(var/image/I as anything in images)
+		images[I] = look_part_key(I)
+	return images
+
+/// Append an immutable set prepared by key_look_images(). Only the last set
+/// needs a shortcut. Earlier entries and mutable layers still key normally.
+/datum/look/proc/shared_overlays(list/images)
+	if(!length(images))
+		return
+	touched = TRUE
+	shared_part_keys = images
+	for(var/image/I as anything in images)
+		LAZYADD(overlays, I)
 
 /// An underlay icon_state (or an image / mutable_appearance), drawn beneath the base sprite, added only `when` is true. `icon` draws the
 /// state from another icon file than the holder's. Like overlay(), the builder is the only writer of the holder's underlays.
@@ -582,7 +602,10 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 	var/list/parts = list(icon_state, look_icon_key(icon), color, alpha, invisibility, transform ? jointext(list(transform.a, transform.b, transform.c, transform.d, transform.e, transform.f), ",") : null, dir, plane, layer, isnull(offset_x) ? null : "[offset_x],[offset_y]", flick_state, light_spec ? jointext(light_spec, ",") : null, held_state, identity_name, identity_desc)
 	var/list/overlay_keys = list()
 	for(var/entry in overlays)
-		overlay_keys += look_part_key(entry)
+		if(shared_part_keys && isimage(entry) && shared_part_keys[entry])
+			overlay_keys += shared_part_keys[entry]
+		else
+			overlay_keys += look_part_key(entry)
 	parts += jointext(overlay_keys, ",")
 	if(underlays)
 		var/list/underlay_keys = list()

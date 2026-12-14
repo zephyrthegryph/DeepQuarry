@@ -113,8 +113,7 @@ SETTER(/turf/simulated/wall, construction_stage)
 	if(!density)
 		look.overlay(open_wall_image())
 		return
-	for(var/image/layer_image as anything in wall_overlay_images())
-		look.overlay(layer_image)
+	look.shared_overlays(wall_overlay_images())
 	if(thermite)
 		look.overlay(wall_thermite_coat())
 
@@ -166,7 +165,7 @@ DECLARE_SHARED_CACHE_EX(wall_overlay_sets, GLOBAL_PROC_REF(build_wall_overlay_se
 		images += texture
 	if(damage_image)
 		images += damage_image
-	return images
+	return key_look_images(images)
 
 /// The damage overlay of a damage step (1 is the faintest): the sixteen are built once, on the first ask, and shared by every wall
 /// (PROC_SUMMARY: a built overlay is never replaced, so a look that reads one has nothing to subscribe to).

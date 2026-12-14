@@ -236,3 +236,28 @@
 	qdel(spot)
 	TEST_ASSERT(!length(group.spot_list), "a deleted hotspot leaves its group")
 	qdel(group)
+
+/datum/unit_test/small_forms_shared_overlay_keys
+
+/datum/unit_test/small_forms_shared_overlay_keys/Run()
+	var/image/one = look_overlay_image('icons/obj/stock_parts.dmi', "fix")
+	var/image/two = look_overlay_image('icons/obj/stock_parts.dmi', "fix", dir = WEST)
+	var/list/images = key_look_images(list(one, two))
+	var/datum/look/plain = new
+	var/datum/look/shared = new
+	plain.overlay("before")
+	plain.overlay(one)
+	plain.overlay(two)
+	plain.overlay("after")
+	shared.overlay("before")
+	shared.shared_overlays(images)
+	shared.overlay("after")
+	TEST_ASSERT_EQUAL(shared.change_key(), plain.change_key(), "sharing preserves layer order and direction")
+	shared.reset()
+	TEST_ASSERT_NULL(shared.shared_part_keys, "reset releases the shared keys")
+	shared.shared_overlays(images)
+	var/image/tint = look_overlay_image('icons/obj/stock_parts.dmi', "fix")
+	shared.overlay(tint)
+	var/before = shared.change_key()
+	tint.alpha = 12
+	TEST_ASSERT(before != shared.change_key(), "dynamic layers still invalidate the look")

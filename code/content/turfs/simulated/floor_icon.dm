@@ -71,8 +71,7 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 	var/has_border = edge_mask & ADJ_CARDINAL
 	var/inner_corners = edge_mask >> 4
 	if(has_border || inner_corners)
-		for(var/image/edge_image as anything in flooring.get_edge_overlays(has_border, inner_corners))
-			look.overlay(edge_image)
+		look.shared_overlays(flooring.get_edge_overlays(has_border, inner_corners))
 
 /// The broken and burnt overlays of a flooring that can break or burn.
 /turf/simulated/floor/proc/look_flooring_damage(datum/look/look)

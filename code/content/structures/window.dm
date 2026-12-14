@@ -331,8 +331,7 @@ CAPABILITIES(/obj/structure/window)
 	look.state("")
 	if(length(connections) < 4)
 		return
-	for(var/image/I in window_overlay_images(connections))
-		look.overlay(I)
+	look.shared_overlays(window_overlay_images(connections))
 	if(silicate > 0)
 		for(var/i = 1 to 4)
 			look.overlay(look_overlay_image(icon, "[basestate][connections[i]]", dir = 1<<(i-1), color = "#ffffff", alpha = silicate * 255 / 100))
@@ -363,7 +362,7 @@ DECLARE_SHARED_CACHE(window_overlay_sets, GLOBAL_PROC_REF(build_window_overlay_s
 	// Damage overlays.
 	if(ratio <= 75)
 		images += image(icon, "damage[ratio]", layer = layer + 0.1)
-	return images
+	return key_look_images(images)
 
 /obj/structure/window/basic
 	desc = "It looks thin and flimsy. A few knocks with... almost anything, really should shatter it."

@@ -146,7 +146,7 @@ DECLARE_SHARED_CACHE(flooring_edge_overlays, GLOBAL_PROC_REF(build_flooring_edge
 		var/corner_dir = GLOB.cornerdirs[i]
 		if(inner_corners & (1 << (i - 1)))
 			images += F.get_flooring_overlay("[F.icon_base]-corner-[corner_dir]", "[F.icon_base]_corners", corner_dir)
-	return images
+	return key_look_images(images)
 
 /datum/decl/flooring/grass
 	name = "grass"
