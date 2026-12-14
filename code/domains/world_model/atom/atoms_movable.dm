@@ -164,17 +164,23 @@
 	// Store this early before we might move, it's used several places
 	var/atom/oldloc = loc
 
+	var/arrival_axis = 0
 	// If we're not moving to the same spot (why? does that even happen?)
 	if(loc != newloc)
 		if(!direct)
 			direct = get_dir(oldloc, newloc)
-		// A single face on a rotated hull can be diagonal on the station
-		// and cardinal on the ship. Only cross it in one move when the live
-		// reverse step reaches this exact turf. Ordinary diagonals still split.
+		// Resolve both directions against the same pose, before crossing callbacks
+		// can change a hatch or move the ship. A ship departing its own backing
+		// level can have adjacent local and exterior coordinates even at 90°.
 		var/single_step = IS_CARDINAL(direct)
-		if(!single_step && isturf(oldloc) && isturf(newloc))
-			var/reverse_dir = get_dir(newloc, oldloc)
-			single_step = reverse_dir && IS_CARDINAL(reverse_dir) && get_step(newloc, reverse_dir) == oldloc && get_step(oldloc, direct) == newloc
+		if(isturf(oldloc) && isturf(newloc) && world.params[MERCHANT_GRID_PARAMETER] == "1")
+			var/turf/departed = oldloc
+			var/turf/arrived = newloc
+			if(!single_step || isspace(departed) || isspace(arrived) || arrived.z != departed.z || abs(arrived.x - departed.x) > 1 || abs(arrived.y - departed.y) > 1)
+				var/back = get_dir(arrived, departed)
+				if(back && (single_step || IS_CARDINAL(back)) && get_step(arrived, back) == departed && get_step(departed, direct) == arrived)
+					arrival_axis = GLOB.reverse_dir[back]
+					single_step = TRUE
 		if(single_step)
 			// Track our failure if any in this value
 			. = TRUE
@@ -303,18 +309,13 @@
 	if(.)
 		// The next automatic step and movement notices use the destination
 		// axes, even for drift, pulling or other moves without a client.
-		if(loc == newloc && isturf(oldloc) && isturf(newloc) && world.params[MERCHANT_GRID_PARAMETER] == "1")
-			var/turf/departed = oldloc
-			var/turf/arrived = newloc
-			if(arrived.z != departed.z || abs(arrived.x - departed.x) > 1 || abs(arrived.y - departed.y) > 1)
-				var/back = get_dir(arrived, departed)
-				if(back && get_step(arrived, back) == departed)
-					direct = GLOB.reverse_dir[back]
-					set_dir(direct)
-					if(ismob(src))
-						var/mob/traveller = src
-						if(STATE_PEEK(traveller, mob_misc, inertia_dir))
-							STATE_SET(traveller, mob_misc, inertia_dir, direct)
+		if(loc == newloc && arrival_axis && arrival_axis != direct)
+			direct = arrival_axis
+			set_dir(direct)
+			if(ismob(src))
+				var/mob/traveller = src
+				if(STATE_PEEK(traveller, mob_misc, inertia_dir))
+					STATE_SET(traveller, mob_misc, inertia_dir, direct)
 		MOVE_COST_BEGIN(moved_started)
 		Moved(oldloc, direct, FALSE, movetime ? movetime : MOVE_GLIDE_CALC(glide_size, moving_diagonally) )
 		MOVE_COST_END(MOVE_COST_MOVED, moved_started)
