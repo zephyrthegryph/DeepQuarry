@@ -105,7 +105,7 @@
 /turf/space/proc/update_starlight()
 	if(locate_in_list(orange(src,1), /turf/simulated))
 		set_glow(src, GLOW(CONFIG_GET(number/starlight), null, null))
-	else
+	else if(glow_of(src).range) // Only a former edge needs its source cleared.
 		set_glow(src, GLOW(0, null, null))
 
 CAPABILITIES(/turf/space)
