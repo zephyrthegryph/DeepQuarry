@@ -307,13 +307,15 @@
 	if(client)
 		client_screen_clear(client)
 
-		client_screen_add(client, hud_elements)
+		// Publish one ordered screen list after every group is ready.
 		if(length(HUD.adding))
-			client_screen_add(client, HUD.adding)
+			hud_elements += HUD.adding
 		HUD.hotkey_ui_hidden = FALSE
-		if(length(HUD.hotkeybuttons) && !HUD.hotkey_ui_hidden)
-			client_screen_add(client, HUD.hotkeybuttons)
-		client_screen_add(client, GLOB.click_catcher)
+		if(length(HUD.hotkeybuttons))
+			hud_elements += HUD.hotkeybuttons
+		if(GLOB.click_catcher)
+			hud_elements += GLOB.click_catcher
+		client_screen_add(client, hud_elements)
 
 	HUD.inventory_shown = 0
 

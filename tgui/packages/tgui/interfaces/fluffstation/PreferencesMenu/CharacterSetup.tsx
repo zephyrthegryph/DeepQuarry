@@ -19,6 +19,7 @@ import { ActionContext, useBackend, useWindowMessages } from 'tgui/backend';
 import { type EmbeddedBackend, EmbeddedContext } from 'tgui/embedded';
 import { sendAct } from 'tgui/events/act';
 import { configAtom, gameDataAtom, store } from 'tgui/events/store';
+import { previewImage } from 'tgui/interfaces/common/previewImage';
 import { Window } from 'tgui/layouts';
 import { Box, Button, Section, Stack, Tabs } from 'tgui-core/components';
 import { createLogger } from '../../../logging';
@@ -185,7 +186,7 @@ const PreviewPane = ({
             >
               {assets[dir] && (
                 <img
-                  src={`data:image/png;base64,${assets[dir]}`}
+                  src={previewImage(assets[dir] ?? '')}
                   alt=""
                   onError={(e) =>
                     reportPreviewImage(

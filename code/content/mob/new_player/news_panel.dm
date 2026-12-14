@@ -6,6 +6,7 @@
 	var/datum/news_panel/news_panel_cache
 
 CAPABILITIES(/mob/new_player)
+	owns_one(nameof(join_body), /mob/living/carbon/human)
 	owns_one(nameof(news_panel_cache), /datum/news_panel)
 	owns_one(nameof(late_choices_dialog), /datum/tgui_module/late_choices)
 	owns_one(nameof(lobby_window), /datum/tgui_window)

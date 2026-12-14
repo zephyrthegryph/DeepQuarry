@@ -2,8 +2,9 @@
 // (code/content/examine/inspect_panel.dm). Buttons go back as "Inspect-Act" messages.
 
 import { memo, useState } from 'react';
-import { TitleBar } from 'tgui/kit';
 import { HtmlRenderer } from 'tgui/interfaces/common/HtmlRenderer';
+import { previewImage } from 'tgui/interfaces/common/previewImage';
+import { TitleBar } from 'tgui/kit';
 import {
   type Chip,
   chipText,
@@ -33,7 +34,7 @@ const Portrait = ({ src }: { src: string | null | undefined }) => {
         <img
           key={src}
           alt=""
-          src={`data:image/png;base64,${src}`}
+          src={previewImage(src)}
           onLoad={(event) => {
             const img = event.currentTarget;
             setSize([img.naturalWidth, img.naturalHeight]);

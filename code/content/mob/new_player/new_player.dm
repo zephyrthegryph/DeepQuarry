@@ -1,6 +1,8 @@
 //This file was auto-corrected by findeclaration.exe on 25.5.2012 20:42:33
 
 /mob/new_player
+	var/mob/living/carbon/human/join_body
+	var/preparing_join = FALSE as num
 	var/ready = 0 as num
 	var/spawning = 0 as num			//Referenced when you want to delete the new_player later on in the code.
 	var/totalPlayers = 0 as num		//Player counts for the Lobby tab
@@ -148,7 +150,7 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 /mob/new_player/proc/do_late_spawn(rank, list/answers = null, consent = null)
 	if(client?.login_hold_refuses())
 		return 0
-	if(spawning || QDELETED(src))
+	if(spawning || preparing_join || QDELETED(src))
 		return 0
 	if(!SSticker || ticker_current_state() != GAME_STATE_PLAYING)
 		to_chat(src, span_red("The round is either not ready, or has already finished..."))
@@ -173,11 +175,63 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 
 	var/turf/T = join_props["turf"]
 	var/join_message = join_props["msg"]
-	var/announce_channel = join_props["channel"] || "Common"
 
 	if(!T || !join_message)
 		return 0
 
+	var/spawn_point_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - join_started)
+	// Consent-based spawns depend on another mob's current state and
+	// silicon roles can claim a unique core. Commit those immediately.
+	var/datum/job/selected_job = SSjob.get_job(rank)
+	if(join_props["itemtf"] || join_props["prey"] || join_props["voreny"] || (selected_job.mob_type & JOB_SILICON))
+		return commit_late_spawn(rank, join_props, spawn_point_ms)
+	preparing_join = TRUE
+	close_spawn_windows()
+	job_cursor(src, PROC_REF(prepare_join_slice), list(rank, join_props, spawn_point_ms, client.prefs.default_slot, list()))
+	return TRUE
+
+/// Prepare in nullspace like round-start humans. The lobby owns the
+/// uncommitted body so disconnect/deletion cancels both work and body.
+/mob/new_player/proc/prepare_join_slice(list/state)
+	var/rank = state[1]
+	var/list/join_props = state[2]
+	var/list/times = state[5]
+	var/turf/T = join_props["turf"]
+	if(!client || spawning || QDELETED(T) || client.prefs.default_slot != state[4] || ticker_current_state() != GAME_STATE_PLAYING || !CONFIG_GET(flag/enter_allowed) || client.login_hold_refuses())
+		cancel_join_build()
+		return null
+	var/started = TICK_USAGE_REAL
+	if(!length(times))
+		rel_set(src, nameof(join_body), build_join_body(null))
+		times["new human"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
+		return state
+	if(QDELETED(join_body))
+		cancel_join_build()
+		return null
+	if(length(times) == 1)
+		apply_join_preferences(join_body)
+		times["prefs copy_to"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
+		return state
+	// Other joiners may have filled the job while we yielded.
+	if(job_join_refusal(rank) || !spawn_checks_vr(rank))
+		cancel_join_build()
+		return null
+	preparing_join = FALSE
+	commit_late_spawn(rank, join_props, state[3], times)
+	return null
+
+/mob/new_player/proc/cancel_join_build()
+	preparing_join = FALSE
+	rel_clear(src, nameof(join_body))
+	if(client && !spawning)
+		to_chat(src, span_warning("Unable to finish this join. Please select an available role again."))
+		LateChoices()
+
+/mob/new_player/proc/commit_late_spawn(rank, list/join_props, spawn_point_ms, list/times = null)
+	var/join_started = TICK_USAGE_REAL
+	var/turf/T = join_props["turf"]
+	var/join_message = join_props["msg"]
+	var/announce_channel = join_props["channel"] || "Common"
 	set_spawning(1)
 	close_spawn_windows()
 
@@ -203,12 +257,14 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 			spent(src)
 			return
 
-	var/spawn_point_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - join_started)
-	SSjob.assign_role(src, rank, 1)
+	if(!SSjob.assign_role(src, rank, 1))
+		set_spawning(FALSE)
+		cancel_join_build()
+		return 0
 
 	var/phase_started = TICK_USAGE_REAL
-	var/mob/living/character = create_character(T)	//creates the human and transfers vars and mind
-	var/create_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - phase_started)
+	var/mob/living/character = create_character(T, times)	//creates the human and transfers vars and mind
+	var/create_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - phase_started) + (times ? times["new human"] + times["prefs copy_to"] : 0)
 	phase_started = TICK_USAGE_REAL
 	character = SSjob.equip_rank(character, rank, 1)					//equips the human
 	var/equip_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - phase_started)
@@ -301,7 +357,7 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 			character.forceMove(gut)
 
 	character.client.init_verbs()
-	log_world("JOIN_TIMING: [key_name(character)] as [rank]: spawn point [round(spawn_point_ms, 0.1)] ms, body [round(create_ms, 0.1)] ms, equip [round(equip_ms, 0.1)] ms, whole join [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - join_started), 0.1)] ms (the announcement and manifest record follow a tick later: LATEJOIN_REGISTER)")
+	log_world("JOIN_TIMING: [key_name(character)] as [rank]: spawn point [round(spawn_point_ms, 0.1)] ms, body [round(create_ms, 0.1)] ms, equip [round(equip_ms, 0.1)] ms, commit [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - join_started), 0.1)] ms (the announcement and manifest record follow a tick later: LATEJOIN_REGISTER)")
 	spent(src) // Delete new_player mob
 
 /// The part of a join that follows a tick after the body is placed: the arrival announcement and the manifest record, timed (LATEJOIN_REGISTER).
@@ -337,15 +393,8 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 		rel_set(src, nameof(late_choices_dialog), new /datum/tgui_module/late_choices(src))
 	late_choices_dialog.tgui_interact(src)
 
-/mob/new_player/proc/create_character(turf/T) as /mob/living/carbon/human
-	SHOULD_NOT_SLEEP(TRUE)
-	set_spawning(1)
-	close_spawn_windows()
-
+/mob/new_player/proc/build_join_body(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/new_character
-	var/step_started = TICK_USAGE_REAL
-	var/list/step_ms = list()
-
 	var/use_species_name
 	var/datum/species/chosen_species
 	var/pref_species = client.prefs.read_preference(/datum/preference/choiced/species)
@@ -361,15 +410,33 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 	if(!new_character)
 		new_character = new(T)
 
-	step_ms["new human"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started)
-	step_started = TICK_USAGE_REAL
+	return new_character
+
+/mob/new_player/proc/apply_join_preferences(mob/living/carbon/human/new_character)
 	if(CONFIG_GET(flag/force_random_names))
 		new_character.set_gender(pick(MALE, FEMALE))
 		client.prefs.update_preference_by_type(/datum/preference/name/real_name, random_name(new_character.gender))
 	else
 		client.prefs.copy_to(new_character, icon_updates = TRUE)
 
-	step_ms["prefs copy_to"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started)
+/mob/new_player/proc/create_character(turf/T, list/prepared = null) as /mob/living/carbon/human
+	SHOULD_NOT_SLEEP(TRUE)
+	set_spawning(1)
+	close_spawn_windows()
+	var/mob/living/carbon/human/new_character
+	var/step_started = TICK_USAGE_REAL
+	var/list/step_ms = prepared
+	if(prepared)
+		new_character = own_take(src, nameof(join_body))
+		new_character.forceMove(T)
+		step_ms["placement"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started)
+	else
+		step_ms = list()
+		new_character = build_join_body(T)
+		step_ms["new human"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started)
+		step_started = TICK_USAGE_REAL
+		apply_join_preferences(new_character)
+		step_ms["prefs copy_to"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started)
 	step_started = TICK_USAGE_REAL
 	if(client && client.media)
 		client.media.stop_music() // MAD JAMS cant last forever yo

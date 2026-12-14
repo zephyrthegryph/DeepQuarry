@@ -231,7 +231,7 @@ CAPABILITIES(/datum/inspect_panel)
 		set_portrait(inspect_portrait_plain(shown, facing))
 		log_input("Input: inspect portrait of [shown] ([shown.type]) used the plain icon (unsupported appearance).")
 		return
-	var/list/started_job = preview_start_job(sprite, "inspect")
+	var/list/started_job = preview_start_job(sprite, "ui_inspect")
 	var/job_id = started_job[1]
 	var/sheet_name = started_job[2]
 	var/datum/inspect_portrait_job/job = new
@@ -275,7 +275,11 @@ CAPABILITIES(/datum/inspect_portrait_job)
 	set_polling(FALSE)
 	var/png_path = output == RUSTG_JOB_NO_RESULTS_YET ? null : preview_job_png(sheet_name, output)
 	var/datum/inspect_panel/owner_panel = panel
-	if(owner_panel && png_path && generation == owner_panel.portrait_generation)
+	if(owner_panel && generation == owner_panel.portrait_generation && findtextEx(output, "layers:", 1, 8))
+		owner_panel.set_portrait("1,1,[output]")
+		owner_panel.push()
+		log_input("Input: inspect portrait of [described] sent to client compositor.")
+	else if(owner_panel && png_path && generation == owner_panel.portrait_generation)
 		owner_panel.set_portrait(icon2base64(icon(file(png_path))))
 		owner_panel.push()
 		log_input("Input: inspect portrait of [described] composited off-thread (server cost [queued_in] ds to describe).")

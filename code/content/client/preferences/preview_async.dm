@@ -397,7 +397,7 @@ SERIAL_DEF(preview_sheet, 1, FALSE)
 	preview_ensure_dirs()
 	var/list/jobs = list()
 	for(var/dir_key in sprites)
-		var/sheet_name = "preview_[next_serial(preview_sheet)]_[dir_key]"
+		var/sheet_name = "ui_preview_[next_serial(preview_sheet)]_[dir_key]"
 		var/job_id = rustg_iconforge_generate_async(PREVIEW_JOB_DIR, sheet_name, json_encode(list("preview" = sprites[dir_key])), FALSE, FALSE, TRUE)
 		jobs[dir_key] = list(job_id, sheet_name)
 	preview_jobs_in_flight++
@@ -479,7 +479,12 @@ CAPABILITIES(/datum/preview_poll)
 	var/list/result = current ? (ready ? ready.Copy() : list()) : null
 	var/failed = length(outputs) < length(jobs)
 	for(var/dir_key in outputs)
-		var/png_path = preview_job_png(jobs[dir_key][2], outputs[dir_key])
+		var/output = outputs[dir_key]
+		if(findtextEx(output, "layers:", 1, 8))
+			if(result && !failed)
+				result[dir_key] = "[scale_x],[scale_y],[output]"
+			continue
+		var/png_path = preview_job_png(jobs[dir_key][2], output)
 		if(!png_path)
 			failed = TRUE
 			continue
@@ -509,6 +514,8 @@ CAPABILITIES(/datum/preview_poll)
 
 /// Path of the PNG a finished iconforge job wrote, or null if the job failed.
 /proc/preview_job_png(sheet_name, output)
+	if(findtextEx(output, "layers:", 1, 8))
+		return null // Client composites the layers, no server file to release.
 	if(output == RUSTG_JOB_ERROR || output == RUSTG_JOB_NO_SUCH_JOB || !findtext(output, "{", 1, 2))
 		stack_trace("Character preview iconforge job failed: [output]")
 		return null

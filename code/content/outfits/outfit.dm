@@ -123,9 +123,15 @@ GLOBAL_DATUM_INIT(outfits_decls_root, /datum/decl/hierarchy/outfit, new) // Rewu
 
 /// Wears what this outfit puts in `slot`, if `ref` makes something.
 /datum/decl/hierarchy/outfit/proc/wear_item(ref, mob/living/carbon/human/H, slot, source)
+	var/started = TICK_USAGE_REAL
 	var/obj/item/made = make_item(ref, H, source)
+	var/made_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 	if(made)
+		var/wear_started = TICK_USAGE_REAL
 		H.equip_to_slot_or_del(made, slot)
+		var/wear_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - wear_started)
+		if(H.client && made_ms + wear_ms >= 2)
+			log_world("JOIN_TIMING_ITEM: [source] ([ref]): make [round(made_ms, 0.1)] ms, wear [round(wear_ms, 0.1)] ms")
 
 /datum/decl/hierarchy/outfit/proc/wear_many(list/refs, mob/living/carbon/human/H, slot, source)
 	for(var/ref in refs)
