@@ -146,6 +146,8 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 				process_launch()
 
 		if (FORCE_LAUNCH)
+			// Complete the port handshake before synchronous grid detachment.
+			force_undock()
 			process_launch()
 
 		if (WAIT_ARRIVE)
@@ -181,7 +183,9 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 		. = long_jump(next_location(), landmark_transition(), get_travel_time())
 	else
 		. = short_jump(next_location())
-	set_process_state(WAIT_ARRIVE)
+	// A synchronous departure failure has already queued source recovery.
+	if(process_state != WAIT_FINISH)
+		set_process_state(WAIT_ARRIVE)
 
 /*
 	Guards - (These don't take docking status into account, just the state machine and move safety)
@@ -226,7 +230,11 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 
 	//whatever we were doing with docking: stop it, then redock
 	force_undock()
-	after(src, 1 SECOND, PROC_REF(dock))
+	after(src, 1 SECOND, PROC_REF(redock_after_cancel), key = "cancel_redock")
+
+/datum/shuttle/autodock/proc/redock_after_cancel()
+	if(process_state == WAIT_FINISH && moving_status == SHUTTLE_IDLE)
+		dock()
 
 //returns 1 if the shuttle is getting ready to move, but is not in transit yet
 /datum/shuttle/autodock/proc/is_launching()

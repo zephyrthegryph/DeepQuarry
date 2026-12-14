@@ -155,9 +155,9 @@
 		return ..()
 	// A projection will not crush anything at the berth. Never create landing effects in the cabin.
 
-/// Undocking into free flight is local. A transfer still plays its arrival sound.
+/// Grid flight has no hyperspace transition, including cancellation.
 /datum/shuttle/autodock/ferry/merchant/make_sounds(sound_type)
-	if(manual_flight && grid_enabled() && sound_type == HYPERSPACE_WARMUP)
+	if(grid_enabled())
 		return
 	return ..()
 
@@ -186,6 +186,7 @@
 		var/turf/west = get_step(anchor, NORTH)
 		var/turf/east = get_step(west, EAST)
 		if(!west || !east || !check_undocked() || !destination.is_valid(src) || !destination.docking_controller() || !shuttle_docking_controller)
+			log_world("Merchant departure refused at [start_location] undocked=[check_undocked()] destination_valid=[destination.is_valid(src)] hatches=[!!west && !!east]")
 			abort_approach()
 			return
 		var/launch_mode = manual_flight ? "grid_free" : "grid_route"
