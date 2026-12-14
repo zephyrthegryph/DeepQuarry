@@ -357,7 +357,10 @@ default behaviour is:
 
 /mob/living/proc/inertial_drift(atom/from, direct)
 	if(x > 1 && x < (world.maxx) && y > 1 && y < (world.maxy))
-		if(Process_Spacemove(1))
+		// Reaching a hull gives a handhold. A launch from the deck itself
+		// still inherits the motion at the point of departure.
+		var/braced = !throwing && !restrained() && istype(from, /turf/space) && istype(loc, /turf/space) && world.params[MERCHANT_GRID_PARAMETER] == "1" && flight_contact_dir(tile = loc, direction = NORTH)
+		if(braced || Process_Spacemove(1))
 			if(!throwing && world.params[MERCHANT_GRID_PARAMETER] == "1")
 				flight_drift_stop(body = src)
 			STATE_SET(src, mob_misc, inertia_dir, 0)

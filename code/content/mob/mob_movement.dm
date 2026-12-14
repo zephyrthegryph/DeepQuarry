@@ -210,9 +210,10 @@
 
 	// The exterior stays in world coordinates. Rotate only the player's
 	// input while braced against a moving hull, never an inertial step.
+	var/contact_dir = 0
 	if(direct && istype(loc, /turf/space) && world.params[MERCHANT_GRID_PARAMETER] == "1")
-		var/contact_dir = flight_contact_dir(tile = loc, direction = direct)
-		if(contact_dir && contact_dir != direct)
+		contact_dir = flight_contact_dir(tile = loc, direction = direct)
+		if(contact_dir)
 			direct = contact_dir
 			n = get_step(loc, direct)
 
@@ -248,7 +249,7 @@
 
 	// Only steer a blocked stride or an approach in space. Keep get_step, reach, AI and
 	// collision queries exact, and run the normal movement checks below.
-	if(direct && isturf(loc) && (!n || (istype(loc, /turf/space) && istype(n, /turf/space))) && world.params[MERCHANT_GRID_PARAMETER] == "1")
+	if(direct && isturf(loc) && (contact_dir || !n || (istype(loc, /turf/space) && istype(n, /turf/space))) && world.params[MERCHANT_GRID_PARAMETER] == "1")
 		var/turf/edge = flight_walk_edge(tile = loc, direction = direct)
 		if(edge)
 			n = edge
