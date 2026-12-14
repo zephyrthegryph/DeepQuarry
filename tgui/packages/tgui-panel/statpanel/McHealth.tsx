@@ -116,6 +116,13 @@ function TickTimings({ windows }: { windows: HostWindow[] }) {
         <div>
           Last input sampled · #{timing.seq} · queued {ms(timing.waitUs / 1000)}{' '}
           ms · handled in {ms(timing.serviceUs / 1000)} ms
+          {!!timing.delivered && (
+            <div>
+              Map sent after #{timing.delivered} · publication{' '}
+              {ms((timing.publicationUs ?? 0) / 1000)} ms · queue to socket{' '}
+              {ms((timing.writerUs ?? 0) / 1000)} ms
+            </div>
+          )}
         </div>
       )}
       <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
