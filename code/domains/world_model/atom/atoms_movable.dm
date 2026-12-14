@@ -150,6 +150,10 @@
 	set_recursive_listening(NON_LISTENING_ATOM)
 
 ////////////////////////////////////////
+// Pure prediction, repeated after Exit and Enter in case a callback changed the seam.
+/atom/movable/proc/grid_admission(turf/oldloc, turf/newloc, direct as num)
+	return flight_grid_crossing(departure = oldloc, arrival = newloc, direction = direct)
+
 /atom/movable/Move(atom/newloc, direct = 0, movetime)
 	// Didn't pass enough info
 	if(!loc || !newloc)
@@ -171,7 +175,7 @@
 			direct = get_dir(oldloc, newloc)
 		var/single_step = IS_CARDINAL(direct)
 		if(isturf(oldloc) && isturf(newloc) && (world.params[MERCHANT_GRID_PARAMETER] == "1" || world.params[SHUTTLE_GRID_PARAMETER] == "1"))
-			var/axis = flight_grid_crossing(departure = oldloc, arrival = newloc, direction = direct)
+			var/axis = grid_admission(oldloc, newloc, direct)
 			if(!isnull(axis))
 				if(!axis)
 					return FALSE
@@ -197,7 +201,7 @@
 				. = FALSE
 
 			// Enter/Exit can redirect us, close a hatch or move the deck.
-			if(. && (loc != oldloc || (arrival_axis && flight_grid_crossing(departure = oldloc, arrival = newloc, direction = direct) != arrival_axis)))
+			if(. && (loc != oldloc || (arrival_axis && grid_admission(oldloc, newloc, direct) != arrival_axis)))
 				. = FALSE
 
 			// Definitely moving if you enter this, no failures so far

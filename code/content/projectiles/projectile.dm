@@ -222,6 +222,18 @@ CAPABILITIES(/obj/item/projectile)
 			return	//Kill!
 		pixel_move(1, TRUE)
 
+// Resolve the segment in the travelling frame. A backing level is storage,
+// so crossing onto it must still go through ordinary Move and Bump.
+/obj/item/projectile/proc/grid_segment(turf/from) as /list
+	return flight_pixel_step(departure = from, end_x = trajectory.x, end_y = trajectory.y, delta_x = trajectory.mpx, delta_y = trajectory.mpy)
+
+/obj/item/projectile/grid_admission(turf/oldloc, turf/newloc, direct as num)
+	if(fired && trajectory)
+		var/list/segment = grid_segment(oldloc)
+		if(length(segment))
+			return segment[1] == newloc && direct == segment[5] ? segment[6] : 0
+	return ..()
+
 /obj/item/projectile/proc/pixel_move(trajectory_multiplier, hitscanning = FALSE)
 	if(!loc || !trajectory)
 		return
@@ -229,15 +241,31 @@ CAPABILITIES(/obj/item/projectile)
 	if(homing)
 		process_homing()
 	var/forcemoved = FALSE
+	var/grids = world.params[MERCHANT_GRID_PARAMETER] == "1" || world.params[SHUTTLE_GRID_PARAMETER] == "1"
 	for(var/i in 1 to GLOB.projectile_iterations_per_move)
 		if(QDELETED(src))
 			return
 		trajectory.increment(trajectory_multiplier)
-		var/turf/T = trajectory.return_turf()
+		var/list/segment = grids ? grid_segment(get_turf(src)) : null
+		var/turf/T = length(segment) ? segment[1] : trajectory.return_turf()
 		if(!istype(T))
 			consume(src)
 			return
-		if(T.z != loc.z)
+		if(length(segment))
+			before_move()
+			var/arrived = Move(T, segment[5])
+			if(arrived && loc == T && trajectory && !QDELETED(src))
+				trajectory.initialize_location(T.x, T.y, T.z, segment[2], segment[3])
+				setAngle(trajectory.angle + segment[4])
+				if(!hitscanning)
+					set_pixel_x(segment[2])
+					set_pixel_y(segment[3])
+				forcemoved = TRUE
+				rel_set(src, nameof(hitscan_last), loc)
+			after_move()
+			if(!arrived || loc != T || !trajectory || QDELETED(src))
+				return
+		else if(T.z != loc.z)
 			var/old = loc
 			before_z_change(loc, T)
 			trajectory_ignore_forcemove = TRUE

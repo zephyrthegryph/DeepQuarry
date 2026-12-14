@@ -101,6 +101,10 @@
 	var/handle = load_ext("rustydream", "flight")
 	return RUSTG_CALL(handle)("pilot", ship, right, forward, turn)
 
+/proc/flight_pixel_step(turf/departure, end_x as num, end_y as num, delta_x as num, delta_y as num) as /list
+	var/handle = load_ext("rustydream", "flight")
+	return RUSTG_CALL(handle)("pixel_step", departure, end_x, end_y, delta_x, delta_y)
+
 /proc/flight_proxy(datum/shuttle/ship, atom/movable/proxy, local_x as num, local_y as num, local_z as num) as num
 	var/handle = load_ext("rustydream", "flight")
 	return RUSTG_CALL(handle)("proxy", ship, proxy, local_x, local_y, local_z)
