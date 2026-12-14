@@ -935,9 +935,18 @@ fn hook_register_one_turf(turf: HostValue) -> Result<HostValue> {
 
 /// Registers the turfs with these ref ids (air cell, mask, solid-heat cell) and returns the ones DM must ask for air passage.
 fn register_turf_ids(ids: std::ops::Range<u32>) -> Result<HostValue> {
+    // Keep the snapshot, gas and heat passes separate. Flushing a bulk
+    // writer between chunks would expose an incomplete adjacency graph.
+    const CHUNK: usize = 2048;
     let mut rows = Vec::new();
     let mut asking = Vec::new();
-    for id in ids {
+    for (index, id) in ids.enumerate() {
+        #[cfg(feature = "inproc")]
+        if index != 0 && index % CHUNK == 0 {
+            vg_host::materialized_chunk()?;
+        }
+        #[cfg(not(feature = "inproc"))]
+        let _ = index;
         let turf = HostValue::new_ref(HostType::Turf, id);
         let mut asks = false;
         if let Some(row) = boot_turf(turf, &mut asks) {
@@ -948,24 +957,32 @@ fn register_turf_ids(ids: std::ops::Range<u32>) -> Result<HostValue> {
         }
     }
     with_bulk(|| {
-        for row in &rows {
-            register_turf(row.turf, i32::from(DM_SIMULATION_ANY), Some(row.mask))?;
+        for chunk in rows.chunks(CHUNK) {
+            #[cfg(feature = "inproc")]
+            vg_host::materialized_chunk()?;
+            for row in chunk {
+                register_turf(row.turf, i32::from(DM_SIMULATION_ANY), Some(row.mask))?;
+            }
         }
         Ok(())
     })?;
     let field = crate::heat::field()?;
     crate::heat::with_bulk(field, || {
-        for row in &rows {
-            crate::heat::set_turf(
-                field,
-                row.cell,
-                row.heat_kind,
-                row.capacity,
-                row.conductivity,
-                vg_heat::consts::DEFAULT_EMISSIVITY,
-                row.temperature,
-                row.has_air,
-            )?;
+        for chunk in rows.chunks(CHUNK) {
+            #[cfg(feature = "inproc")]
+            vg_host::materialized_chunk()?;
+            for row in chunk {
+                crate::heat::set_turf(
+                    field,
+                    row.cell,
+                    row.heat_kind,
+                    row.capacity,
+                    row.conductivity,
+                    vg_heat::consts::DEFAULT_EMISSIVITY,
+                    row.temperature,
+                    row.has_air,
+                )?;
+            }
         }
         Ok(())
     })?;

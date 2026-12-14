@@ -138,6 +138,9 @@ pub trait Host {
     fn call(&self, obj: HostValue, name: &str, args: &[HostValue]) -> Res<HostValue>;
     /// The global proc `name(args...)`.
     fn call_global(&self, name: &str, args: &[HostValue]) -> Res<HostValue>;
+    /// Stage transport at a bulk operation boundary. No simulation reads,
+    /// callbacks or scheduling are permitted while a field batch is active.
+    fn materialized_chunk(&self) {}
     /// Drops the reference a value created by a read or a call holds.
     fn release(&self, value: HostValue);
     /// Raises `message` as a DM runtime (what `byondapi_stack_trace` does under BYOND).
@@ -161,6 +164,11 @@ pub fn with_host<R>(host: &dyn Host, f: impl FnOnce() -> R) -> R {
     let erased: *const (dyn Host + 'static) = unsafe { std::mem::transmute(erased) };
     let _restore = Restore(CURRENT.with(|c| c.replace(Some(erased))));
     f()
+}
+
+/// Report progress without exposing the in-progress simulation to clients.
+pub fn materialized_chunk() -> Res<()> {
+    host(|h| Ok(h.materialized_chunk()))
 }
 
 fn host<T>(f: impl FnOnce(&dyn Host) -> Res<T>) -> Res<T> {
