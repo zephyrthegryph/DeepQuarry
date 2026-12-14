@@ -3,7 +3,7 @@ SYSTEM_DEF(ticker)
 	phase = KERNEL_PHASE_K
 	latency_class = LATENCY_L0
 	init_stage = INITSTAGE_MAIN
-	wait = 2 SECONDS
+	wait = 1 SECOND
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVEL_SETUP | RUNLEVEL_GAME
 
 	/// state of current round (used by process()) Use the defines GAME_STATE_* !
@@ -103,7 +103,7 @@ SYSTEM_DEF(ticker)
 /// The round state machine runs every `wait` (phase K).
 /datum/system/ticker/reactions()
 	. = ..()
-	. += work_every(2 SECONDS, PROC_REF(round_step), when_proc = PROC_REF(work_ready), phase = KERNEL_PHASE_K, lane = LANE_SIMULATION)
+	. += work_every(1 SECOND, PROC_REF(round_step), when_proc = PROC_REF(work_ready), phase = KERNEL_PHASE_K, lane = LANE_SIMULATION)
 
 /datum/system/ticker/proc/round_step(dt)
 	switch(current_state)
@@ -139,7 +139,7 @@ SYSTEM_DEF(ticker)
 				return
 
 			// Do not count down the time, if the game start is delayed
-			if (GLOB.round_progressing)
+			if(GLOB.round_progressing && dt > 0)
 				// A negative value explicitly suspends the timer. Keep an expired
 				// countdown at zero so the map readiness gate is retried next tick.
 				timeLeft = max(0, timeLeft - wait)

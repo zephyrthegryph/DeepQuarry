@@ -34,7 +34,7 @@
 /datum/system/ticker/boot_draws_probe
 	abstract_type = /datum/system/ticker/boot_draws_probe
 	current_state = GAME_STATE_PREGAME
-	timeLeft = 1 SECOND
+	timeLeft = 2.5 SECONDS
 	var/gate_checks = 0
 
 /datum/system/ticker/boot_draws_probe/round_start_blocked()
@@ -47,6 +47,11 @@
 	var/datum/system/ticker/boot_draws_probe/probe = allocate(/datum/system/ticker/boot_draws_probe)
 	SSticker = live_ticker
 	set_global("round_progressing", TRUE)
+	probe.round_step(0)
+	TEST_ASSERT_EQUAL(probe.timeLeft, 2.5 SECONDS, "Entering the lobby consumed the first second")
+	probe.round_step(probe.wait)
+	TEST_ASSERT_EQUAL(probe.timeLeft, 1.5 SECONDS, "Status must count down by one second per tick")
+	probe.round_step(probe.wait)
 	TEST_ASSERT(probe.timeLeft > 0 && probe.timeLeft < probe.wait, "The countdown must expire between ticker steps")
 	probe.round_step(probe.wait)
 	TEST_ASSERT_EQUAL(probe.timeLeft, 0, "Expired countdown became a suspended timer while draws were pending")
