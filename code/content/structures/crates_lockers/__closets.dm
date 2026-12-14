@@ -143,6 +143,14 @@ CAPABILITIES(/obj/structure/closet)
 			GLOB.closet_fit_log["[type] @[x],[y],[z]"] = "took [length(loose)] loose things ([length(contents)] in all), grid [grid_w]x[grid_h][short ? " grown by [short] row\s" : " kept"]"
 		if(short)
 			set_grid_h(min(CELL_GRID_MAX_H, grid_h + short))
+		// At the height cap, only widen a starting layout that still fails
+		// the same placement pass used below. Normal insertions never resize.
+		if(G && grid_h == CELL_GRID_MAX_H)
+			var/starting_width = grid_w
+			while(grid_w < CELL_GRID_MAX_W && length(G.settle(src, grid_h, loose)))
+				set_grid_w(grid_w + 1)
+			if(grid_w != starting_width)
+				log_world("CELL_GRID: [src] ([type]) widened from [starting_width] to [grid_w] columns at height [grid_h] for starting contents")
 		var/sizing_end = TICK_USAGE_REAL
 		G?.settle(src)
 		var/settle_end = TICK_USAGE_REAL
