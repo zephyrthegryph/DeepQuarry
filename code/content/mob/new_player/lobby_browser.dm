@@ -6,6 +6,17 @@
 	if(ui)
 		ui.close()
 
+	// Publish both reserved documents before the menu that can address them.
+	// Loading pages report ready directly to the connection. No world tick
+	// or game action has to create a target once the buttons are visible.
+	for(var/index in list(TGUI_LOBBY_PREFERENCES, TGUI_LOBBY_JOBS))
+		var/datum/tgui_window/shell = client.tgui_window_of(TGUI_WINDOW_ID(index))
+		if(!shell || shell.status == TGUI_WINDOW_CLOSED)
+			SStgui.prewarm_client_window(client, index)
+		else
+			// Re-entry can reuse a page still loading from the previous body.
+			shell.offer_lobby_shell()
+
 	winset(src, SKIN_LOBBY_BROWSER, "is-disabled=false;is-visible=true")
 	rel_set(src, nameof(lobby_window), new /datum/tgui_window(client, SKIN_LOBBY_BROWSER))
 	lobby_window.initialize(
@@ -14,12 +25,6 @@
 		)
 	)
 
-	// Re-entry can reuse idle pages from the previous body. The original
-	// client prewarm runs only on login, so offer those existing slots again.
-	for(var/index in list(TGUI_LOBBY_PREFERENCES, TGUI_LOBBY_JOBS))
-		var/datum/tgui_window/shell = client.tgui_window_of(TGUI_WINDOW_ID(index))
-		if(shell?.is_ready())
-			shell.offer_lobby_shell()
 	tgui_interact(src)
 
 /// Renders in the lobby browser element (initialized when the lobby opens).

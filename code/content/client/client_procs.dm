@@ -279,6 +279,9 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 
 	rel_set(src, nameof(prefs_vr), new/datum/vore_preferences(src))
 
+	// Login can already publish lobby controls. Retire the old connection's
+	// native pages before it installs any new document on those controls.
+	SStgui.reconcile_client_windows(src)
 	. = ..()	//calls mob.Login()
 
 	// Admin Verbs need the client's mob to exist. Must be after ..()
@@ -336,9 +339,6 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 	acquire_dpi()
 
 	tgui_panel.initialize()
-
-	// Before anything opens a pooled window: this closes and forgets every pooled shell the client still has.
-	SStgui.reconcile_client_windows(src)
 
 	// The stat panel: a tgui window like any other (stat_panel_window.dm), docked in the right-hand column unless the player floated it.
 	stat_panel_open(src)

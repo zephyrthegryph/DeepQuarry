@@ -12,6 +12,13 @@ import { resume } from './update';
 type Standby = { generation: number; layout: string; scale: 0 | 1 };
 type Route = 'late_join' | 'character_setup' | 'game_options';
 let standby: Standby | undefined;
+// A close can be followed by another click while the world is still busy.
+// Keep only the layout of this document and its last display intent.
+let displayed: (Standby & { stamp?: NavigationStamp }) | undefined;
+
+export function ownsLobbyFrame(generation?: number) {
+  return !!displayed && displayed.generation === generation;
+}
 
 // Only offer the next acquisition. The server remains the source of all
 // character data, job decisions, permissions and publication revisions.
@@ -34,6 +41,12 @@ export function retireShell(generation?: number) {
     Byond.lobbyShell.generation <= generation
   )
     delete Byond.lobbyShell;
+  if (
+    displayed &&
+    generation !== undefined &&
+    displayed.generation <= generation
+  )
+    displayed = undefined;
   if (standby && generation !== undefined && standby.generation <= generation)
     standby = undefined;
 }
@@ -45,17 +58,19 @@ export function openShell(
   const jobs = route === 'late_join';
   if (
     (!jobs && route !== 'character_setup' && route !== 'game_options') ||
-    Byond.windowId !== (jobs ? 'tgui-window-2' : 'tgui-window-1') ||
-    store.get(suspendingAtom)
+    Byond.windowId !== (jobs ? 'tgui-window-2' : 'tgui-window-1')
   )
     return;
   if (Byond.lobbyShell) reserveShell(Byond.lobbyShell);
   const name = jobs ? 'LateChoices' : 'PreferencesMenu';
   const previous = store.get(configAtom);
+  const closing = store.get(suspendingAtom);
+  if (closing && !store.get(suspendedAtom)) return;
   if (!store.get(suspendedAtom)) {
     if (previous.interface?.name === name) {
       const generation = previous.window?.generation;
       if (generation && typeof intent !== 'string') {
+        if (displayed?.generation === generation) displayed.stamp = intent;
         trackOpen(generation, intent);
         if (hasRevealed(generation)) measureOpen(generation);
       }
@@ -63,9 +78,32 @@ export function openShell(
     }
     return;
   }
-  if (!standby || standby.generation <= (previous.window?.generation ?? 0))
-    return;
-  const { generation, scale, layout } = standby;
+  let offer = standby;
+  if (
+    closing &&
+    displayed &&
+    displayed.generation === previous.window?.generation
+  ) {
+    const last = displayed.stamp;
+    if (
+      typeof intent === 'string' ||
+      (last &&
+        (intent.started < last.started ||
+          (intent.started === last.started && intent.request <= last.request)))
+    )
+      return;
+    // The ordered close retires one acquisition, including when it beat the
+    // first snapshot. Reuse the layout only for a new routed lobby click.
+    offer ??= { ...displayed, generation: displayed.generation + 1 };
+  }
+  if (!offer || offer.generation <= (previous.window?.generation ?? 0)) return;
+  const { generation, scale, layout } = offer;
+  displayed = {
+    generation,
+    scale,
+    layout,
+    stamp: typeof intent === 'string' ? undefined : intent,
+  };
   if (typeof intent !== 'string') trackOpen(generation, intent);
   standby = undefined;
   const options = route === 'game_options';

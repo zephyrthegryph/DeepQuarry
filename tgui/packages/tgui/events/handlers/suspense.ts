@@ -13,7 +13,7 @@ import {
   suspendingAtom,
 } from '../store';
 import type { Config } from '../types';
-import { retireShell } from './navigation';
+import { ownsLobbyFrame, retireShell } from './navigation';
 import { cancelPendingResume } from './update';
 
 /// --------- Handlers ------------------------------------------------------///
@@ -22,6 +22,8 @@ let cancelRetry: (() => void) | undefined;
 
 /** Resets all state and refocuses byond window */
 export function suspend(payload?: { generation?: number } | null): void {
+  const released =
+    ownsLobbyFrame(payload?.generation) && store.get(suspendedAtom);
   retireShell(payload?.generation);
   if (payload?.generation === store.get(configAtom).window?.generation)
     retireTiming(payload?.generation);
@@ -43,8 +45,12 @@ export function suspend(payload?: { generation?: number } | null): void {
     return;
   }
   cancelRetry?.();
-  cancelPendingResume();
   profileTransition('browser-suspend-received');
+  if (!released) releaseFrame();
+}
+
+function releaseFrame() {
+  cancelPendingResume();
   suspendRenderer();
   releaseCommands(store);
   resetStore();
@@ -64,7 +70,6 @@ export function suspend(payload?: { generation?: number } | null): void {
         },
       }) as Config,
   );
-  store.set(suspendingAtom, false);
   store.set(suspendedAtom, Date.now());
 
   if (store.get(configAtom)?.window?.native_shell) {
@@ -121,17 +126,23 @@ export function suspendStart(): void {
   store.set(suspendingAtom, true);
 
   logger.log(`suspending (${Byond.windowId})`);
-  // Hide at once: DM's reply (suspend()) can take seconds under tick overrun,
-  // and it still does the state reset when it arrives.
-  Byond.winset(Byond.windowId, { 'is-visible': false });
-  focusMap();
+  // Dedicated lobby documents may receive another display intent before
+  // the close acknowledgement. Erase private data before allowing reuse.
+  const released = ownsLobbyFrame(generation);
+  if (released) {
+    retireTiming(generation);
+    releaseFrame();
+  } else {
+    Byond.winset(Byond.windowId, { 'is-visible': false });
+    focusMap();
+  }
   profileTransition('browser-suspend-optimistic-hide');
   // A pooled shell may be reacquired before the server answers. Bind both
   // the initial request and any already-queued timer callback to this lease.
   const check = () => {
     if (
       store.get(configAtom)?.window?.generation !== generation ||
-      store.get(suspendedAtom)
+      (!released && store.get(suspendedAtom))
     )
       cancel();
   };

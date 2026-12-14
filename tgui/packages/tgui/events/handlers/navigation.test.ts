@@ -9,10 +9,11 @@ import {
   sharedAtom,
   store,
   suspendedAtom,
+  suspendingAtom,
 } from '../store';
 import type { Config } from '../types';
 import { openShell, reserveShell } from './navigation';
-import { suspend, suspendStart } from './suspense';
+import { disposeDocument, suspend, suspendStart } from './suspense';
 import { update } from './update';
 
 it('opens an offered shell without world data, accepts revision one and retires delayed replies', () => {
@@ -115,6 +116,90 @@ it('opens an offered shell without world data, accepts revision one and retires 
     store.set(configAtom, saved);
     store.set(suspendedAtom, hidden);
     change(id);
+    winset.mockRestore();
+    send.mockRestore();
+  }
+});
+
+it('can repeatedly close and reopen reserved documents with all world replies withheld', () => {
+  const saved = store.get(configAtom);
+  const hidden = store.get(suspendedAtom);
+  const id = Byond.windowId;
+  const send = spyOn(Byond, 'sendMessage').mockImplementation(() => {});
+  const winset = spyOn(Byond, 'winset').mockImplementation(() => {});
+  try {
+    for (const route of [
+      'late_join',
+      'character_setup',
+      'game_options',
+    ] as const) {
+      const jobs = route === 'late_join';
+      const name = jobs ? 'LateChoices' : 'PreferencesMenu';
+      Object.assign(Byond, {
+        windowId: jobs ? 'tgui-window-2' : 'tgui-window-1',
+      });
+      disposeDocument();
+      Byond.lobbyShell = { generation: 1, layout: 'standard', scale: 1 };
+      const started = pageTime();
+      send.mockClear();
+      const elapsed: number[] = [];
+      for (let generation = 1; generation <= 31; generation++) {
+        const intent = { route, request: generation, started };
+        const before = performance.now();
+        openShell(intent);
+        elapsed.push(performance.now() - before);
+        const config = store.get(configAtom);
+        expect(config.interface.name).toBe(name);
+        expect(config.window.generation).toBe(generation);
+        expect(config.opening).toBe(1);
+        expect(store.get(suspendedAtom)).toBeFalse();
+        expect(store.get(suspendingAtom)).toBeFalse();
+        expect(store.get(gameDataAtom)).toEqual({});
+        store.set(gameDataAtom, { private: generation });
+        suspendStart();
+        expect(store.get(configAtom).client).toBeUndefined();
+        expect(store.get(gameDataAtom)).toEqual({});
+        openShell(intent);
+        expect(store.get(suspendedAtom)).toBeTruthy();
+      }
+      const cold = elapsed.shift()!;
+      elapsed.sort((a, b) => a - b);
+      console.info('Local lobby handler ms', route, { cold, p95: elapsed[28] });
+      const calls: readonly (readonly unknown[])[] = send.mock.calls;
+      expect(calls.length).toBe(31);
+      for (let generation = 1; generation <= 31; generation++) {
+        expect(calls[generation - 1]).toEqual(['suspend', { generation }]);
+        suspend({ generation });
+        reserveShell({ generation, layout: 'standard', scale: 1 });
+      }
+      expect(store.get(suspendingAtom)).toBeFalse();
+      openShell({ route, request: 32, started });
+      expect(store.get(suspendedAtom)).toBeTruthy();
+      reserveShell({ generation: 32, layout: 'standard', scale: 1 });
+      openShell({ route, request: 33, started });
+      expect(store.get(configAtom).window.generation).toBe(32);
+      // Body transfer retires the live view and any still-idle offer.
+      store.set(sharedAtom, { priorBody: 1 });
+      suspend({ generation: 32 });
+      reserveShell({ generation: 33, layout: 'standard', scale: 1 });
+      suspend({ generation: 33 });
+      openShell({ route, request: 34, started });
+      expect(store.get(suspendedAtom)).toBeTruthy();
+      expect(store.get(sharedAtom)).toEqual({});
+      // Reconnecting needs a fresh document and can restart at generation 1.
+      disposeDocument();
+      openShell({ route, request: 35, started });
+      expect(store.get(suspendedAtom)).toBeTruthy();
+      Byond.lobbyShell = { generation: 1, layout: 'standard', scale: 1 };
+      openShell({ route, request: 1, started: pageTime() });
+      expect(store.get(configAtom).window.generation).toBe(1);
+      expect(store.get(gameDataAtom)).toEqual({});
+    }
+  } finally {
+    disposeDocument();
+    store.set(configAtom, saved);
+    store.set(suspendedAtom, hidden);
+    Object.assign(Byond, { windowId: id });
     winset.mockRestore();
     send.mockRestore();
   }

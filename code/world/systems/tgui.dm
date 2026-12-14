@@ -414,8 +414,8 @@ CAPABILITIES(/datum/system/tgui)
 /datum/system/tgui/proc/schedule_client_prewarm(client/client)
 	if(!client)
 		return
-	// Start the first page now, the second on the following tick. Waiting
-	// three seconds for a native target used to leave Join Game without a shell.
+	// Lobby documents were published with their menu. Only replenish
+	// the general pool here, staggering new pages for direct game logins.
 	maintain_client_prewarm(client)
 	for(var/index in 2 to prewarm_window_reserve)
 		after(src, (index - 1) * world.tick_lag, PROC_REF(maintain_client_prewarm), clock = CLOCK_WORLD, with = list(client))
