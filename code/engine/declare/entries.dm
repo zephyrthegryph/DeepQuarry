@@ -24,12 +24,18 @@
 	/// The interning signature.
 	var/sig
 
+/// signature -> the one entry made for it (entry_make()), and the entries the declaration bake made (declare_bake_object()). A real global, not a
+/// GLOB list: entries are made while the globals are still being built.
+GLOBAL_REAL_VAR(list/entries_interned)
+
 /// The entry of `kind` with these arguments: the one shared instance for the signature. `args` is an assoc list; entries that
-/// appear among its values or in `children` count by their own signature.
+/// appear among its values or in `children` count by their own signature. A signature the declaration bake holds is that bake's entry.
 /proc/entry_make(kind, key, list/args, list/children) as /datum/entry
-	var/static/list/interned = list()
+	if(!entries_interned)
+		entries_interned = list()
+	var/list/interned = entries_interned
 	var/sig = entry_signature(kind, key, args, children)
-	var/datum/entry/known = interned[sig]
+	var/datum/entry/known = interned[sig] || declare_tables_interned(sig, "entries")
 	if(known)
 		return known
 	var/datum/entry/E = new

@@ -84,7 +84,14 @@ GLOBAL_VAR(declare_report_capture)
 	if(reported[message])
 		return
 	reported[message] = TRUE
+	if(!declare_reports_made)
+		declare_reports_made = list()
+	var/list/made = declare_reports_made
+	made += message // the bake world refuses its bake when any was made (baked_tables.dm)
 	stack_trace("DECLARE: [message]")
+
+/// Every declaration error reported in this world, in order (declare_report()). A real global: tables are built while the globals are made.
+GLOBAL_REAL_VAR(list/declare_reports_made)
 
 /// The base proc CAPABILITIES overrides: appends this type's entry block (parents first through ..()).
 /datum/proc/declared_entries(list/into)
@@ -120,6 +127,12 @@ GLOBAL_VAR(declare_report_capture)
 	var/datum/type_table/T = type_table_cache()[type]
 	if(T)
 		return T
+	if(!declare_tables_baking())
+		// A world reads its tables from the declaration bake (baked_tables.dm); only the bake world builds them.
+		for(var/at = type; at; at = type_parent_of(at))
+			if(declared_entries_procs()[at])
+				return table_read(type)
+		return null
 	// The chain declared_entries() would bring, parents first: each ancestor's own block proc (a typed definition, generated), called with no src.
 	var/list/procs = declared_entries_procs()
 	var/list/block_procs = list()
@@ -146,7 +159,10 @@ GLOBAL_VAR(declare_report_capture)
 		return null
 	return table_build_chain(type, chain)
 
+/// The table of D's type: read from the declaration bake (baked_tables.dm). Only the bake world, which writes that bake, builds one here.
 /proc/table_build(datum/D)
+	if(!declare_tables_baking())
+		return table_read(D.type)
 	BOOT_PHASE_BEGIN(bp_chain)
 	var/list/chain = list(new /datum/entry/skip_built)
 	D.declared_entries(chain)

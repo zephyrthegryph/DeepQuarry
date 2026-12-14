@@ -43,6 +43,8 @@ then
   # CI (and the nightly/weekly full-map run) runs every tier: the normal tier
   # plus the exhaustive whole-type sweeps. Integration merges run the normal
   # tier locally (tools/build/build.sh dm-test); see doc/testing.md "Tiers".
-  DreamDaemon fluffstation.dmb -close -invisible -trusted -verbose -params "log-directory=ci&test-tier=${TEST_TIER:-all}"
+  # The world reads its declaration tables from its image's bake (code/engine/declare/baked_tables.dm), made here when missing.
+  tables="$(bash tools/declare_bake.sh fluffstation.dmb)" || exit 1
+  DreamDaemon fluffstation.dmb -close -invisible -trusted -verbose -params "log-directory=ci&test-tier=${TEST_TIER:-all}&declare-tables=${tables}"
   cat data/logs/ci/clean_run.lk
 fi

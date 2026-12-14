@@ -814,7 +814,20 @@ export async function withRuntimeIdentityChecks<T>(run: () => Promise<T>, verify
   }
 }
 
+/**
+ * Every world reads its declaration tables from its image's bake (code/engine/declare/baked_tables.dm), named by the world param
+ * declare-tables; only the bake world itself (declare-bake) builds them. A world started without either would crash at its first
+ * table, so the launcher is refused here: call ensureDeclareBake() (tools/build/build.ts) and pass its file.
+ */
+export function assertDeclareTablesParam(args: readonly any[]): void {
+  const at = args.indexOf('-params');
+  const params = new URLSearchParams(at >= 0 ? String(args[at + 1] ?? '') : '');
+  if (params.get('declare-tables') || params.get('declare-bake')) return;
+  throw new Error('a world was started without its declaration bake (world param declare-tables): its launcher must call ensureDeclareBake() and pass the file');
+}
+
 async function runHostedWorld(options: DDOptions, args: any[]): Promise<DDResult> {
+  assertDeclareTablesParam(args);
   const capturedLibrary = options.runtimeLibrary
     ? (await import('./captured_runtime_library')).verifyCapturedRuntimeLibrary(options.runtimeLibrary)
     : undefined;

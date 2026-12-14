@@ -105,7 +105,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_plan)
 	var/toggles = FALSE as num
 	var/hostile = FALSE as num
 	var/list/undone
-	/// Every part folded in, as "level part @ origin": what explain_type prints.
+	/// Every part folded in, three items each: level, part, origin text. op_plan_provenance() makes the "level part @ origin" lines from it.
 	var/list/provenance
 	/// The tier the op sits at (OP_PRIORITY_X): explicit priority, else the highest its parts yield.
 	var/tier = OP_PRIORITY_NORMAL as num
@@ -260,9 +260,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 
 /// The compiled ops of a type table.
 /// `parent`, while table_compile() validates a table, is the table it was compiled from (its index is reused where op_inherited_base() allows).
+/// A table read from the declaration bake builds its index on first use, on its parent table's index when that table was read and its index
+/// built already (only the caches are looked at: a handler's reads never reach the table builder).
 /proc/op_index_of_table(datum/type_table/T, datum/type_table/parent = null) as /datum/op_index
 	if(T.op_index)
 		return T.op_index
+	if(!parent && T.parent_owner_type && !declare_tables_baking())
+		var/datum/type_table/read_parent = type_blocks_cache()[T.parent_owner_type] || type_table_cache()[T.parent_owner_type]
+		if(read_parent?.owner_type == T.parent_owner_type)
+			parent = read_parent
 	var/list/extends = list()
 	for(var/datum/centry/C as anything in T.items)
 		var/datum/entry/E = C.item
@@ -436,24 +442,39 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 			op_problem(T, P, report, RULE_OP_ORDER, "[seen_effect]() is written above [Q.part_name]()", "an effect runs after the last answer: write the asks() or confirms() first (nothing irreversible happens before it)")
 			return
 
+/// Every part folded into the plan, one "level part @ origin" line each, made on request (describe() of every part of every op was a
+/// tenth of a table's compile).
+/proc/op_plan_provenance(datum/op_plan/P) as /list
+	. = list()
+	var/list/raw = P.provenance
+	for(var/i in 1 to length(raw) step 3)
+		var/datum/entry/part/Q = raw[i + 1]
+		. += "[raw[i]] [Q.describe()] @ [raw[i + 2]]"
+
+/// Records that `part` was folded into the plan at `level` from `origin_text` (op_plan_provenance() makes the text).
+/proc/op_plan_note(datum/op_plan/P, level, datum/entry/part/part, origin_text)
+	var/list/notes = P.provenance || list()
+	notes.Add(level, part, origin_text)
+	P.provenance = notes
+
 /// Folds `parts` into the plan at `level`.
 /proc/op_plan_fold(datum/type_table/T, datum/op_plan/P, list/parts, level, origin_text, report)
 	for(var/part in entry_flatten(parts))
 		if(istype(part, /datum/entry/part))
 			var/datum/entry/part/Q = part
-			LAZYADD(P.provenance, "[level] [Q.describe()] @ [origin_text]")
+			op_plan_note(P, level, Q, origin_text)
 			Q.compile(P, level)
 		else if(istype(part, /datum/entry))
 			var/datum/entry/E = part
 			if(E.kind == ENTRY_THEN)
 				// E4's then(): the op's custom effect.
 				var/datum/entry/part/effect/then/then_part = part_make(/datum/entry/part/effect/then, list("handler" = E.args["handler"], "checks" = E.args["checks"], "early" = E.args["early"]))
-				LAZYADD(P.provenance, "[level] [then_part.describe()] @ [origin_text]")
+				op_plan_note(P, level, then_part, origin_text)
 				then_part.compile(P, level)
 			else if(E.kind == ENTRY_CHANCE)
 				// E4's chance(): the roll after the last answer and the reservation, with the failed roll's feedback as its children.
 				var/datum/entry/part/chance/CH = part_make(/datum/entry/part/chance, list("percent" = E.args["percent"]), E.children)
-				LAZYADD(P.provenance, "[level] [CH.describe()] @ [origin_text]")
+				op_plan_note(P, level, CH, origin_text)
 				CH.compile(P, level)
 			else if(E.kind == ENTRY_WHEN)
 				if(length(E.children))

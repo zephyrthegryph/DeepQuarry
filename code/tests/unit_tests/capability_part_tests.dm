@@ -15,7 +15,7 @@
 /datum/unit_test/capability_part_entries_keep_their_own_file/Run()
 	// /obj/effect is rooted in effect_system.dm; its two "pass_insert" ops are the mopping part, written in mop_deploy.dm.
 	var/obj/effect/effect/probe = new(null)
-	var/datum/type_table/own = type_blocks_cache()[/obj/effect]
+	var/datum/type_table/own = table_of_type(/obj/effect)
 	TEST_ASSERT_NOTNULL(own, "the /obj/effect block compiled")
 	var/part_origin = part_test_origin(own, "pass_insert")
 	TEST_ASSERT_NOTNULL(part_origin, "the mopping part's op is in the /obj/effect table")

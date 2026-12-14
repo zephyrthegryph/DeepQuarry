@@ -35,9 +35,11 @@ e="$(c five)"; echo 'FOCUSED RESULT: 1 passed, 0 failed' >"$tmp/result"; bash "$
 [ ! -f "$tmp/s/MASTER_BROKEN.txt" ] && [ "$(v last_good)" = "$e" ] && ok "a pass clears it" || bad "clear"
 f="$(c six)"; : >"$tmp/booted"; HEALTH_MIN_FREE_GB=99999 HEALTH_RAM_WAITS=1 bash "$t" run
 [ ! -s "$tmp/booted" ] && ok "no check starts under the RAM floor" || bad "RAM"
-mkdir "$tmp/s/run.lock"; sleep 30 & h=$!; echo "$h" >"$tmp/s/run.lock/pid"; bash "$t" run; [ ! -s "$tmp/booted" ] && ok "one runner at a time" || bad "two runners"; kill "$h" 2>/dev/null
+# The holder lives until the test kills it, not a fixed time: beside the other self-tests of check_ratchets.sh a slow `run` outlasted a
+# `sleep 30` holder, found it dead, took the lock and booted ("two runners"; test_lane_pool.sh's holder is the same).
+mkdir "$tmp/s/run.lock"; sleep 3600 & h=$!; echo "$h" >"$tmp/s/run.lock/pid"; bash "$t" run; [ ! -s "$tmp/booted" ] && ok "one runner at a time" || bad "two runners"; kill "$h" 2>/dev/null; wait "$h" 2>/dev/null
 bash "$t" run; [ "$(cat "$tmp/booted")" = "$f" ] && ok "a dead runner's lock is replaced (older pid-inside record)" || bad "dead lock"
-mkdir "$tmp/s/run.lock"; sleep 30 & h=$!; printf 'pid=%s\n' "$h" >"$tmp/s/run.lock.owner"; : >"$tmp/booted"; bash "$t" run; [ ! -s "$tmp/booted" ] && ok "one runner at a time (owner record)" || bad "two runners (owner record)"; kill "$h" 2>/dev/null; wait "$h" 2>/dev/null
+mkdir "$tmp/s/run.lock"; sleep 3600 & h=$!; printf 'pid=%s\n' "$h" >"$tmp/s/run.lock.owner"; : >"$tmp/booted"; bash "$t" run; [ ! -s "$tmp/booted" ] && ok "one runner at a time (owner record)" || bad "two runners (owner record)"; kill "$h" 2>/dev/null; wait "$h" 2>/dev/null
 bash "$t" run 2>/dev/null; [ ! -e "$tmp/s/run.lock" ] && [ ! -e "$tmp/s/run.lock.owner" ] && ok "a dead runner's owner record is broken" || bad "dead owner record"
 s=$(date +%s); bash "$t" start; [ $(( $(date +%s) - s )) -lt 10 ] && ok "start returns at once" || bad "start blocks"
 # a boot that regenerated a tracked manifest (stale on master) must not wedge the next switch: settle puts HEAD's content back, staged or not
