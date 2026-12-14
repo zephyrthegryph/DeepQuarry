@@ -101,9 +101,9 @@
 	rel_clear(src, nameof(helm_pilot))
 	manual_flight = FALSE
 
-/datum/shuttle/autodock/ferry/cancel_launch(user, mob/actor)
-	if(can_cancel() && manual_flight)
-		release_helm()
+/datum/shuttle/autodock/ferry/recover_departure()
+	COOLDOWN_RESET(src, assist_arrival)
+	release_helm()
 	return ..()
 
 /// A pilot sends one authoritative vector per change and refreshes it
@@ -175,7 +175,7 @@
 	COOLDOWN_RESET(src, assist_arrival)
 	if(manual_flight)
 		call_ext(flight)("brake", src)
-	after(src, manual_flight ? (1 SECOND) : SHUTTLE_APPROACH_TIME, PROC_REF(finish_scheduled_approach), with = list(start_location, destination), keeps_dead = TRUE)
+	after(src, manual_flight ? (1 SECOND) : SHUTTLE_APPROACH_TIME, PROC_REF(finish_scheduled_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
 
 /// Use one registration and reservation path for every leg, including
 /// non-interactive freight and emergency flights with their own deadlines.
@@ -220,7 +220,7 @@
 	if(!start_grid_coast(start_location, interim, outbound, outbound ? approach_x : -transit_x, outbound ? approach_y : -transit_y, SHUTTLE_APPROACH_TIME))
 		abort_scheduled_approach()
 		return
-	after(src, SHUTTLE_APPROACH_TIME, PROC_REF(enter_grid_transit), with = list(start_location, destination, interim), keeps_dead = TRUE)
+	after(src, SHUTTLE_APPROACH_TIME, PROC_REF(enter_grid_transit), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, interim), keeps_dead = TRUE)
 
 /datum/shuttle/autodock/ferry/proc/enter_grid_transit(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim)
 	if(moving_status != SHUTTLE_INTRANSIT)
@@ -228,7 +228,7 @@
 	if(QDELETED(destination) || destination != next_location() || QDELETED(interim) || !attempt_move(interim, TRUE, TRUE))
 		var/flight = load_ext("rustydream", "flight")
 		if(!call_ext(flight)("grid_abort", src))
-			after(src, 1 SECOND, PROC_REF(enter_grid_transit), with = list(start_location, destination, interim), keeps_dead = TRUE)
+			after(src, 1 SECOND, PROC_REF(enter_grid_transit), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, interim), keeps_dead = TRUE)
 			return
 		abort_scheduled_approach()
 		return
@@ -248,15 +248,20 @@
 	if(valid && grid_enabled())
 		var/remaining = helm_wait()
 		if(remaining)
-			after(src, remaining, PROC_REF(finish_scheduled_approach), with = list(start_location, destination), keeps_dead = TRUE)
+			after(src, remaining, PROC_REF(finish_scheduled_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
 			return
 	release_helm()
 	var/committed = valid && (skip_docking_checks() || check_undocked()) && attempt_move(destination, FALSE, TRUE)
 	if(!committed)
 		var/flight = load_ext("rustydream", "flight")
+		if(grid_enabled() && call_ext(flight)("grid_free_active", src))
+			// An interrupted manual approach retains the live hull and reservation.
+			manual_flight = TRUE
+			after(src, 1 SECOND, PROC_REF(finish_scheduled_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
+			return
 		if(!call_ext(flight)("grid_abort", src))
 			log_world("SHUTTLE_GRID: [src] could not restore [start_location], keeping cabin isolated")
-			after(src, 1 SECOND, PROC_REF(finish_scheduled_approach), with = list(start_location, destination), keeps_dead = TRUE)
+			after(src, 1 SECOND, PROC_REF(finish_scheduled_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
 			return
 		abort_scheduled_approach()
 		return
@@ -266,8 +271,7 @@
 
 /datum/shuttle/autodock/ferry/proc/abort_scheduled_approach()
 	log_world("SHUTTLE_GRID: [src] approach refused, redocking at [current_location()]")
-	set_moving_status(SHUTTLE_WARMUP)
-	cancel_launch(null)
+	recover_departure()
 	make_sounds(HYPERSPACE_END)
 
 CAPABILITIES(/datum/shuttle/autodock/ferry)

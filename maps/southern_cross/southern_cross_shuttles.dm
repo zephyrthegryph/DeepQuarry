@@ -203,7 +203,7 @@
 	var/list/proxies = resident ? list() : project_sections(anchor, hull, FALSE)
 	create_warning_effect(destination)
 	log_world("Merchant flight approaching [destination.name] with [length(hull)] turfs, [resident ? length(sections) : length(proxies)] exterior sections")
-	after(src, manual_flight ? (1 SECOND) : duration, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+	after(src, manual_flight ? (1 SECOND) : duration, PROC_REF(complete_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, proxies), keeps_dead = TRUE)
 
 /// Return through the original airlock without consuming the far reservation.
 /datum/shuttle/autodock/ferry/merchant/engage_local_dock()
@@ -222,8 +222,7 @@
 /// would otherwise attempt a handshake with the unreachable remote port.
 /datum/shuttle/autodock/ferry/merchant/proc/abort_approach()
 	log_world("Merchant flight aborted, redocking at [current_location()?.name]")
-	set_moving_status(SHUTTLE_WARMUP)
-	cancel_launch(null)
+	recover_departure()
 	make_sounds(HYPERSPACE_END)
 
 /datum/shuttle/autodock/ferry/merchant/proc/complete_approach(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, list/proxies)
@@ -233,13 +232,12 @@
 	if(grid_enabled() && !QDELETED(destination) && !QDELETED(start_location))
 		var/remaining = helm_wait()
 		if(remaining)
-			after(src, remaining, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+			after(src, remaining, PROC_REF(complete_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, proxies), keeps_dead = TRUE)
 			return
 	release_helm()
 	if(grid_enabled() && !QDELETED(start_location) && current_location() == start_location && call_ext(flight)("grid_redock", src, get_turf(start_location)))
 		shore_power(start_location)
-		set_moving_status(SHUTTLE_WARMUP)
-		cancel_launch(null)
+		recover_departure()
 		log_world("[name] redocked at [start_location] after manual flight")
 		return
 	var/aligned = !QDELETED(destination) && call_ext(flight)("aligned", src, get_turf(destination), NORTH)
@@ -253,11 +251,11 @@
 			if(call_ext(flight)("grid_free_active", src))
 				// A failed approach must leave a usable helm for the next pilot.
 				manual_flight = TRUE
-				after(src, 1 SECOND, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+				after(src, 1 SECOND, PROC_REF(complete_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, proxies), keeps_dead = TRUE)
 				return
 			if(!call_ext(flight)("grid_abort", src))
 				log_world("Merchant grid could not restore its reserved berth, keeping the hull isolated")
-				after(src, 1 SECOND, PROC_REF(complete_approach), with = list(start_location, destination, proxies), keeps_dead = TRUE)
+				after(src, 1 SECOND, PROC_REF(complete_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, proxies), keeps_dead = TRUE)
 				return
 			shore_power(start_location)
 	else

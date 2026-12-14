@@ -179,19 +179,31 @@ SETTER(/datum/shuttle, process_state)
 	if(istype(F) && F.manual_flight && F.grid_enabled())
 		short_jump_go(start_location, destination)
 		return
-	after(src, warmup_time*10, PROC_REF(short_jump_warmed_up), with = list(start_location, destination))
+	after(src, warmup_time*10, PROC_REF(short_jump_warmed_up), key = SHUTTLE_ROUTE_TIMER, keeps_dead = TRUE, with = list(start_location, destination))
 
 /datum/shuttle/proc/short_jump_warmed_up(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
+	if(moving_status != SHUTTLE_WARMUP)
+		return
+	if(QDELETED(start_location) || current_location() != start_location || QDELETED(destination))
+		recover_departure()
+		return
 	make_sounds(HYPERSPACE_WARMUP)
 	create_warning_effect(destination)
-	after(src, 5 SECONDS, PROC_REF(short_jump_go), with = list(start_location, destination)) // so the sound finishes.
+	after(src, 5 SECONDS, PROC_REF(short_jump_go), key = SHUTTLE_ROUTE_TIMER, keeps_dead = TRUE, with = list(start_location, destination)) // so the sound finishes.
 
 /datum/shuttle/proc/short_jump_go(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
+	if(moving_status != SHUTTLE_WARMUP)
+		return
+	if(QDELETED(start_location) || current_location() != start_location || QDELETED(destination))
+		recover_departure()
+		return
 	if(!post_warmup_checks())
-		cancel_launch(null)
+		recover_departure()
+		return
 
-	if(!fuel_check()) //fuel error (probably out of fuel) occured, so cancel the launch
-		cancel_launch(null)
+	if(!fuel_check())
+		recover_departure()
+		return
 
 	if (moving_status == SHUTTLE_IDLE)
 		make_sounds(HYPERSPACE_END)
@@ -225,16 +237,26 @@ SETTER(/datum/shuttle, process_state)
 	// TODO - Figure out exactly when to play sounds. Before warmup_time delay? Should there be a sleep for waiting for sounds? or no?
 	set_moving_status(SHUTTLE_WARMUP)
 	publish_schedule()
-	after(src, warmup_time*10, PROC_REF(long_jump_warmed_up), with = list(start_location, destination, interim, travel_time))
+	after(src, warmup_time*10, PROC_REF(long_jump_warmed_up), key = SHUTTLE_ROUTE_TIMER, keeps_dead = TRUE, with = list(start_location, destination, interim, travel_time))
 
 /datum/shuttle/proc/long_jump_warmed_up(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim, travel_time)
+	if(moving_status != SHUTTLE_WARMUP)
+		return
+	if(QDELETED(start_location) || current_location() != start_location || QDELETED(interim) || QDELETED(destination))
+		recover_departure()
+		return
 	make_sounds(HYPERSPACE_WARMUP)
 	create_warning_effect(interim) // Really doubt someone is gonna get crushed in the interim area but for completeness's sake we'll make the warning.
-	after(src, 5 SECONDS, PROC_REF(long_jump_depart), with = list(start_location, destination, interim, travel_time)) // so the sound finishes.
+	after(src, 5 SECONDS, PROC_REF(long_jump_depart), key = SHUTTLE_ROUTE_TIMER, keeps_dead = TRUE, with = list(start_location, destination, interim, travel_time)) // so the sound finishes.
 
 /datum/shuttle/proc/long_jump_depart(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim, travel_time)
+	if(moving_status != SHUTTLE_WARMUP)
+		return
+	if(QDELETED(start_location) || current_location() != start_location || QDELETED(interim) || QDELETED(destination))
+		recover_departure()
+		return
 	if(!post_warmup_checks())
-		cancel_launch(null)
+		recover_departure()
 
 	if (moving_status == SHUTTLE_IDLE)
 		make_sounds(HYPERSPACE_END)
@@ -311,9 +333,14 @@ SETTER(/datum/shuttle, process_state)
 	return 1 //fuel check should always pass in non-overmap shuttles (they have magic engines)
 
 /datum/shuttle/proc/cancel_launch(user, mob/actor)
-	// If we are past warming up its too late to cancel.
-	if (moving_status == SHUTTLE_WARMUP)
-		set_moving_status(SHUTTLE_IDLE)
+	if(moving_status == SHUTTLE_WARMUP)
+		recover_departure()
+
+/// Internal rollback after a failed preflight or a released reservation.
+/// Player cancellation policy still belongs to cancel_launch().
+/datum/shuttle/proc/recover_departure()
+	cancel_after(src, SHUTTLE_ROUTE_TIMER)
+	set_moving_status(SHUTTLE_IDLE)
 /*
 	Docking stuff
 */

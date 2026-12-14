@@ -157,6 +157,8 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 				set_process_state(WAIT_FINISH)
 
 		if (WAIT_FINISH)
+			if(after_pending(src, SHUTTLE_ROUTE_TIMER))
+				return
 			if (ELAPSED(src, last_dock_attempt_time, CLOCK_WORLD) > DOCK_ATTEMPT_TIMEOUT || check_docked())
 				//*** all done here
 				set_process_state(IDLE_STATE)
@@ -175,9 +177,8 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 	return move_time
 
 /datum/shuttle/autodock/proc/process_launch()
-	if(!next_location() || !next_location().is_valid(src) || current_location().cannot_depart(src))
-		set_process_state(IDLE_STATE)
-		rel_clear(src, nameof(in_use))
+	if(!current_location() || !next_location() || !next_location().is_valid(src) || current_location().cannot_depart(src))
+		recover_departure()
 		return
 	if (get_travel_time() && landmark_transition())
 		. = long_jump(next_location(), landmark_transition(), get_travel_time())
@@ -185,6 +186,9 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 		. = short_jump(next_location())
 	// A synchronous departure failure has already queued source recovery.
 	if(process_state != WAIT_FINISH)
+		if(moving_status == SHUTTLE_IDLE && current_location() != next_location())
+			recover_departure()
+			return
 		set_process_state(WAIT_ARRIVE)
 
 /*
@@ -206,6 +210,7 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 /datum/shuttle/autodock/proc/launch(user, mob/actor)
 	if (!can_launch()) return
 
+	cancel_after(src, SHUTTLE_ROUTE_TIMER)
 	rel_set(src, nameof(in_use), user)	//obtain an exclusive lock on the shuttle
 
 	set_process_state(WAIT_LAUNCH)
@@ -223,14 +228,16 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 // Cancel queued launch.
 /datum/shuttle/autodock/cancel_launch(user, mob/actor)
 	if (!can_cancel()) return
+	recover_departure()
 
-	set_moving_status(SHUTTLE_IDLE)
+/datum/shuttle/autodock/recover_departure()
+	..()
 	set_process_state(WAIT_FINISH)
 	rel_clear(src, nameof(in_use))
 
 	//whatever we were doing with docking: stop it, then redock
 	force_undock()
-	after(src, 1 SECOND, PROC_REF(redock_after_cancel), key = "cancel_redock")
+	after(src, 1 SECOND, PROC_REF(redock_after_cancel), key = SHUTTLE_ROUTE_TIMER)
 
 /datum/shuttle/autodock/proc/redock_after_cancel()
 	if(process_state == WAIT_FINISH && moving_status == SHUTTLE_IDLE)
