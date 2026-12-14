@@ -21,6 +21,14 @@
 	set_global("refresh_queue", list(pending))
 	TEST_ASSERT(!boot_draws_pending(), "once open the gate stays open (later draws are ordinary refreshes)")
 
+/datum/unit_test/boot_draw_share_follows_presentation_gate/Run()
+	var/datum/time_scheduler/sched = kernel().sched
+	set_global(nameof(GLOB.boot_drain_boost), TRUE)
+	TEST_ASSERT_EQUAL(sched.pass_share(LANE_PRESENTATION), SCHED_BOOT_DRAW_SHARE, "Boot draws need their complete share at both budget checks")
+	TEST_ASSERT_EQUAL(sched.pass_share(LANE_URGENT), sched.lane_share[LANE_URGENT], "Boot draws must leave the input budget intact")
+	set_global(nameof(GLOB.boot_drain_boost), FALSE)
+	TEST_ASSERT_EQUAL(sched.pass_share(LANE_PRESENTATION), sched.lane_share[LANE_PRESENTATION], "After boot the ordinary share must return")
+
 /// A separate ticker prevents this test from advancing the live round. The gate above
 /// tests actual draw readiness. Here it stays closed so the probe never changes runlevel.
 /datum/system/ticker/boot_draws_probe

@@ -373,7 +373,7 @@
 		// kernel_admit_lane(), asked only while shedding (it admits everything otherwise).
 		if(latency.shedding && !latency.admit(kernel_lane_class(lane), "lane [lane]"))
 			continue
-		var/lane_limit = min(TICK_USAGE + sched.pass_avail * sched.lane_share[lane], tick_limit)
+		var/lane_limit = min(TICK_USAGE + sched.pass_avail * sched.pass_share(lane), tick_limit)
 		work_run_phase(KERNEL_PHASE_P, lane_limit, lane, now)
 
 /// R: leftovers. The scheduler's leftovers (its sched_leftovers item runs first), R's own items, then phase P items that ran out of their lane's share with

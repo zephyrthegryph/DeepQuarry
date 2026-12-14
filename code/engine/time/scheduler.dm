@@ -385,12 +385,17 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	for(var/lane in 1 to LANE_COUNT)
 		pass_lane(lane, tick_limit)
 
+/// Both the kernel's outer lane budget and the scheduler's inner sweep must use
+/// the same share. Otherwise the ordinary presentation cap clips the boot boost.
+/datum/time_scheduler/proc/pass_share(lane as num) as num
+	return lane == LANE_PRESENTATION && presentation_boosted() ? SCHED_BOOT_DRAW_SHARE : lane_share[lane]
+
 /// One lane's share of the pass. `admitted` is TRUE when the caller already passed the lane's latency gate (the kernel's
 /// lane piece: run_lane_phase() asked it): asking again in the same pass would spend the lane's floor twice and shed it.
 /datum/time_scheduler/proc/pass_lane(lane, tick_limit, admitted = FALSE as num)
 	if(!lane_admitted(lane, admitted))
 		return
-	limit = min(TICK_USAGE + pass_avail * (lane == LANE_PRESENTATION && presentation_boosted() ? SCHED_BOOT_DRAW_SHARE : lane_share[lane]), tick_limit)
+	limit = min(TICK_USAGE + pass_avail * pass_share(lane), tick_limit)
 	cap = harness_caps ? harness_caps[lane] : 0
 	calls = 0
 	if(!run_lane_guarded(lane, pass_t))
