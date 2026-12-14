@@ -165,7 +165,7 @@ leaves when it is gone (`caller_watch_init` / `caller_alive` in `tools/lib/lockf
 `WAIT_CALLER_WINPID` for a native caller (`build.ts` passes `process.pid`; a bash started by a native process sees PPID 1; measured 2026-12-08, a
 non-detached child of node or bun already dies with its parent (libuv's kill-on-close job), so there it is a second line and the orphans that
 matter are those of a bash caller, such as a shell that started the wait in the background and ended). A slot waiter then
-leaves the queue, hands back any slot of a group and exits 125 without running anything; a queued `lane_pool.sh lease --wait` exits 5; a
+leaves the queue, hands back any slot of a group and exits 125 without running anything. A
 focused run's guard (`run_guard.js --caller`) stops a run whose caller is gone like a capped one. Liveness checks never start a native program:
 a Windows pid is looked up with `ps -W` (`winpid_alive`), never `tasklist`. Work meant to outlive its caller is started with
 `tools/lib/detach_process.sh` (a hidden console of its own; its parent is native, so it has no caller to watch). A command already running
@@ -272,44 +272,9 @@ values and, here only, the vars a non-virtual `STAT()` composes. It is a hard ba
 `A.set_x(v)`, or `set_var()` when the test must put the value back. A drift report now also prints where the drawn look key and the
 current one part, which names the part that moved.
 
-## 19. Lanes lease worktrees from a pool (October 2026, `tools/workflow-streamline`)
+## 19. Local checkout
 
-A lane no longer creates and deletes a worktree. `tools/lane_pool.sh` (also `tools/worktree.sh lease|release|pool`) manages
-`LANE_POOL_SIZE` (the script's default is 3; this machine's lanes export 7, AGENTS.md section 4) permanent worktrees, `E:/projects/dq-wt/pool-N`:
-
-```sh
-WT="$(bash tools/worktree.sh lease rewrite/my-lane)"   # prints the path; the lane runs there
-cd "$WT"  ...  bash tools/land.sh
-bash tools/worktree.sh release rewrite/my-lane           # after the lane is merged (or to park it; the branch is kept)
-bash tools/worktree.sh pool                               # who holds what
-```
-
-- **Cap.** At most 3 lanes at once. A 4th `lease` exits 3 with `POOL FULL`, naming the holders. A lease whose lane is finished
-  (its commits are all in origin/master, the tree is clean) is reclaimed by the next `lease`, so a forgotten `release` never blocks it.
-- **Start.** The slot's first lease checks it out once (about 3 minutes, on `git worktree add --detach`); every later lease is a
-  `git switch -c <branch> origin/master` of a few seconds. A dirty slot is skipped and named, never cleaned. A branch that already holds
-  commits is resumed (`git switch`), a merged one restarted (`git switch -C`, which loses nothing). No checkout, reset, restore, stash or
-  cherry-pick, and no discard flag.
-- **Release.** Refuses a dirty tree. Retires the slot's dmbc daemon (about 8 GB of RAM), deletes its build outputs
-  (`fluffstation.*` .dmb/.rsc/logs, `.dmbc`, `tools/dmb/target`, `verdigris/target`, everything under `data/` except `data/analyze-cache`),
-  moves the slot to a detached `origin/master` and deletes the lane branch if it is fully merged. **Kept warm:** `icons/gen` (the seed),
-  `node_modules` links, `tools/analyze/target` (the analyzer binary), `data/analyze-cache`. `--keep-outputs` skips the deletion.
-- **`worktree.sh gc`** never removes a pool slot, `play`, a detached-HEAD worktree, a name in `WT_KEEP` or in
-  `E:/fluff-cache/worktree-keep.txt`, or a worktree a process names on its command line or wrote to in the last 20 minutes.
-- **Waiting for a slot.** `bash tools/lane_pool.sh lease <branch> --wait [--timeout MIN]` (default 240) queues instead of failing
-  when the pool is full: first come first served, one waiting process per lane, a dead waiter drops out on its own, `status` lists
-  the queue. Run it once in the background and act when it exits. Never write your own retry or `until` loop around `lease`.
-- **Reclaim.** A lease whose branch is fully in `origin/master` is reclaimed only after `LANE_POOL_RECLAIM_IDLE_MIN` (180) minutes
-  with no change to the lease, the worktree's HEAD or its index, so a lane that lands several merges keeps its slot between them.
-- **Stuck and idle leases.** A lease is STUCK when no live process uses its worktree (no command line naming the path, no machine slot held or
-  queued for it) and nothing in it changed for `LANE_POOL_STUCK_MIN` (30) minutes (lease file, HEAD, index, reflog, modified or untracked
-  files, `data/logs`, `data/runs`, root `*.log`). `status` tags every lease `active`, `idle Nm` or `STUCK: ... DIRTY|clean, UNPUSHED|nothing unpushed`,
-  and `WAITING for machine slot: test_world 12m` when the worktree is queued for a `dm_compile`/`test_world` slot while holding its pool slot.
-  `bash tools/lane_pool.sh stuck [--quiet]` lists stuck leases and exits 1 when there are any (poll it); each also gets a notice file
-  `E:/fluff-cache/lane-pool/notices/pool-N.stuck`. The next lease or waiter reclaims a stuck lease: uncommitted work is committed to the lane's own branch (local), the slot is released and the branch kept; only a tree mid-merge or mid-rebase stays. Why the old reclaim missed a dead
-  dirty lane (init/sweep-5, 15 h): it skipped every dirty tree and reclaimed only a merged, committed lane.
-- **Cancel.** `bash tools/lane_pool.sh cancel <branch>` removes that branch's queue ticket; the waiting `lease --wait` exits 4 ("cancelled"). Nothing is killed.
-- Self-test: `bash tools/ci/test_lane_pool.sh`.
+Use the active local `master` checkout. Keep local changes and player data intact. See `AGENTS.md` for build and disk rules.
 
 ## 22. Look pins (deleted)
 
@@ -339,11 +304,8 @@ proc, and `nameof(call().var)`). Two guards now stop that:
   checks. Check a new class locally with
   `python tools/dmb/scripts/diagnostics_corpus.py record --dm <dm.exe> <case>` then `check --dmbc tools/dmb/target/release/dmbc.exe`.
 
-## 29. Landing (2 November 2026, the user's decision)
+## 29. Integration
 
-The batch train, its prechecks and the push stamp are gone. From a lane's worktree, with everything committed: `bash tools/land.sh`. It fetches, merges origin/master, pushes to master and retries a lost race, in seconds. It refuses only a non-lane checkout, a dirty tree, a merge conflict and committed user save data. Nothing gates master: run the tests you judge reasonable, and `bash tools/ci/check_ratchets.sh --changed-only` before a DM change. `--changed-only` judges per-file lints on your changed files only (tree-scanning lints are judged whole) and skips the non-analyze steps and the unused-ALLOW check; run the full `bash tools/ci/check_ratchets.sh` before landing when you moved a proc or type between layers, edited a line a baseline fingerprints, or changed a manifest/doc.
+Run the applicable checks, then commit on local `master`. Publishing requires an explicit request.
 
 The test server's Rust library uses `[profile.server]` (opt-level 3, no LTO, incremental; `VERDIGRIS_PROFILE=server`, set by `tools/test_server.sh`) and keeps its cargo target between restarts; see doc/testing.md.
-
-After each landing `tools/post_push_check.sh` boots the newest master in the background (report only, about 3 minutes, one test-world slot, none under 16 GB free RAM; a burst checks only the newest). `bash tools/post_push_check.sh status` prints the verdict; `E:/fluff-cache/health/verdict.txt` holds the status, last good commit and first bad range, and `E:/fluff-cache/health/MASTER_BROKEN.txt` exists only while master fails to boot. `land.sh` prints that file on every landing. Older sections of this document that describe gates and stamps are history.
-

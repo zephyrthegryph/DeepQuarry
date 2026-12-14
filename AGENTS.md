@@ -189,7 +189,7 @@ deleted in the commit their last caller goes. Plan and gates: doc §19.
 (`tools/analyze/`, see its README; `tools/ci/check_grep.sh` is its `check_grep` lint). It loads the
 tree once and caches per file: about 17 s cold (the semantic model parse), under a second warm or after a one-file edit that leaves the declarations alone;
 `analyze gen` returns at once when nothing it reads changed and parses the model once when declarations did. `analyze check --lint NAME`
-runs one lint, `analyze check --changed-only` judges only the files you changed for per-file lints; the lints that scan the tree (layering, ownership, relations, anything judging cross-file facts) are always judged whole, since an edit in one file moves their sites into files you did not touch. It does not cover the non-analyze steps (manifest, docs truth, self-tests), the unused-ALLOW check or shrinking baselines: run the full `bash tools/ci/check_ratchets.sh` once before `land.sh` when you moved a proc or type, edited a line a baseline lists, or touched `lint_scopes.toml`. A ratcheted lint's
+runs one lint, `analyze check --changed-only` judges only the files you changed for per-file lints; the lints that scan the tree (layering, ownership, relations, anything judging cross-file facts) are always judged whole, since an edit in one file moves their sites into files you did not touch. It does not cover the non-analyze steps (manifest, docs truth, self-tests), the unused-ALLOW check or shrinking baselines: run the full `bash tools/ci/check_ratchets.sh` once before committing when you moved a proc or type, edited a line a baseline lists, or touched `lint_scopes.toml`. A ratcheted lint's
 `tools/ci/*_baseline.txt` lists legacy sites as fingerprints (rule, file, normalized line text). A
 failure prints only **new** sites. After a sweep run `analyze baseline --update [--lint NAME]`: it
 drops fixed sites and never adds one. Path exemptions, per-rule ceilings and named lists live in
@@ -277,39 +277,20 @@ Always enter through `build.sh`/`build.bat`: they pin `CHECKOUT_BUILD_ROOT` to t
   fresh worktree runs no cargo. Do not copy another checkout's `verdigris.dll` by hand (`PREBUILT_VERDIGRIS=1`): it fails the
   `VERDIGRIS_ABI` check and loses every shard. If you build Rust in a worktree, delete your own `verdigris/target` (about 1.3 GB) when
   you remove it.
-- **Lanes get worktrees from the pool, nowhere else.** `bash tools/lane_pool.sh lease <branch>` hands out one of
-  `LANE_POOL_SIZE` (7 general slots here: `export LANE_POOL_SIZE=7`; plus the reserved compiler slots and the light slot, which a docs-only or tooling-only lane takes with `lease <branch> --class light` and lands with `land.sh`; `--light` is accepted and changes nothing) fixed worktrees, `E:/projects/dq-wt/pool-N`, started on `origin/master` with `git switch -c` (it refuses a
-  dirty slot and never discards anything); a lane beyond the pool size is refused ("POOL FULL"). Reserved slots (`LANE_POOL_RESERVED`, default `1 c2 light`: pool-1 and pool-c2 are Codex's, pool-light a standing session) are never leased, handed back, released, reclaimed, saved or moved, even when they look abandoned; `LANE_POOL_RESERVED` only adds to that default. A copy of `tools/lane_pool.sh` that differs from origin/master's (an old checkout) runs origin/master's instead (`tools/ci/test_lane_pool.sh` section `reserved`). To wait for a slot, run
-  `... lease <branch> --wait` once in the background (a first-come-first-served queue); never write a retry or `until` loop. `... release <branch>` retires the dmbc
-  daemon, deletes the build outputs and detaches the slot at `origin/master`, keeping `icons/gen`, `node_modules` links, the analyzer
-  binary and `data/analyze-cache` warm; a merged lane's slot is also reclaimed by the next lease. Do not `git worktree add` a lane
-  worktree by hand and do not delete pool worktrees.
-  Worktrees and caches live on E: only: worktrees under `E:/projects/dq-wt/`, build caches under `E:/fluff-cache/`; never on `D:` or `C:`.
-  Details: `doc/rewrite/agent_workflow.md` section 19.
-- **Disk hygiene.** Nothing a build, compile or probe writes may live in `.git`: compiler caches go to `E:/fluff-cache/` (the native
-  compiler's `DM_COMPILER_CACHE_ROOT`; never `<git-common-dir>/dm-compiled-cache`). Lane worktrees come from the pool:
-  `bash tools/worktree.sh lease <branch>` / `release <branch>` (the entry point of `tools/lane_pool.sh`, at most `LANE_POOL_SIZE` general lanes at once);
-  `worktree.sh new` is only for non-lane worktrees and refuses past 8 worktrees or under 60 GB free on E:. `bash tools/worktree.sh gc`
-  (removes clean non-pool worktrees merged into origin/master (`pool-N` slots are never removed), build targets deleted
-  first, `WT_KEEP="a b"` protects names) runs by hand. Remove your own worktree when your lane is merged.
+- **Checkout.** Work directly on local `master` in `E:/projects/CHOMPStation2`. Preserve unrelated changes.
+  Keep station releases and build caches on E:. Keep build output outside Git metadata.
+  Use `E:/fluff-cache/` for shared compiler caches.
 - **Disk use is bounded by construction.** `tools/ci/disk_budget.toml` lists EVERY directory under `E:/fluff-cache` and every per-worktree growth dir
   (`data/test-runs`, `merge-gates`, `merge-batch`, `bench`, test-world logs in the checkout root, worktree-local cargo targets, ...) with a size cap,
   an age cap and an eviction policy, plus a whole-cache total (`CACHE_BUDGET_GB`, default 60). `bash tools/disk_budget.sh enforce` applies it
   (least recently modified first; never a unit modified in the last 30 min, a leased slot's own cargo target, the `dmb-bin/current` version or a file
-  a running process holds open; stat listings, never `du`; `--dry-run`, `status`). It runs at every lease, release and dmbc daemon
+  a running process holds open; stat listings, never `du`; `--dry-run`, `status`). It runs at dmbc daemon
   start (throttled to once per 10 min). A directory under `E:/fluff-cache` that the manifest does not name is unknown: it is reported, and removed once idle only when clearly a cache
   (`*.log`, `dmb-*`, ...); `lane-pool`, `slots`, `dmb-bin`, `flakes.tsv` are never removed. A file git tracks is never deleted in a worktree. Add the
   `[cache.<name>]` table first. Below `DISK_FLOOR_GB` (default 50) free on E:, caps are halved, and if it is still under the floor `lease` (exit 6)
   refuses to start with a REFUSED message instead of filling the disk. Never delete under `E:/fluff-cache` by hand.
   `tools/ci/test_disk_budget.sh` (part of `check_ratchets.sh`) proves eviction, protection, unknown-dir removal and the floor.
-- **Stuck lanes and waiting.** `bash tools/lane_pool.sh stuck` lists leases with no live process and no activity for 30 min (exit 1 if any; `status` flags them, with
-  idle time and machine-slot waits). The next lease reclaims one: uncommitted work is committed to the lane's own branch (local) and the slot freed, so a dead agent never holds a slot; only a tree mid-merge stays. `... cancel <branch>` withdraws a queued
-  `lease --wait`. A full suite takes at most `SLOTS_SUITE_MAX_WORLDS` test worlds (default 1 while others wait) so focused runs are not starved.
-- **Everything important lives in the repo; `E:/fluff-cache` holds only disposable caches.** Never install a script, wrapper or config under
-  `E:/fluff-cache` (the old `E:/fluff-cache/bin/lane_pool` is gone for this reason): call `bash tools/lane_pool.sh` from an up-to-date checkout.
-  Exception: `tools/lane_pool.sh` runs origin/master's copy when its own differs (extracted per blob hash to
-  `E:/fluff-cache/lane-pool/canonical/<blob>/`, a disposable cache that cannot go stale), so an old checkout never hands out a reserved slot. The scripts share one lock protocol (`tools/lib/lockfile.sh`) that an
-  older copy still respects.
+- **Repository scripts.** Run the checked-in tools directly. Keep disposable caches separate from scripts and source.
 - **Tests clean their scratch; caches are capped.** A Rust test that needs a store or scratch directory takes it from
   `tools/dmb/shared/test_scratch.rs` (`crate::test_scratch::root()` / `dir(label)`: a per-process `run-<pid>-<ms>` directory removed at process
   exit, pass or fail); never `create_dir_all` a path of your own under `E:/fluff-cache` (`tools/ci/check_test_scratch.sh`, part of
@@ -330,8 +311,7 @@ Always enter through `build.sh`/`build.bat`: they pin `CHECKOUT_BUILD_ROOT` to t
 - **Generated files are build output, not committed.** `code/engine/_generated/`, `code/_generated/reads.dm`
   and `tgui/packages/tgui/interfaces/generated/` are gitignored; every build target that compiles or lints DM
   (and `check_ratchets.sh`) runs `analyze gen` first (`tools/build/build.sh gen` by hand). Commit the
-  declarations, never the output. Merge master with `bash tools/merge_master.sh`; it settles a branch
-  that still tracks them. `fluffstation.dme` merges by its include sets (the `dme` driver) and is regenerated after every merge;
+  declarations, never the output. `fluffstation.dme` merges by its include sets (the `dme` driver) and is regenerated after every merge;
   `_unit_tests.dm` merges by union (`.gitattributes`) and is regenerated with the manifest.
   There are no look pins (deleted 2026-10-17; playtesting finds visual issues): don't add a snapshot
   of how types look; test a draw's behaviour instead (`fresh_look_default`, `human_draw_deterministic`, the staleness checker).
@@ -348,7 +328,7 @@ Always enter through `build.sh`/`build.bat`: they pin `CHECKOUT_BUILD_ROOT` to t
   12 GB of RAM free (`SLOTS_DM_COMPILE`, `SLOTS_TEST_WORLD`,
   `SLOTS_CARGO`); a waiter prints who holds them, a crashed
   holder is reclaimed. `bash tools/machine_slots.sh status` shows the table.
-- **Land with `bash tools/land.sh`** from the lane's worktree, everything committed: it merges origin/master and pushes, in seconds. Nothing gates master. Run the tests you judge reasonable, and `bash tools/ci/check_ratchets.sh --changed-only` before a DM change. After a landing `tools/post_push_check.sh` boots the newest master in the background (report only); while master fails, `E:/fluff-cache/health/MASTER_BROKEN.txt` names the first bad range and `land.sh` prints it. Details: `doc/rewrite/agent_workflow.md` section 29.
+- **Integration.** Commit verified changes locally on `master`. Push only on explicit request.
 
 ### 4a. Testing (full reference: `doc/testing.md`)
 
