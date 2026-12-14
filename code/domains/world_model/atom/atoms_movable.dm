@@ -169,18 +169,16 @@
 	if(loc != newloc)
 		if(!direct)
 			direct = get_dir(oldloc, newloc)
-		// Resolve both directions against the same pose, before crossing callbacks
-		// can change a hatch or move the ship. A ship departing its own backing
-		// level can have adjacent local and exterior coordinates even at 90°.
 		var/single_step = IS_CARDINAL(direct)
-		if(isturf(oldloc) && isturf(newloc) && world.params[MERCHANT_GRID_PARAMETER] == "1")
-			var/turf/departed = oldloc
-			var/turf/arrived = newloc
-			if(!single_step || isspace(departed) || isspace(arrived) || arrived.z != departed.z || abs(arrived.x - departed.x) > 1 || abs(arrived.y - departed.y) > 1)
-				var/back = get_dir(arrived, departed)
-				if(back && (single_step || IS_CARDINAL(back)) && get_step(arrived, back) == departed && get_step(departed, direct) == arrived)
-					arrival_axis = GLOB.reverse_dir[back]
-					single_step = TRUE
+		var/flight
+		if(isturf(oldloc) && isturf(newloc) && (world.params[MERCHANT_GRID_PARAMETER] == "1" || world.params[SHUTTLE_GRID_PARAMETER] == "1"))
+			flight = load_ext("rustydream", "flight")
+			var/axis = call_ext(flight)("grid_crossing", oldloc, newloc, direct)
+			if(!isnull(axis))
+				if(!axis)
+					return FALSE
+				arrival_axis = axis
+				single_step = TRUE
 		if(single_step)
 			// Track our failure if any in this value
 			. = TRUE
@@ -198,6 +196,10 @@
 
 			// Check to make sure if we're multi-tile we can move, if we haven't already failed
 			if(. && !check_multi_tile_move_density_dir(direct, locs))
+				. = FALSE
+
+			// Enter/Exit can redirect us, close a hatch or move the deck.
+			if(. && (loc != oldloc || (arrival_axis && call_ext(flight)("grid_crossing", oldloc, newloc, direct) != arrival_axis)))
 				. = FALSE
 
 			// Definitely moving if you enter this, no failures so far

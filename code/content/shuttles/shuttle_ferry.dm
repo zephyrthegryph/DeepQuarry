@@ -193,7 +193,7 @@
 				sections += T
 	var/command = outbound ? "grid_leave" : "grid_depart"
 	if(through_corridor)
-		command = "grid_route"
+		command = manual_flight ? "grid_free" : "grid_route"
 		if(!call_ext(flight)(command, src, anchor, hull, get_turf(destination), dx, dy, duration, get_turf(start_location), sections, -dx, -dy))
 			return FALSE
 	else if(!call_ext(flight)(command, src, anchor, hull, get_turf(destination), dx, dy, duration, get_turf(start_location), sections))
