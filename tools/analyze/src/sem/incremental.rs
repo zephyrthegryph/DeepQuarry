@@ -259,6 +259,8 @@ fn collect_in(sem: &Sem, only: Option<&HashSet<String>>, filter: &NameFilter) ->
     let file_of = |loc: dreammaker::Location| -> Option<&str> { sem.file_of(loc).filter(|f| only.is_none_or(|o| o.contains(*f))) };
     let mut c = Collected { shape: HashMap::new(), writes: HashMap::new(), names: HashMap::new(), types: HashMap::new() };
     let mut procs: Vec<(dreammaker::objtree::ProcRef, &str)> = Vec::new();
+    let root = sem.objtree.root();
+    let builtin = |n: &str| root.get_proc(n).is_some_and(|p| p.is_builtin());
     for ty in sem.objtree.iter_types() {
         let t = ty.get();
         let path = if t.path.is_empty() { "/".to_string() } else { t.path.clone() };
@@ -266,6 +268,14 @@ fn collect_in(sem: &Sem, only: Option<&HashSet<String>>, filter: &NameFilter) ->
             c.types.entry(f.to_string()).or_default().insert(path.clone());
         }
         for (name, v) in &t.vars {
+            // Whether a list var's value here is a fresh list: the by-name writer refuses null by it (`by_name::NameFacts::refuses_null`).
+            if filter.lists.contains(name) {
+                let loc = if v.value.location.is_builtins() { v.declaration.as_ref().map(|d| d.location) } else { Some(v.value.location) };
+                if let Some(f) = loc.and_then(|l| file_of(l)) {
+                    let fresh = super::field_census::by_name::fresh_value(&v.value, &builtin);
+                    c.shape.entry(f.to_string()).or_default().push(format!("LV|{}|{}|{}", path, name, fresh));
+                }
+            }
             if let Some(d) = &v.declaration {
                 if let Some(f) = file_of(d.location) {
                     let mut e = format!("V|{}|{}|{:?}|{}", path, name, d.var_type.flags, d.var_type.type_path.join("/"));
@@ -309,8 +319,6 @@ fn collect_in(sem: &Sem, only: Option<&HashSet<String>>, filter: &NameFilter) ->
             c.writes.entry(f.to_string()).or_default().extend(w);
         }
     }
-    let root = sem.objtree.root();
-    let builtin = |n: &str| root.get_proc(n).is_some_and(|p| p.is_builtin());
     let summaries: Vec<Option<String>> = super::par_map(&procs, |(p, f)| {
         if super::field_census::by_name::boundary_file(f) {
             return None;

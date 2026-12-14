@@ -79,6 +79,26 @@ struct Walk<'a> {
     name_edges: BTreeSet<(String, usize, Pos)>,
     sites: Vec<Site>,
     guarded: Vec<Guarded>,
+    loose: BTreeSet<(String, Owner)>,
+    /// The locals in scope, innermost last: name -> declared type path (`""` untyped).
+    scopes: Vec<HashMap<String, String>>,
+    /// The parameters' declared type paths.
+    param_types: HashMap<String, String>,
+}
+
+/// Whose var a store writes, in the terms of the proc that makes it ([`ProcSummary::loose`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+pub enum Owner {
+    /// Any object's: a receiver that is not this proc's `src` or a typed local or parameter.
+    Any,
+    /// This proc's `src`: an instance of its type (a global proc's bare name: a global var).
+    Src,
+    /// An object of this declared type (a typed local or parameter), as the census resolves the store (`ProcCx::store_target`).
+    Type(String),
+}
+
+fn type_of(v: &dreammaker::ast::VarType) -> String {
+    if v.type_path.is_empty() { String::new() } else { format!("/{}", v.type_path.join("/")) }
 }
 
 /// What a guarded call's name (`call_named(D, name, ...)`, `call_named_list(D, name, list)`) is at the call: the guard admits only names
@@ -99,6 +119,55 @@ pub enum Guarded {
 pub const GUARDED_NAME_CALLS: &[&str] = &["call_named", "call_named_list"];
 
 impl Walk<'_> {
+    /// The declared type of a local in scope or a parameter; None when `n` is neither.
+    fn local_type(&self, n: &str) -> Option<&String> {
+        self.scopes.iter().rev().find_map(|s| s.get(n)).or_else(|| self.param_types.get(n))
+    }
+
+    /// The var a store into `lhs` writes and whose it is: `x` (src's, unless a local or parameter: then no var), `src.x`, `T.x` (a typed
+    /// local or parameter `T`), `a.b.x` (any owner), and the same through `vars["x"]`. Any other index stores an element, not the var.
+    fn stored_var(&self, lhs: &Expression) -> Option<(String, Owner)> {
+        let Expression::Base { term, follow } = lhs else { return None };
+        // The owner of a var read off the term through one `.`: src, a typed local or parameter, else any.
+        let owner_of_term = || match &term.elem {
+            Term::Ident(r) if r.as_str() == "src" && !self.global_proc => Owner::Src,
+            Term::Ident(r) => match self.local_type(r.as_str()) {
+                Some(t) if !t.is_empty() => Owner::Type(t.clone()),
+                _ => Owner::Any,
+            },
+            _ => Owner::Any,
+        };
+        match follow.last().map(|f| &f.elem) {
+            Some(Follow::Field(_, n)) => Some((n.to_string(), if follow.len() == 1 { owner_of_term() } else { Owner::Any })),
+            // `vars["x"] = v` / `D.vars["x"] = v`: a literal name writes that var as a plain store does.
+            Some(Follow::Index(_, ix)) => {
+                let Some(Term::String(n)) = ix.as_term() else { return None };
+                match (&term.elem, follow.len()) {
+                    (Term::Ident(v), 1) if v.as_str() == "vars" => Some((n.to_string(), if self.global_proc { Owner::Any } else { Owner::Src })),
+                    (_, 2) if matches!(&follow[0].elem, Follow::Field(_, f) if f.as_str() == "vars") => Some((n.to_string(), owner_of_term())),
+                    _ => {
+                        let on_vars = follow.len() >= 2 && matches!(&follow[follow.len() - 2].elem, Follow::Field(_, f) if f.as_str() == "vars");
+                        on_vars.then(|| (n.to_string(), Owner::Any))
+                    }
+                }
+            }
+            None => match &term.elem {
+                Term::Ident(n) if n.as_str() == "." || n.as_str() == "src" || self.local_type(n.as_str()).is_some() => None,
+                // A bare name is src's var, or in a global proc a global var (the root's, joined in by `name_facts`).
+                Term::Ident(n) => Some((n.to_string(), Owner::Src)),
+                Term::Expr(inner) => self.stored_var(inner),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn note_loose(&mut self, lhs: &Expression) {
+        if let Some(v) = self.stored_var(lhs) {
+            self.loose.insert(v);
+        }
+    }
+
     fn note_param(&mut self, p: &str, u: &Use) {
         match u {
             Use::Text => {}
@@ -217,6 +286,11 @@ impl Walk<'_> {
                     _ => None,
                 };
                 for (i, f) in follow.iter().enumerate() {
+                    if let Follow::Unary(dreammaker::ast::UnaryOp::Reference) = f.elem {
+                        // `&x`: whoever holds the pointer may write x.
+                        let prefix = Expression::Base { term: term.clone(), follow: follow[..i].to_vec().into_boxed_slice() };
+                        self.note_loose(&prefix);
+                    }
                     match &f.elem {
                         Follow::Index(_, ix) => {
                             let iu = match &on_vars {
@@ -237,13 +311,22 @@ impl Walk<'_> {
                     };
                 }
             }
+            Expression::BinaryOp { op: dreammaker::ast::BinaryOp::RShift, lhs, rhs } => {
+                // `F >> x`: the host writes x.
+                self.note_loose(rhs);
+                self.expr(lhs, &Use::Text);
+                self.expr(rhs, &Use::Text);
+            }
             Expression::BinaryOp { op, lhs, rhs } => {
                 // `a || b` and `a && b` are one of their operands; every other operator makes a new value.
                 let v = if matches!(op, dreammaker::ast::BinaryOp::Or | dreammaker::ast::BinaryOp::And) { u.clone() } else { Use::Text };
                 self.expr(lhs, &v);
                 self.expr(rhs, &v);
             }
-            Expression::AssignOp { lhs, rhs, .. } => {
+            Expression::AssignOp { op, lhs, rhs } => {
+                if matches!(op, AssignOp::Assign | AssignOp::AssignInto | AssignOp::AndAssign) && !super::fresh_list_expr(rhs, self.builtin, &|_| false) {
+                    self.note_loose(lhs);
+                }
                 self.store_target(lhs);
                 self.expr(rhs, &Use::Kept(Recv::Any));
             }
@@ -351,8 +434,16 @@ impl Walk<'_> {
     }
 
     fn block(&mut self, b: &dreammaker::ast::Block) {
+        self.scopes.push(HashMap::new());
         for s in b.iter() {
             self.stmt(&s.elem);
+        }
+        self.scopes.pop();
+    }
+
+    fn declare(&mut self, v: &dreammaker::ast::VarStatement) {
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(v.name.to_string(), type_of(&v.var_type));
         }
     }
 
@@ -363,12 +454,14 @@ impl Walk<'_> {
                 if let Some(e) = &v.value {
                     self.expr(e, &Use::Kept(Recv::Any));
                 }
+                self.declare(v);
             }
             Statement::Vars(vs) => {
                 for v in vs.iter() {
                     if let Some(e) = &v.value {
                         self.expr(e, &Use::Kept(Recv::Any));
                     }
+                    self.declare(v);
                 }
             }
             Statement::Switch { input, cases, .. } => {
@@ -458,6 +551,9 @@ pub struct ProcSummary {
     pub sites: Vec<Site>,
     /// Each guarded call's name argument ([`Guarded`]), in the order the body makes them.
     pub guarded: Vec<Guarded>,
+    /// The vars it stores a value into that may not be a fresh list (`field_census::fresh_list_expr`), each with whose: `x = v`,
+    /// `a.x = v`, `F >> x`, `&x`. Such a list var may be left null by this proc ([`NameFacts::refuses_null`]).
+    pub loose: BTreeSet<(String, Owner)>,
 }
 
 /// The summary of one definition; `global_proc`: whether it is a global proc. `builtin`: whether a global proc name is a built-in.
@@ -474,6 +570,9 @@ pub fn summarize(proc_name: &str, global_proc: bool, v: &dreammaker::objtree::Pr
         name_edges: BTreeSet::new(),
         sites: Vec::new(),
         guarded: Vec::new(),
+        loose: BTreeSet::new(),
+        scopes: Vec::new(),
+        param_types: v.parameters.iter().map(|p| (p.name.to_string(), type_of(&p.var_type))).collect(),
     };
     if let Some(code) = v.code.as_ref() {
         w.block(code);
@@ -491,6 +590,7 @@ pub fn summarize(proc_name: &str, global_proc: bool, v: &dreammaker::objtree::Pr
         name_edges: w.name_edges.into_iter().map(|(n, i, pos)| (n, renumber[&i], pos)).collect(),
         sites,
         guarded: w.guarded,
+        loose: w.loose,
     }
 }
 
@@ -507,6 +607,8 @@ pub fn boundary_file(f: &str) -> bool {
 pub struct NameFilter {
     pub names: BTreeSet<String>,
     pub carrying: BTreeSet<(String, String)>,
+    /// Every name a `var/list` declares: a summary's loose stores of these decide which list vars the by-name writer refuses null for.
+    pub lists: BTreeSet<String>,
 }
 
 impl NameFilter {
@@ -516,14 +618,15 @@ impl NameFilter {
         let kept: Vec<&(String, Recv)> = s.kept_names.iter().filter(|(n, _)| self.names.contains(n)).collect();
         let edges: Vec<(&String, Option<&Site>, &Pos)> =
             s.name_edges.iter().filter(|(n, _, _)| self.names.contains(n)).map(|(n, i, pos)| (n, s.sites.get(*i), pos)).collect();
+        let loose: Vec<&(String, Owner)> = s.loose.iter().filter(|(n, _)| self.lists.contains(n)).collect();
         let carried = |p: &String| self.carrying.contains(&(s.proc_name.clone(), p.clone()));
         let kept_params: Vec<&(String, Recv)> = s.kept_params.iter().filter(|(p, _)| carried(p)).collect();
         let param_edges: Vec<(&String, Option<&Site>, &Pos)> =
             s.param_edges.iter().filter(|(p, _, _)| carried(p)).map(|(p, i, pos)| (p, s.sites.get(*i), pos)).collect();
-        if kept.is_empty() && edges.is_empty() && kept_params.is_empty() && param_edges.is_empty() {
+        if kept.is_empty() && edges.is_empty() && kept_params.is_empty() && param_edges.is_empty() && loose.is_empty() {
             return None;
         }
-        Some(format!("{owner}|{}|{kept:?}|{edges:?}|{kept_params:?}|{param_edges:?}", s.proc_name))
+        Some(format!("{owner}|{}|{kept:?}|{edges:?}|{kept_params:?}|{param_edges:?}|{loose:?}", s.proc_name))
     }
 }
 
@@ -544,6 +647,11 @@ pub struct NameFacts {
     /// it is handed to a parameter of P that reaches): the first way that reaches every var of the name, marked `(any owner)`, else the
     /// first owner-bound way. The sidecar's `#reached names` counts.
     pub how: BTreeMap<String, String>,
+    /// `var/list` name -> the owners some proc (the by-name writer and readers aside) stores a value of it into that may not be a fresh
+    /// list: a type (the var of that type, inherited or declared on a subtype), or None for any owner.
+    pub loose: HashMap<String, BTreeSet<Option<String>>>,
+    /// `var/list` name -> the types whose own value for it (an initializer, an override, or a declaration with none) is not a fresh list.
+    pub unfresh_values: HashMap<String, Vec<String>>,
     /// The name values that reach a guarded call's name and that no code takes as a value ([`GuardedNames`]).
     pub guarded: GuardedNames,
 }
@@ -586,24 +694,45 @@ impl NameFacts {
         let owner = if owner.is_empty() { "/" } else { owner };
         r.any || r.owners.iter().any(|o| o == owner || (o != "/" && owner != "/" && (sem.is_subtype(o, owner) || sem.is_subtype(owner, o))))
     }
+
+    /// Whether the by-name writer refuses null for the list var `name` declared on `owner` (`gens::var_setters`): every value it gets
+    /// apart from that writer is a fresh list (`field_census::fresh_list_expr`): its initializer and every override on `owner` and its
+    /// subtypes, and every store into it anywhere: a store whose receiver may be an instance of `owner` (src, a typed local or parameter of a related type, or any other receiver) gives it a fresh list. Null is then no value the
+    /// var ever holds, so a by-name null write would be the only one, and refusing it keeps the list never null (the census reads the
+    /// refusing branch: `field_census::settle_list_ops`). A var some code does leave null keeps taking null by name.
+    pub fn refuses_null(&self, sem: &Sem, owner: &str, name: &str) -> bool {
+        let owner = if owner.is_empty() { "/" } else { owner };
+        let related = |t: &str| t == owner || (t != "/" && owner != "/" && (sem.is_subtype(t, owner) || sem.is_subtype(owner, t)));
+        !self.loose.get(name).is_some_and(|os| os.iter().any(|o| o.as_deref().is_none_or(related)))
+            && !self.unfresh_values.get(name).is_some_and(|ts| ts.iter().any(|t| t == owner || sem.is_subtype(t, owner)))
+    }
 }
 
 /// The `var/list/T` var names the program reaches by name, each with the owners it reaches (see the module doc), and the record's
 /// filter. Test code counts.
 pub fn name_facts(sem: &Sem) -> NameFacts {
-    // Every name a `var/list/T` declares.
+    // Every name a `var/list/T` declares, and every name a `var/list` declares.
     let mut names: HashSet<String> = HashSet::new();
+    let mut lists: BTreeSet<String> = BTreeSet::new();
     for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
         for (n, v) in &t.get().vars {
             if let Some(d) = &v.declaration {
-                if matches!(super::decl_of_vartype(&d.var_type, d.var_type.input_type), super::Decl::List(Some(_))) {
-                    names.insert(n.clone());
+                match super::decl_of_vartype(&d.var_type, d.var_type.input_type) {
+                    super::Decl::List(Some(_)) => {
+                        names.insert(n.clone());
+                        lists.insert(n.clone());
+                    }
+                    super::Decl::List(None) => {
+                        lists.insert(n.clone());
+                    }
+                    _ => {}
                 }
             }
         }
     }
     let root = sem.objtree.root();
     let builtin = |n: &str| root.get_proc(n).is_some_and(|p| p.is_builtin());
+    let unfresh_values = unfresh_values(sem, &lists, &builtin);
     // Each file's definitions (`iter_types` includes the root), summarized per file and cached in the `incr` store by the file's content
     // in the macro environment (`Sem::location_key`), as `sem::procs::per_file` does: after an edit only the edited files' bodies are decoded
     // and walked, so `analyze gen` pays for the files it changed, not for every body. A summary reads only its own body, whether it is a
@@ -631,14 +760,20 @@ pub fn name_facts(sem: &Sem) -> NameFacts {
                 if skipped {
                     ProcSummary { proc_name: n.to_string(), params: v.parameters.iter().map(|p| p.name.to_string()).collect(), ..Default::default() }
                 } else {
-                    summarize(n, path.is_empty(), v, &builtin)
+                    let mut s = summarize(n, path.is_empty(), v, &builtin);
+                    // A test-only file's stores never run in the production build: the null refusal is the production build's fact
+                    // (`NameFacts::refuses_null`), and the census with tests counts them itself.
+                    if crate::sem::gen::test_only(rel) {
+                        s.loose.clear();
+                    }
+                    s
                 }
             })
             .collect()
     };
     let per_file: Vec<Vec<ProcSummary>> = if sem.cacheable() {
         let keys: Vec<u128> = by_file.values().map(|(k, _)| *k).collect();
-        crate::incr::keyed_by("byname-summaries-v4", 0, &keys, of_file)
+        crate::incr::keyed_by("byname-summaries-v7", 0, &keys, of_file)
     } else {
         crate::sem::par_map(&(0..groups.len()).collect::<Vec<_>>(), |i| of_file(*i))
     };
@@ -657,7 +792,44 @@ pub fn name_facts(sem: &Sem) -> NameFacts {
     let guarded = guarded_names(&summaries, &locs, &|n| callable.contains_key(n), &|n| var_names.contains(n), &|a, b| {
         sem.is_subtype(a, b) || sem.is_subtype(b, a)
     });
-    NameFacts { reached, filter: NameFilter { names: names.into_iter().collect(), carrying }, how, guarded }
+    let mut loose: HashMap<String, BTreeSet<Option<String>>> = HashMap::new();
+    for (owner, s) in &summaries {
+        for (n, o) in s.loose.iter().filter(|(n, _)| lists.contains(n)) {
+            let at = match o {
+                Owner::Any => None,
+                // A bare store in a global proc writes a global var: the root's.
+                Owner::Src => Some(owner.to_string()),
+                Owner::Type(t) => Some(t.clone()),
+            };
+            loose.entry(n.clone()).or_default().insert(at);
+        }
+    }
+    NameFacts { reached, filter: NameFilter { names: names.into_iter().collect(), carrying, lists }, how, guarded, loose, unfresh_values }
+}
+
+/// Whether a type's own value for a var (`v`) is a fresh list (`field_census::fresh_list_expr`): none is not.
+pub fn fresh_value(v: &dreammaker::objtree::VarValue, builtin: &dyn Fn(&str) -> bool) -> bool {
+    v.expression.as_ref().is_some_and(|e| super::fresh_list_expr(e, builtin, &|_| false))
+}
+
+/// `var/list` name (of `lists`) -> the types whose own value for it is not a fresh list ([`NameFacts::unfresh_values`]).
+/// A value in a test-only file is left out, as its stores are ([`name_facts`]).
+fn unfresh_values(sem: &Sem, lists: &BTreeSet<String>, builtin: &dyn Fn(&str) -> bool) -> HashMap<String, Vec<String>> {
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+        for (n, v) in &t.get().vars {
+            if !lists.contains(n) || fresh_value(&v.value, builtin) {
+                continue;
+            }
+            let at = if v.value.location.is_builtins() { v.declaration.as_ref().map(|d| d.location) } else { Some(v.value.location) };
+            if at.and_then(|l| sem.file_of(l)).is_some_and(crate::sem::gen::test_only) {
+                continue;
+            }
+            let path = if t.get().path.is_empty() { "/".to_string() } else { t.get().path.clone() };
+            out.entry(n.clone()).or_default().push(path);
+        }
+    }
+    out
 }
 
 /// The name values that reach a guarded call's name (`GUARDED_NAME_CALLS`, through any chain of parameters) and are not `callable`,

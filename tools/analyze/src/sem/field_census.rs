@@ -33,9 +33,11 @@ use super::Sem;
 pub mod by_name;
 mod list_elements;
 mod params;
+mod annotate_returns;
 mod typed_locations;
 
 use list_elements::{ElemLoc, Why};
+pub use annotate_returns::run as annotate_returns;
 pub use typed_locations::{typed_locations, Sidecar};
 
 /// Why a value's type is not known from declarations.
@@ -57,6 +59,10 @@ pub enum Reason {
     Colon,
     UnresolvedName,
     DotVar,
+    /// The strict pass: a typed field, global, local or return the previous pass did not prove.
+    Distrusted,
+    /// The strict pass: a typed parameter some call may give a value nobody proved (`typed_locations::ParamStatic`).
+    DistrustedParam,
     Other,
 }
 
@@ -79,6 +85,8 @@ impl Reason {
             Reason::Colon => "`:` access",
             Reason::UnresolvedName => "unresolved name",
             Reason::DotVar => "the `.` return var",
+            Reason::Distrusted => "a typed location not proven",
+            Reason::DistrustedParam => "a typed parameter not proven",
             Reason::Other => "other",
         }
     }
@@ -294,6 +302,11 @@ struct Field {
     keyed_init: bool,
     stores: usize,
     store_null: usize,
+    /// Stores (the initializer and overrides included) whose value is not a list made right there (`fresh_list`): with none, and an
+    /// initializer, the var is never null, so a compound list op on it keeps it the same list.
+    store_not_fresh: usize,
+    /// The first store that may leave the var null (not a fresh list, or null), as `file:line`: why a list op on it is not proven.
+    nullable_at: Option<String>,
     store_new_only: bool,
     /// Kinds the right-hand sides of compound ops (`x += v`, `x |= v`) took: the sweep declares a kind only when each is that kind.
     compound_kinds: BTreeSet<&'static str>,
@@ -340,6 +353,13 @@ struct Census<'s> {
     proc_facts: HashMap<(String, String, usize), typed_locations::ProcFacts>,
     /// Field names stored where the census cannot tell which field: a `:` store, a store through an unknown receiver.
     blind_store_names: HashSet<String>,
+    /// Stores of a field name through a receiver the census cannot resolve (an unknown or mixed receiver, a `:`), with the value and op:
+    /// whichever field of the name the store lands in, it holds if the value fits that field (`blind_bad`). Each with its first site.
+    blind_stores: HashMap<String, Vec<(Vec<St>, AssignOp, String, u32)>>,
+    /// The fields some blind store of their name may break: a value that does not fit them (`settle_blind_stores`).
+    blind_bad: HashMap<usize, (String, u32)>,
+    /// Field names a blind store gives a value that may not be a fresh list (`fresh_list`): any field of the name may be left null.
+    blind_loose: HashMap<String, String>,
     /// Fields read from a savefile (`F["x"] >> field`): the host writes them, so no store is judged.
     blind_fields: HashSet<usize>,
     /// The strict pass's parameter trust (`typed_locations::ParamStatic`), and what this pass found against it: a (proc name, parameter)
@@ -349,12 +369,16 @@ struct Census<'s> {
     /// The capabilities' callback fields and the procs they name (`sem::cap_callbacks`).
     callbacks: std::rc::Rc<super::cap_callbacks::CallbackFields>,
     param_bad: HashSet<(String, String)>,
+    /// Where each `param_bad` entry was first found (file, line), for the `--why` report.
+    param_bad_at: HashMap<(String, String), (String, u32)>,
     procs_bad: HashSet<String>,
     prefix_bad: Vec<String>,
     /// List locations this pass found an element store it did not prove, or a read that lets the list escape (`list_elements.rs`).
     elem_bad: HashSet<ElemLoc>,
     /// Why each location in `elem_bad` is there (the sidecar's `#elements blocked` counts).
     elem_why: HashMap<ElemLoc, BTreeSet<Why>>,
+    /// Where each reason was first found (file, line), for the `--why` report.
+    elem_at: HashMap<(ElemLoc, Why), (String, u32)>,
 }
 
 fn path_of(tp: &[String]) -> String {
@@ -834,7 +858,17 @@ impl<'a, 's> ProcCx<'a, 's> {
             Term::GlobalIdent(name) => self.global_st(name.as_str()),
             Term::Call(name, args) => self.call(Some(self.owner), name.as_str(), args),
             Term::GlobalCall(name, args) => self.call(None, name.as_str(), args),
+            // `.()` dispatches on src like any call of the name; `..()` runs a definition this one overrides. Either returns what that
+            // definition's declaration says only once its returns are proven.
             Term::SelfCall(_) | Term::ParentCall(_) => match self.owner.get_proc_declaration(&self.proc_name).and_then(|d| return_st(&d.return_type)) {
+                Some(_)
+                    if self.c.strict.as_ref().is_some_and(|st| match t {
+                        Term::ParentCall(_) => st.parent_return_distrusted(self.c, self.owner, &self.proc_name, self.ordinal),
+                        _ => st.return_distrusted(self.c, self.owner, &self.proc_name),
+                    }) =>
+                {
+                    vec![St::Unk(Reason::Distrusted)]
+                }
                 Some(s) => self.strict_list(vec![s]),
                 None => vec![St::Unk(Reason::UntypedProcReturn)],
             },
@@ -936,7 +970,7 @@ impl<'a, 's> ProcCx<'a, 's> {
                     return if l.redeclared || st.elems.contains(&loc) { typed_locations::without_elements(v) } else { v };
                 }
                 if l.param || st.locals.contains(&(self.owner_path(), self.proc_name.clone(), self.ordinal, name.to_string())) {
-                    return vec![St::Unk(if l.param { Reason::UntypedParam } else { Reason::Other })];
+                    return vec![St::Unk(if l.param { Reason::DistrustedParam } else { Reason::Distrusted })];
                 }
                 let v = sts_of_decl(d, Reason::Other);
                 let loc = ElemLoc::Local(self.owner_path(), self.proc_name.clone(), self.ordinal, name.to_string());
@@ -1144,7 +1178,7 @@ impl<'a, 's> ProcCx<'a, 's> {
         for n in names {
             for t in self.c.sem.objtree.iter_types().filter(|t| t.get().procs.contains_key(n.as_str())) {
                 let st = match t.get_proc_declaration(n).and_then(|d| return_st(&d.return_type)) {
-                    Some(_) if self.c.strict.as_ref().is_some_and(|st| st.return_distrusted(self.c, t, n)) => St::Unk(Reason::UntypedProcReturn),
+                    Some(_) if self.c.strict.as_ref().is_some_and(|st| st.return_distrusted(self.c, t, n)) => St::Unk(Reason::Distrusted),
                     Some(s) => self.strict_list(vec![s]).remove(0),
                     None => St::Unk(Reason::UntypedProcReturn),
                 };
@@ -1170,7 +1204,7 @@ impl<'a, 's> ProcCx<'a, 's> {
             return vec![St::Path, St::Null];
         }
         match t.get_proc_declaration(name).and_then(|d| return_st(&d.return_type)) {
-            Some(_) if self.c.strict.as_ref().is_some_and(|st| st.return_distrusted(self.c, t, name)) => vec![St::Unk(Reason::UntypedProcReturn)],
+            Some(_) if self.c.strict.as_ref().is_some_and(|st| st.return_distrusted(self.c, t, name)) => vec![St::Unk(Reason::Distrusted)],
             Some(s) => self.strict_list(vec![s, St::Null]),
             None => vec![St::Unk(Reason::UntypedProcReturn)],
         }
@@ -1228,7 +1262,8 @@ impl<'a, 's> ProcCx<'a, 's> {
             Some(st) if st.field_trusted(self.c, owner, name) => {
                 if st.elems.contains(&ElemLoc::Field(owner.to_string(), name.to_string())) { typed_locations::without_elements(v) } else { v }
             }
-            Some(_) => vec![St::Unk(reason)],
+            Some(_) if matches!(v[..], [St::Unk(_)]) => v,
+            Some(_) => vec![St::Unk(Reason::Distrusted)],
         }
     }
 
@@ -1399,8 +1434,11 @@ fn is_keyed_list_literal(e: &Expression) -> bool {
 
 impl<'s> Census<'s> {
     /// Distrusts list locations' elements, keeping why.
-    pub(in crate::sem) fn note_elem_bad(&mut self, bad: impl IntoIterator<Item = (ElemLoc, Why)>) {
+    pub(in crate::sem) fn note_elem_bad(&mut self, bad: impl IntoIterator<Item = (ElemLoc, Why)>, at: Option<(&str, u32)>) {
         for (loc, why) in bad {
+            if let Some((file, line)) = at {
+                self.elem_at.entry((loc.clone(), why)).or_insert_with(|| (file.to_string(), line));
+            }
             self.elem_why.entry(loc.clone()).or_default().insert(why);
             self.elem_bad.insert(loc);
         }
@@ -1426,14 +1464,19 @@ impl<'s> Census<'s> {
             strict: None,
             proc_facts: HashMap::new(),
             blind_store_names: HashSet::new(),
+            blind_stores: HashMap::new(),
+            blind_loose: HashMap::new(),
+            blind_bad: HashMap::new(),
             blind_fields: HashSet::new(),
             param_static: None,
             callbacks: std::rc::Rc::new(super::cap_callbacks::callback_fields(sem)),
             param_bad: HashSet::new(),
+            param_bad_at: HashMap::new(),
             procs_bad: HashSet::new(),
             prefix_bad: Vec::new(),
             elem_bad: HashSet::new(),
             elem_why: HashMap::new(),
+            elem_at: HashMap::new(),
         }
     }
 
@@ -1564,6 +1607,31 @@ impl<'s> Census<'s> {
         self.type_body_stores();
         self.proc_stores();
         self.settle_list_ops();
+        self.settle_blind_stores();
+    }
+
+    /// A store through a receiver the census cannot resolve lands in some field of its name, or in none: each field of the name holds
+    /// when the value fits it as a resolved store would (its declaration, or the initializer's kind it is judged by), so only the
+    /// fields a value may not fit are broken. A compound list op is never known to run on a non-null list there.
+    fn settle_blind_stores(&mut self) {
+        let mut bad = HashMap::new();
+        for (i, f) in self.fields.iter().enumerate() {
+            let Some(stores) = self.blind_stores.get(&f.name) else { continue };
+            for (alts, op, file, line) in stores {
+                let v = match self.field_verdict(&f.decl, alts, op) {
+                    Verdict::Unproven(r) => match &f.init_decl {
+                        Some(d) => self.field_verdict(d, alts, op),
+                        None => Verdict::Unproven(r),
+                    },
+                    v => v,
+                };
+                if v != Verdict::Proven {
+                    bad.insert(i, (file.clone(), *line));
+                    break;
+                }
+            }
+        }
+        self.blind_bad = bad;
     }
 
     fn skip_file(&self, file: &str) -> bool {
@@ -1668,6 +1736,8 @@ impl<'s> Census<'s> {
                     keyed_init,
                     stores: 0,
                     store_null: 0,
+                    store_not_fresh: 0,
+                    nullable_at: None,
                     store_new_only: true,
                     compound_kinds: BTreeSet::new(),
                     verdicts: BTreeMap::new(),
@@ -1716,7 +1786,9 @@ impl<'s> Census<'s> {
         self.sites.push(Site { file: file.to_string(), line, stage, target, op, verdict });
     }
 
-    fn field_store(&mut self, fi: usize, alts: &[St], op: &AssignOp, file: &str, line: u32, origin: &'static str) {
+    /// `fresh`: the value is a list made right there (`ProcCx::fresh_list`), or the op keeps a non-null list one.
+    #[allow(clippy::too_many_arguments)]
+    fn field_store(&mut self, fi: usize, alts: &[St], op: &AssignOp, file: &str, line: u32, origin: &'static str, fresh: bool) {
         let decl = self.fields[fi].decl.clone();
         let init_decl = self.fields[fi].init_decl.clone();
         let verdict = self.field_verdict(&decl, alts, op);
@@ -1724,7 +1796,7 @@ impl<'s> Census<'s> {
             (Verdict::Unproven(_), Some(d)) => self.field_verdict(&d, alts, op),
             (v, _) => v,
         };
-        self.field_store_judged(fi, alts, op, file, line, origin, verdict);
+        self.field_store_judged(fi, alts, op, file, line, origin, verdict, fresh);
     }
 
     fn field_verdict(&self, decl: &Decl, alts: &[St], op: &AssignOp) -> Verdict {
@@ -1755,13 +1827,19 @@ impl<'s> Census<'s> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn field_store_judged(&mut self, fi: usize, alts: &[St], op: &AssignOp, file: &str, line: u32, origin: &'static str, verdict: Verdict) {
+    fn field_store_judged(&mut self, fi: usize, alts: &[St], op: &AssignOp, file: &str, line: u32, origin: &'static str, verdict: Verdict, fresh: bool) {
         let opname = match op {
             AssignOp::Assign | AssignOp::AssignInto => "=",
             _ => "op=",
         };
         let f = &mut self.fields[fi];
         f.stores += 1;
+        if !fresh {
+            f.store_not_fresh += 1;
+        }
+        if (!fresh || (matches!(op, AssignOp::Assign | AssignOp::AssignInto) && alts.iter().any(|s| matches!(s, St::Null)))) && f.nullable_at.is_none() {
+            f.nullable_at = Some(format!("{file}:{line}"));
+        }
         *f.verdicts.entry(verdict).or_default() += 1;
         if matches!(op, AssignOp::Assign | AssignOp::AssignInto) {
             for a in alts {
@@ -1784,12 +1862,25 @@ impl<'s> Census<'s> {
     }
 
     /// After every store is seen: a compound op (`L += x`) on a list field is proven when the field starts as a list (`= list()`,
-    /// `= new /list`) and no store anywhere writes null into it, so the list is never null when the op runs.
+    /// `= new /list`) and no store anywhere writes anything but a fresh list into it (the by-name writer's included: its branch refuses
+    /// null), no store through an unresolved receiver gives its name another value and the host never writes it, so the list is never
+    /// null when the op runs.
     fn settle_list_ops(&mut self) {
         let never_null: HashSet<String> = self
             .fields
             .iter()
-            .filter(|f| f.init_new && !f.init_none && !f.init_null_explicit && f.store_null == 0)
+            .enumerate()
+            .filter(|(i, f)| {
+                f.init_new
+                    && !f.init_none
+                    && !f.init_null_explicit
+                    && f.store_null == 0
+                    && f.store_not_fresh == 0
+                    && !self.blind_loose.contains_key(&f.name)
+                    && !self.blind_store_names.contains(&f.name)
+                    && !self.blind_fields.contains(i)
+            })
+            .map(|(_, f)| f)
             .map(|f| format!("{}.{}", f.owner, f.name))
             .collect();
         for site in &mut self.sites {
@@ -1811,6 +1902,24 @@ impl<'s> Census<'s> {
         }
     }
 
+    /// Why a list op on field `fi` is not proven ([`Census::settle_list_ops`]): the first way the field may be null.
+    fn null_cause(&self, fi: usize) -> String {
+        let f = &self.fields[fi];
+        if !f.init_new || f.init_none || f.init_null_explicit {
+            "it does not start as a fresh list".into()
+        } else if let Some(at) = &f.nullable_at {
+            format!("a store at {at} may leave it null")
+        } else if let Some(at) = self.blind_loose.get(&f.name) {
+            format!("a store of its name through an unresolved receiver at {at} may leave it null")
+        } else if self.blind_store_names.contains(&f.name) {
+            "the host writes its name through an unresolved receiver (`>>`, `&`)".into()
+        } else if self.blind_fields.contains(&fi) {
+            "the host writes it (`>>`, `&`)".into()
+        } else {
+            "it may be null".into()
+        }
+    }
+
     /// Pass 2: initializers and overrides (type-body stores).
     fn type_body_stores(&mut self) {
         let sem = self.sem;
@@ -1829,6 +1938,7 @@ impl<'s> Census<'s> {
                 let Some(&fi) = self.index.get(&(owner, name.clone())) else { continue };
                 let cx = ProcCx { c: self, owner: t, proc_name: String::new(), ordinal: 0, locals: HashMap::new(), memo: Default::default(), busy: Default::default(), narrow: Default::default() };
                 let alts = cx.eval_field_rhs(fi, expr);
+                let fresh = cx.fresh_list(expr);
                 let origin = if v.declaration.is_some() { "initializer" } else { "override" };
                 let mut elem_bad = Vec::new();
                 if self.strict.is_some() {
@@ -1847,8 +1957,8 @@ impl<'s> Census<'s> {
                         }
                     }
                 }
-                self.note_elem_bad(elem_bad);
-                self.field_store(fi, &alts, &AssignOp::Assign, &file, v.value.location.line, origin);
+                self.note_elem_bad(elem_bad, Some((&file, v.value.location.line)));
+                self.field_store(fi, &alts, &AssignOp::Assign, &file, v.value.location.line, origin, fresh);
             }
         }
     }
@@ -1902,10 +2012,12 @@ impl<'s> Census<'s> {
         // The declared locals (not parameters), for the typed-locations sidecar.
         let declared_locals: Vec<(String, Decl)> = locals.iter().filter(|(_, l)| !l.param).filter_map(|(n, l)| l.declared.clone().map(|d| (n.clone(), d))).collect();
         let redeclared: Vec<String> = locals.iter().filter(|(_, l)| l.redeclared).map(|(n, _)| n.clone()).collect();
-        // Stores the walk cannot judge: into `.` (the return value), through an unknown field, by the host (a savefile `>>`, a
-        // pointer `&x`), or `x++` into a non-number.
+        // Stores the walk cannot judge: into `.` other than `. = v` (judged as a return), through an unknown field, by the host (a
+        // savefile `>>`, a pointer `&x`), or `x++` into a non-number.
         let mut dot_stored = false;
         let mut blind_names: Vec<String> = Vec::new();
+        let mut blind_valued: Vec<(String, Vec<St>, AssignOp, u32)> = Vec::new();
+        let mut blind_loose: Vec<(String, u32)> = Vec::new();
         let mut host_fields: Vec<usize> = Vec::new();
         let mut host_locals: Vec<String> = Vec::new();
         let mut filtered_locals: Vec<String> = Vec::new();
@@ -1929,23 +2041,27 @@ impl<'s> Census<'s> {
         };
         collect_assigns(code, &mut locals, &list_elem);
         // Collect the stores first (immutable walk), then record them.
-        let mut stores: Vec<(StoreTarget, Vec<St>, AssignOp, u32, Option<(Vec<St>, Vec<St>)>)> = Vec::new();
+        // (target, value, op, line, key and value of an index store, fresh: see `field_store`, a compound list op on a list known non-null).
+        #[allow(clippy::type_complexity)]
+        let mut stores: Vec<(StoreTarget, Vec<St>, AssignOp, u32, Option<(Vec<St>, Vec<St>)>, bool, bool)> = Vec::new();
         let mut args_judged: Vec<(Verdict, u32, String)> = Vec::new();
         // The two ways into a proc with a `src` outside its owner type (typed_fields.md section 7a): (stage, verdict, line, target).
         let mut src_judged: Vec<(&'static str, Verdict, u32, String)> = Vec::new();
         let in_block = pname == "__capabilities" || pname.starts_with("__capabilities_part_");
         let mut rets: Vec<(Vec<St>, u32)> = Vec::new();
-        let mut setter_stores: Vec<(usize, Vec<St>, u32)> = Vec::new();
+        let mut setter_stores: Vec<(usize, Vec<St>, u32, bool)> = Vec::new();
         // The strict pass's parameter trust: (proc name, parameter) given an unproven value, names called unbindably, built-name beginnings.
         let mut p_bad: Vec<(String, String)> = Vec::new();
+        // The line of each `p_bad` entry the walk found (a store into the parameter found after it: line 0).
+        let mut p_lines: Vec<u32> = Vec::new();
         let mut p_procs: Vec<String> = Vec::new();
         let mut p_prefix: Vec<String> = Vec::new();
         let votes = self.param_static.is_some();
-        let mut elem_bad: Vec<(ElemLoc, Why)> = Vec::new();
+        let mut elem_bad: Vec<(ElemLoc, Why, u32)> = Vec::new();
         {
             let cx = ProcCx { c: self, owner: t, proc_name: pname.to_string(), ordinal, locals, memo: Default::default(), busy: Default::default(), narrow: Default::default() };
             let mut local_judged: Vec<(Verdict, u32, String)> = Vec::new();
-            let ret_typed = declared_ret.is_some();
+            let nonnull = cx.nonnull_list_ops(code);
             walk_narrowed(code, &cx, &mut |st, line| {
                 // A verb a type's own block lists (a top-level verb_entry(), not one inside a scope that hands it to another holder).
                 if in_block {
@@ -1962,14 +2078,20 @@ impl<'s> Census<'s> {
                         }
                     }
                 }
-                if ret_typed {
+                // `return .` returns what the stores into `.` put there, judged at each store. An untyped proc's returns are kept
+                // too: what they all are is its inferred return (`annotate_returns.rs`).
+                {
                     if let Statement::Return(Some(e)) = st {
-                        rets.push((cx.eval(e), line));
+                        if super::ast::as_ident(e) != Some(".") {
+                            rets.push((cx.eval(e), line));
+                        }
                     }
                 }
-                local_stores_of_stmt(st, line, &cx, &mut local_judged);
+                local_stores_of_stmt(st, line, &cx, &nonnull, &mut local_judged);
                 if cx.c.strict.is_some() {
-                    cx.elem_stmt(st, &mut elem_bad);
+                    let mut bad = Vec::new();
+                    cx.elem_stmt(st, &mut bad);
+                    elem_bad.extend(bad.into_iter().map(|(l, w)| (l, w, line)));
                 }
                 if let Statement::ForList(fl) = st {
                     let filtering = fl.var_type.as_ref().is_some_and(|v| !v.type_path.is_empty()) && !fl.input_type.is_some_and(|i| i.contains(InputType::ANYTHING));
@@ -2028,6 +2150,10 @@ impl<'s> Census<'s> {
                 // that `*p = x` writes through), `v++` / `v--` (null becomes 1).
                 let mut host_store = |x: &Expression, incr: bool| {
                     if let Some(Term::Ident(n)) = x.as_term() {
+                        if n.as_str() == "." {
+                            dot_stored = true;
+                            return;
+                        }
                         if let Some(l) = cx.locals.get(n.as_str()) {
                             if !(incr && matches!(l.declared, Some(Decl::Num))) {
                                 host_locals.push(n.to_string());
@@ -2064,27 +2190,45 @@ impl<'s> Census<'s> {
                 }
                 if let Expression::AssignOp { op, lhs, rhs } = e {
                     if let Some(Term::Ident(n)) = lhs.as_term() {
+                        // The return value: a bare `return` and the end of the proc return what `. = v` stored, so each is judged as a
+                        // return; a compound op keeps a number a number and text text.
                         if n.as_str() == "." {
-                            dot_stored = true;
-                        }
-                    }
-                    let target = cx.store_target(lhs);
-                    if matches!(target, StoreTarget::Colon | StoreTarget::UnknownReceiver(_) | StoreTarget::Other) {
-                        if let Expression::Base { follow, .. } = &**lhs {
-                            if let Some(Follow::Field(_, n)) = follow.last().map(|f| &f.elem) {
-                                blind_names.push(n.as_str().to_string());
+                            let v = cx.eval(rhs);
+                            match op {
+                                AssignOp::Assign | AssignOp::AssignInto => rets.push((v, line)),
+                                _ if v.iter().all(|s| matches!(s, St::Num)) && matches!(declared_ret, Some(St::Num)) => rets.push((vec![St::Num], line)),
+                                AssignOp::AddAssign if v.iter().all(|s| matches!(s, St::Text)) && matches!(declared_ret, Some(St::Text)) => rets.push((vec![St::Text], line)),
+                                _ => dot_stored = true,
                             }
                         }
                     }
+                    let target = cx.store_target(lhs);
                     let alts = match (&target, op) {
                         (StoreTarget::Field(fi), AssignOp::Assign) => cx.eval_field_rhs(*fi, rhs),
                         _ => cx.eval(rhs),
                     };
+                    if matches!(target, StoreTarget::Colon | StoreTarget::UnknownReceiver(_) | StoreTarget::Other) {
+                        if let Expression::Base { follow, .. } = &**lhs {
+                            if let Some(Follow::Field(_, n)) = follow.last().map(|f| &f.elem) {
+                                blind_valued.push((n.as_str().to_string(), alts.clone(), *op, line));
+                                if matches!(op, AssignOp::Assign | AssignOp::AssignInto | AssignOp::AndAssign) && !cx.fresh_list(rhs) {
+                                    blind_loose.push((n.as_str().to_string(), line));
+                                }
+                            }
+                        }
+                    }
                     let keyed = match &target {
                         StoreTarget::FieldIndex(_) => Some((cx.index_key(lhs), alts.clone())),
                         _ => None,
                     };
-                    stores.push((target, alts, *op, line, keyed));
+                    let fresh = match op {
+                        AssignOp::Assign | AssignOp::AssignInto | AssignOp::AndAssign => cx.fresh_list(rhs),
+                        // `L ||= v` keeps a non-null L; on a null one it stores v.
+                        AssignOp::OrAssign => true,
+                        _ => true,
+                    };
+                    let on_nonnull = nonnull.contains(&(e as *const Expression));
+                    stores.push((target, alts, *op, line, keyed, fresh, on_nonnull));
                 }
                 if let Some((pt, pn, args)) = cx.call_target(e) {
                     if let Some(p) = pt.get_proc(&pn) {
@@ -2098,7 +2242,7 @@ impl<'s> Census<'s> {
                                 None
                             };
                             if let (Some(fi), Some(a)) = (setter_field, args.first()) {
-                                setter_stores.push((fi, cx.eval(a), line));
+                                setter_stores.push((fi, cx.eval(a), line, cx.fresh_list(a)));
                                 return;
                             }
                             for (ai, a) in args.iter().enumerate() {
@@ -2124,6 +2268,7 @@ impl<'s> Census<'s> {
                 }
                     });
                 }
+                p_lines.resize(p_bad.len(), line);
             });
             // A parameter the body stores into, loops over or the host writes holds more than its callers' arguments.
             if votes {
@@ -2137,31 +2282,52 @@ impl<'s> Census<'s> {
                 }
             }
             let mut local_ok: HashMap<String, bool> = declared_locals.iter().map(|(n, _)| (n.clone(), true)).collect();
-            for (v, _, name) in &local_judged {
+            let mut local_why: BTreeMap<String, (u32, String)> = BTreeMap::new();
+            for (v, line, name) in &local_judged {
                 let n = name.strip_prefix("local ").unwrap_or(name).split(' ').next().unwrap_or("");
                 if *v != Verdict::Proven {
                     local_ok.insert(n.to_string(), false);
+                    local_why.entry(n.to_string()).or_insert_with(|| (*line, verdict_label(*v)));
                 }
             }
-            for n in host_locals.iter().chain(&redeclared) {
+            for n in &host_locals {
                 local_ok.insert(n.clone(), false);
+                local_why.entry(n.clone()).or_insert_with(|| (0, "written by the host (`>>`, `&`, `++`)".into()));
+            }
+            for n in &redeclared {
+                local_ok.insert(n.clone(), false);
+                local_why.entry(n.clone()).or_insert_with(|| (0, "declared twice".into()));
             }
             let facts = self.proc_facts.entry((type_path(t), pname.to_string(), ordinal)).or_default();
+            facts.file = file.to_string();
             for (n, d) in &declared_locals {
                 facts.locals.insert(n.clone(), (d.clone(), local_ok.get(n).copied().unwrap_or(false)));
             }
+            facts.local_why = local_why;
             facts.filtered.extend(filtered_locals.iter().cloned());
             for (v, line, name) in local_judged {
                 self.sites.push(Site { file: file.to_string(), line, stage: "local", target: name, op: "=", verdict: v });
             }
         }
         self.blind_store_names.extend(blind_names);
+        for (n, line) in blind_loose {
+            self.blind_loose.entry(n).or_insert_with(|| format!("{file}:{line}"));
+        }
+        for (n, alts, op, line) in blind_valued {
+            self.blind_stores.entry(n).or_default().push((alts, op, file.to_string(), line));
+        }
         self.blind_fields.extend(host_fields);
+        for (i, key) in p_bad.iter().enumerate() {
+            let line = p_lines.get(i).copied().unwrap_or(0);
+            self.param_bad_at.entry(key.clone()).or_insert_with(|| (file.to_string(), line));
+        }
         self.param_bad.extend(p_bad);
         self.procs_bad.extend(p_procs);
         self.prefix_bad.extend(p_prefix);
-        self.note_elem_bad(elem_bad);
-        for (target, alts, op, line, keyed) in stores {
+        for (loc, why, line) in elem_bad {
+            self.note_elem_bad([(loc, why)], Some((file, line)));
+        }
+        for (target, alts, op, line, keyed, fresh, on_nonnull) in stores {
             match target {
                 StoreTarget::Field(fi) => {
                     if file == BYNAME_SETTERS || file == TRACKED_SETTERS {
@@ -2171,10 +2337,22 @@ impl<'s> Census<'s> {
                         if v != Verdict::Proven {
                             self.fields[fi].boundary_ok = false;
                         }
+                        if file == BYNAME_SETTERS && alts.iter().any(|s| matches!(s, St::Null | St::Unk(_))) {
+                            // The by-name writer stores null into this field: its branch takes null (or an unchecked value), unless
+                            // the generator refused it (`gens::var_setters`, `by_name::NameFacts::refuses_null`), and then no store here is.
+                            self.fields[fi].store_null += 1;
+                            if self.fields[fi].nullable_at.is_none() {
+                                self.fields[fi].nullable_at = Some(format!("{file}:{line} (the by-name writer takes null)"));
+                            }
+                        }
                         let target = format!("{}.{}", self.fields[fi].owner, self.fields[fi].name);
                         self.record(file, line, if file == BYNAME_SETTERS { "by-name setter" } else { "tracked setter body" }, target, "=", v);
+                    } else if on_nonnull && is_list_op(op) && matches!(self.fields[fi].decl, Decl::List(_) | Decl::Alist | Decl::Untyped(Some(InitKind::List))) {
+                        // A compound list op on a list the statement before made non-null (`if (!L) L = list()`, `if (L) L -= x`): the
+                        // same list, so the same kind.
+                        self.field_store_judged(fi, &alts, &op, file, line, "proc", Verdict::Proven, true);
                     } else {
-                        self.field_store(fi, &alts, &op, file, line, "proc");
+                        self.field_store(fi, &alts, &op, file, line, "proc", fresh);
                     }
                 }
                 StoreTarget::FieldIndex(fi) => {
@@ -2196,8 +2374,8 @@ impl<'s> Census<'s> {
         for (stage, v, line, target) in src_judged {
             self.sites.push(Site { file: file.to_string(), line, stage, target, op: "src", verdict: v });
         }
-        for (fi, alts, line) in setter_stores {
-            self.field_store(fi, &alts, &AssignOp::Assign, file, line, "proc (tracked setter)");
+        for (fi, alts, line, fresh) in setter_stores {
+            self.field_store(fi, &alts, &AssignOp::Assign, file, line, "proc (tracked setter)", fresh);
         }
         for (v, line, target) in args_judged {
             if target == "arglist" {
@@ -2209,6 +2387,21 @@ impl<'s> Census<'s> {
             }
             self.sites.push(Site { file: file.to_string(), line, stage: "argument", target, op: "arg", verdict: v });
         }
+        if declared_ret.is_none() {
+            let mut all: Vec<St> = Vec::new();
+            let mut known = !dot_stored;
+            for (alts, _) in &rets {
+                for a in alts {
+                    if matches!(a, St::Unk(_) | St::NewImplied) {
+                        known = false;
+                    }
+                    if !all.contains(a) {
+                        all.push(a.clone());
+                    }
+                }
+            }
+            self.proc_facts.entry((type_path(t), pname.to_string(), ordinal)).or_default().inferred = known.then_some(all);
+        }
         if let Some(r) = declared_ret {
             let d = match &r {
                 St::Obj(p) => Decl::Obj(p.clone()),
@@ -2218,12 +2411,19 @@ impl<'s> Census<'s> {
                 _ => Decl::Untyped(None),
             };
             let mut ok = !dot_stored;
+            let mut why = dot_stored.then(|| (0, "stores into `.`".to_string()));
             for (alts, line) in rets {
                 let v = self.judge(&d, &alts);
                 ok &= v == Verdict::Proven;
+                if v != Verdict::Proven && why.is_none() {
+                    why = Some((line, verdict_label(v)));
+                }
                 self.sites.push(Site { file: file.to_string(), line, stage: "return", target: format!("{}/proc/{}", type_path(t), pname), op: "return", verdict: v });
             }
-            self.proc_facts.entry((type_path(t), pname.to_string(), ordinal)).or_default().ret = Some((d, ok));
+            let facts = self.proc_facts.entry((type_path(t), pname.to_string(), ordinal)).or_default();
+            facts.ret = Some((d, ok));
+            facts.ret_why = why;
+            facts.file = file.to_string();
         }
     }
 }
@@ -2447,8 +2647,21 @@ pub fn field_store_findings(sem: &Sem) -> Vec<StoreFinding> {
     c.proc_stores();
     c.settle_list_ops();
     let mut out = Vec::new();
-    for x in c.sites {
+    let sites = std::mem::take(&mut c.sites);
+    for x in sites {
         if !FIELD_STAGES.contains(&x.stage) || x.file.starts_with("code/engine/_generated/") || x.file.starts_with("code/_generated/") {
+            continue;
+        }
+        if x.verdict == Verdict::ListOpNullable {
+            let cause = x.target.rsplit_once('.').and_then(|(o, n)| c.index.get(&(o.to_string(), n.to_string()))).map(|&fi| c.null_cause(fi));
+            out.push(StoreFinding {
+                why: format!("{}: {}", verdict_label(x.verdict), cause.unwrap_or_else(|| "it may be null".into())),
+                file: x.file,
+                line: x.line,
+                rule: "list_op",
+                stage: x.stage,
+                target: x.target,
+            });
             continue;
         }
         let rule = match x.verdict {
@@ -3189,6 +3402,172 @@ fn exits(b: &Block) -> bool {
     matches!(b.last().map(|s| &s.elem), Some(Statement::Return(_) | Statement::Continue(_) | Statement::Break(_) | Statement::Crash(_) | Statement::Throw(_) | Statement::Goto(_)))
 }
 
+/// The compound ops that keep a list the same list when it is not null: `L += x`, `L -= x`, `L |= x`, `L &= x`, `L ^= x`.
+fn is_list_op(op: AssignOp) -> bool {
+    matches!(op, AssignOp::AddAssign | AssignOp::SubAssign | AssignOp::BitOrAssign | AssignOp::BitAndAssign | AssignOp::BitXorAssign)
+}
+
+/// The built-ins that always return a new list.
+const LIST_BUILTINS: &[&str] = &["view", "oview", "range", "orange", "hearers", "ohearers", "viewers", "oviewers", "splittext", "typesof", "flist", "params2list", "icon_states", "bounds", "obounds", "block"];
+
+/// An expression that reads no proc and runs no code: a name, a literal, a type path, a chain of `.` field reads (DM has no field
+/// accessors), `!`. Evaluating it cannot change any var.
+fn quiet(e: &Expression) -> bool {
+    match e {
+        Expression::Base { term, follow } => {
+            let t = match &term.elem {
+                Term::Ident(_) | Term::Null | Term::Int(_) | Term::Float(_) | Term::String(_) | Term::Prefab(_) | Term::Resource(_) => true,
+                Term::Expr(x) => quiet(x),
+                _ => false,
+            };
+            t && follow.iter().all(|f| matches!(f.elem, Follow::Field(PropertyAccessKind::Dot, _) | Follow::Unary(UnaryOp::Not)))
+        }
+        _ => false,
+    }
+}
+
+/// Whether `e` is always a list made right there, never null: a list literal, `new /list`, `new()` (into a list location), a
+/// `.Copy()` of a receiver `copy_of_list` proves a list, a built-in (`builtin`) that makes a list, `a || <fresh>`, or a ternary of two.
+/// The one definition of a fresh list: the census's stores (`ProcCx::fresh_list`, the receiver typed) and the by-name setter's null
+/// refusal (`by_name::NameFacts::refuses_null`, no receiver proven) both read it.
+pub(crate) fn fresh_list_expr(e: &Expression, builtin: &dyn Fn(&str) -> bool, copy_of_list: &dyn Fn(&Expression) -> bool) -> bool {
+    match e {
+        Expression::TernaryOp { if_, else_, .. } => fresh_list_expr(if_, builtin, copy_of_list) && fresh_list_expr(else_, builtin, copy_of_list),
+        Expression::BinaryOp { op: BinaryOp::Or, rhs, .. } => fresh_list_expr(rhs, builtin, copy_of_list),
+        Expression::Base { term, follow } if follow.is_empty() => match &term.elem {
+            Term::Expr(x) => fresh_list_expr(x, builtin, copy_of_list),
+            Term::List(_) | Term::NewImplicit { .. } => true,
+            Term::NewPrefab { prefab, .. } => prefab_abs(prefab).is_some_and(|p| p == "/list"),
+            Term::Call(n, _) | Term::GlobalCall(n, _) => LIST_BUILTINS.contains(&n.as_str()) && builtin(n.as_str()),
+            _ => false,
+        },
+        Expression::Base { term, follow } => match follow.last().map(|f| &f.elem) {
+            Some(Follow::Call(PropertyAccessKind::Dot, m, _)) if m.as_str() == "Copy" => {
+                copy_of_list(&Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() })
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+impl<'a, 's> ProcCx<'a, 's> {
+    /// [`fresh_list_expr`] with the `.Copy()` receiver typed by this proc's reads.
+    pub(super) fn fresh_list(&self, e: &Expression) -> bool {
+        let root = self.c.sem.objtree.root();
+        fresh_list_expr(e, &|n| root.get_proc(n).is_some_and(|p| p.is_builtin()), &|recv| {
+            let v = self.eval(recv);
+            !v.is_empty() && v.iter().all(|s| matches!(s, St::List(_)))
+        })
+    }
+
+    /// The compound list ops (`is_list_op`) of a body that run on a list known not to be null, so they keep it the same list:
+    ///
+    /// - right after `if (!L) { L = <fresh> }` (the `LAZYADD`/`LAZYOR` shape), when `L` and the added value are `quiet`;
+    /// - first in the arm of `if (L)` (the `LAZYREMOVE` shape), with a `quiet` value;
+    /// - on a declared local whose every store is a fresh list (`fresh_list`), its declaration's included: it is never null.
+    pub(super) fn nonnull_list_ops(&self, code: &'a Block) -> HashSet<*const Expression> {
+        let mut out = HashSet::new();
+        let mut never_null: HashMap<&'a str, bool> = HashMap::new();
+        let mut ops: Vec<(&'a str, *const Expression)> = Vec::new();
+        self.nonnull_scan(code, &mut out, &mut never_null, &mut ops);
+        for (n, p) in ops {
+            if never_null.get(n).copied().unwrap_or(false) && self.locals.get(n).is_some_and(|l| !l.param && !l.redeclared && matches!(l.declared, Some(Decl::List(_) | Decl::Alist))) {
+                out.insert(p);
+            }
+        }
+        out
+    }
+
+    fn nonnull_scan(&self, b: &'a Block, out: &mut HashSet<*const Expression>, never_null: &mut HashMap<&'a str, bool>, ops: &mut Vec<(&'a str, *const Expression)>) {
+        let list_op_on = |st: &'a Statement, target: &Expression| -> Option<*const Expression> {
+            let Statement::Expr(x @ Expression::AssignOp { op, lhs, rhs }) = st else { return None };
+            (is_list_op(*op) && **lhs == *target && quiet(rhs)).then_some(x as *const Expression)
+        };
+        for (i, st) in b.iter().enumerate() {
+            match &st.elem {
+                Statement::If { arms, else_arm } if arms.len() == 1 => {
+                    let (cond, body) = &arms[0];
+                    // `if (!L) { L = <fresh> }` then `L op= v`.
+                    if let Expression::Base { term, follow } = &cond.elem {
+                        if else_arm.is_none() && matches!(follow.last().map(|f| &f.elem), Some(Follow::Unary(UnaryOp::Not))) {
+                            let target = Expression::Base { term: term.clone(), follow: follow[..follow.len() - 1].to_vec().into_boxed_slice() };
+                            let made = matches!(&body[..], [only] if matches!(&only.elem, Statement::Expr(Expression::AssignOp { op: AssignOp::Assign, lhs, rhs }) if **lhs == target && self.fresh_list(rhs)));
+                            if made && quiet(&target) {
+                                if let Some(p) = b.get(i + 1).and_then(|next| list_op_on(&next.elem, &target)) {
+                                    out.insert(p);
+                                }
+                            }
+                        }
+                    }
+                    // `if (L) { L op= v; ... }`.
+                    if quiet(&cond.elem) && !matches!(&cond.elem, Expression::Base { follow, .. } if matches!(follow.last().map(|f| &f.elem), Some(Follow::Unary(_)))) {
+                        if let Some(p) = body.first().and_then(|first| list_op_on(&first.elem, &cond.elem)) {
+                            out.insert(p);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            // Declared locals that are never null.
+            let mut note = |n: &'a str, ok: bool| {
+                let e = never_null.entry(n).or_insert(true);
+                *e &= ok;
+            };
+            match &st.elem {
+                Statement::Var(v) => note(v.name.as_str(), v.value.as_ref().is_some_and(|x| self.fresh_list(x))),
+                Statement::Vars(vs) => {
+                    for v in vs.iter() {
+                        note(v.name.as_str(), v.value.as_ref().is_some_and(|x| self.fresh_list(x)));
+                    }
+                }
+                Statement::ForList(fl) => note(fl.name.as_str(), false),
+                Statement::ForKeyValue(fk) => {
+                    note(fk.key.as_str(), false);
+                    note(fk.value.as_str(), false);
+                }
+                Statement::ForRange(fr) => note(fr.name.as_str(), false),
+                // `for (var/list/L = x; ...)`: its declaration.
+                Statement::ForLoop { init: Some(init), .. } => {
+                    if let Statement::Var(v) = &**init {
+                        note(v.name.as_str(), v.value.as_ref().is_some_and(|x| self.fresh_list(x)));
+                    }
+                }
+                _ => {}
+            }
+            for top in stmt_all_exprs(&st.elem) {
+                walk_stores(top, &mut |x| match x {
+                    Expression::AssignOp { op, lhs, rhs } => {
+                        if let Some(Term::Ident(n)) = lhs.as_term() {
+                            match op {
+                                AssignOp::Assign | AssignOp::AssignInto | AssignOp::AndAssign => note(n.as_str(), self.fresh_list(rhs)),
+                                AssignOp::OrAssign => {}
+                                o if is_list_op(*o) => ops.push((n.as_str(), x as *const Expression)),
+                                _ => note(n.as_str(), false),
+                            }
+                        }
+                    }
+                    // `&L` hands the local to code that may store anything; `>>` stores into it.
+                    Expression::Base { term, follow } if follow.iter().any(|f| matches!(f.elem, Follow::Unary(UnaryOp::Reference))) => {
+                        if let Term::Ident(n) = &term.elem {
+                            note(n.as_str(), false);
+                        }
+                    }
+                    Expression::BinaryOp { op: BinaryOp::RShift, rhs, .. } => {
+                        if let Some(Term::Ident(n)) = rhs.as_term() {
+                            note(n.as_str(), false);
+                        }
+                    }
+                    _ => {}
+                });
+            }
+            for nb in super::ast::stmt_blocks(&st.elem) {
+                self.nonnull_scan(nb, out, never_null, ops);
+            }
+        }
+    }
+}
+
 /// Every statement of a block (recursively) with the `istype` narrowings in force: inside an `if (istype(x, T))` arm, and after an
 /// `if (!istype(x, T)) return` (or `continue`, `break`, `CRASH`) for the rest of the block. No check is added: the test is already there.
 fn walk_narrowed<'a, 's>(b: &'a Block, cx: &ProcCx<'a, 's>, f: &mut dyn FnMut(&'a Statement, u32)) {
@@ -3226,7 +3605,8 @@ fn walk_narrowed<'a, 's>(b: &'a Block, cx: &ProcCx<'a, 's>, f: &mut dyn FnMut(&'
 }
 
 /// Stores into typed locals made by one statement (not its nested blocks): `var/T/x = v`, `x = v`, `for (var/T/x as anything in L)`.
-fn local_stores_of_stmt<'a, 's>(st: &'a Statement, line: u32, cx: &ProcCx<'a, 's>, out: &mut Vec<(Verdict, u32, String)>) {
+/// `nonnull`: the compound list ops on a list known non-null there (`ProcCx::nonnull_list_ops`).
+fn local_stores_of_stmt<'a, 's>(st: &'a Statement, line: u32, cx: &ProcCx<'a, 's>, nonnull: &HashSet<*const Expression>, out: &mut Vec<(Verdict, u32, String)>) {
     let judge_into = |name: &str, e: &'a Expression, out: &mut Vec<(Verdict, u32, String)>| {
         if let Some(l) = cx.locals.get(name) {
             if l.param {
@@ -3286,6 +3666,7 @@ fn local_stores_of_stmt<'a, 's>(st: &'a Statement, line: u32, cx: &ProcCx<'a, 's
                             if let Some(d) = cx.locals.get(n.as_str()).filter(|l| !l.param).and_then(|l| l.declared.as_ref()) {
                                 let alts = cx.eval(rhs);
                                 let v = match d {
+                                    Decl::List(_) | Decl::Alist if is_list_op(*op) && nonnull.contains(&(x as *const Expression)) => Verdict::Proven,
                                     Decl::Num if alts.iter().all(|s| matches!(s, St::Num)) => Verdict::Proven,
                                     Decl::Text if matches!(op, AssignOp::AddAssign) && alts.iter().all(|s| matches!(s, St::Text)) => Verdict::Proven,
                                     _ => Verdict::Unproven(Reason::OperatorOnUnknown),
