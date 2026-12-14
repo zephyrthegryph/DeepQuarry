@@ -676,15 +676,18 @@
  *
  * Callback for handling incoming tgui messages.
  */
-/datum/tgui/proc/on_message(type, list/payload, list/href_list)
+/datum/tgui/proc/on_message(type, list/payload, list/href_list, list/receipt)
 	// Pass act type messages to tgui_act
 	if(type && copytext(type, 1, 5) == "act/")
 		var/act_type = copytext(type, 5)
 		#ifdef TGUI_DEBUGGING
 		log_tgui(user, "Action: [act_type] [href_list["payload"]], Window: [window().id], Source: [src_object()]")
 		#endif
-		process_status()
-		input_submit(new /datum/input_event/ui_act(user, src, act_type, payload, state()))
+		var/datum/input_event/ui_act/event = new(user, src, act_type, payload, state())
+		if(receipt)
+			receipt["actor"] = REF(user)
+		event.window_receipt = receipt
+		input_submit(event)
 		return FALSE
 	switch(type)
 		if("snapshot/resync")
@@ -785,7 +788,14 @@
 /datum/tgui/proc/on_act_message(act_type, payload, state)
 	if(closing || QDELETED(src) || QDELETED(src_object()) || (window() && window().locked_by() != src))
 		return
-	if(src_object().tgui_act(act_type, payload, src, state))
+	var/datum/input_event/ui_act/event = input_resolving()
+	var/list/receipt
+	if(istype(event) && event.ui == src)
+		receipt = event.window_receipt
+		if(event.actor != user || (receipt && !current_command(receipt)))
+			return
+	process_status()
+	if(src_object().tgui_act(act_type, payload, src, state, receipt))
 		SStgui.update_uis(src_object(), src)
 		if(isatom(src_object()) && !QDELETED(src_object()))
 			var/atom/A = src_object()

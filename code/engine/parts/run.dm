@@ -1553,6 +1553,9 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		result.reason = reason
 		result.rolled = A.rolled
 		result.passed = A.passed && outcome == ACT_COMMITTED
+		if(result.window_receipt)
+			A.window_ui()?.input_window_result(result.window_receipt, outcome)
+			result.window_receipt = null
 	TEST_REC_OUTCOME(A.key, outcome, reason, actor)
 	var/committed = (outcome == ACT_COMMITTED)
 	if(committed && A.rolled && P)

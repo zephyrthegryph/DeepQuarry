@@ -7,8 +7,12 @@ import type { BackendState, TypedAct } from './events/types';
 /** Override command handling within a form without changing its surface or store. */
 export const ActionContext = createContext<typeof sendAct | null>(null);
 
-const nativeListeners = new Set<(type: string, payload: unknown) => void>();
-let nativeSubscribed = false;
+// One dispatcher per browser bridge. A replaced bridge has its own handlers
+// even when the same JS module remains mounted through the transition.
+const nativeListeners = new WeakMap<
+  typeof Byond.subscribe,
+  Set<(type: string, payload: unknown) => void>
+>();
 
 /**
  * Reactive backend state hook. Please use a type to define what the data is
@@ -151,16 +155,21 @@ export function useWindowMessages(
     }
     // Dream Seeker does not unsubscribe callbacks. Keep a single dispatcher
     // per document so re-opening or switching a character drops the old closures.
-    if (!nativeSubscribed) {
-      nativeSubscribed = true;
+    const bridge = Byond.subscribe;
+    let listeners = nativeListeners.get(bridge);
+    if (!listeners) {
+      const channel = new Set<(type: string, payload: unknown) => void>();
       Byond.subscribe((type, payload) => {
-        for (const receive of nativeListeners) receive(type, payload);
+        if (Byond.subscribe !== bridge) return;
+        for (const receive of channel) receive(type, payload);
       });
+      nativeListeners.set(bridge, channel);
+      listeners = channel;
     }
-    nativeListeners.add(listener);
+    listeners.add(listener);
     return () => {
       live = false;
-      nativeListeners.delete(listener);
+      listeners.delete(listener);
     };
   }, [embedded]);
 }

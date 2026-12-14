@@ -3,7 +3,7 @@ import { logger } from '../../logging';
 import { profileTransition } from '../../profiling/transitions';
 import { suspendRenderer } from '../../renderer';
 import { resetReveal, traceAlpha } from '../../reveal';
-import { cancelRecovery } from '../snapshot';
+import { cancelRecovery, releaseCommands } from '../snapshot';
 import {
   configAtom,
   resetStore,
@@ -43,6 +43,7 @@ export function suspend(payload?: { generation?: number } | null): void {
   cancelPendingResume();
   profileTransition('browser-suspend-received');
   suspendRenderer();
+  releaseCommands(store);
   resetStore();
   // Release the reveal claim: a pooled window may be reused for a different
   // interface next open, which might rely on the route-level fallback reveal.
@@ -84,6 +85,7 @@ export function disposeDocument() {
   retireShell(Number.MAX_SAFE_INTEGER);
   store.set(suspendedAtom, Date.now());
   store.set(configAtom, {} as Config);
+  releaseCommands(store);
   resetStore();
 }
 

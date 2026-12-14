@@ -413,6 +413,8 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /// A tgui window action (origin ORIGIN_UI): a player's, through a /datum/tgui, or a driver-built one naming the window's host.
 /datum/input_event/ui_act
 	origin = ORIGIN_UI
+	/// Opaque presentation metadata. Never exposed as button arguments.
+	var/list/window_receipt
 	var/action
 	var/list/payload
 	/// A player's: the window and the state it ran under. Null for a driver-built one.
@@ -446,6 +448,10 @@ CAPABILITIES(/datum/input_event/ui_act)
 
 /// The presentation adapter supplies a window's concrete dispatch protocol.
 /datum/proc/input_window_action(action, list/payload, datum/state)
+	return null
+
+/// A previously waiting window operation has a terminal outcome.
+/datum/proc/input_window_result(list/receipt, outcome)
 	return null
 
 /// A Topic href: the dispatch the client's own hrefs and every datum's Topic() take. Never dropped.

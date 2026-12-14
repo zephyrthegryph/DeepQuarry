@@ -5,8 +5,12 @@ import {
   acceptSnapshot,
   awaitSnapshot,
   cancelRecovery,
+  commandNoticeAtom,
+  commandResult,
   installSnapshotAtom,
+  releaseCommands,
   staleGenerationAtom,
+  trackCommand,
 } from './snapshot';
 import {
   backendStateAtom,
@@ -136,5 +140,64 @@ test('quiet windows recover missing first frames and gaps without replaying comm
   } finally {
     cancelRecovery(owner);
     timeout.mockRestore();
+  }
+});
+
+test('a delayed result belongs to the original view and command only', () => {
+  const owner = createStore();
+  const reads: number[] = [];
+  const refresh = (generation: number) => reads.push(generation);
+  acceptSnapshot(owner, full(1, 1), refresh);
+  trackCommand(owner, 1, 1, refresh);
+  const response = { generation: 1, request: 1, revision: 1 };
+  commandResult(owner, { ...response, state: 'waiting' });
+  commandResult(owner, { ...response, state: 'refused' });
+  expect(owner.get(commandNoticeAtom)).toContain('declined');
+  commandResult(owner, { ...response, state: 'committed', revision: 3 });
+  expect(reads).toEqual([]);
+  acceptSnapshot(owner, full(2, 1), refresh);
+  expect(owner.get(commandNoticeAtom)).toBeNull();
+  trackCommand(owner, 2, 1, refresh);
+  commandResult(owner, { ...response, state: 'refused' });
+  expect(owner.get(commandNoticeAtom)).toBeNull();
+  commandResult(owner, {
+    ...response,
+    generation: 2,
+    revision: 2,
+    state: 'committed',
+  });
+  expect(reads).toEqual([2]);
+  acceptSnapshot(owner, full(2, 3), refresh);
+  releaseCommands(owner);
+});
+
+test('a missing result requests a snapshot once and never retries input', () => {
+  const owner = createStore();
+  const reads: number[] = [];
+  const refresh = (generation: number) => reads.push(generation);
+  const scheduled: (() => void)[] = [];
+  const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((
+    callback: () => void,
+  ) => {
+    scheduled.push(callback);
+    return 0;
+  }) as typeof setTimeout);
+  const clock = spyOn(Date, 'now').mockReturnValue(0);
+  try {
+    acceptSnapshot(owner, full(1, 1), refresh);
+    trackCommand(owner, 1, 1, refresh);
+    trackCommand(owner, 1, 2, refresh);
+    expect(scheduled).toHaveLength(1);
+    clock.mockReturnValue(3200);
+    scheduled.shift()!();
+    expect(reads).toEqual([1]);
+    expect(owner.get(commandNoticeAtom)).toContain('No confirmation');
+    acceptSnapshot(owner, full(1, 2), refresh);
+    releaseCommands(owner);
+    for (const callback of scheduled) callback();
+    expect(reads).toEqual([1]);
+  } finally {
+    clock.mockRestore();
+    timer.mockRestore();
   }
 });

@@ -137,6 +137,8 @@
 /// same record carries the outcome once test_answer(), test_phase(KERNEL_PHASE_D), test_time() or wait_ticks() advance it.
 /// It holds no reference to an entity, so a caller may keep it freely.
 /datum/op_result
+	/// Only for a window command waiting on a question or timer. Scalars only.
+	var/list/window_receipt
 	/// The op key chain.
 	var/key
 	/// ACT_COMMITTED, ACT_REFUSED or ACT_REPLACED; null while the op still waits.

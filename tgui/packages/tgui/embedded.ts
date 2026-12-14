@@ -12,7 +12,9 @@ import { installChunkPublicPath } from './chunkPublicPath';
 import {
   acceptSnapshot,
   cancelRecovery,
+  commandResult,
   installSnapshotAtom,
+  releaseCommands,
   type Snapshot,
 } from './events/snapshot';
 import { configAtom, resetStore, suspendedAtom } from './events/store';
@@ -62,6 +64,7 @@ export function createEmbeddedBackend(
 export function disposeEmbeddedBackend(backend: EmbeddedBackend) {
   if (active === backend) active = null;
   cancelRecovery(backend.store);
+  releaseCommands(backend.store);
   backend.listeners.clear();
   backend.store.set(suspendedAtom, Date.now());
   resetStore(backend.store);
@@ -75,6 +78,7 @@ export function applyEmbeddedMessage(
   type: string,
   payload: unknown,
 ): void {
+  if (type === 'command/result') commandResult(backend.store, payload);
   if (type === 'update' && payload && typeof payload === 'object') {
     const snapshot = payload as Snapshot;
     const { store } = backend;

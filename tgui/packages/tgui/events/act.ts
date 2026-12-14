@@ -1,6 +1,7 @@
 import { logger } from '../logging';
 import { profileAction } from '../profiling/hooks';
 import { sendByondMessage } from './sendMessage';
+import { trackCommand } from './snapshot';
 import { configAtom, store, suspendedAtom, suspendingAtom } from './store';
 
 // Per browser document. The transport also carries the acquisition number so
@@ -30,8 +31,9 @@ export function sendAct(
       return;
     payload = {
       ...payload,
-      __window_generation: shell.generation,
-      __window_request: ++sequence,
+      ...trackCommand(store, shell.generation, ++sequence, (generation) =>
+        Byond.sendMessage('snapshot/resync', { generation }),
+      ),
     };
   }
   const stringifiedPayload = JSON.stringify(payload);

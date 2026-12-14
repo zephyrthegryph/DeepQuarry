@@ -112,6 +112,7 @@ export function acceptSnapshot(
   if (pending && generation < pending.generation) return false;
   if (pending && generation > pending.generation) cancelRecovery(store);
   const same = current?.generation === generation;
+  if (!same) releaseCommands(store);
   if (same && revision <= current.revision) return false;
   // Slim pushes contain no interface identity. A gap may have skipped a
   // catalog or permission update. Retain the last complete view until resync.
@@ -160,3 +161,130 @@ export const installSnapshotAtom = atom(
       set(sharedAtom, { ...(changed ? {} : get(sharedAtom)), ...next });
   },
 );
+
+// Keep only numbers, never a copy of the gameplay payload. A timeout
+// requests a read-only view, even if the command may already have run.
+type Commands = {
+  generation: number;
+  deadlines: Map<number, number>;
+  refresh: (generation: number) => void;
+  timer?: ReturnType<typeof setTimeout>;
+  noticeTimer?: ReturnType<typeof setTimeout>;
+};
+const commands = new WeakMap<Store, Commands>();
+export const commandNoticeAtom = atom<string | null>(null);
+
+export function releaseCommands(store: Store) {
+  const batch = commands.get(store);
+  if (!batch) return;
+  commands.delete(store);
+  clearTimeout(batch.timer);
+  clearTimeout(batch.noticeTimer);
+  store.set(commandNoticeAtom, null);
+}
+
+function notice(store: Store, batch: Commands, text: string) {
+  store.set(commandNoticeAtom, text);
+  clearTimeout(batch.noticeTimer);
+  batch.noticeTimer = setTimeout(() => {
+    if (commands.get(store) === batch) store.set(commandNoticeAtom, null);
+  }, 4000);
+}
+
+function recoverView(store: Store, batch: Commands) {
+  const cursor = store.get(cursorAtom);
+  if (!cursor || cursor.generation !== batch.generation || cursor.waiting)
+    return;
+  store.set(cursorAtom, { ...cursor, waiting: true });
+  awaitSnapshot(store, batch.generation, batch.refresh);
+  batch.refresh(batch.generation);
+}
+
+function scheduleCheck(store: Store, batch: Commands) {
+  if (batch.timer !== undefined) return;
+  let next = Infinity;
+  for (const deadline of batch.deadlines.values())
+    next = Math.min(next, deadline);
+  if (!Number.isFinite(next)) return;
+  batch.timer = setTimeout(
+    () => {
+      if (commands.get(store) !== batch) return;
+      batch.timer = undefined;
+      const now = Date.now();
+      let lost = false;
+      for (const [request, deadline] of batch.deadlines) {
+        if (deadline <= now) {
+          batch.deadlines.delete(request);
+          lost = true;
+        }
+      }
+      if (lost) {
+        notice(
+          store,
+          batch,
+          'No confirmation received. Check the latest values before retrying.',
+        );
+        recoverView(store, batch);
+      }
+      scheduleCheck(store, batch);
+    },
+    Math.max(0, next - Date.now()),
+  );
+}
+
+export function trackCommand(
+  store: Store,
+  generation: number,
+  request: number,
+  refresh: (generation: number) => void,
+) {
+  let batch = commands.get(store);
+  if (batch?.generation !== generation) {
+    releaseCommands(store);
+    batch = { generation, refresh, deadlines: new Map() };
+    commands.set(store, batch);
+  }
+  // Bound memory even for sustained held controls during a disconnect.
+  if (batch.deadlines.size >= 64) {
+    const oldest = batch.deadlines.keys().next().value;
+    if (oldest !== undefined) batch.deadlines.delete(oldest);
+  }
+  batch.deadlines.set(request, Date.now() + 3000);
+  scheduleCheck(store, batch);
+  return { __window_generation: generation, __window_request: request };
+}
+
+export function commandResult(store: Store, payload: unknown) {
+  if (!payload || typeof payload !== 'object') return;
+  const { generation, request, state, revision } = payload as Record<
+    string,
+    unknown
+  >;
+  const batch = commands.get(store);
+  if (
+    !batch ||
+    generation !== batch.generation ||
+    typeof request !== 'number' ||
+    !batch.deadlines.has(request)
+  )
+    return;
+  if (state === 'waiting') {
+    // The server received this action and is awaiting e.g. a prompt.
+    batch.deadlines.set(request, Infinity);
+  } else if (
+    state === 'committed' ||
+    state === 'cancelled' ||
+    state === 'refused'
+  ) {
+    batch.deadlines.delete(request);
+    if (state === 'refused')
+      notice(store, batch, 'Action declined by the server.');
+  } else return;
+  // The result includes the latest revision already published by the
+  // server. This also finds a lost final patch in an otherwise quiet view.
+  if (
+    typeof revision === 'number' &&
+    revision > (store.get(cursorAtom)?.revision ?? 0)
+  )
+    recoverView(store, batch);
+}

@@ -10,6 +10,8 @@ import { openShell, reserveShell } from './handlers/navigation';
 import { ping } from './handlers/ping';
 import { suspend } from './handlers/suspense';
 import { update } from './handlers/update';
+import { commandResult } from './snapshot';
+import { store } from './store';
 
 /**
  * A string/handler map.
@@ -22,6 +24,7 @@ const listeners = {
   // Connection-local lobby operations
   'session/standby': reserveShell,
   'session/open': openShell,
+  'command/result': (payload: unknown) => commandResult(store, payload),
   // Standard window events
   ping,
   suspend,

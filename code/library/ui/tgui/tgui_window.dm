@@ -692,12 +692,16 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 		return
 	// Each hosted view gets the same acquisition-scoped replay guard.
 	// Dedicated standalone controls already have distinct document ids.
-	if((native_shell || istype(src, /datum/tgui_window/column_part)) && type && copytext(type, 1, 5) == "act/" && (!locked || !accept_command(payload)))
-		log_tgui_lifecycle(client(), "Ignored stale or duplicate action in [id] generation [generation].", window = src)
-		return
+	var/list/receipt
+	if((native_shell || istype(src, /datum/tgui_window/column_part)) && type && copytext(type, 1, 5) == "act/")
+		var/request = islist(payload) ? payload["__window_request"] : null
+		if(!locked || !accept_command(payload))
+			log_tgui_lifecycle(client(), "Ignored stale or duplicate action in [id] generation [generation].", window = src)
+			return
+		receipt = list("generation" = generation, "request" = request, "document" = document_id)
 	// Pass message to UI that requested the lock
 	if(locked && locked_by())
-		var/prevent_default = locked_by().on_message(type, payload, href_list)
+		var/prevent_default = locked_by().on_message(type, payload, href_list, receipt)
 		if(prevent_default)
 			return
 	// Pass message to the subscriber

@@ -83,30 +83,48 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
  *
  * return bool If the UI should be updated or not.
  */
-/datum/proc/tgui_act(action, list/params, datum/tgui/ui, datum/tgui_state/state)
+/datum/proc/tgui_act(action, list/params, datum/tgui/ui, datum/tgui_state/state, list/receipt)
 	SHOULD_CALL_PARENT(TRUE)
 	PUBLISH(src, ui_act, usr_ = ui.user, action = action)
 	// If UI is not interactive or usr calling Topic is not the UI user, bail.
 	if(!ui || ui.status != STATUS_INTERACTIVE)
 		if(ui && isobserver(ui.user))
 			log_world("UI: [ui.user] (observer) pressed [action] in [src.type]'s window: refused, an observer's window is read-only")
+		if(receipt)
+			ui?.input_window_result(receipt, ACT_REFUSED)
 		return TRUE
 	// A window button is an op with a ui_act() binding: it runs first (code/engine/present/outputs.dm, present_ui_act()).
 	var/datum/op_result/button = present_ui_act(src, ui.user, action, params, ui)
 	if(button)
+		if(receipt)
+			if(isnull(button.outcome))
+				button.window_receipt = receipt
+			ui.input_window_result(receipt, button.outcome)
 		return TRUE
 	// The modal actions every window has (ComplexModal): the answer to, or the close of, the window's current modal (code/library/ui/tgui/modal.dm).
 	if(action == OP_UI_MODAL_ANSWER)
-		return tgui_modal_window_answer(src, ui.user, params?["id"], params?["answer"])
+		. = tgui_modal_window_answer(src, ui.user, params?["id"], params?["answer"])
+		if(receipt)
+			ui.input_window_result(receipt, . ? ACT_COMMITTED : ACT_REFUSED)
+		return
 	if(action == OP_UI_MODAL_CLOSE)
-		return tgui_modal_window_close(src, ui.user, params?["id"])
+		. = tgui_modal_window_close(src, ui.user, params?["id"])
+		if(receipt)
+			ui.input_window_result(receipt, . ? ACT_COMMITTED : ACT_REFUSED)
+		return
 	// The one action every window has: the layout toggle (tgui LayoutToggle) writes the viewer's layout preference
 	// (write_preference() validates the value).
 	if(action == "change_ui_state")
 		var/new_state = params?["new_state"]
 		if(istext(new_state) && length(new_state) <= 64)
-			ui.user?.client?.prefs.write_preference(GLOB.preference_entries[/datum/preference/choiced/tgui_layout], new_state)
+			var/applied = ui.user?.client?.prefs.write_preference(GLOB.preference_entries[/datum/preference/choiced/tgui_layout], new_state)
+			if(receipt)
+				ui.input_window_result(receipt, applied ? ACT_COMMITTED : ACT_REFUSED)
+		else if(receipt)
+			ui.input_window_result(receipt, ACT_REFUSED)
 		return FALSE
+	if(receipt)
+		ui.input_window_result(receipt, ACT_REFUSED)
 	// No op or forward answers `action`: a client sent a name the window does not declare (the ui_actions lint checks
 	// literal act() names; this catches computed ones and stale clients). Logged, never silent.
 	log_world("UI: [ui.user] pressed '[action]' in [src.type]'s window: no ui_act() op or forward answers it")

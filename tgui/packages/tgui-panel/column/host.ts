@@ -16,7 +16,7 @@ import {
   type EmbeddedBackend,
 } from 'tgui/embedded';
 import { reportBreadcrumb } from 'tgui/errors';
-import { awaitSnapshot } from 'tgui/events/snapshot';
+import { awaitSnapshot, trackCommand } from 'tgui/events/snapshot';
 import { configAtom } from 'tgui/events/store';
 import { prepareRequestedInterface } from 'tgui/interfacePreparation';
 import { getStaticWindowGeometry } from 'tgui/windowGeometry';
@@ -210,8 +210,9 @@ export class ColumnHost {
             return;
           message = {
             ...message,
-            __window_generation: generation,
-            __window_request: ++sequence,
+            ...trackCommand(backend.store, generation, ++sequence, (current) =>
+              backend.send('snapshot/resync', { generation: current }),
+            ),
           };
         }
         Byond.sendMessage('col/msg', {

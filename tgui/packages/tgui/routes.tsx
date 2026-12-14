@@ -19,7 +19,7 @@ import {
   EmbeddedContext,
   setActiveEmbedded,
 } from './embedded';
-import { staleGenerationAtom } from './events/snapshot';
+import { commandNoticeAtom, staleGenerationAtom } from './events/snapshot';
 import { backendStateAtom, configAtom, store } from './events/store';
 import { registerInterfacePreparer } from './interfacePreparation';
 import {
@@ -400,7 +400,8 @@ function InterfaceBoundary(props: { name: string; children: ReactNode }) {
 /** Surface stale data without unmounting a draft, moving focus or changing layout. */
 function RefreshNotice() {
   const generation = useAtomValue(staleGenerationAtom);
-  if (!generation) return null;
+  const notice = useAtomValue(commandNoticeAtom);
+  if (!generation && !notice) return null;
   return (
     <div
       role="status"
@@ -414,8 +415,8 @@ function RefreshNotice() {
         zIndex: 10,
       }}
     >
-      Showing the last update. Waiting for fresh data.{' '}
-      <SnapshotRetry generation={generation} />
+      {notice || 'Showing the last update. Waiting for fresh data.'}{' '}
+      {generation && <SnapshotRetry generation={generation} />}
     </div>
   );
 }
