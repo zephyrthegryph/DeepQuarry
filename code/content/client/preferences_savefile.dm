@@ -138,9 +138,7 @@
 			write_preference(preference, preference.pref_serialize(LAZYACCESS(value_cache, preference_type)))
 
 	save_early_prefs()
-	savefile.save()
-
-	return TRUE
+	return savefile.save()
 
 /datum/preferences/proc/reset_slot()
 	var/bacpath = "[path].resetbac"

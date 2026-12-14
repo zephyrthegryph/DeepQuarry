@@ -645,6 +645,36 @@ const CharacterEditor = ({
                     <Button icon="copy" onClick={() => act('copy')}>
                       Copy
                     </Button>
+                    {data.persistence === 'memory' ? (
+                      <Box color="label">Session only</Box>
+                    ) : data.persistence === 'unreadable' ? (
+                      <Box color="bad">
+                        Save unreadable. Writes blocked to protect your
+                        characters.
+                      </Box>
+                    ) : (
+                      data.persistence && (
+                        <>
+                          <Button
+                            icon="floppy-disk"
+                            disabled={pending > 0 || !owner}
+                            onClick={() => act('save', { owner })}
+                          >
+                            {data.persistence === 'failed'
+                              ? 'Retry save'
+                              : 'Save'}
+                          </Button>
+                          {data.persistence === 'failed' ? (
+                            <Box color="bad">
+                              Save failed. Changes are in memory only.
+                            </Box>
+                          ) : (
+                            data.saved_notification &&
+                            !pending && <Box color="good">Saved</Box>
+                          )}
+                        </>
+                      )
+                    )}
                     {pending > 0 && (
                       <>
                         <Box color="label">

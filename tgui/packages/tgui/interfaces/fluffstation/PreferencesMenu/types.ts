@@ -84,6 +84,8 @@ export type CharacterPreviewAssets = {
 };
 
 export type CharacterSetupData = {
+  persistence?: 'memory' | 'unreadable' | 'failed' | 'available';
+  saved_notification?: boolean;
   pref_categories?: PrefCategory[];
   category_index?: string[];
   category_patch?: Record<string, PrefCategory>;

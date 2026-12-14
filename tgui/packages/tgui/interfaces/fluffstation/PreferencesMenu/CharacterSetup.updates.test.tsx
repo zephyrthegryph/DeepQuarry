@@ -319,3 +319,23 @@ describe('embedded character setup', () => {
     expect(sent.at(-1)?.[0]).toBe('close');
   });
 });
+
+it('offers a slot-specific retry only for failed writes and protects unreadable saves', async () => {
+  const base = {
+    ...fixture(),
+    catalog_cache_key: 'slot',
+    saved_notification: true,
+  };
+  store.set(gameDataAtom, { ...base, persistence: 'failed' });
+  render(<Host />);
+  expect(screen.queryByText('Saved')).toBeNull();
+  fireEvent.click(screen.getByText('Retry save'));
+  expect(sent).toContainEqual(['save', { owner: 'slot' }]);
+  await deliver({ ...base, persistence: 'unreadable' });
+  expect(screen.queryByText('Retry save')).toBeNull();
+  expect(screen.getByText(/Writes blocked/)).toBeTruthy();
+  await deliver({ ...base, persistence: 'memory' });
+  expect(screen.queryByText('Save')).toBeNull();
+  await deliver({ ...base, persistence: 'available' });
+  expect(screen.getByText('Saved')).toBeTruthy();
+});

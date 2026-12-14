@@ -44,6 +44,7 @@
 		data["character_preferences"] = compile_character_preferences(user)
 
 	data["saved_notification"] = !COOLDOWN_FINISHED(src, saved_notification)
+	data["persistence"] = !savefile?.path ? "memory" : savefile.load_failed ? "unreadable" : savefile.write_failed ? "failed" : "available"
 
 	// preview assets ship in ui_data so they reach React via the
 	// normal polling channel (send_update — ui_data only) instead of via
@@ -96,9 +97,11 @@
 		open_load_dialog(user)
 	return TRUE
 
-/datum/preferences/proc/ui_act_save(datum/act/op/A)
-	save_character()
-	save_preferences()
+/datum/preferences/proc/ui_act_save(datum/act/op/A, owner)
+	if(!isnull(owner) && owner != "[REF(src)]-[default_slot]")
+		return OP_REFUSED
+	if(!save_character() || !save_preferences())
+		return OP_REFUSED
 	belly_setup_flush("the creator saved")
 	COOLDOWN_START(src, saved_notification, 1 SECONDS)
 	return OP_OK
