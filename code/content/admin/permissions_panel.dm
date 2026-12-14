@@ -329,8 +329,6 @@ CAPABILITIES(/datum/permissions_panel)
 			data["housekeeping_page"] = page_data_housekeeping()
 	return data
 
-/datum/permissions_panel/proc/forward_topic(qs)
-	forward_holder_topic(holder(), qs)
 
 /datum/permissions_panel/proc/ui_gate(datum/act/op/A)
 	if(!holder())
@@ -340,25 +338,25 @@ CAPABILITIES(/datum/permissions_panel)
 /datum/permissions_panel/proc/ui_act_nav_permissions(datum/act/op/A)
 	if(!ui_gate(A))
 		return FALSE
-	forward_topic("editrightsbrowser=1")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowser" = "1"))
 	return TRUE
 
 /datum/permissions_panel/proc/ui_act_nav_ranks(datum/act/op/A)
 	if(!ui_gate(A))
 		return FALSE
-	forward_topic("editrightsbrowserranks=1")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserranks" = "1"))
 	return TRUE
 
 /datum/permissions_panel/proc/ui_act_nav_logging(datum/act/op/A)
 	if(!ui_gate(A))
 		return FALSE
-	forward_topic("editrightsbrowserlogging=1;editrightslogpage=0")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserlogging" = "1", "editrightslogpage" = "0"))
 	return TRUE
 
 /datum/permissions_panel/proc/ui_act_nav_housekeeping(datum/act/op/A)
 	if(!ui_gate(A))
 		return FALSE
-	forward_topic("editrightsbrowserhousekeep=1")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserhousekeep" = "1"))
 	return TRUE
 
 // Permissions page row actions.
@@ -366,70 +364,70 @@ CAPABILITIES(/datum/permissions_panel)
 /datum/permissions_panel/proc/ui_act_admin_add(datum/act/op/A)
 	if(!ui_gate(A))
 		return FALSE
-	forward_topic("editrights=add")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "add"))
 	return TRUE
 
 /datum/permissions_panel/proc/ui_act_admin_remove(datum/act/op/A, key_arg)
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
-	forward_topic("editrights=remove;key=[key]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "remove", "key" = "[key]"))
 	return TRUE
 
 /datum/permissions_panel/proc/ui_act_admin_rank(datum/act/op/A, key_arg)
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
-	forward_topic("editrights=rank;key=[key]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "rank", "key" = "[key]"))
 	return TRUE
 
 /datum/permissions_panel/proc/ui_act_admin_permissions(datum/act/op/A, key_arg)
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
-	forward_topic("editrights=permissions;key=[key]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "permissions", "key" = "[key]"))
 	return TRUE
 
 /datum/permissions_panel/proc/ui_act_admin_activate(datum/act/op/A, key_arg)
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
-	forward_topic("editrights=activate;key=[key]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "activate", "key" = "[key]"))
 	return TRUE
 
 /datum/permissions_panel/proc/ui_act_admin_deactivate(datum/act/op/A, key_arg)
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
-	forward_topic("editrights=deactivate;key=[key]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "deactivate", "key" = "[key]"))
 	return TRUE
 
 /datum/permissions_panel/proc/ui_act_admin_sync(datum/act/op/A, key_arg)
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
-	forward_topic("editrights=sync;key=[key]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "sync", "key" = "[key]"))
 	return TRUE
 // Ranks page actions.
 
 /datum/permissions_panel/proc/ui_act_ranks_create(datum/act/op/A)
 	if(!ui_gate(A))
 		return FALSE
-	forward_topic("editrightsbrowserranks=1;editrightsaddrank=1")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserranks" = "1", "editrightsaddrank" = "1"))
 	return TRUE
 
 /datum/permissions_panel/proc/ui_act_ranks_edit(datum/act/op/A, name_arg)
 	if(!ui_gate(A))
 		return FALSE
 	var/name = "[name_arg]"
-	forward_topic("editrightsbrowserranks=1;editrightseditrank=[name]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserranks" = "1", "editrightseditrank" = "[name]"))
 	return TRUE
 
 /datum/permissions_panel/proc/ui_act_ranks_delete(datum/act/op/A, name_arg)
 	if(!ui_gate(A))
 		return FALSE
 	var/name = "[name_arg]"
-	forward_topic("editrightsbrowserranks=1;editrightsremoverank=[name]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserranks" = "1", "editrightsremoverank" = "[name]"))
 	return TRUE
 // Logging page actions.
 
@@ -461,21 +459,21 @@ CAPABILITIES(/datum/permissions_panel)
 	if(!ui_gate(A))
 		return FALSE
 	var/admin = "[admin_arg]"
-	forward_topic("editrightsbrowserhousekeep=1;editrightschange=[admin]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserhousekeep" = "1", "editrightschange" = "[admin]"))
 	return TRUE
 
 /datum/permissions_panel/proc/ui_act_housekeep_remove_admin(datum/act/op/A, admin_arg)
 	if(!ui_gate(A))
 		return FALSE
 	var/admin = "[admin_arg]"
-	forward_topic("editrightsbrowserhousekeep=1;editrightsremove=[admin]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserhousekeep" = "1", "editrightsremove" = "[admin]"))
 	return TRUE
 
 /datum/permissions_panel/proc/ui_act_housekeep_remove_rank(datum/act/op/A, name_arg)
 	if(!ui_gate(A))
 		return FALSE
 	var/name = "[name_arg]"
-	forward_topic("editrightsbrowserhousekeep=1;editrightsremoverank=[name]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserhousekeep" = "1", "editrightsremoverank" = "[name]"))
 	return TRUE
 
 

@@ -29,17 +29,3 @@
 			return
 	if(host)
 		host.Topic(href_str, href_list)
-
-// Forward a queryString-style href to /datum/admins/Topic with _src_=holder set,
-// mirroring how the legacy admin browse() panels routed their links. Used by
-// structured admin panels (PermissionsPanel, EditPlayer, AdminNewscaster, …)
-// when an action's only job is to dispatch into the existing admin Topic.
-/proc/forward_holder_topic(datum/admins/holder, qs, list/extra_params = null)
-	if(!holder)
-		return
-	var/list/href_list = params2list(qs)
-	href_list["_src_"] = "holder"
-	if(extra_params)
-		for(var/k in extra_params)
-			href_list[k] = extra_params[k]
-	holder.Topic(qs, href_list)
