@@ -536,6 +536,8 @@
 			if(isobserver(mob) && mobloc && world.params[MERCHANT_GRID_PARAMETER] == "1")
 				var/flight = load_ext("rustydream", "flight")
 				T = call_ext(flight)("ghost_step", mobloc, direct)
+				if(T)
+					direct = call_ext(flight)("frame_dir", mobloc, T, direct)
 			else
 				T = get_step(mob, direct)
 			if(!T)

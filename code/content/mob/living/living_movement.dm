@@ -397,8 +397,11 @@ default behaviour is:
 		Move(T, stepdir, delay)
 		if(stride_dir && !QDELETED(src) && (loc != T || (!isspace(T) && lastarea?.get_gravity())))
 			call_ext(flight)("drift_stop", src)
-		if(drifting && !QDELETED(src) && dir != facing && (loc == locthen || loc == T) && canface() && !buckled_to())
-			set_dir(facing)
+		if(drifting && !QDELETED(src) && (loc == locthen || loc == T) && canface() && !buckled_to())
+			if(loc == T && stride_dir && isturf(locthen))
+				facing = call_ext(flight)("frame_dir", locthen, T, facing)
+			if(dir != facing)
+				set_dir(facing)
 
 /// The step's sound, played by the footstep capability (code/content/behaviours/footstep.dm) when the mob has it, type-declared or granted: a direct call, no moved notice per step.
 /mob/living/proc/handle_footstep(turf/T)
