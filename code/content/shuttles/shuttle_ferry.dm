@@ -86,13 +86,16 @@
 /// Rust reports the first swept contact after committing the whole physics step.
 /// Treat gentle berthing as harmless. Only the two contacting surfaces take
 /// damage, through the same material, armour and destruction hooks as other hits.
-/datum/shuttle/autodock/ferry/proc/flight_impact(atom/hull, atom/obstacle, closing_speed as num)
+/datum/shuttle/autodock/ferry/proc/flight_impact(atom/hull, atom/obstacle, closing_speed as num, crush_energy = 0)
 	if(closing_speed <= 2 || QDELETED(hull) || hull == obstacle)
 		return
-	var/amount = min(300, round(1.5 * (closing_speed * closing_speed - 4)))
+	// The solver reports normal kinetic energy above the berthing threshold.
+	// Split it between the two contact surfaces. Keep a speed-based minimum
+	// for small craft and the direct DM callers that have no mass data.
+	var/amount = min(1200, round(max(2.5 * (closing_speed * closing_speed - 4), 0.5 * crush_energy)))
 	if(amount < 1)
 		return
-	log_world("SHUTTLE_GRID: [name] impact [hull] at [COORD(hull)] with [obstacle] at [COORD(obstacle)], speed [closing_speed], damage [amount]")
+	log_world("SHUTTLE_GRID: [name] impact [hull] at [COORD(hull)] with [obstacle] at [COORD(obstacle)], speed [closing_speed], crush energy [crush_energy], damage [amount]")
 	hull.deal_damage(DAMAGE_BLUNT, amount, MELEE, obstacle, flags = DAMAGE_PACKET_HULL_IMPACT)
 	if(!QDELETED(obstacle))
 		obstacle.deal_damage(DAMAGE_BLUNT, amount, MELEE, QDELETED(hull) ? null : hull, flags = DAMAGE_PACKET_HULL_IMPACT)
