@@ -3,6 +3,7 @@ import { logger } from '../../logging';
 import { profileTransition } from '../../profiling/transitions';
 import { suspendRenderer } from '../../renderer';
 import { resetReveal, traceAlpha } from '../../reveal';
+import { cancelRecovery } from '../snapshot';
 import {
   configAtom,
   resetStore,
@@ -10,6 +11,7 @@ import {
   suspendedAtom,
   suspendingAtom,
 } from '../store';
+import type { Config } from '../types';
 import { retireShell } from './navigation';
 import { cancelPendingResume } from './update';
 
@@ -20,7 +22,23 @@ let cancelRetry: (() => void) | undefined;
 /** Resets all state and refocuses byond window */
 export function suspend(payload?: { generation?: number } | null): void {
   retireShell(payload?.generation);
-  if (payload?.generation !== store.get(configAtom)?.window?.generation) return;
+  if (payload?.generation !== undefined)
+    cancelRecovery(store, payload.generation);
+  const current = store.get(configAtom).window?.generation;
+  if (payload?.generation !== current) {
+    // A refusal or close can beat a dropped first snapshot. Remember the
+    // released generation even if this shell never painted its local frame.
+    if (
+      store.get(suspendedAtom) &&
+      payload?.generation &&
+      payload.generation > (current ?? 0)
+    ) {
+      store.set(configAtom, {
+        window: { generation: payload.generation, native_shell: 1 },
+      } as Config);
+    }
+    return;
+  }
   cancelRetry?.();
   cancelPendingResume();
   profileTransition('browser-suspend-received');
@@ -30,11 +48,18 @@ export function suspend(payload?: { generation?: number } | null): void {
   // interface next open, which might rely on the route-level fallback reveal.
   resetReveal();
 
-  store.set(configAtom, (prev) => ({
-    ...prev,
-    title: '',
-    status: 1,
-  }));
+  store.set(
+    configAtom,
+    (prev) =>
+      ({
+        // Retain only the acquisition tombstone. Client identity, chatlog token,
+        // title and user details belong to the released interface.
+        window: {
+          generation: prev.window?.generation,
+          native_shell: prev.window?.native_shell,
+        },
+      }) as Config,
+  );
   store.set(suspendingAtom, false);
   store.set(suspendedAtom, Date.now());
 
@@ -51,6 +76,17 @@ export function suspend(payload?: { generation?: number } | null): void {
   focusMap();
 }
 
+/** Navigation/disconnect tears down this document without requesting a game close. */
+export function disposeDocument() {
+  cancelRetry?.();
+  cancelPendingResume();
+  cancelRecovery(store);
+  retireShell(Number.MAX_SAFE_INTEGER);
+  store.set(suspendedAtom, Date.now());
+  store.set(configAtom, {} as Config);
+  resetStore();
+}
+
 /// --------- Helpers -------------------------------------------------------///
 
 const TWO_SECONDS = 2000;
@@ -59,6 +95,7 @@ const TWO_SECONDS = 2000;
 export function suspendStart(): void {
   cancelRetry?.();
   const generation = store.get(configAtom)?.window?.generation;
+  cancelRecovery(store, generation);
   store.set(suspendingAtom, true);
 
   logger.log(`suspending (${Byond.windowId})`);

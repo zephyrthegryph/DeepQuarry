@@ -19,9 +19,13 @@ import {
   EmbeddedContext,
   setActiveEmbedded,
 } from './embedded';
+import { staleGenerationAtom } from './events/snapshot';
 import { backendStateAtom, configAtom, store } from './events/store';
 import { registerInterfacePreparer } from './interfacePreparation';
-import { LoadingScreen } from './interfaces/common/LoadingScreen';
+import {
+  LoadingScreen,
+  SnapshotRetry,
+} from './interfaces/common/LoadingScreen';
 import { LateChoices } from './interfaces/LateChoices';
 import { LobbyMenu } from './interfaces/LobbyMenu';
 import { MediaPlayer } from './interfaces/MediaPlayer';
@@ -393,6 +397,29 @@ function InterfaceBoundary(props: { name: string; children: ReactNode }) {
   );
 }
 
+/** Surface stale data without unmounting a draft, moving focus or changing layout. */
+function RefreshNotice() {
+  const generation = useAtomValue(staleGenerationAtom);
+  if (!generation) return null;
+  return (
+    <div
+      role="status"
+      style={{
+        position: 'absolute',
+        bottom: '0.5rem',
+        left: '0.5rem',
+        background: '#282619',
+        color: '#f8dd96',
+        padding: '0.4rem',
+        zIndex: 10,
+      }}
+    >
+      Showing the last update. Waiting for fresh data.{' '}
+      <SnapshotRetry generation={generation} />
+    </div>
+  );
+}
+
 export function RoutedComponent() {
   const { suspended, config, debug } = useAtomValue(backendStateAtom);
 
@@ -452,7 +479,9 @@ export function RoutedComponent() {
         scrollbars={false}
       >
         <Window.Content>
-          <LoadingScreen />
+          <LoadingScreen
+            generation={config.opening ? config.window?.generation : undefined}
+          />
         </Window.Content>
       </Window>
     ) : null;
@@ -464,7 +493,12 @@ export function RoutedComponent() {
     </InterfaceBoundary>
   );
 
-  return content;
+  return (
+    <>
+      {content}
+      <RefreshNotice />
+    </>
+  );
 }
 
 /**
@@ -483,6 +517,7 @@ export function EmbeddedInterface(props: { backend: EmbeddedBackend }) {
           onPointerDownCapture={() => setActiveEmbedded(backend)}
         >
           <EmbeddedRoute />
+          <RefreshNotice />
         </div>
       </EmbeddedContext.Provider>
     </Provider>

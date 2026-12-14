@@ -32,6 +32,8 @@
 	var/fast_autoupdate = FALSE as num
 	/// If the UI has been initialized yet.
 	var/initialized = FALSE as num
+	/// Ready confirms a document, not delivery of the interface assets.
+	var/opening_assets = FALSE as num
 	/// Zombie timer rounds that found a core column window still unanswered (the backoff of its re-open).
 	var/ping_rounds = 0 as num
 	/// The document of the window's page the armed zombie timer is timing (a column window's page changes when the column page reloads).
@@ -137,6 +139,7 @@
 		return FALSE
 	STAMP(src, opened_at, CLOCK_WORLD)
 	tgui_count_open(interface)
+	opening_assets = TRUE
 	window().acquire_lock(src)
 	dock_on_open()
 	if(!window().is_ready() && !preinitialized && !(window().prewarmed && window().status == TGUI_WINDOW_LOADING))
@@ -146,8 +149,10 @@
 			assets = list(
 				SStgui.get_current_asset_generation().shell_assets(),
 				))
-	else
-		window().send_message("ping")
+	// Acknowledging a page and receiving its first snapshot are separate.
+	// Let the client recover that snapshot even when no later change occurs.
+	if(window().native_shell || window().is_ready() || preinitialized)
+		window().send_message("ping", list("generation" = window().generation))
 	// Only hosts whose bundled frame needs no private data or lazy assets opt in.
 	if(early_shell && window().native_shell)
 		var/list/opening = full_config()
@@ -186,6 +191,9 @@
 /datum/tgui/proc/send_open_payload(list/startup_profile, startup_timer)
 	if(closing || QDELETED(src) || !window() || !user?.client || window().locked_by() != src)
 		return
+	opening_assets = FALSE
+	if(!view_hidden)
+		view_stale = FALSE
 	// An asset acknowledgement can arrive after range or ownership changed.
 	process_status()
 	if(status == STATUS_CLOSE)
@@ -371,7 +379,7 @@
 /datum/tgui/proc/send_full_update(custom_data, force)
 	if(closing)
 		return
-	if(!initialized || view_hidden)
+	if(!initialized || opening_assets || view_hidden)
 		view_stale = TRUE
 		return
 	if(!user?.client)
@@ -393,7 +401,7 @@
 /datum/tgui/proc/send_update(custom_data, force)
 	if(closing)
 		return
-	if(!initialized || view_hidden)
+	if(!initialized || opening_assets || view_hidden)
 		view_stale = TRUE
 		return
 	if(!user?.client)
@@ -641,7 +649,7 @@
 			part.reinitialize() // a new document restarts the timer (ping_new_document()); the backoff stays
 			ping_rounds = rounds
 		else if(window())
-			window().send_message("ping")
+			window().send_message("ping", list("generation" = window().generation))
 		arm_ping_timeout()
 		return
 	log_tgui_lifecycle(user, "Error: Zombie window detected, killing it with fire. window_id: [window()?.id] interface: [interface] window status: [window()?.status] opened_at: [opened_at] world.time: [world.time]", context = "tgui/ping_timeout")
@@ -680,7 +688,8 @@
 		return FALSE
 	switch(type)
 		if("snapshot/resync")
-			if(!closing && window()?.locked_by() == src && payload?["generation"] == window().generation)
+			if(!closing && window()?.locked_by() == src && payload?["generation"] == window().generation && COOLDOWN_FINISHED(src, refresh_cooldown))
+				COOLDOWN_START(src, refresh_cooldown, 1 SECOND)
 				process_status()
 				if(status == STATUS_CLOSE)
 					close()

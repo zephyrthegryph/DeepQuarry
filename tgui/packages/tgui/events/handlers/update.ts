@@ -9,7 +9,11 @@ import { profileTransition } from '../../profiling/transitions';
 import type { PayloadFieldSample } from '../../profiling/types';
 import { resumeRenderer } from '../../renderer';
 import { hasRevealed, revealWindow } from '../../reveal';
-import { acceptSnapshot, installSnapshotAtom } from '../snapshot';
+import {
+  acceptSnapshot,
+  awaitSnapshot,
+  installSnapshotAtom,
+} from '../snapshot';
 import { configAtom, store, suspendedAtom, suspendingAtom } from '../store';
 import type { BackendState } from '../types';
 
@@ -126,6 +130,10 @@ export function update(payload: UpdatePayload): void {
   // with the previous interface's/default geometry before this payload lands,
   // which appears as a wrong-sized/positioned cold-open flash.
   store.set(installSnapshotAtom, payload);
+  if (payload.config?.opening && payload.generation)
+    awaitSnapshot(store, payload.generation, (generation) =>
+      Byond.sendMessage('snapshot/resync', { generation }),
+    );
   if (beginningResume) {
     const request = ++resumeRequest;
     const resumeState: PendingResume = {

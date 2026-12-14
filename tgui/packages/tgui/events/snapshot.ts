@@ -24,8 +24,67 @@ const cursorAtom = atom<{
   generation: number;
   revision: number;
   waiting: boolean;
-  requestedAt?: number;
 } | null>(null);
+
+export const staleGenerationAtom = atom((get) => {
+  const cursor = get(cursorAtom);
+  return cursor?.waiting &&
+    cursor.generation === get(configAtom).window?.generation
+    ? cursor.generation
+    : undefined;
+});
+
+// A quiet view cannot rely on the next change to repair a lost first
+// publication or a missed resync. At most one short backoff chain per store.
+// Only read requests are retried. Never replay an act, prompt or save.
+const recovery = new WeakMap<
+  Store,
+  {
+    generation: number;
+    timer?: ReturnType<typeof setTimeout>;
+  }
+>();
+const retryMs = [2000, 4000, 8000, 16000, 30000];
+
+export function cancelRecovery(store: Store, generation?: number) {
+  const job = recovery.get(store);
+  if (!job || (generation !== undefined && job.generation !== generation))
+    return;
+  recovery.delete(store);
+  clearTimeout(job.timer);
+}
+
+export function awaitSnapshot(
+  store: Store,
+  generation: number,
+  refresh: (generation: number) => void,
+) {
+  if (!Number.isSafeInteger(generation) || generation < 1) return;
+  const current = store.get(cursorAtom);
+  if (current && current.generation > generation) return;
+  if (
+    current?.generation === generation &&
+    !current.waiting &&
+    !store.get(configAtom).opening
+  )
+    return;
+  if ((recovery.get(store)?.generation ?? 0) >= generation) return;
+  cancelRecovery(store);
+  const job: { generation: number; timer?: ReturnType<typeof setTimeout> } = {
+    generation,
+  };
+  recovery.set(store, job);
+  const schedule = (attempt: number) => {
+    job.timer = setTimeout(() => {
+      // clearTimeout cannot withdraw callbacks already queued by the browser.
+      if (recovery.get(store) !== job) return;
+      if (attempt + 1 < retryMs.length) schedule(attempt + 1);
+      else recovery.delete(store);
+      refresh(generation);
+    }, retryMs[attempt]);
+  };
+  schedule(0);
+}
 
 export function acceptSnapshot(
   store: Store,
@@ -49,6 +108,9 @@ export function acceptSnapshot(
     config?.window?.generation === generation && !!config.interface?.name;
   if ((config?.window || config?.interface) && !full) return false;
   if (current && generation < current.generation) return false;
+  const pending = recovery.get(store);
+  if (pending && generation < pending.generation) return false;
+  if (pending && generation > pending.generation) cancelRecovery(store);
   const same = current?.generation === generation;
   if (same && revision <= current.revision) return false;
   // Slim pushes contain no interface identity. A gap may have skipped a
@@ -57,20 +119,18 @@ export function acceptSnapshot(
     !full &&
     (!same || current.waiting || revision !== current.revision + 1)
   ) {
-    // Retry on continuing traffic after a lost request. There is no timer
-    // attached to the browser, so closing a window cancels recovery for free.
-    const now = performance.now();
-    if (!same || !current.waiting || now - (current.requestedAt ?? 0) >= 2000) {
+    if (!same || !current.waiting || !recovery.has(store)) {
       store.set(cursorAtom, {
         generation,
         revision,
         waiting: true,
-        requestedAt: now,
       });
+      awaitSnapshot(store, generation, refresh);
       refresh(generation);
     }
     return false;
   }
+  if (full && !config.opening) cancelRecovery(store, generation);
   store.set(cursorAtom, { generation, revision, waiting: false });
   return true;
 }

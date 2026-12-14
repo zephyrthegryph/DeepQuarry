@@ -434,14 +434,25 @@ export function setupDrag(): Promise<Point> {
   // Calculate screen offset caused by the windows taskbar
   const windowPosition = getWindowPosition();
 
+  let active = true;
+  let timer: ReturnType<typeof setTimeout>;
   const offsetQuery = Byond.winget(Byond.windowId, 'pos').then((pos): Point => {
+    // A fresh hidden browser can return an empty position. A stale or
+    // non-finite measurement would break every future reveal in this shell.
+    if (
+      !active ||
+      !Number.isFinite(pos?.x) ||
+      !Number.isFinite(pos?.y) ||
+      !windowPosition.every(Number.isFinite)
+    )
+      return screenOffset;
     screenOffset = [pos.x - windowPosition[0], pos.y - windowPosition[1]];
     screenOffsetKnown = true;
     logger.debug('screen offset', screenOffset);
     return screenOffset;
   });
   const timeout = new Promise<Point>((resolve) => {
-    setTimeout(() => resolve(screenOffset), 500);
+    timer = setTimeout(() => resolve(screenOffset), 50);
   });
   screenOffsetPromise = Promise.race([
     offsetQuery.catch((error): Point => {
@@ -450,6 +461,8 @@ export function setupDrag(): Promise<Point> {
     }),
     timeout,
   ]).then((offset) => {
+    active = false;
+    clearTimeout(timer);
     if (!screenOffsetKnown) {
       // A slow or failed query is not a measurement: the zero offset stands in
       // for now, and the query is asked again on the next use.

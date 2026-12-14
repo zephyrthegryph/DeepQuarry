@@ -37,6 +37,7 @@ import {
   installErrorReporting,
   reportBreadcrumb,
 } from './errors';
+import { disposeDocument } from './events/handlers/suspense';
 import { bus } from './events/listeners';
 import { setupHotKeys } from './hotkeys';
 import { DevelopmentProfiler } from './profiling/DevelopmentProfiler';
@@ -77,6 +78,7 @@ function setupApp() {
   });
   captureExternalLinks();
 
+  window.addEventListener('pagehide', disposeDocument, { once: true });
   Byond.subscribe((type, payload) =>
     guardedDispatch(type, () => bus.dispatch({ type, payload })),
   );

@@ -10,12 +10,16 @@ const { resetReveal } = await import('../reveal');
 const { Window } = await import('./Window');
 
 const saved = {
+  availHeight: Object.getOwnPropertyDescriptor(window.screen, 'availHeight'),
   winset: Byond.winset,
   winget: Byond.winget,
   send: Byond.sendMessage,
 };
 afterEach(() => {
   cleanup();
+  if (saved.availHeight)
+    Object.defineProperty(window.screen, 'availHeight', saved.availHeight);
+  else Reflect.deleteProperty(window.screen, 'availHeight');
   Byond.winset = saved.winset;
   Byond.winget = saved.winget;
   Byond.sendMessage = saved.send;
@@ -49,6 +53,12 @@ const config = (float_at: string | null) =>
 async function floatOut(nextUpdateAfterMs: number) {
   // A window never placed before (a stored place would size it).
   key++;
+  // Give the 640px window enough headroom for a top edge at y=707.
+  // Otherwise work-area clipping (covered separately) correctly moves it.
+  Object.defineProperty(window.screen, 'availHeight', {
+    configurable: true,
+    value: 1600,
+  });
   const sets: Record<string, unknown>[] = [];
   const sentTypes: string[] = [];
   Byond.winset = ((_id: string, props: Record<string, unknown>) =>
@@ -57,7 +67,12 @@ async function floatOut(nextUpdateAfterMs: number) {
     p === 'size'
       ? { x: 520, y: 640 }
       : p === 'pos'
-        ? { x: 294, y: 707 }
+        ? sets.some((record) => record.pos === '294,707')
+          ? { x: 294, y: 707 }
+          : {
+              x: window.screenLeft * window.devicePixelRatio,
+              y: window.screenTop * window.devicePixelRatio,
+            }
         : {}) as any;
   Byond.sendMessage = ((type: string) => sentTypes.push(type)) as any;
   store.set(suspendedAtom, false);
@@ -85,7 +100,7 @@ describe('a window floated out of the column', () => {
       const { sets, sentTypes } = await floatOut(wait);
       // Opaque at last, placed under the drop point (centred on its width) and reported shown.
       expect(sets.some((s) => s.alpha === 255)).toBe(true);
-      expect(sets.some((s) => s.pos === '294,707')).toBe(true);
+      expect(sets.map((s) => s.pos)).toContain('294,707');
       expect(sentTypes).toContain('visible');
     });
   }

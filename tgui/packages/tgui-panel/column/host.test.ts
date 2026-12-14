@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { waitFor } from '@testing-library/react';
-import { gameDataAtom } from 'tgui/events/store';
-import { canFloat } from './Column';
+import { activeEmbedded, setActiveEmbedded } from 'tgui/embedded';
+import { configAtom, gameDataAtom } from 'tgui/events/store';
+import './requireContext.testing';
 import { CHAT_PENDING, ColumnHost, dropIndex } from './host';
 import { DOCK_SAVE_MAX, serializeSaved } from './model';
+
+const { canFloat } = await import('./Column');
 
 const byond = (globalThis as any).Byond;
 const original = byond.sendMessage;
@@ -25,6 +28,39 @@ const forWindow = (wid: string) =>
   sent.filter((m) => m.type === 'col/msg' && m.payload.wid === wid);
 
 describe('the column page', () => {
+  it('scopes actions to the published acquisition and clears private data on replacement or disconnect', () => {
+    const host = new ColumnHost();
+    const open = { wid: 'col-1', document: 'first', generation: 7 };
+    host.receive('col/open', open);
+    const first = host.backends.get(open.wid)!;
+    first.send('act/before');
+    expect(
+      forWindow(open.wid).some((msg) => msg.payload.type === 'act/before'),
+    ).toBeFalse();
+    host.receive('col/msg', {
+      ...open,
+      type: 'update',
+      payload: {
+        generation: 7,
+        revision: 1,
+        config: { window: { generation: 7 }, interface: { name: 'Pda' } },
+        data: { private: 1 },
+      },
+    });
+    first.send('act/select', { tab: 'app' });
+    expect(forWindow(open.wid).at(-1)?.payload.payload).toEqual({
+      __window_generation: 7,
+      __window_request: 1,
+      tab: 'app',
+    });
+    setActiveEmbedded(first);
+    host.receive('col/open', { ...open, document: 'second' });
+    expect(activeEmbedded()).toBeNull();
+    expect(Object.keys(first.store.get(configAtom))).toHaveLength(0);
+    expect(first.store.get(gameDataAtom)).toEqual({});
+    host.disconnect();
+    expect(host.backends.size).toBe(0);
+  });
   it('reuses the queued open and suppresses actions and messages from retired documents', () => {
     const host = new ColumnHost();
     const wid = 'col-7';

@@ -45,6 +45,8 @@ type ByondType = {
    * The server's token for this document (set by the page shim; absent in a mock).
    */
   documentId?: string;
+  /** Data-free native lobby reservation injected with this document. */
+  lobbyShell?: { generation: number; layout: string; scale: 0 | 1 };
 
   /**
    * Records a page lifecycle breadcrumb (helpers.js). Reported with `reportBreadcrumb` in tgui/errors.

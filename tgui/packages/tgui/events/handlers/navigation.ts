@@ -2,7 +2,7 @@ import { UI_INTERACTIVE } from '../../constants';
 import { prepareWindowGeometry } from '../../drag';
 import { focusWindow } from '../../focus';
 import { profileTransition } from '../../profiling/transitions';
-import { installSnapshotAtom } from '../snapshot';
+import { awaitSnapshot, installSnapshotAtom } from '../snapshot';
 import { configAtom, store, suspendedAtom, suspendingAtom } from '../store';
 import type { Config } from '../types';
 import { resume } from './update';
@@ -14,6 +14,7 @@ let standby: Standby | undefined;
 // Only offer the next acquisition. The server remains the source of all
 // character data, job decisions, permissions and publication revisions.
 export function reserveShell(offer: Standby) {
+  delete Byond.lobbyShell;
   if (
     !Number.isSafeInteger(offer?.generation) ||
     offer.generation <= (store.get(configAtom).window?.generation ?? 0) ||
@@ -25,6 +26,12 @@ export function reserveShell(offer: Standby) {
 
 // Revocation can arrive before the user ever activated an offer.
 export function retireShell(generation?: number) {
+  if (
+    Byond.lobbyShell &&
+    generation !== undefined &&
+    Byond.lobbyShell.generation <= generation
+  )
+    delete Byond.lobbyShell;
   if (standby && generation !== undefined && standby.generation <= generation)
     standby = undefined;
 }
@@ -37,6 +44,7 @@ export function openShell(route: Route) {
     store.get(suspendingAtom)
   )
     return;
+  if (Byond.lobbyShell) reserveShell(Byond.lobbyShell);
   const name = jobs ? 'LateChoices' : 'PreferencesMenu';
   const previous = store.get(configAtom);
   if (!store.get(suspendedAtom)) {
@@ -74,6 +82,9 @@ export function openShell(route: Route) {
   };
   // A local view never advances the server revision cursor.
   store.set(installSnapshotAtom, { config });
+  awaitSnapshot(store, generation, (generation) =>
+    Byond.sendMessage('snapshot/resync', { generation }),
+  );
   prepareWindowGeometry(config.window.key);
   resume({ config });
   store.set(suspendedAtom, false);

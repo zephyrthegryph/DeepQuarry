@@ -30,11 +30,13 @@ it('opens an offered shell without world data, accepts revision one and retires 
     store.set(sharedAtom, { private: 1 });
     openShell('late_join');
     expect(store.get(suspendedAtom)).toBeTruthy();
-    reserveShell({ generation: 1, layout: 'standard', scale: 1 });
+    // The cold inline offer arrives before the queued server standby.
+    Byond.lobbyShell = { generation: 1, layout: 'standard', scale: 1 };
     openShell('character_setup');
     expect(store.get(suspendedAtom)).toBeTruthy();
     openShell('late_join');
     expect(store.get(suspendedAtom)).toBeFalse();
+    expect(Byond.lobbyShell).toBeUndefined();
     expect(store.get(gameDataAtom)).toEqual({});
     expect(store.get(gameStaticDataAtom)).toEqual({});
     expect(store.get(sharedAtom)).toEqual({});
@@ -59,6 +61,8 @@ it('opens an offered shell without world data, accepts revision one and retires 
     openShell('late_join');
     expect(store.get(gameDataAtom)).toEqual({ jobs: ['Doctor'] });
     suspend({ generation: 1 });
+    expect(store.get(configAtom).client).toBeUndefined();
+    expect(store.get(gameDataAtom)).toEqual({});
     reserveShell({ generation: 1, layout: 'standard', scale: 1 });
     openShell('late_join');
     expect(store.get(suspendedAtom)).toBeTruthy();
@@ -80,6 +84,8 @@ it('opens an offered shell without world data, accepts revision one and retires 
     suspend({ generation: 3 });
     reserveShell({ generation: 4, layout: 'standard', scale: 1 });
     suspend({ generation: 4 });
+    // A delayed or duplicated standby must not bring back a refused frame.
+    reserveShell({ generation: 4, layout: 'standard', scale: 1 });
     openShell('character_setup');
     expect(store.get(suspendedAtom)).toBeTruthy();
     reserveShell({ generation: 5, layout: 'standard', scale: 1 });

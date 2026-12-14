@@ -12,9 +12,11 @@
 import {
   applyEmbeddedMessage,
   createEmbeddedBackend,
+  disposeEmbeddedBackend,
   type EmbeddedBackend,
 } from 'tgui/embedded';
 import { reportBreadcrumb } from 'tgui/errors';
+import { awaitSnapshot } from 'tgui/events/snapshot';
 import { configAtom } from 'tgui/events/store';
 import { prepareRequestedInterface } from 'tgui/interfacePreparation';
 import { getStaticWindowGeometry } from 'tgui/windowGeometry';
@@ -192,6 +194,9 @@ export class ColumnHost {
       this.backends.get(wid)?.send('ready');
       return;
     }
+    this.release(wid);
+    const generation = payload.generation;
+    let sequence = 0;
     if (token) this.documents.set(wid, token);
     else this.documents.delete(wid);
     this.viewHidden.delete(wid);
@@ -200,6 +205,15 @@ export class ColumnHost {
       wid,
       (type, message = {}) => {
         if (this.backends.get(wid) !== backend) return;
+        if (type.startsWith('act/') && generation) {
+          if (backend.store.get(configAtom).window?.generation !== generation)
+            return;
+          message = {
+            ...message,
+            __window_generation: generation,
+            __window_request: ++sequence,
+          };
+        }
         Byond.sendMessage('col/msg', {
           wid,
           ...(token ? { document: token } : {}),
@@ -209,6 +223,10 @@ export class ColumnHost {
       },
     );
     this.backends.set(wid, backend);
+    if (generation)
+      awaitSnapshot(backend.store, generation, (generation) =>
+        backend.send('snapshot/resync', { generation }),
+      );
     const at = typeof payload?.at === 'number' ? payload.at : undefined;
     if (at !== undefined) this.openedAt.set(wid, at);
     const height =
@@ -359,12 +377,25 @@ export class ColumnHost {
       'column-close',
       `${wid} ${this.state.windows[wid]?.iface ?? ''}`.trim(),
     );
-    this.backends.delete(wid);
-    this.documents.delete(wid);
-    this.openedAt.delete(wid);
-    this.openedHeight.delete(wid);
+    this.release(wid);
     this.dispatch({ type: 'close', id: wid });
   }
+
+  private release(wid: string) {
+    const backend = this.backends.get(wid);
+    this.backends.delete(wid);
+    this.documents.delete(wid);
+    this.viewHidden.delete(wid);
+    this.openedAt.delete(wid);
+    this.openedHeight.delete(wid);
+    if (backend) disposeEmbeddedBackend(backend);
+  }
+
+  disconnect = () => {
+    clearTimeout(this.saveTimer);
+    clearTimeout(this.localTimer);
+    for (const wid of this.backends.keys()) this.release(wid);
+  };
 
   /** The window config the server sent a docked interface (its floatable, collapsible and closable words). */
   private windowConfig(wid: string) {
@@ -547,3 +578,4 @@ export class ColumnHost {
 
 export const columnHost = new ColumnHost();
 window.addEventListener('pagehide', columnHost.rememberLayout);
+window.addEventListener('pagehide', columnHost.disconnect);

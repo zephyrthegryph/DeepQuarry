@@ -187,6 +187,12 @@
 	// point, and both the shell's own `ready` and all React-side messages route
 	// through Byond.topic), so the server can reject messages from a stale page.
 	var/document_shim = "<script>\n(function(){var documentId=\"[document_id]\";Byond.documentId=documentId;if(Byond.crumb){Byond.crumb(\"document\",documentId);}var topic=Byond.topic;Byond.topic=function(params){if(params&&params.tgui){params.document_id=documentId;}return topic.call(Byond,params);};})();\n</script>\n"
+	// A cold shell can receive session/open on its very first ready, before
+	// the game thread has processed that event. No player data goes inline.
+	var/list/offer = lobby_shell_offer()
+	if(offer)
+		var/offer_json = replacetextEx(json_encode(offer), "<", "\\u003c")
+		document_shim += "<script>Byond.lobbyShell=[offer_json];</script>\n"
 	var/inline_js = initial_inline_js
 	if (inline_js)
 		inline_js = "<script>\n'use strict';\n[isfile(inline_js) ? file2text(inline_js) : inline_js]\n</script>"
@@ -546,15 +552,20 @@
 
 /// Offer one future shell generation. No character, jobs or permission data
 /// crosses this boundary. The pool reclaims both slots when the actor changes.
-/datum/tgui_window/proc/offer_lobby_shell()
+/datum/tgui_window/proc/lobby_shell_offer() as /list
 	var/mob/owner = client()?.mob
 	if(!isnewplayer(owner) || locked || !pooled || (pool_index != TGUI_LOBBY_PREFERENCES && pool_index != TGUI_LOBBY_JOBS))
 		return
-	send_message("session/standby", list(
+	return list(
 		"generation" = generation + 1,
 		"layout" = owner.read_preference(/datum/preference/choiced/tgui_layout),
 		"scale" = owner.read_preference(/datum/preference/toggle/ui_scale),
-	))
+	)
+
+/datum/tgui_window/proc/offer_lobby_shell()
+	var/list/offer = lobby_shell_offer()
+	if(offer)
+		send_message("session/standby", offer)
 
 /// Retire a pending lobby frame when an action refused to bind an interface.
 /// A delayed close can only target this reservation, never the next acquisition.
@@ -669,11 +680,19 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 				"files" = ranked[1],
 				"priority" = ranked[2], // the first this many are the most opened interfaces' chunks: fetched first, the rest at low priority
 			))
-	if(type == "ready" && prewarmed && !locked)
-		audit_prewarmed_hidden()
-	// A command sent to a reusable native control must name its acquisition.
-	// Dedicated controls and column children have distinct document ids.
-	if(native_shell && type && copytext(type, 1, 5) == "act/" && (!locked || !accept_command(payload)))
+	if(type == "ready" && pooled && !locked)
+		// Page refresh loses browser state. Reissue the current offer only.
+		offer_lobby_shell()
+		if(prewarmed)
+			audit_prewarmed_hidden()
+	if(type == "snapshot/resync" && !locked && pooled && payload?["generation"] == generation + 1 && (pool_index == TGUI_LOBBY_PREFERENCES || pool_index == TGUI_LOBBY_JOBS))
+		// No game view acquired the local frame. Retire it without replaying
+		// the action. A later successful acquisition gets a fresh generation.
+		decline_lobby_shell()
+		return
+	// Each hosted view gets the same acquisition-scoped replay guard.
+	// Dedicated standalone controls already have distinct document ids.
+	if((native_shell || istype(src, /datum/tgui_window/column_part)) && type && copytext(type, 1, 5) == "act/" && (!locked || !accept_command(payload)))
 		log_tgui_lifecycle(client(), "Ignored stale or duplicate action in [id] generation [generation].", window = src)
 		return
 	// Pass message to UI that requested the lock

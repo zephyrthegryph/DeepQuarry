@@ -1,7 +1,13 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { createStore } from 'jotai';
 import { applyEmbeddedMessage, createEmbeddedBackend } from '../embedded';
-import { acceptSnapshot, installSnapshotAtom } from './snapshot';
+import {
+  acceptSnapshot,
+  awaitSnapshot,
+  cancelRecovery,
+  installSnapshotAtom,
+  staleGenerationAtom,
+} from './snapshot';
 import {
   backendStateAtom,
   configAtom,
@@ -55,12 +61,14 @@ test('out of order pushes request one resync without resetting the last visible 
   update({ generation: 3, revision: 5, data: { count: 5 } });
   expect(sent).toEqual([['snapshot/resync', { generation: 3 }]]);
   expect(backend.store.get(gameDataAtom)).toEqual({ count: 2 });
+  expect(backend.store.get(staleGenerationAtom)).toBe(3);
   update(full(3, 6));
   update(full(3, 6));
   update(full(3, 5));
   update(full(2, 99));
   update({ data: { old: 1 } });
   expect(backend.store.get(gameDataAtom)).toEqual({ count: 6 });
+  expect(backend.store.get(staleGenerationAtom)).toBeUndefined();
   expect(observed).toBe(3);
   update(full(4, 1));
   update({ generation: 3, revision: 7, data: { stale: true } });
@@ -80,4 +88,53 @@ test('a slim first publication and a mismatched full configuration cannot claim 
   ).toBeFalse();
   expect(sent).toEqual([2]);
   expect(acceptSnapshot(store, full(2, 4), request)).toBeTrue();
+});
+
+test('quiet windows recover missing first frames and gaps without replaying commands', () => {
+  const owner = createStore();
+  const sent: number[] = [];
+  const request = (generation: number) => sent.push(generation);
+  const scheduled: { callback: () => void; delay: number }[] = [];
+  const timeout = spyOn(globalThis, 'setTimeout').mockImplementation(((
+    callback: () => void,
+    delay: number,
+  ) => {
+    scheduled.push({ callback, delay });
+    return 0;
+  }) as typeof setTimeout);
+  try {
+    awaitSnapshot(owner, 1, request);
+    awaitSnapshot(owner, 1, request);
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0].delay).toBe(2000);
+    scheduled.shift()!.callback();
+    expect(sent).toEqual([1]);
+    expect(acceptSnapshot(owner, full(1, 1), request)).toBeTrue();
+    scheduled.shift()!.callback();
+    expect(sent).toEqual([1]);
+    expect(
+      acceptSnapshot(owner, { generation: 1, revision: 4 }, request),
+    ).toBeFalse();
+    scheduled.shift()!.callback();
+    expect(sent).toEqual([1, 1, 1]);
+    awaitSnapshot(owner, 2, request);
+    scheduled.shift()!.callback();
+    expect(acceptSnapshot(owner, full(1, 5), request)).toBeFalse();
+    cancelRecovery(owner, 1);
+    scheduled.shift()!.callback();
+    expect(sent).toEqual([1, 1, 1, 2]);
+    cancelRecovery(owner, 2);
+    scheduled.shift()!.callback();
+    expect(sent).toEqual([1, 1, 1, 2]);
+    awaitSnapshot(owner, 3, request);
+    for (const delay of [2000, 4000, 8000, 16000, 30000]) {
+      const job = scheduled.shift()!;
+      expect(job.delay).toBe(delay);
+      job.callback();
+    }
+    expect(scheduled).toHaveLength(0);
+  } finally {
+    cancelRecovery(owner);
+    timeout.mockRestore();
+  }
 });

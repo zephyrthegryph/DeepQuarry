@@ -11,10 +11,12 @@ import { createContext } from 'react';
 import { installChunkPublicPath } from './chunkPublicPath';
 import {
   acceptSnapshot,
+  cancelRecovery,
   installSnapshotAtom,
   type Snapshot,
 } from './events/snapshot';
-import { suspendedAtom } from './events/store';
+import { configAtom, resetStore, suspendedAtom } from './events/store';
+import type { Config } from './events/types';
 
 type Store = ReturnType<typeof createStore>;
 
@@ -54,6 +56,16 @@ export function createEmbeddedBackend(
   const store = createStore();
   store.set(suspendedAtom, false);
   return { id, store, send, listeners: new Set() };
+}
+
+/** Detach a retired column document, including callbacks held outside React. */
+export function disposeEmbeddedBackend(backend: EmbeddedBackend) {
+  if (active === backend) active = null;
+  cancelRecovery(backend.store);
+  backend.listeners.clear();
+  backend.store.set(suspendedAtom, Date.now());
+  resetStore(backend.store);
+  backend.store.set(configAtom, {} as Config);
 }
 
 // Use the native snapshot contract for every column window. A stale

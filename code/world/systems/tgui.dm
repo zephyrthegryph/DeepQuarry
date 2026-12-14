@@ -371,7 +371,6 @@ CAPABILITIES(/datum/system/tgui)
 		fancy = TRUE,
 		assets = list(get_current_asset_generation().shell_assets()),
 	)
-	window.offer_lobby_shell()
 	var/flush_queue = window.send_asset(get_asset_datum(/datum/asset/simple/namespaced/fontawesome))
 	flush_queue |= window.send_asset(get_asset_datum(/datum/asset/simple/namespaced/tgfont))
 	flush_queue |= window.send_asset(get_asset_datum(/datum/asset/simple/namespaced/tgui_extra_fonts))
@@ -405,14 +404,18 @@ CAPABILITIES(/datum/system/tgui)
 			reserve_count++
 		else if(!window.locked && window.status == TGUI_WINDOW_CLOSED && !closed_index)
 			closed_index = index
-	if(reserve_count < prewarm_window_reserve && closed_index)
+	// General-purpose idle windows cannot satisfy the two dedicated lobby routes.
+	if(closed_index && (reserve_count < prewarm_window_reserve || (isnewplayer(client.mob) && (closed_index == TGUI_LOBBY_PREFERENCES || closed_index == TGUI_LOBBY_JOBS))))
 		prewarm_client_window(client, closed_index)
 
 /datum/system/tgui/proc/schedule_client_prewarm(client/client)
 	if(!client)
 		return
-	for(var/index in 1 to prewarm_window_reserve)
-		after(src, (1 + ((index - 1) * 2)) SECONDS, PROC_REF(maintain_client_prewarm), clock = CLOCK_WORLD, with = list(client))
+	// Start the first page now, the second on the following tick. Waiting
+	// three seconds for a native target used to leave Join Game without a shell.
+	maintain_client_prewarm(client)
+	for(var/index in 2 to prewarm_window_reserve)
+		after(src, (index - 1) * world.tick_lag, PROC_REF(maintain_client_prewarm), clock = CLOCK_WORLD, with = list(client))
 
 /// dx_winexists() callback of the teardown paths: a window the client still has is made invisible (nothing waits for the answer).
 /datum/system/tgui/proc/hide_stale_window(exists, client/client, window_id)

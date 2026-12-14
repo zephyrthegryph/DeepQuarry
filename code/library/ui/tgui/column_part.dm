@@ -39,6 +39,8 @@
 	rel_set(src, nameof(asset_generation), SStgui.get_current_asset_generation())
 	initial_assets = assets
 	status = TGUI_WINDOW_LOADING
+	latest_command = 0
+	command_bits = 0
 	fatally_errored = FALSE
 	last_sent = null
 	var/static/document_sequence = 0
@@ -48,7 +50,7 @@
 	var/datum/tgui_window/page = host()
 	open_queued = !page.is_ready()
 	acknowledged = FALSE
-	page.send_message("col/open", list("wid" = id, "kind" = kind, "document" = document_id, "at" = at, "height" = height))
+	page.send_message("col/open", list("wid" = id, "kind" = kind, "generation" = generation, "document" = document_id, "at" = at, "height" = height))
 	if(!open_queued)
 		watch_column_open()
 	at = null
@@ -71,7 +73,7 @@
 	if(!page?.is_ready() || page.document_id != for_host)
 		return
 	log_tgui_lifecycle(client(), "Retrying unacknowledged column open [for_document] on [for_host], round [rounds + 1].", window = src)
-	page.send_message("col/open", list("wid" = id, "kind" = kind, "document" = document_id))
+	page.send_message("col/open", list("wid" = id, "kind" = kind, "generation" = generation, "document" = document_id))
 	watch_column_open(rounds + 1)
 
 /// Everything this window sends leaves through the column page, tagged with its id.

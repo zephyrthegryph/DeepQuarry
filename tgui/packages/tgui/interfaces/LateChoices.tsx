@@ -9,6 +9,7 @@ import {
   Section,
   Stack,
 } from 'tgui-core/components';
+import { SnapshotRetry } from './common/LoadingScreen';
 import type { LateChoicesActions } from './generated/LateChoices';
 
 enum Evac {
@@ -114,6 +115,9 @@ export const LateChoices = () => {
             <Section title="Late Join">
               <Box fontSize={1.4} textAlign="center">
                 {opening ? 'Checking available jobs…' : `Welcome, ${name}`}
+                {opening && (
+                  <SnapshotRetry generation={config.window?.generation} />
+                )}
               </Box>
               <Box fontSize={1.2} textAlign="center">
                 {opening
