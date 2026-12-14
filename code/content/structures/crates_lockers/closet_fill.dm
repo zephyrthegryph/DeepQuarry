@@ -59,6 +59,8 @@ CAPABILITIES(/datum/closet_fill)
 /datum/closet_fill/proc/fill_step(datum/act/timer/A)
 	var/started = TICK_USAGE_REAL
 	var/what = "nothing"
+	var/before_create = 0
+	var/after_create = 0
 	while(length(waiting))
 		var/obj/structure/closet/C = waiting[1]
 		if(QDELETED(C))
@@ -69,7 +71,9 @@ CAPABILITIES(/datum/closet_fill)
 			var/path = left[1]
 			C.set_starts_with(left.Copy(2))
 			what = "[path] in [C.type]"
+			before_create = TICK_USAGE_REAL
 			variant_new(path, C)
+			after_create = TICK_USAGE_REAL
 			// Construction skips movement notifications. A draw can run between
 			// budgeted steps, before the final loose-item pass syncs the slots.
 			if(!QDELETED(C))
@@ -91,7 +95,12 @@ CAPABILITIES(/datum/closet_fill)
 	max_step_ms = max(max_step_ms, step_ms)
 	if(step_ms >= CLOSET_FILL_SLOW_MS)
 		slow_steps++
-		log_world("CLOSET_FILL: one step took [round(step_ms, 0.01)] ms ([what]); [slow_steps] such step(s), longest [round(max_step_ms, 0.01)] ms, [length(waiting)] closet(s) still waiting")
+		var/detail = ""
+		if(after_create)
+			var/create_ms = TICK_DELTA_TO_MS(after_create - before_create)
+			var/prepare_ms = TICK_DELTA_TO_MS(before_create - started)
+			detail = " prepare_ms=[round(prepare_ms, 0.01)] create_ms=[round(create_ms, 0.01)] sync_ms=[round(step_ms - prepare_ms - create_ms, 0.01)]"
+		log_world("CLOSET_FILL: one step took [round(step_ms, 0.01)] ms ([what]); [slow_steps] such step(s), longest [round(max_step_ms, 0.01)] ms, [length(waiting)] closet(s) still waiting[detail]")
 	return length(waiting) ? JOB_MORE : JOB_DONE
 
 /// The queue drained.

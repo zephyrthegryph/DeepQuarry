@@ -304,9 +304,16 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	for(var/rot in 0 to (fp[1] == fp[2] ? 0 : 1))
 		var/fw = rot ? fp[2] : fp[1]
 		var/fh = rot ? fp[1] : fp[2]
-		for(var/row in 1 to gh)
-			for(var/col in 1 to gw)
-				if(cells_free(occ, gw, gh, col, row, fw, fh))
+		// Earlier placements fill the top left first. Skip their occupied
+		// anchors before crossing the proc boundary for a full footprint.
+		if(fw > gw || fh > gh)
+			continue
+		for(var/row in 1 to gh - fh + 1)
+			var/base = (row - 1) * gw
+			for(var/col in 1 to gw - fw + 1)
+				if(occ[base + col])
+					continue
+				if((fw == 1 && fh == 1) || cells_free(occ, gw, gh, col, row, fw, fh))
 					return CELL_MAKE(col, row, rot)
 	return null
 

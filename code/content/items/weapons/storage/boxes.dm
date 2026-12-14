@@ -256,6 +256,7 @@ CAPABILITIES(/obj/item/storage/box/frags_half_box)
 	starts_with = list(/obj/item/grenade/chem_grenade/teargas = 7)
 
 /obj/item/storage/box/flare
+	grid_h = 4
 	name = "box of flares"
 	desc = "A box containing 14 flares."
 	starts_with = list(/obj/item/flashlight/flare = 14)
@@ -314,6 +315,7 @@ CAPABILITIES(/obj/item/storage/box/frags_half_box)
 	desc = "Freshly baked at some point in the past few months."
 	icon_state = "bun_box"
 	grid_w = 5
+	grid_h = 3
 	starts_with = list(/obj/item/reagent_containers/food/snacks/bun = 12)
 
 /obj/item/storage/box/monkeycubes
@@ -433,6 +435,7 @@ CAPABILITIES(/obj/item/storage/box/snappops)
 	configure(storage(accepts = list(/obj/item/toy/snappop)))
 
 /obj/item/storage/box/matches
+	grid_h = 3
 	name = "matchbox"
 	desc = "A small box of 'Space-Proof' premium matches."
 	icon = 'icons/obj/cigarettes.dmi'

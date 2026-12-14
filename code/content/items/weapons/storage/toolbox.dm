@@ -90,6 +90,7 @@ CAPABILITIES(/obj/item/storage/toolbox/syndicate)
 	configure(item_combat(force = 14))
 
 /obj/item/storage/toolbox/syndicate/powertools
+	grid_h = 3
 	starts_with = list(
 		/obj/item/clothing/gloves/yellow,
 		/obj/item/tool/transforming/powerdrill,

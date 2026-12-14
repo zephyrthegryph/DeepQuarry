@@ -8,6 +8,7 @@ MRE Stuff
 	icon = 'icons/obj/food.dmi'
 	icon_state = "mre"
 	grid_w = 3
+	grid_h = 3
 	var/opened = FALSE as num
 	var/meal_desc = "This one is menu 1, meat pizza." as text
 	starts_with = list(

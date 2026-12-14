@@ -56,7 +56,7 @@ CAPABILITIES(/obj/item/storage/fancy)
 	name = "egg box"
 	desc = "A carton that holds a dozen eggs."
 	grid_w = 8
-	grid_h = 1
+	grid_h = 2
 	starts_with = list(/obj/item/reagent_containers/food/snacks/egg = 12)
 
 
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/storage/fancy/egg_box)
 	icon_type = "candle"
 	item_state = "candlebox5"
 	grid_w = 3
-	grid_h = 1
+	grid_h = 2
 	starts_with = list(/obj/item/flame/candle = 5)
 
 
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/storage/fancy/candle_box)
 	icon_type = "whitecandle"
 	item_state = "whitecandlebox5"
 	grid_w = 3
-	grid_h = 1
+	grid_h = 2
 	starts_with = list(/obj/item/flame/candle/white = 5)
 
 
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/item/storage/fancy/whitecandle_box)
 	icon_type = "blackcandle"
 	item_state = "blackcandlebox5"
 	grid_w = 3
-	grid_h = 1
+	grid_h = 2
 	starts_with = list(/obj/item/flame/candle/black = 5)
 
 
@@ -473,7 +473,7 @@ CAPABILITIES(/obj/item/storage/fancy/cigar)
 	icon = 'icons/obj/cigarettes.dmi'
 	w_class = ITEMSIZE_TINY
 	grid_w = 8
-	grid_h = 1
+	grid_h = 2
 	starts_with = list(/obj/item/reagent_containers/rollingpaper = 14)
 
 
