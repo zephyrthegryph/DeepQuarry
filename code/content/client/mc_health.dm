@@ -247,7 +247,14 @@ CAPABILITIES(/datum/mc_health_build)
 				B.step = 2
 				return FALSE
 			var/list/history = Kernel.perf_tick_usage
+			var/list/host_windows
+			if(world.params["rustydream-session"] == "1")
+				var/session_api = load_ext("rustydream", "session")
+				var/report = call_ext(session_api)("tick_health")
+				if(istext(report) && length(report))
+					host_windows = json_decode(report)
 			B.publish("header", list(
+				"host_windows" = host_windows,
 				"tick_budget_ms" = world.tick_lag * 100,
 				"target_tps" = world.fps,
 				"current_usage" = history.len ? history[history.len] : 0,
