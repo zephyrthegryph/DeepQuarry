@@ -128,6 +128,10 @@ pub trait Host {
     fn list_values(&self, list: HostValue) -> Res<Vec<HostValue>>;
     /// `obj.name`.
     fn var_read(&self, obj: HostValue, name: &str) -> Res<HostValue>;
+    /// The stable spelling index produced by byond_string!, for hosts with their own field tables.
+    fn var_read_id(&self, obj: HostValue, id: u32) -> Res<HostValue> {
+        self.var_read(obj, &name_of(id)?)
+    }
     /// `obj.name = value`.
     fn var_write(&self, obj: HostValue, name: &str, value: HostValue) -> Res<()>;
     /// `obj.name(args...)`.
@@ -345,8 +349,7 @@ impl HostValue {
         host(|h| h.var_read(*self, &name))
     }
     pub fn read_var_id(&self, name: u32) -> Res<HostValue> {
-        let name = name_of(name)?;
-        host(|h| h.var_read(*self, &name))
+        host(|h| h.var_read_id(*self, name))
     }
     pub fn write_var_id(&mut self, name: u32, other: &HostValue) -> Res<()> {
         let name = name_of(name)?;
