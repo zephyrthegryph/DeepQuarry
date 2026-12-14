@@ -336,9 +336,9 @@ default behaviour is:
 		MOVE_COST_END(MOVE_COST_LIVING, living_started)
 		return
 	else if(lastarea?.get_gravity() == 0)
-		inertial_drift()
+		inertial_drift(oldloc, direct)
 	else if(flying)
-		inertial_drift()
+		inertial_drift(oldloc, direct)
 		make_floating(1)
 	else if(!isspace(loc))
 		STATE_SET(src, mob_misc, inertia_dir, 0)
@@ -355,28 +355,45 @@ default behaviour is:
 	MOVE_COST_END(MOVE_COST_LIVING_AFTER, after_started)
 	MOVE_COST_END(MOVE_COST_LIVING, living_started)
 
-/mob/living/proc/inertial_drift()
+/mob/living/proc/inertial_drift(atom/from, direct)
 	if(x > 1 && x < (world.maxx) && y > 1 && y < (world.maxy))
 		if(Process_Spacemove(1))
 			STATE_SET(src, mob_misc, inertia_dir, 0)
 			return
 
-		after(src, 0.5 SECONDS, PROC_REF(handle_inertial_drift), with = list(loc))
+		var/delay = 0.5 SECONDS
+		var/stride_dir = 0
+		if(isturf(from) && direct && isspace(loc) && !throwing && world.params[MERCHANT_GRID_PARAMETER] == "1")
+			var/flight = load_ext("rustydream", "flight")
+			var/list/stride = call_ext(flight)("drift_stride", src, from, direct, (1 SECOND) / delay)
+			if(length(stride))
+				stride_dir = stride[1]
+				if(!stride_dir)
+					return
+				delay = max(world.tick_lag, stride[2])
+		after(src, delay, PROC_REF(handle_inertial_drift), with = list(loc, stride_dir, delay), key = "space_drift")
 
-/mob/living/proc/handle_inertial_drift(locthen)
+/mob/living/proc/handle_inertial_drift(locthen, stride_dir, delay)
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
-	if(!anchored && !src?.pulled_by_mob() && loc == locthen)
-		var/stepdir = STATE_GET(src, mob_misc, inertia_dir) || STATE_PEEK(src, movement_log, last_move)
+	if(!anchored && !src?.pulled_by_mob() && loc == locthen && !throwing)
+		var/stepdir = stride_dir || STATE_GET(src, mob_misc, inertia_dir) || STATE_PEEK(src, movement_log, last_move)
 		if(!stepdir)
 			return
 		var/turf/T = get_step(src, stepdir)
+		var/flight = stride_dir ? load_ext("rustydream", "flight") : null
 		if(!T)
+			if(stride_dir)
+				call_ext(flight)("drift_stop", src)
 			return
-		// Inertia changes position independently of where the player looks.
+		// Keep normal admission, bump, pulling and post-move callbacks.
 		var/facing = dir
 		var/drifting = isspace(loc) || lastarea?.get_gravity() == 0
-		Move(T, stepdir, 0.5 SECONDS)
+		if(stride_dir)
+			call_ext(flight)("drift_commit", src, T)
+		Move(T, stepdir, delay)
+		if(stride_dir && !QDELETED(src) && loc != T)
+			call_ext(flight)("drift_stop", src)
 		if(drifting && !QDELETED(src) && dir != facing && (loc == locthen || loc == T) && canface() && !buckled_to())
 			set_dir(facing)
 

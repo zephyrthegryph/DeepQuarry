@@ -18,6 +18,7 @@
 	var/target_zone
 	///The initial direction of the thrower of the thrownthing for building the trajectory of the throw.
 	var/init_dir
+	var/cross_frame = FALSE as num
 	///The maximum number of turfs that the thrownthing will travel to reach its target.
 	var/maxrange
 	///Turfs to travel per tick
@@ -96,10 +97,21 @@ CAPABILITIES(/datum/thrownthing)
 	if(!QDELETED(thrower) && ismob(thrower))
 		src.target_zone = hud_of(thrower)?.zone_sel ? hud_of(thrower)?.zone_sel?.selecting : null
 
-	dist_x = abs(target.x - thrownthing.x)
-	dist_y = abs(target.y - thrownthing.y)
-	dx = (target.x > thrownthing.x) ? EAST : WEST
-	dy = (target.y > thrownthing.y) ? NORTH : SOUTH//same up to here
+	var/delta_x = target.x - thrownthing.x
+	var/delta_y = target.y - thrownthing.y
+	if(world.params[MERCHANT_GRID_PARAMETER] == "1" && starting_turf && target_turf)
+		var/flight = load_ext("rustydream", "flight")
+		var/list/displacement = call_ext(flight)("throw_delta", starting_turf, target_turf)
+		if(length(displacement))
+			cross_frame = TRUE
+			delta_x = displacement[1]
+			delta_y = displacement[2]
+	dist_x = abs(delta_x)
+	dist_y = abs(delta_y)
+	dx = delta_x > 0 ? EAST : WEST
+	dy = delta_y > 0 ? NORTH : SOUTH
+	if(cross_frame)
+		src.init_dir = (dist_x ? dx : 0) | (dist_y ? dy : 0)
 
 	if (dist_x == dist_y)
 		pure_diagonal = TRUE
@@ -152,6 +164,7 @@ CAPABILITIES(/datum/thrownthing)
 
 	var/area/A = get_area(AM.loc)
 	var/atom/step
+	var/flight = world.params[MERCHANT_GRID_PARAMETER] == "1" ? load_ext("rustydream", "flight") : null
 
 	//calculate how many tiles to move, making up for any missed ticks.
 	var/turf/target_turf = src.target_turf
@@ -161,7 +174,7 @@ CAPABILITIES(/datum/thrownthing)
 			finalize()
 			return
 
-		if (dist_travelled <= max(dist_x, dist_y)) //if we haven't reached the target yet we home in on it, otherwise we use the initial direction
+		if (!cross_frame && dist_travelled <= max(dist_x, dist_y)) //if we haven't reached the target yet we home in on it, otherwise we use the initial direction
 			step = get_step(AM, get_dir(AM, target_turf))
 		else
 			step = get_step(AM, init_dir)
@@ -171,6 +184,14 @@ CAPABILITIES(/datum/thrownthing)
 				step = get_step(AM, dx)
 			diagonal_error += (diagonal_error < 0) ? dist_x/2 : -dist_y
 
+		// Once the throw is coasting, preserve fractional motion independently
+		// of the thrower's frame. Hit and arrival policy still belong here.
+		var/atom/previous = AM.loc
+		if(flight && isspace(previous) && (cross_frame || dist_travelled >= max(dist_x, dist_y)))
+			var/list/stride = call_ext(flight)("drift_stride", AM, previous, init_dir, speed * (1 SECOND))
+			if(length(stride))
+				step = stride[1] ? get_step(AM, stride[1]) : null
+
 		if (!step) // going off the edge of the map makes get_step return null, don't let things go off the edge
 			finalize()
 			return
@@ -179,6 +200,8 @@ CAPABILITIES(/datum/thrownthing)
 			finalize()
 			return
 
+		if(flight && isspace(previous))
+			call_ext(flight)("drift_commit", AM, step)
 		AM.Move(step, get_dir(AM, step))
 
 		if (!AM)		// Us moving somehow destroyed us?
@@ -188,6 +211,8 @@ CAPABILITIES(/datum/thrownthing)
 			finalize(hit = TRUE)
 			return
 
+		if(flight && isspace(AM.loc) && !isspace(previous))
+			call_ext(flight)("drift_launch", AM, previous, init_dir, speed * (1 SECOND))
 		dist_travelled++
 
 		if (dist_travelled > MAX_THROWING_DIST)
@@ -201,6 +226,10 @@ CAPABILITIES(/datum/thrownthing)
 	var/atom/movable/thrownthing = throw_subject()
 	if(QDELETED(thrownthing))
 		return
+	if(world.params[MERCHANT_GRID_PARAMETER] == "1")
+		var/flight = load_ext("rustydream", "flight")
+		var/command = !hit && dist_travelled > MAX_THROWING_DIST && isitem(thrownthing) ? "drift_release" : "drift_stop"
+		call_ext(flight)(command, thrownthing)
 	rel_clear(thrownthing, nameof(thrownthing.throwing))
 	if (!hit)
 		var/atom/movable/actual_target = initial_target
