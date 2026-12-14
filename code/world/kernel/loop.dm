@@ -92,7 +92,6 @@ CAPABILITIES(/datum/controller/kernel)
 	Kernel.init_timeofday = REALTIMEOFDAY
 	Kernel.init_time = world.time // ALLOW(sys_world_time_write): the kernel loop's own bookkeeping (drift, restart rate limit), not an entity expiry
 	Kernel.iteration = 1
-	var/sleep_delta = 1
 
 	//setup the stack overflow detector
 	rel_set(src, nameof(stack_end_detector), new /datum/stack_end_detector())
@@ -125,26 +124,10 @@ CAPABILITIES(/datum/controller/kernel)
 			sleep(1 SECONDS) // ALLOW(scheduler): the kernel's own loop: it is the scheduler, so it sleeps between ticks
 			continue
 
-		//Anti-tick-contention heuristics:
-		if (init_stage == INITSTAGE_MAX)
-			//if there are multiple sleeping procs running before us hogging the cpu, we have to run later.
-			// (because sleeps are processed in the order received, longer sleeps are more likely to run first)
-			if (starting_tick_usage > TICK_LIMIT_MC) //if there isn't enough time to bother doing anything this tick, sleep a bit.
-				sleep_delta *= 2
-				Kernel.current_ticklimit = TICK_LIMIT_RUNNING * 0.5
-				sleep(world.tick_lag * (Kernel.processing * sleep_delta)) // ALLOW(scheduler): the kernel's own loop: it is the scheduler, so it sleeps between ticks
-				continue
-
-			//Byond resumed us late. assume it might have to do the same next tick
-			if (Kernel.last_run + CEILING(world.tick_lag * (Kernel.processing * sleep_delta), world.tick_lag) < world.time) // ALLOW(sys_world_time_expiry): the kernel loop's own bookkeeping (drift, restart rate limit), not an entity expiry
-				sleep_delta += 1
-
-			sleep_delta = KERNEL_AVERAGE_FAST(sleep_delta, 1) //decay sleep_delta
-
-			if (starting_tick_usage > (TICK_LIMIT_MC*0.75)) //we ran 3/4 of the way into the tick
-				sleep_delta += 1
-		else
-			sleep_delta = 1
+		// Keep a fixed cadence. A fractional backoff above one tick rounds
+		// up to two on the host, even after the contention has ended.
+		// Keep input responsive when other work consumed this tick's budget.
+		var/input_only = init_stage == INITSTAGE_MAX && starting_tick_usage > TICK_LIMIT_MC
 
 		//debug
 		if (Kernel.make_runtime)
@@ -156,13 +139,13 @@ CAPABILITIES(/datum/controller/kernel)
 		// The tick ledger's window opens here: everything before the loop resumed this tick is BYOND's (measure/ledger.dm).
 		GLOB.km_ledger.begin(starting_tick_usage)
 		//now do the actual stuff: a laggy map update ahead (skip_ticks) runs only the input phase this tick
-		tick(Kernel.current_ticklimit, init_stage, light = !!Kernel.skip_ticks)
+		tick(Kernel.current_ticklimit, init_stage, light = input_only || !!Kernel.skip_ticks)
 
 		Kernel.iteration++
 		Kernel.last_run = world.time // ALLOW(sys_world_time_write): the kernel loop's own bookkeeping (drift, restart rate limit), not an entity expiry
 		if (Kernel.skip_ticks)
 			Kernel.skip_ticks--
-		Kernel.sleep_delta = KERNEL_AVERAGE_FAST(Kernel.sleep_delta, sleep_delta)
+		Kernel.sleep_delta = 1
 
 // Force any verbs into overtime, to test how they perfrom under load
 // For local ONLY
@@ -181,7 +164,7 @@ CAPABILITIES(/datum/controller/kernel)
 			Kernel.current_ticklimit = TICK_LIMIT_RUNNING * 2
 		else
 			Kernel.current_ticklimit = TICK_LIMIT_RUNNING
-			if (Kernel.processing * sleep_delta <= world.tick_lag)
+			if (Kernel.processing <= 1)
 				Kernel.current_ticklimit -= (TICK_LIMIT_RUNNING * 0.25) //reserve the tail 1/4 of the next tick for the loop if we plan on running next tick
 
 		var/fast_update_start = TICK_USAGE
@@ -192,4 +175,4 @@ CAPABILITIES(/datum/controller/kernel)
 		if(fast_update_ms >= KM_SLOW_SPAN_MIN_MS)
 			km_meter().slow.span(KM_SPAN_LOOP, "fast update", fast_update_ms)
 		Kernel.record_performance_tick(max(Kernel.perf_tick_peak_usage, TICK_USAGE))
-		sleep(world.tick_lag * (Kernel.processing * sleep_delta)) // ALLOW(scheduler): the kernel's own loop: it is the scheduler, so it sleeps between ticks
+		sleep(world.tick_lag * Kernel.processing) // ALLOW(scheduler): the kernel's own loop: it is the scheduler, so it sleeps between ticks

@@ -34,8 +34,12 @@ function Radar({ chart }: { chart: Chart }) {
   // Rasterize the padded terrain once per terrain change. Rendering an
   // intermediate turn only transforms the texture and overlays.
   useEffect(() => {
-    const terrain = (terrainRef.current ??= document.createElement('canvas'));
-    if (terrain.width !== width * 8) terrain.width = terrain.height = width * 8;
+    terrainRef.current ??= document.createElement('canvas');
+    const terrain = terrainRef.current;
+    if (terrain.width !== width * 8) {
+      terrain.width = width * 8;
+      terrain.height = width * 8;
+    }
     const g = terrain.getContext('2d');
     if (!g) return;
     g.clearRect(0, 0, terrain.width, terrain.height);
@@ -180,7 +184,11 @@ export function Helm({ helm }: { helm: NonNullable<Data['helm']> }) {
     const held = new Set<string>();
     let timer: number | undefined;
     function publish() {
-      send.current('helm_axes', vector(held));
+      if (held.has('Space')) {
+        send.current('helm_control', { command: 'brake' });
+      } else {
+        send.current('helm_axes', vector(held));
+      }
     }
     function release() {
       window.clearInterval(timer);
@@ -192,19 +200,12 @@ export function Helm({ helm }: { helm: NonNullable<Data['helm']> }) {
     }
     const off = listenForKeyEvents((key) => {
       const e = key.event;
-      const code = 'Key' + String.fromCharCode(key.code);
+      const code = key.code === 32 ? 'Space' : `Key${String.fromCharCode(key.code)}`;
       if (!flightKeys.some((k) => k === code) && key.code !== 32) return;
       const down = !key.isUp();
       if (down && (e.altKey || e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
       if (e.repeat) return;
-      if (key.code === 32) {
-        if (down) {
-          release();
-          send.current('helm_control', { command: 'brake' });
-        }
-        return;
-      }
       if (held.has(code) === down) return;
       if (down) held.add(code);
       else held.delete(code);
@@ -347,7 +348,7 @@ export function Helm({ helm }: { helm: NonNullable<Data['helm']> }) {
             ))}
           </div>
           <div style={{ marginTop: 8 }}>
-            Hold to thrust or turn. Release to coast. Space brakes.
+            Hold to thrust or turn. Release to coast. Hold Space to dampen.
           </div>
         </Section>
       </div>

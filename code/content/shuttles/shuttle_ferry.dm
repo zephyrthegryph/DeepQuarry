@@ -83,22 +83,55 @@
 /datum/shuttle/autodock/ferry/proc/grid_enabled()
 	return station_corridor && world.params[SHUTTLE_GRID_PARAMETER] == "1"
 
-/// Rust reports the first swept contact after committing the whole physics step.
-/// Treat gentle berthing as harmless. Only the two contacting surfaces take
-/// damage, through the same material, armour and destruction hooks as other hits.
+/// Energy already includes the effective mass and lever arm of both bodies.
+/// Preserve the speed estimate for callers without native contact data.
 /datum/shuttle/autodock/ferry/proc/flight_impact(atom/hull, atom/obstacle, closing_speed as num, crush_energy = 0)
 	if(closing_speed <= 2 || QDELETED(hull) || hull == obstacle)
 		return
-	// The solver reports normal kinetic energy above the berthing threshold.
-	// Split it between the two contact surfaces. Keep a speed-based minimum
-	// for small craft and the direct DM callers that have no mass data.
-	var/amount = min(1200, round(max(2.5 * (closing_speed * closing_speed - 4), 0.5 * crush_energy)))
+	var/amount = round(crush_energy > 0 ? 0.75 * crush_energy : 2.5 * (closing_speed * closing_speed - 4))
 	if(amount < 1)
 		return
-	log_world("SHUTTLE_GRID: [name] impact [hull] at [COORD(hull)] with [obstacle] at [COORD(obstacle)], speed [closing_speed], crush energy [crush_energy], damage [amount]")
-	hull.deal_damage(DAMAGE_BLUNT, amount, MELEE, obstacle, flags = DAMAGE_PACKET_HULL_IMPACT)
+	log_world("SHUTTLE_GRID: [name] impact [hull] at [COORD(hull)] with [obstacle] at [COORD(obstacle)], speed [closing_speed], crush energy [crush_energy], damage budget per side [amount]")
+	crush_surface(hull, obstacle, amount)
 	if(!QDELETED(obstacle))
-		obstacle.deal_damage(DAMAGE_BLUNT, amount, MELEE, QDELETED(hull) ? null : hull, flags = DAMAGE_PACKET_HULL_IMPACT)
+		crush_surface(obstacle, QDELETED(hull) ? null : hull, amount)
+
+/// Spread excess load through connected structural cells. Collect the next
+/// ring before damage replaces a wall. Vacuum breaks the path and the
+/// three-ring limit bounds work even on a very large vessel.
+/datum/shuttle/autodock/ferry/proc/crush_surface(atom/contact, atom/other, budget as num)
+	var/turf/origin = get_turf(contact)
+	if(!origin)
+		return
+	var/list/seen = list(origin)
+	var/list/front = list(contact)
+	for(var/depth in 0 to 3)
+		if(!length(front) || budget < length(front))
+			break
+		var/share = min(1800, round(budget / length(front)))
+		budget -= share * length(front)
+		var/list/following = list()
+		for(var/atom/part as anything in front)
+			if(QDELETED(part))
+				continue
+			if(budget > 0 && depth < 3)
+				for(var/direction in GLOB.cardinal)
+					var/turf/next_tile = get_step(get_turf(part), direction)
+					if(!next_tile || (next_tile in seen) || next_tile == get_turf(other))
+						continue
+					seen += next_tile
+					var/atom/target = next_tile.density ? next_tile : null
+					if(!target)
+						for(var/obj/fixture as anything in turf_contents_of_type(next_tile, /obj))
+							if(fixture.density && fixture.anchored)
+								target = fixture
+								break
+					if(!target && istype(next_tile, /turf/simulated/floor))
+						target = next_tile
+					if(target)
+						following += target
+			part.deal_damage(DAMAGE_BLUNT, share, MELEE, QDELETED(other) ? null : other, flags = DAMAGE_PACKET_HULL_IMPACT)
+		front = following
 
 /datum/shuttle/autodock/ferry/proc/release_helm()
 	rel_clear(src, nameof(helm_pilot))
@@ -117,7 +150,8 @@
 	if(command == "return")
 		return engage_local_dock()
 	if(command == "brake")
-		flight_brake(ship = src)
+		if(!flight_dampen(ship = src))
+			return FALSE
 	else if(!flight_pilot(ship = src, right = lateral, forward = forward, turn = turn))
 		return FALSE
 	if(helm_pilot != pilot)

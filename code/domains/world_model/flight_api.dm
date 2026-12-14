@@ -17,6 +17,10 @@
 	var/handle = load_ext("rustydream", "flight")
 	return RUSTG_CALL(handle)("contact_dir", tile, direction)
 
+/proc/flight_dampen(datum/shuttle/ship) as num
+	var/handle = load_ext("rustydream", "flight")
+	return RUSTG_CALL(handle)("dampen", ship)
+
 /proc/flight_drift_commit(atom/movable/body, turf/arrival)
 	var/handle = load_ext("rustydream", "flight")
 	return RUSTG_CALL(handle)("drift_commit", body, arrival)
