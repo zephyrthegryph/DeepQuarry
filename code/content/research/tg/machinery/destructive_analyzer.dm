@@ -13,14 +13,13 @@ MSG_DEF_SELF(analyzer/busy, "It's busy right now.")
 	desc = "Destroys an object to learn from it, earning research."
 	name = "destructive analyzer"
 	icon_state = "d_analyzer"
-	var/decon_mod = 0
-	circuit = VARIANT(/obj/item/circuitboard/destructive_analyzer)
+	var/decon_mod = 0 as num
 	use_power = USE_POWER_IDLE
-	var/rped_recycler_ready = TRUE
+	var/rped_recycler_ready = TRUE as num
 	var/datum/remote_materials/rmat
 
 /// Busy analysing an item (or recycling parts).
-/obj/machinery/rnd/destructive_analyzer/var/busy = FALSE
+/obj/machinery/rnd/destructive_analyzer/var/busy = FALSE as num
 
 ///Reset the state of this machine
 /obj/machinery/rnd/destructive_analyzer/proc/reset_busy()
@@ -41,6 +40,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 		needs(req(PROC_REF(idle), because = MSG(analyzer/busy))), then(PROC_REF(interaction_load)))
 	op("recycle", item(/obj/item/storage/part_replacer), gesture(GESTURE_DRAG), label("Recycle parts"), then(PROC_REF(interaction_recycle)))
 	op("deconstruct", ui_act("deconstruct", arg("deconstruct_id", schema_text(4096))), then(PROC_REF(ui_act_deconstruct)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/destructive_analyzer)))
 
 /// Its link to the ore silo (owns_one(starts =)): it takes nothing in through it.
 /obj/machinery/rnd/destructive_analyzer/proc/make_rmat(current, mapload)
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 /obj/machinery/rnd/destructive_analyzer/proc/attach_experiment_handler()
 	//Destructive analysis
 	var/static/list/destructive_events = list(
-		/datum/notice/machinery_destructive_scan = TYPE_PROC_REF(/datum/experiment_handler, try_run_destructive_experiment),
+		/datum/notice/machinery_destructive_scan = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_destructive_experiment)),
 	)
 
 	new /datum/experiment_handler(src, \
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 ///////////////////////////////////////////////////////////////////////////////////////////////////////
 /obj/machinery/rnd/destructive_analyzer/proc/interaction_recycle(datum/act/op/A)
 	var/mob/living/user = A.actor
-	var/obj/item/storage/part_replacer/replacer = A.held
+	var/obj/item/storage/part_replacer/replacer = A.dragged
 	replacer.hide_from(user)
 	if(!rped_recycler_ready)
 		to_chat(user, span_notice("\The [src]'s stock parts recycler isn't ready yet."))
@@ -167,7 +167,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 	rped_recycler_ready = TRUE
 	play_sfx(get_turf(src), SFX_MACHINES_CHIME)
 
-/obj/machinery/rnd/destructive_analyzer/proc/get_silo_material_container_datum(verbose)
+/obj/machinery/rnd/destructive_analyzer/proc/get_silo_material_container_datum(verbose) as /datum/material_container
 	var/datum/material_container/materials = rmat.mat_container()
 	if(!materials)
 		if(verbose)

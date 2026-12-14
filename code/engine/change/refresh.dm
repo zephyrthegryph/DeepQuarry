@@ -20,12 +20,12 @@
 
 /datum
 	/// The outputs queued for a refresh this frame (DEP_* bits), 0 when not queued.
-	var/tmp/refresh_queued = 0
+	var/tmp/refresh_queued = 0 as num
 	/// The channels raised since the last refresh (on_state_changed() reads them).
-	var/tmp/refresh_bits = 0
+	var/tmp/refresh_bits = 0 as num
 	/// The refresh_drain() pass that last ran this entity's outputs (GLOB.refresh_drain_pass): an entity runs at most once per pass, and a mark that lands
 	/// during its own run waits for the next pass.
-	var/tmp/refresh_pass = 0
+	var/tmp/refresh_pass = 0 as num
 
 /// The atom whose Initialize() is running: state_changed() treats its writes as a not-yet-initialized atom's.
 GLOBAL_DATUM(atom_initializing, /atom)
@@ -87,9 +87,7 @@ GLOBAL_LIST_EMPTY(atoms_init_outer)
 		GLOB.published_write_rows["[E.type].[var_name]"]++ // the writes the startup counter (plan_reader_probes) counts, by type and var
 	op_changed(E) // a cached menu or reach read of the op engine is stale now
 	if(var_name)
-		var/datum/rx_state/menu_state = E.rx
-		if(menu_state?.menu_keys && !isnull(menu_state.menu_keys[var_name]))
-			menu_state.menu_keys[var_name]++ // a cached Menu row read this key (op_menu_record_reads())
+		op_menu_key_changed(E, var_name)
 	// The stat layer: a var some stat reads recomputes it before this write's next line (code/engine/stats/recompute.dm).
 	if(var_name && (GLOB.stat_input_keys?[var_name] || IS_LOOKUP_READ_KEY(var_name)) && var_name != GLOB.stat_writing)
 		stat_inputs_changed(E, var_name)
@@ -245,7 +243,7 @@ GLOBAL_LIST_EMPTY(atoms_init_outer)
 /// its setter; a plain var the call wrote is read by no draw. A redraw after every fire repainted turrets, power monitors and sensors
 /// on each interval at idle (doc/rewrite/server_bench_20261027.md). The other outputs (values, windows, the Rust push,
 /// on_state_changed) still re-run.
-/proc/refresh_dispatched(datum/E, spare_draw = FALSE)
+/proc/refresh_dispatched(datum/E, spare_draw = FALSE as num)
 	if(!E || QDELING(E) || E == GLOB.refresh_applying)
 		return
 	refresh_trace_note(E, CHANGE_EXPLICIT)
@@ -267,10 +265,10 @@ GLOBAL_VAR_INIT(refresh_marks_raised, 0)
 /// capabilities draws E. `channel` reaches on_state_changed() (refresh_bits) with a plain mark.
 /// An atom whose pending outputs are its look alone is filed in the draw queue, by the chunk it stands in (draw_queue.dm); any other entity is in the
 /// refresh queue, which runs every output. A fresh atom of the boot map load waits in the boot hold (DF_BOOT_HELD) and is marked by the settle.
-/proc/refresh_mark(datum/E, mask, channel = 0)
+/proc/refresh_mark(datum/E, mask, channel = 0 as num)
 	GLOB.refresh_marks_raised++ // the MOVE_COST trace diffs it over a step
 	if(GLOB.refresh_mark_probe_type && istype(E, GLOB.refresh_mark_probe_type))
-		refresh_mark_probe_note(mask)
+		refresh_mark_probe_note(mask, E)
 	var/datum/D = E
 	for(var/depth in 1 to 8)
 		if(D.datum_flags & DF_BOOT_HELD)
@@ -432,8 +430,10 @@ GLOBAL_VAR_INIT(refresh_mark_probe_type, null)
 /// "caller <- caller's caller" -> marks.
 GLOBAL_LIST_EMPTY(refresh_mark_probe_sources)
 
-/proc/refresh_mark_probe_note(mask)
+/proc/refresh_mark_probe_note(mask, datum/E)
 	var/chain = (mask & DEP_DRAW) ? "DRAW: " : ""
+	// What was marked, then the frames that marked it.
+	chain += "[E?.type] "
 	var/n = 0
 	for(var/callee/frame = caller?.caller; frame && n < 4; frame = frame.caller)
 		chain += "[n ? " <- " : ""][frame.proc]"
@@ -454,7 +454,7 @@ GLOBAL_LIST_EMPTY(refresh_self_marks)
 	for(var/datum/capability/C as anything in caps_all(owner))
 		if(!C.draws_var)
 			continue
-		var/held = owner.vars[C.draws_var]
+		var/held = owner.get_var_by_name(C.draws_var)
 		if(held == child || (islist(held) && (child in held)))
 			return TRUE
 	return FALSE
@@ -507,8 +507,7 @@ GLOBAL_ALIST_EMPTY(refresh_traced)
  *		if(dexterous_trait)
  *			. += /mob/living/proc/toggle_pass_table
  */
-/atom/proc/granted_verbs()
-	RETURN_TYPE(/list)
+/atom/proc/granted_verbs() as /list
 	SHOULD_CALL_PARENT(TRUE)
 	SHOULD_NOT_SLEEP(TRUE)
 	. = list()
@@ -572,7 +571,7 @@ GLOBAL_ALIST_EMPTY(refresh_traced)
 /// Runs the outputs `D` has pending, now (its entry in a queue is consumed by the caller): the refresh queue's entries and the draw queue's. An entry whose
 /// atom has nothing pending any more (it was run since, by the other queue) is skipped. The first refresh of a fresh atom of a stamped type (look_stamp.dm)
 /// does nothing; the first one of a type nobody sampled records its verdict.
-/proc/refresh_run(datum/D, pass, datum/time_scheduler/sched, datum/km_attr/attr)
+/proc/refresh_run(datum/D, pass as num, datum/time_scheduler/sched, datum/km_attr/attr)
 	var/pending = D.refresh_queued
 	D.refresh_queued = 0
 	if(QDELETED(D))
@@ -711,7 +710,7 @@ GLOBAL_ALIST_EMPTY(refresh_traced)
 
 /// Builds A's look and applies it when its key changed. Returns the key. An atom whose inputs a finished look was built from is served that look
 /// (look_cache.dm): its draw does not run. Every draw's cost is noted by type (look_cost_note()).
-/proc/refresh_look(atom/A, apply = TRUE)
+/proc/refresh_look(atom/A, apply = TRUE as num)
 	var/started = TICK_USAGE_REAL
 	var/cache_key = apply ? look_cache_key(A) : null
 	if(cache_key)
@@ -792,7 +791,7 @@ GLOBAL_ALIST_EMPTY(refresh_traced)
 /// Brings A's derived verb hides in line with hidden_verbs(). The verb store stays the only writer of a
 /// verbs list: a hidden verb is one more reason verb_store_wants() says no, and only the keys whose
 /// hidden state flipped are re-synced.
-/proc/refresh_verbs(atom/A, apply = TRUE)
+/proc/refresh_verbs(atom/A, apply = TRUE as num)
 	var/list/hidden = call_output(A, "hidden_verbs", TYPE_PROC_REF(/atom, hidden_verbs)) || list()
 	if(!length(hidden) && !length(A.rx?.refresh_hidden_verbs))
 		return hidden
@@ -807,7 +806,7 @@ GLOBAL_ALIST_EMPTY(refresh_traced)
 
 /// Brings A's derived granted verbs in line with granted_verbs(); only the flipped keys are re-synced
 /// through the verb store (which keeps hidden_verbs() winning).
-/proc/refresh_granted_verbs(atom/A, apply = TRUE)
+/proc/refresh_granted_verbs(atom/A, apply = TRUE as num)
 	var/list/granted = call_output(A, "granted_verbs", TYPE_PROC_REF(/atom, granted_verbs)) || list()
 	if(!length(granted) && !length(A.rx?.refresh_granted_verbs))
 		return granted
@@ -841,7 +840,9 @@ GLOBAL_VAR_INIT(refresh_look_log_next, 0)
 /proc/refresh_look_log_step()
 	if(COOLDOWN_FINISHED(GLOB, refresh_look_log_next))
 		COOLDOWN_START(GLOB, refresh_look_log_next, 5 MINUTES)
-		log_world("REFRESH LOOKS: [refresh_look_stats_text()]")
+		var/start = TICK_USAGE_REAL
+		var/report = refresh_look_stats_text()
+		log_world("REFRESH LOOKS: [report]; report_ms=[round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - start), 0.01)]")
 
 #ifdef LOOK_AUDIT
 /// TRUE when the audit may take a step now (and starts the wait for the next one).
@@ -863,20 +864,38 @@ GLOBAL_VAR_INIT(refresh_look_log_next, 0)
 	stats[typed] = (stats[typed] || 0) + 1
 
 /// The look counters as text: the totals and the `top` busiest kind-and-type rows.
-/proc/refresh_look_stats_text(top = 8)
+/proc/refresh_look_stats_text(top = 8 as num)
 	var/list/stats = GLOB.refresh_look_stats
-	var/list/rows = list()
-	for(var/key in stats)
-		if(findtext(key, " "))
-			rows += key
-	rows = sortTim(rows, GLOBAL_PROC_REF(cmp_refresh_look_rows), FALSE)
+	var/list/rows = look_report_top(stats, top, TRUE)
 	var/text = "first [stats["first"] || 0], changed [stats["changed"] || 0], same [stats["same"] || 0]; audit steps [GLOB.refresh_sweep_ran] ran, [GLOB.refresh_sweep_skipped] skipped; [draw_rates_text()]; [draw_stats_text()]; queue forget scans [GLOB.refresh_forget_scans] ([GLOB.refresh_forget_scan_steps] steps, longest [GLOB.refresh_forget_scan_max]); [look_cache_text()]; [look_cost_text(5)]; [look_kinds_text()]; [draw_filed_types_text()]"
 	for(var/i in 1 to min(top, length(rows)))
 		text += "; [rows[i]] x[stats[rows[i]]]"
 	return text
 
-/proc/cmp_refresh_look_rows(a, b)
-	return GLOB.refresh_look_stats[b] - GLOB.refresh_look_stats[a]
+/// Stable descending top counts for the appearance report. Retain only
+/// the requested rows, and skip ties at the cutoff in iteration order.
+/// The three aggregate keys have no space and are excluded in typed mode.
+/proc/look_report_top(list/counts, top as num, typed_only = FALSE as num) as /list
+	var/list/rows = list()
+	if(top <= 0)
+		return rows
+	var/cutoff
+	for(var/key in counts)
+		if(typed_only && !findtext(key, " "))
+			continue
+		var/score = counts[key]
+		if(!isnull(cutoff) && score <= cutoff)
+			continue
+		var/at = length(rows) + 1
+		while(at > 1 && counts[rows[at - 1]] < score)
+			at--
+		rows.Insert(at, key)
+		if(length(rows) > top)
+			rows.Cut(top + 1)
+		if(length(rows) == top)
+			cutoff = counts[rows[top]]
+	return rows
+
 /// Drift reports this round (the drift test reads them).
 GLOBAL_LIST_EMPTY(refresh_drift)
 
@@ -897,7 +916,7 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 
 /// Re-checks up to `budget` swept atoms: a derived result that differs from what is applied means a
 /// change was never marked. A debug build repairs it and logs REFRESH DRIFT; test builds report it and fail. Production has no audit.
-/proc/refresh_sweep_step(budget = 50)
+/proc/refresh_sweep_step(budget = 50 as num)
 #if defined(LOOK_AUDIT) && !defined(BENCHMARK)
 	// H3 / review 2 M3: test builds sweep everything strictly (drift fails the run). Production checks
 	// only atoms a player can see or has open, at a small budget; skipping a far atom costs a scan,
@@ -934,7 +953,7 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 #ifdef LOOK_AUDIT
 /// Whether A's applied outputs still match what its derived procs give now. `check_draw` FALSE leaves the look to the caller (the strict staleness
 /// checker draws it dry and compares it itself, with the culprit var named).
-/proc/refresh_check_drift(atom/A, check_draw = TRUE)
+/proc/refresh_check_drift(atom/A, check_draw = TRUE as num)
 	var/list/drift = list()
 	if(check_draw)
 		var/key = refresh_look(A, apply = FALSE)
@@ -951,8 +970,8 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 	// A derive() value that no longer matches what its reads give.
 	var/datum/derived_table/T = derived_table_of(A)
 	for(var/datum/derived_var/V as anything in T?.derived_vars)
-		var/value = call_output(A, "derive", V.proc_name)
-		if(value != A.vars[V.name])
+		var/value = call_output(A, "derive", derived = V.name)
+		if(value != A.get_var_by_name(V.name))
 			drift += "derive([V.name])"
 	if(!length(drift))
 		return FALSE
@@ -1005,7 +1024,7 @@ GLOBAL_VAR_INIT(look_effects_ran, 0)
 			var/list/call_args = effect.Copy(2)
 			GLOB.look_effects_ran++
 			try
-				call(holder, effect[1])(arglist(call_args))
+				call_named_list(holder, effect[1], call_args)
 			catch(var/exception/e)
 				report_caught_exception(e, "look effect [effect[1]] of [holder.type]")
 
@@ -1183,7 +1202,7 @@ GLOBAL_VAR_INIT(construction_writes_published, 0)
 	if(!isatom(H))
 		return null
 	var/atom/holder = H
-	if(!(holder.datum_flags & DF_CONSTRUCTING) || !(E.own_slot in holder.vars) || holder.vars[E.own_slot] != E)
+	if(!(holder.datum_flags & DF_CONSTRUCTING) || !(E.own_slot in holder.vars) || holder.get_var_by_name(E.own_slot) != E)
 		return null // a member of an owned list, or a stale stamp: published as any write is
 	return holder
 
@@ -1222,7 +1241,7 @@ GLOBAL_VAR_INIT(construction_writes_published, 0)
 		else if(key == "rx")
 			E = A.rx
 		else if(key in A.vars)
-			E = A.vars[key]
+			E = A.get_var_by_name(key)
 		if(!isdatum(E) || QDELETED(E))
 			continue
 		var/list/names = held[key]

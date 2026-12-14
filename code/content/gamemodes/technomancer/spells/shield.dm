@@ -15,7 +15,7 @@
 	desc = "A very protective combat shield that'll stop almost anything from hitting you, at least from the front."
 	aspect = ASPECT_FORCE
 	toggled = 1
-	var/damage_to_energy_multiplier = 30.0 //Determines how much energy to charge for blocking, e.g. 20 damage attack = 600 energy cost
+	var/damage_to_energy_multiplier = 30.0 as num //Determines how much energy to charge for blocking, e.g. 20 damage attack = 600 energy cost
 
 CAPABILITIES(/obj/item/spell/shield)
 	configure(light_glow(range = 3, power = 2, color = "#006AFF"))

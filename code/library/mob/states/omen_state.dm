@@ -3,13 +3,13 @@
 
 /datum/omen_state
 	/// / Base damage from negative events (lazy state field omen_damage, default 1). Cursed take 25% of this damage.
-	var/omen_damage = 1
+	var/omen_damage = 1 as num
 	/// / If we want to do more evil events, such as spontaneous combustion (lazy state field omen_evil, default TRUE).
-	var/omen_evil = TRUE
-	var/omen_incidents = INFINITY
-	var/omen_luck = 1
-	var/omen_safe_disposals = FALSE
-	var/omen_vorish = TRUE
+	var/omen_evil = TRUE as num
+	var/omen_incidents = INFINITY as num
+	var/omen_luck = 1 as num
+	var/omen_safe_disposals = FALSE as num
+	var/omen_vorish = TRUE as num
 
 /mob/living
 	var/datum/omen_state/omen

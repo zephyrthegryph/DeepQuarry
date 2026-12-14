@@ -23,7 +23,7 @@
 
 /// A borg's leap target. `bluespace`: the longer, costlier bluespace leap.
 /datum/prompt/choice/robot_leap
-	var/bluespace = FALSE
+	var/bluespace = FALSE as num
 
 /mob/living/silicon/robot/proc/leap_target_chosen(datum/act/request/A)
 	if(!A.answer)

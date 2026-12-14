@@ -31,12 +31,12 @@ SYSTEM_DEF(db)
 	latency_class = LATENCY_L0
 	needs = list(/datum/system/dbcore)
 	/// Requests started, answered, found nothing, and failed, since boot.
-	var/started = 0
-	var/answered = 0
-	var/no_result = 0
-	var/failed = 0
+	var/started = 0 as num
+	var/answered = 0 as num
+	var/no_result = 0 as num
+	var/failed = 0 as num
 	/// Fire-and-forget writes handed to the I/O lane.
-	var/writes = 0
+	var/writes = 0 as num
 	/// TRUE/FALSE overrides the connection answer (test builds); null asks SSdbcore.
 	var/connected_override
 
@@ -156,10 +156,10 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 	/// The type of one answer row.
 	var/row_type = /datum/io/sql/row
 	/// TRUE for a read: a query that matches nothing ends REQ_NO_RESULT. A write sets FALSE.
-	var/expects_rows = TRUE
+	var/expects_rows = TRUE as num
 	/// The answer: one row_type datum per result row, and the counts a write reports.
 	var/list/rows
-	var/affected = 0
+	var/affected = 0 as num
 	var/last_insert_id
 
 /// The :field names a query binds, in order of appearance, each once.
@@ -188,7 +188,9 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 	var/static/list/base_vars
 	if(!base_vars)
 		var/datum/io/sql/row/plain = new
-		base_vars = plain.vars.Copy()
+		base_vars = list()
+		for(var/name in plain.vars)
+			base_vars += name
 	var/datum/io/sql/row/sample = new row_type
 	var/list/named = TYPE_TABLE_GET(sample, sql_columns)
 	if(named)
@@ -204,7 +206,7 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 	for(var/name in bound_fields())
 		if(!(name in vars))
 			CRASH("[type] binds :[name] but declares no var of that name")
-		.[name] = vars[name]
+		.[name] = get_var_by_name(name)
 
 /datum/io/sql/begin()
 	SSdb.count_started()
@@ -240,7 +242,7 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 	for(var/list/columns as anything in raw_rows)
 		var/datum/io/sql/row/row = new row_type
 		for(var/index in 1 to min(length(columns), length(names)))
-			row.vars[names[index]] = columns[index]
+			row.set_var_by_name(names[index], columns[index])
 		rows += row // ALLOW(ownership): the answer rows are plain datums owned by this request until it ends
 	SSdb.answered++
 	request_end(src, REQ_ANSWERED, rows)
@@ -252,8 +254,8 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 	abstract_type = /datum/io/http
 	var/url
 	/// RUSTG_HTTP_METHOD_*.
-	var/method = RUSTG_HTTP_METHOD_GET
-	var/body = ""
+	var/method = RUSTG_HTTP_METHOD_GET as text
+	var/body = "" as text
 	var/list/headers
 	/// The answer.
 	var/status_code

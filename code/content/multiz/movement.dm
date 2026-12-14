@@ -158,7 +158,7 @@
 		to_chat(src, span_notice(direction == UP ? "You move upwards." : "You move down."))
 
 /// The end of a z-move: blockers at the destination, then the move and whatever is pulled along.
-/mob/proc/zmove_finish(direction, turf/start, turf/destination)
+/mob/proc/zmove_finish(direction, turf/start, turf/destination) as num
 	for(var/atom/A in turf_contents_of_type(destination, /atom))
 		if(!A.CanPass(src, start, 1.5, 0))
 			to_chat(src, span_warning("\The [A] blocks you."))
@@ -555,7 +555,7 @@
 /mob/living/fall_impact(atom/hit_atom, damage_min = 0, damage_max = 5, silent = FALSE, planetary = FALSE)
 	var/turf/landing = get_turf(hit_atom)
 	var/safe_fall = FALSE
-	if(get_softfall(src) || (isanimal(src) && src.mob_size <= MOB_SMALL))
+	if(get_softfall(src) || (isanimal(src) && get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_SMALL)))
 		safe_fall = TRUE
 	if(planetary && src.CanParachute())
 		if(!silent)
@@ -605,7 +605,7 @@
 /mob/living/carbon/human/fall_impact(atom/hit_atom, damage_min, damage_max, silent, planetary)
 	if(!species?.handle_falling(src, hit_atom, damage_min, damage_max, silent, planetary))
 		..()
-		if(STATE_GET(src, bodyweight, weight) > 325 || size_multiplier > 1.75)
+		if(get_effective_weight() > 325)
 			explosion(get_turf(hit_atom), -1, 0, 0)
 			var/turf/simulated/floor/hit_turf = get_turf(hit_atom)
 			if(istype(hit_turf))
@@ -737,7 +737,7 @@
 	if(drop_mob && drop_mob != src)
 		///Varible to tell if we take damage or not for falling.
 		var/safe_fall = FALSE
-		if(get_softfall(drop_mob) || (isanimal(drop_mob) && drop_mob.mob_size <= MOB_SMALL))
+		if(get_softfall(drop_mob) || (isanimal(drop_mob) && drop_mob.get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_SMALL)))
 			safe_fall = TRUE
 
 		if(ishuman(drop_mob))
@@ -793,7 +793,7 @@
 
 /// The mob dragged onto the wall is the one dragging: climbing it.
 /turf/simulated/proc/climb_wall_self_drag(datum/act/op/A)
-	return isliving(A.held) && A.held == A.actor
+	return isliving(A.dragged) && A.dragged == A.actor
 
 /// The Climb Wall menu entry, and a climber dragging themselves onto the wall.
 /turf/simulated/proc/climb_wall_chosen(datum/act/op/A)

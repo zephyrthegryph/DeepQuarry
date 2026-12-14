@@ -4,14 +4,17 @@
  * If you pass in a null path, it simply acts as a memory tree instead, and cannot be saved.
  */
 /datum/json_savefile
-	var/path = ""
+	var/path = "" as text
 	VAR_PRIVATE/list/tree
+	/// A failed read must never become a blank save at logout.
+	var/load_failed = FALSE as num
+	var/write_failed = FALSE as num
 	/// If this is set to true, calling set_entry or remove_entry will automatically call save(), this does not catch modifying a sub-tree, nor do I know how to do that
-	var/auto_save = FALSE
+	var/auto_save = FALSE as num
 
 GENERAL_PROTECT_DATUM(/datum/json_savefile)
 
-/datum/json_savefile/New(path)
+/datum/json_savefile/New(path as text)
 	src.path = path
 	tree = list()
 	if(path && fexists(path))
@@ -47,15 +50,32 @@ GENERAL_PROTECT_DATUM(/datum/json_savefile)
 	if(!path || !fexists(path))
 		return FALSE
 	try
-		set_tree(json_decode(rustg_file_read(path)))
+		load_failed = TRUE
+		var/list/decoded = json_decode(rustg_file_read(path))
+		if(!islist(decoded))
+			log_world("Expected a JSON tree at '[path]'. Refusing to replace it.")
+			return FALSE
+		set_tree(decoded)
+		load_failed = FALSE
 		return TRUE
 	catch(var/exception/err)
 		report_caught_exception(err, "failed to load json savefile at '[path]'")
 		return FALSE
 
 /datum/json_savefile/proc/save()
-	if(path)
-		rustg_file_write(json_encode(tree, JSON_PRETTY_PRINT), path)
+	if(!path || load_failed)
+		return FALSE
+	write_failed = TRUE
+	try
+		var/write_error = rustg_file_write(json_encode(tree, JSON_PRETTY_PRINT), path)
+		if(length(write_error))
+			log_world("Unable to write JSON savefile at '[path]': [write_error]")
+			return FALSE
+	catch(var/exception/err)
+		report_caught_exception(err, "failed to write JSON savefile at '[path]'")
+		return FALSE
+	write_failed = FALSE
+	return TRUE
 
 /// Writes the entire JSON tree back into a BYOND savefile.
 /// This is the reverse of import_byond_savefile() and is used by the admin save conversion verb.

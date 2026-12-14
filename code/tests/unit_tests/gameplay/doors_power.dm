@@ -29,11 +29,54 @@
 	TEST_ASSERT(!D.power_lost(), "the door has power: [power_door_state(D)]")
 	TEST_ASSERT(stride(H, NORTH), "the player walks up to the door")
 	stride(H, NORTH) // into the door: the bump opens it
+	TEST_ASSERT(D.icon_state != "door0", "a swinging airlock never publishes the plain door placeholder")
 	pass_time(2)
 	TEST_ASSERT(!D.density, "walking into the powered door opened it")
+	TEST_ASSERT_EQUAL(D.icon_state, D.open_state(), "airlock draws its own open sprite")
 	TEST_ASSERT(stride(H, NORTH), "the player steps into the doorway")
 	TEST_ASSERT(stride(H, NORTH), "and through it")
 	TEST_ASSERT_EQUAL(H.loc, tile(2, 3), "the player is on the far side")
+
+/// A shutter changes collision before its motor stops. The flick should
+/// already have the correct sprite to reveal, without draining other draws.
+/datum/unit_test/gameplay/shutter_swing_state
+
+/datum/unit_test/gameplay/shutter_swing_state/play()
+	var/obj/machinery/door/blast/shutters/D = allocate(/obj/machinery/door/blast/shutters, tile(2, 2))
+	D.force_open()
+	TEST_ASSERT(!D.density, "the opening shutter clears the passage")
+	TEST_ASSERT_EQUAL(D.icon_state, D.icon_state_open, "the shutter is ready to settle open")
+	pass_time(2)
+	D.force_close()
+	TEST_ASSERT(D.density, "the closing shutter blocks the passage")
+	TEST_ASSERT_EQUAL(D.icon_state, D.icon_state_closed, "the shutter is ready to settle shut")
+
+/// Emergency shutters share a tile with the airlock. A second alarm
+/// during a swing must take effect when the motor stops, not on another click.
+/datum/unit_test/gameplay/firedoor_pending_swing
+
+/datum/unit_test/gameplay/firedoor_pending_swing/play()
+	var/obj/machinery/door/firedoor/glass/hidden/D = allocate(/obj/machinery/door/firedoor/glass/hidden, tile(2, 2))
+	TEST_ASSERT(!D.density && !D.operating && !D.power_lost(), "an idle, powered emergency shutter")
+	D.close()
+	TEST_ASSERT(D.operating && !D.density, "closing starts before the collision change")
+	TEST_ASSERT_EQUAL(D.layer, D.closed_layer, "even the first shutter frame is above the airlock")
+	TEST_ASSERT_EQUAL(D.plane, OBJ_PLANE, "a moving hidden shutter is visible above fixtures")
+	pass_time(0.4)
+	TEST_ASSERT(D.operating && D.density, "the shutter blocks passage while finishing")
+	D.open(TRUE)
+	TEST_ASSERT_EQUAL(D.plane, OBJ_PLANE, "a rejected open cannot hide the panel")
+	D.nextstate = FIREDOOR_OPEN
+	pass_time(4)
+	TEST_ASSERT(!D.operating && !D.density, "the pending open ran without another command")
+	TEST_ASSERT_NULL(D.nextstate, "the queued command was consumed exactly once")
+	TEST_ASSERT_EQUAL(D.plane, TURF_PLANE, "the open panel is stowed")
+	TEST_ASSERT_EQUAL(D.icon_state, "door_open", "the shutter restored its idle art")
+	D.close()
+	D.nextstate = FIREDOOR_CLOSED
+	pass_time(3)
+	TEST_ASSERT(D.density && !D.operating, "a matching request leaves the shutter at rest")
+	TEST_ASSERT_NULL(D.nextstate, "no stale request survives the swing")
 
 /// The APC's breaker off: the area's door has no power and stays shut; the breaker on: it opens again.
 /datum/unit_test/gameplay/power_cut_stops_doors
@@ -58,6 +101,7 @@
 	TEST_ASSERT(!D.density, "the powered door opens when walked into: [power_door_state(D)]")
 	click(H, D, wait = 3)
 	TEST_ASSERT(D.density, "a click shuts it again")
+	TEST_ASSERT_EQUAL(D.icon_state, "door_closed", "the shut airlock restores its closed sprite")
 	// The player opens the APC's lock with their ID and throws the breaker.
 	if(lock_locked(apc, null))
 		click(H, hud_slot(H, SLOT_ID_ID)) // an empty hand on the ID slot takes the card out

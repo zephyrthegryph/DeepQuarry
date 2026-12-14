@@ -3,11 +3,11 @@
 	icon_state = "generic"
 	desc = "This is a generic template that shoots projectiles.  If you can read this, the game broke!"
 	cast_methods = CAST_RANGED
-	var/spell_projectile = null
-	var/energy_cost_per_shot = 0
-	var/instability_per_shot = 0
-	var/pre_shot_delay = 0
-	var/fire_sound = null
+	var/spell_projectile = null //: path|null
+	var/energy_cost_per_shot = 0 as num
+	var/instability_per_shot = 0 as num
+	var/pre_shot_delay = 0 as num
+	var/fire_sound = null as text|null
 
 /obj/item/spell/projectile/on_ranged_cast(atom/hit_atom, mob/living/user)
 	if(set_up(hit_atom, user))
@@ -41,7 +41,7 @@
 			return TRUE // No delay, no need to check.
 	return FALSE
 
-/obj/item/spell/projectile/var/shot_ready = FALSE
+/obj/item/spell/projectile/var/shot_ready = FALSE as num
 
 /obj/item/spell/projectile/proc/delayed_shot(atom/hit_atom, mob/living/user, image/target_image)
 	spent(target_image, user)

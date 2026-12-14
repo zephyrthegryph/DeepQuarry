@@ -15,7 +15,7 @@ SYSTEM_DEF(flight)
 	var/list/plans = list()
 	var/tmp/list/current_run
 	/// TRUE while a plan pass that ran out of budget waits to resume.
-	VAR_PRIVATE/plans_resuming = FALSE
+	VAR_PRIVATE/plans_resuming = FALSE as num
 
 CAPABILITIES(/datum/system/flight)
 	owns_many(nameof(destinations))
@@ -258,7 +258,7 @@ CAPABILITIES(/datum/system/flight)
 
 /datum/system/flight/reactions()
 	. = ..()
-	. += every(1 SECOND, PROC_REF(plan_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1 SECOND, PROC_REF(plan_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/flight/proc/plan_step(dt)
 	if(!plans_resuming)

@@ -44,10 +44,12 @@ pub fn run(args: &[String], root: &Path) -> ExitCode {
             // The closed walk (what the generated reads come from): engine bodies, virtual calls and global state are followed.
             let set = if args.iter().any(|a| a == "--open") { eng.analyze(ty, name) } else { ReadsEngine::new(&sem, &decls, &ann).closed().analyze(ty, name) };
             eprintln!("analysis: {:.2?}", t.elapsed());
+            // Each read with the first line the walk found it on (`ReadSet::sites`): where a draw's dependency comes from.
             for r in &set.reads {
+                let site = set.sites.get(r).map(|(rel, line)| format!("{rel}:{line}")).unwrap_or_default();
                 match &r.kind {
-                    ReadKind::Global(g) => println!("{}\tGlobal\t{}.{}\t{}", r.key(), g.chain.display(), g.field, g.owner),
-                    _ => println!("{}\t{:?}\t{}", r.key(), r.kind, r.owner),
+                    ReadKind::Global(g) => println!("{}\tGlobal\t{}.{}\t{}\t{site}", r.key(), g.chain.display(), g.field, g.owner),
+                    _ => println!("{}\t{:?}\t{}\t{site}", r.key(), r.kind, r.owner),
                 }
             }
             for d in &set.diags {
@@ -78,6 +80,38 @@ pub fn run(args: &[String], root: &Path) -> ExitCode {
             ExitCode::SUCCESS
         }
         "closure" => super::closure::run(&engine.tree, root, args.iter().any(|a| a == "--write")),
+        "fields" => super::field_census::run(&sem, root, &args[1..]),
+        // The typed-locations sidecar (typed_fields.md section 7b): `--out FILE` writes it, `--with-tests` judges the test code too (for
+        // the test image), `--why FILE` writes each unproven location with the first thing that keeps it unproven.
+        "typed-locations" => {
+            let t = std::time::Instant::now();
+            let with_tests = args.iter().any(|a| a == "--with-tests");
+            let side = super::field_census::typed_locations(&sem, with_tests);
+            let counts: Vec<String> = side.counts.iter().map(|(k, ok, all)| format!("{k} {ok} of {all}")).collect();
+            eprintln!("typed-locations: {} strict passes in {:.1?}; proven {}", side.passes, t.elapsed(), counts.join(", "));
+            match args.iter().position(|a| a == "--out").and_then(|i| args.get(i + 1)) {
+                Some(out) => {
+                    if let Err(e) = std::fs::write(out, &side.text) {
+                        eprintln!("typed-locations: cannot write {out}: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                    eprintln!("typed-locations: written to {out}");
+                }
+                None => print!("{}", side.text),
+            }
+            if let Some(out) = args.iter().position(|a| a == "--why").and_then(|i| args.get(i + 1)) {
+                if let Err(e) = std::fs::write(out, &side.why) {
+                    eprintln!("typed-locations: cannot write {out}: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        // `annotate-returns [--apply]`: an `as` return where every definition's returns are proven of one kind (`field_census::annotate_returns`).
+        "annotate-returns" => super::field_census::annotate_returns(&sem, root, &args[1..]),
+        "annotate-as" => super::field_as::run(&sem, root, &args[1..]),
+        "annotate-kinds" => super::field_as::run_kinds(&sem, root, &args[1..]),
+        "annotate-schema" => super::field_annotation::convert_run(&sem, root, &args[1..]),
         "oracle" => {
             let cfg_path = root.join("tools/analyze/oracle/spike.toml");
             let cfg = std::fs::read_to_string(&cfg_path).map(|t| super::oracle::SpikeConfig::parse(&t)).unwrap_or_default();

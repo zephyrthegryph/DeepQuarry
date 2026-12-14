@@ -22,8 +22,8 @@ GLOBAL_VAR_INIT(client_glow_flush_changes, 0)
 	/// The reach key it last computed ("margin|offsets|blocked"); null while it does not glow.
 	var/glow_reach_key
 	/// The reach range and glow margin (the sprite's half width past half a tile, in pixels) the reach was last built for (client_glow_reach_refresh()).
-	var/glow_reach_range = 0
-	var/glow_margin = 0
+	var/glow_reach_range = 0 as num
+	var/glow_margin = 0 as num
 	/// "dx,dy" -> TRUE for every turf the light reaches.
 	var/list/glow_reach
 	/// The turf glow_reach is measured from.
@@ -31,9 +31,8 @@ GLOBAL_VAR_INIT(client_glow_flush_changes, 0)
 	/// The chunks this light is indexed under while it glows: list(z, cx0, cy0, cx1, cy1), the chunks its reach box overlaps. Null while it is not indexed.
 	var/list/glow_chunk_box
 	/// This light's key in the dirty list and its id in the corner layer, taken once while it is alive (a dying datum's handle cannot be looked up again).
-	var/glow_key
+	var/glow_key //: text
 
-SCHEMA(/datum/light_source, glow_key, schema_text())
 
 /datum/light_source/proc/glow_key()
 	if(!glow_key)

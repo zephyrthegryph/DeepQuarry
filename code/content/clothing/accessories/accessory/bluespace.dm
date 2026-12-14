@@ -10,9 +10,9 @@
 	/// Stored as a ratio rather than an absolute snapshot so that restoring only
 	/// undoes the collar's own contribution instead of clobbering whatever other
 	/// size sources (potions, sizeguns, etc.) did to the wearer in the meantime.
-	var/applied_ratio
-	var/last_activated = 0
-	var/target_size = 1
+	var/applied_ratio as num|null
+	var/last_activated = 0 as num
+	var/target_size = 1 as num
 	on = 1
 
 /obj/item/clothing/accessory/collar/shock/bluespace/ui_static_data(datum/act/eval/A)
@@ -47,7 +47,7 @@
 		var/mob/living/carbon/human/H = M
 		if(!istype(H))
 			return
-		if(!H.vore_prefs.resizable)
+		if(!pref_allowed(H, H, PREF_RESIZE))
 			act_message(H, null, MSG_SELF(span_notice("The space around you distorts but nothing happens to you.")), \
 				MSG_OTHERS(span_warning("The space around %U% compresses for a moment but then nothing happens.")))
 			return

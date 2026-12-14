@@ -1,18 +1,20 @@
 // Map-time resolvers (doc/rewrite/systems.md §9). Macro and contract: code/defines/engine/map_resolvers.dm.
+// A resolver is a proc-ref slot (map_resolver()'s `resolver`, map_resolve_later()'s `proc_path`), so the calls here are PLANNED_CALL_GLOBAL():
+// no guard (runtime/docs/typed_contracts.md section 9, change 9).
 
-/// type => its /datum/map_resolver_info, for every type under one that declares map_resolver(...): built at world setup, never after.
-GLOBAL_LIST_EMPTY(map_resolvers)
+/// The /datum/map_resolver_info of `type` (its map_resolver entry's, or an ancestor's), or null: built the first time a type of its static table is
+/// asked for.
+/proc/map_resolver_info_of(type) as /datum/map_resolver_info
+	return static_built_of(static_table_of(type), ENTRY_MAP_RESOLVER)
 
 /// The vars (besides the common ones) the resolver of `type` reads, in the order they were written: its map_resolver entry's `vars` (or an ancestor's).
 /proc/map_resolver_vars_of(type)
-	static_entries_ensure("map_resolver_vars_of([type])")
-	var/datum/map_resolver_info/info = GLOB.map_resolvers[type]
+	var/datum/map_resolver_info/info = map_resolver_info_of(type)
 	return info ? info.reads : list()
 
 /// The resolver proc of `type`, or null: its map_resolver entry (or an ancestor's).
 /proc/map_resolver_proc(type)
-	static_entries_ensure("map_resolver_proc([type])")
-	var/datum/map_resolver_info/info = GLOB.map_resolvers[type]
+	var/datum/map_resolver_info/info = map_resolver_info_of(type)
 	return info?.resolver
 
 /// Per-load scratch state for resolvers (key -> value), cleared when the load's atoms finish.
@@ -36,7 +38,7 @@ GLOBAL_LIST_EMPTY(map_resolve_scratch)
 	var/resolver = map_resolver_proc(path)
 	if(!resolver)
 		return FALSE
-	if(!call(resolver)(crds, path, varedits))
+	if(!PLANNED_CALL_GLOBAL(resolver)(crds, path, varedits))
 		return FALSE
 	return TRUE
 
@@ -45,8 +47,8 @@ GLOBAL_LIST_EMPTY(map_resolve_scratch)
 /// initialized nor qdel'd. TRUE when resolved.
 /proc/map_resolve_instance(atom/A)
 	var/list/varedits = map_varedits_of(A)
-	var/datum/map_resolver_info/info = GLOB.map_resolvers[A.type]
-	if(!call(info.resolver)(A.loc, A.type, varedits))
+	var/datum/map_resolver_info/info = map_resolver_info_of(A.type)
+	if(!PLANNED_CALL_GLOBAL(info.resolver)(A.loc, A.type, varedits))
 		return FALSE
 	A.tag = null
 	if(ismovable(A))
@@ -69,12 +71,11 @@ GLOBAL_LIST_EMPTY(map_resolve_scratch)
 				names -= name
 		names_by_type[A.type] = names
 	var/list/out
-	var/list/all_vars = A.vars
 	for(var/name in names)
-		var/value = all_vars[name]
+		var/value = A.get_var_by_name(name)
 		if(islist(value))
 			LAZYSET(out, name, value)
-		else if(value != initial(A.vars[name]))
+		else if(value != A.initial_var_by_name(name))
 			LAZYSET(out, name, value)
 	return out
 
@@ -86,8 +87,9 @@ GLOBAL_LIST_EMPTY(map_resolve_scratch)
 /// controller elsewhere in the area): runs `proc(loc, path, varedits)` after the load's atoms have
 /// initialized, or now when no load is running.
 /proc/map_resolve_later(proc_path, atom/loc, path, list/varedits)
+	PROC_SLOT(proc_path)
 	if(atoms_atom_initialized() == INITIALIZATION_INNEW_REGULAR && !atoms_initialize_depth())
-		call(proc_path)(loc, path, varedits)
+		PLANNED_CALL_GLOBAL(proc_path)(loc, path, varedits)
 		return
 	SSatoms.defer_resolver(list(proc_path, handle_of(loc), path, varedits))
 
@@ -100,5 +102,5 @@ GLOBAL_LIST_EMPTY(map_resolve_scratch)
 			var/atom/where = handle_get(row[2]) // a turf: null only when its z-level was recycled since
 			if(!where)
 				continue
-			call(row[1])(where, row[3], row[4])
+			PLANNED_CALL_GLOBAL(row[1])(where, row[3], row[4]) // row[1]: map_resolve_later()'s proc-ref slot
 	GLOB.map_resolve_scratch.Cut()

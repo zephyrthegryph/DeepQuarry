@@ -103,8 +103,13 @@ export function usableStoredGeometry(
 
 /** The player resized this window in this session (a resize drag), or a saved size says they did. */
 let userSized = false;
+// A prompt's position belongs to the interface, its size only to this invocation.
+let sizeGeneration: number | undefined;
 export function windowUserSized(): boolean {
-  return userSized || !!geometryCache.get(windowKey)?.sized;
+  return (
+    userSized ||
+    (sizeGeneration === undefined && !!geometryCache.get(windowKey)?.sized)
+  );
 }
 
 const geometryCache = new Map<string, StoredWindowGeometry | null>();
@@ -116,18 +121,28 @@ const geometryRequestCache = new Map<
 async function readStoredGeometry(
   key: string,
 ): Promise<StoredWindowGeometry | null> {
-  const query = storage.get(key).then((value) => {
-    const geometry = usableStoredGeometry(
-      value as StoredWindowGeometry | undefined,
-      ratioNow(),
-    );
-    geometryCache.set(key, geometry);
-    return geometry;
-  });
+  // Geometry is optional. Allow a fast local read during route loading, but
+  // never strand a hidden window on rejected or unavailable browser storage.
+  const query = storage
+    .get(key)
+    .then((value) => {
+      const geometry = usableStoredGeometry(
+        value as StoredWindowGeometry | undefined,
+        ratioNow(),
+      );
+      // A drag while this read was outstanding wins over the old position.
+      if (!geometryCache.get(key)) geometryCache.set(key, geometry);
+      return geometryCache.get(key) ?? null;
+    })
+    .catch((error) => {
+      logger.warn('Failed to read saved window geometry', error);
+      return null;
+    });
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
-    setTimeout(() => resolve(null), 500);
+    timer = setTimeout(() => resolve(null), 50);
   });
-  return Promise.race([query, timeout]);
+  return Promise.race([query, timeout]).finally(() => clearTimeout(timer));
 }
 
 /** Begin the asynchronous storage lookup before the interface route mounts. */
@@ -187,12 +202,13 @@ function flushWinsetNow(): void {
 }
 
 // Set the window key
-export function setWindowKey(key: string): void {
-  if (key !== windowKey) {
+export function setWindowKey(key: string, fitGeneration?: number): void {
+  if (key !== windowKey || fitGeneration !== sizeGeneration) {
     // A pooled window page serves one interface after another: that the player sized the last one says nothing of this one.
     userSized = false;
   }
   windowKey = key;
+  sizeGeneration = fitGeneration;
 }
 
 // Get window position
@@ -210,16 +226,6 @@ export function getWindowSize(): Point {
   return [window.innerWidth * ratioNow(), window.innerHeight * ratioNow()];
 }
 
-/** Grow the window by `deltaCss` CSS pixels of height, keeping its width. */
-export function growWindowHeight(deltaCss: number): void {
-  const [width, height] = getWindowSize();
-  const next = Math.round(height + deltaCss * ratioNow());
-  logger.log(
-    `fit: growing window ${height} -> ${next} (native px, ratio ${ratioNow()})`,
-  );
-  setWindowSizeBatched([width, next]);
-}
-
 /** Auto-fit: changes the window's height by a CSS-px delta (either sign); never marks the size as the player's. */
 export function resizeWindowHeightBy(deltaCss: number): void {
   const [width, height] = getWindowSize();
@@ -232,11 +238,20 @@ export function resizeWindowHeightBy(deltaCss: number): void {
 }
 
 /** Auto-fit: changes the window's width and height by CSS-px deltas (either sign) in one resize; never marks the size as the player's. */
-export function resizeWindowBy(deltaWidthCss: number, deltaHeightCss: number): void {
+export function resizeWindowBy(
+  deltaWidthCss: number,
+  deltaHeightCss: number,
+): void {
   const [width, height] = getWindowSize();
   const next: Point = [
-    Math.max(Math.round(120 * ratioNow()), Math.round(width + deltaWidthCss * ratioNow())),
-    Math.max(Math.round(50 * ratioNow()), Math.round(height + deltaHeightCss * ratioNow())),
+    Math.max(
+      Math.round(120 * ratioNow()),
+      Math.round(width + deltaWidthCss * ratioNow()),
+    ),
+    Math.max(
+      Math.round(50 * ratioNow()),
+      Math.round(height + deltaHeightCss * ratioNow()),
+    ),
   ];
   logger.log(
     `fit: window size ${width}x${height} -> ${next[0]}x${next[1]} (native px)`,
@@ -259,17 +274,17 @@ function setWindowPositionBatched(vec: Point): void {
 }
 
 function setWindowSizeBatched(vec: Point): void {
+  const frame = fitWorkArea(getWindowPosition(), vec);
+  if (frame.moved) {
+    setWindowPositionBatched(frame.pos);
+  }
+  vec = frame.size;
   pendingWinset.size = `${vec[0]}x${vec[1]}`;
   scheduleWinset();
 }
 
 /** The largest side a recalled window keeps (physical px), whatever monitor it was sized on. */
 const MAX_WINDOW_SIDE = 8000;
-
-// Get screen position
-function getScreenPosition(): Point {
-  return [0 - screenOffset[0], 0 - screenOffset[1]];
-}
 
 /** The top-left of the screen this window is on (its available area), in the pixels window.screenLeft uses. */
 function getScreenOrigin(): Point {
@@ -333,6 +348,7 @@ export async function storeWindowGeometry(): Promise<void> {
   storage.set(windowKey, geometry);
   // A popped-out window's size is kept by the column page too (saved with its layout), so the next pop out opens at it.
   Byond.sendMessage('wm/geometry', {
+    generation: store.get(configAtom).window?.generation,
     size: geometry.size.map(Math.round),
     pos: geometry.pos.map(Math.round),
   });
@@ -357,54 +373,25 @@ type RecallOptions = Partial<{
 // Recall window geometry from local storage and apply it
 export async function recallWindowGeometry(
   options: RecallOptions = {},
-  preapplied?: ResolvedWindowGeometry,
 ): Promise<ResolvedWindowGeometry> {
-  // The server's pre-applied geometry is where this interface was last revealed, not where the player left it: a window moved or sized
-  // after its reveal would come back there. What the player kept (usableStoredGeometry) wins; the pre-applied one stands only without.
-  if (preapplied) {
-    const kept =
-      geometryCache.get(windowKey) ??
-      (await prepareWindowGeometry(windowKey)) ??
-      geometryCache.get(windowKey) ??
-      null;
-    if (!kept) {
-      // The server has already applied this exact native geometry while the
-      // pooled shell was hidden. Preserve the normal scale/drag initialization,
-      // but skip persistent storage and coordinate recomputation.
-      if (!options.scale) {
-        document.body.style.zoom = `${100 / window.devicePixelRatio}%`;
-        document.documentElement.style.setProperty(
-          '--scaling-amount',
-          window.devicePixelRatio.toString(),
-        );
-      } else {
-        document.body.style.zoom = '';
-        document.documentElement.style.setProperty('--scaling-amount', null);
-      }
-      await setupDrag();
-      return preapplied;
-    }
-    logger.log('kept geometry wins over the pre-applied one', {
-      kept,
-      preapplied,
-    });
-  }
-  let geometry = geometryCache.get(windowKey);
+  const key = windowKey;
+  let geometry = geometryCache.get(key);
   if (geometry === undefined) {
     geometry =
-      (await prepareWindowGeometry(windowKey)) ??
-      geometryCache.get(windowKey) ??
-      null;
-    geometryCache.set(windowKey, geometry);
+      (await prepareWindowGeometry(key)) ?? geometryCache.get(key) ?? null;
+    geometryCache.set(key, geometry);
   }
+  if (windowKey !== key) return {};
   if (geometry) {
     logger.log('recalled geometry:', geometry);
   }
   // options.pos is assumed to already be in display-pixels
   let pos = geometry?.pos || options.pos;
-  let size = geometry?.size || options.size;
+  const savedSize =
+    sizeGeneration === undefined || userSized ? geometry?.size : undefined;
+  let size = savedSize || options.size;
   // Convert size from css-pixels to display-pixels
-  if (!geometry?.size && options.scale && size) {
+  if (!savedSize && options.scale && size) {
     size = [size[0] * ratioNow(), size[1] * ratioNow()];
   }
 
@@ -426,20 +413,12 @@ export async function recallWindowGeometry(
   // Resolve window size without mutating the native window yet. Size,
   // position, and visibility are committed together by revealWindow().
   if (size) {
-    // Only a sanity cap: the window may have been sized on a larger second
-    // monitor, and window.screen is just the monitor this page is on.
-    size = [
-      Math.min(MAX_WINDOW_SIDE, size[0]),
-      Math.min(MAX_WINDOW_SIDE, size[1]),
-    ];
+    size = fitWorkArea(getScreenOrigin(), size).size;
     resolved.size = size;
   }
   // Set window position
   if (pos) {
-    // Constraint window position if monitor lock was set in preferences.
-    if (size && options.locked) {
-      pos = constraintPosition(pos, size)[1];
-    }
+    pos = fitWorkArea(pos, size ?? getWindowSize()).pos;
     const nativePos = vecAdd(pos, screenOffset);
     resolved.pos = [nativePos[0], nativePos[1]];
     // Set window position at the center of the screen.
@@ -447,7 +426,7 @@ export async function recallWindowGeometry(
     const centeredPos = vecAdd(
       vecScale(areaAvailable, 0.5),
       vecScale(size, -0.5),
-      vecScale(screenOffset, -1.0),
+      getScreenOrigin(),
     );
     const nativePos = vecAdd(centeredPos, screenOffset);
     // Native window positions are integral. Sending half-pixels for odd window
@@ -466,14 +445,25 @@ export function setupDrag(): Promise<Point> {
   // Calculate screen offset caused by the windows taskbar
   const windowPosition = getWindowPosition();
 
+  let active = true;
+  let timer: ReturnType<typeof setTimeout>;
   const offsetQuery = Byond.winget(Byond.windowId, 'pos').then((pos): Point => {
+    // A fresh hidden browser can return an empty position. A stale or
+    // non-finite measurement would break every future reveal in this shell.
+    if (
+      !active ||
+      !Number.isFinite(pos?.x) ||
+      !Number.isFinite(pos?.y) ||
+      !windowPosition.every(Number.isFinite)
+    )
+      return screenOffset;
     screenOffset = [pos.x - windowPosition[0], pos.y - windowPosition[1]];
     screenOffsetKnown = true;
     logger.debug('screen offset', screenOffset);
     return screenOffset;
   });
   const timeout = new Promise<Point>((resolve) => {
-    setTimeout(() => resolve(screenOffset), 500);
+    timer = setTimeout(() => resolve(screenOffset), 50);
   });
   screenOffsetPromise = Promise.race([
     offsetQuery.catch((error): Point => {
@@ -482,6 +472,8 @@ export function setupDrag(): Promise<Point> {
     }),
     timeout,
   ]).then((offset) => {
+    active = false;
+    clearTimeout(timer);
     if (!screenOffsetKnown) {
       // A slow or failed query is not a measurement: the zero offset stands in
       // for now, and the query is asked again on the next use.
@@ -492,31 +484,42 @@ export function setupDrag(): Promise<Point> {
   return screenOffsetPromise;
 }
 
-/**
- * Constraints window position to safe screen area, accounting for safe
- * margins which could be a system taskbar.
- */
-function constraintPosition(pos: Point, size: Point): [boolean, Point] {
-  const screenPos = getScreenPosition();
-  const screenSize = getScreenSize();
-  const nextPos: Point = [pos[0], pos[1]];
-  let relocated = false;
-
+/** Fit stored, dragged and auto-sized windows in physical screen pixels. */
+export function fitWorkArea(
+  pos: Point,
+  requested: Point,
+  origin = getScreenOrigin(),
+  available = getScreenSize(),
+) {
+  const size: Point = [...requested];
+  const next: Point = [...pos];
   for (let i = 0; i < 2; i++) {
-    const leftBoundary = screenPos[i];
-    const rightBoundary = screenPos[i] + screenSize[i];
-    if (pos[i] < leftBoundary) {
-      nextPos[i] = leftBoundary;
-      relocated = true;
-    } else if (pos[i] + size[i] > rightBoundary) {
-      nextPos[i] = rightBoundary - size[i];
-      relocated = true;
-    }
+    const limit = Math.floor(available[i]) || MAX_WINDOW_SIDE;
+    size[i] = Math.max(1, Math.min(Math.round(requested[i]), limit));
+    const start = Math.round(origin[i]);
+    next[i] = Math.max(
+      start,
+      Math.min(Math.round(pos[i]), start + limit - size[i]),
+    );
   }
-  return [relocated, nextPos];
+  return { pos: next, size, moved: next[0] !== pos[0] || next[1] !== pos[1] };
 }
 
-// Start dragging the window
+/** The reveal may have grown after recall or moved under the pointer. */
+export function fitNativeFrame(
+  frame: ResolvedWindowGeometry,
+): ResolvedWindowGeometry {
+  if (!frame.size) return frame;
+  const pos = frame.pos
+    ? (vecSubtract(frame.pos, screenOffset) as Point)
+    : getWindowPosition();
+  const fitted = fitWorkArea(pos, frame.size);
+  return {
+    size: fitted.size,
+    pos: vecAdd(fitted.pos, screenOffset) as Point,
+  };
+}
+
 export function dragStartHandler(event): void {
   heldSize = getWindowSize();
   heldNative = undefined;
@@ -611,15 +614,16 @@ export function pointerOnSeam(
  * false: character setup, the lobby, admin tools) never asks.
  */
 async function dockIfOverPanel(pointer: [number, number]): Promise<void> {
-  if (!store.get(configAtom)?.window?.dockable) {
-    return;
-  }
+  const shell = store.get(configAtom)?.window;
+  if (!shell?.dockable) return;
   const column = await measureColumn(await mainBounds());
+  if (shell.generation !== store.get(configAtom)?.window?.generation) return;
   if (!pointerOnSeam(column, pointer, ratioNow())) {
     logger.log('drop off the seam', pointer);
     return;
   }
   Byond.sendMessage('wm/dropped', {
+    generation: shell.generation,
     pointer: pointInColumn(column, pointer),
   });
 }
@@ -647,7 +651,10 @@ export function pointInColumn(
 function sendDropHint(point: { x: number; y: number } | null): void {
   if (!point && !hintShown) return;
   hintShown = !!point;
-  Byond.sendMessage('wm/drophint', { pointer: point });
+  Byond.sendMessage('wm/drophint', {
+    pointer: point,
+    generation: store.get(configAtom).window?.generation,
+  });
 }
 
 /** While a drag runs: shows the page's drop hint only while the window may dock and the pointer is on the seam, else takes it down. */
@@ -682,7 +689,7 @@ function dragMoveHandler(event: MouseEvent): void {
   // Only the place moves. When the window no longer has the size the drag began with (the system rescaled it on a monitor of another
   // density), its size is put back in the same transaction.
   const frame = dragFrame(pos, heldSize, getWindowSize());
-  setWindowPositionBatched(pos);
+  setWindowPositionBatched(fitWorkArea(pos, heldSize).pos);
   updateDropHint([event.screenX * ratioNow(), event.screenY * ratioNow()]);
   if (frame.drift) {
     if (!driftLogged) {

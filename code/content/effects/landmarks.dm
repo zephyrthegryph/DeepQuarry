@@ -4,9 +4,9 @@
 	icon_state = "x2"
 	anchored = TRUE
 	invisibility = INVISIBILITY_ABSTRACT
-	var/delete_me = FALSE
+	var/delete_me = FALSE as num
 	/// The first part of its tag (landmark_tag()).
-	var/tag_kind = "landmark"
+	var/tag_kind = "landmark" as text
 
 REGISTRY_MEMBERSHIP(/obj/effect/landmark, REGISTRY_LANDMARKS)
 
@@ -19,7 +19,7 @@ CAPABILITIES(/obj/effect/landmark)
 	setup(PROC_REF(record_named_coordinate))
 	setup(PROC_REF(record_special_coordinates))
 	membership(joins = REGISTRY_LANDMARKS)
-	registry(REGISTRY_LATEJOIN, when = PROC_REF(is_latejoin_landmark))
+	registry(REGISTRY_LATEJOIN, when_proc = PROC_REF(is_latejoin_landmark))
 	map_resolver(GLOBAL_PROC_REF(resolve_landmark))
 	derives(nameof(tag), PROC_REF(landmark_tag))
 
@@ -238,11 +238,11 @@ CAPABILITIES(/obj/effect/landmark/costume/sexymime)
 	name = "unit test zone top right"
 
 /obj/effect/landmark
-	var/abductor = 0
+	var/abductor = 0 as num
 
 /obj/effect/landmark/wildlife
 	name = "wildlife"
-	var/wildlife_type = 2		//1 for water, 2 for land; thats all for now
+	var/wildlife_type = 2 as num		//1 for water, 2 for land; thats all for now
 
 
 /obj/effect/landmark/proc/record_named_coordinate()

@@ -5,16 +5,16 @@
 	mouse_opacity = 0
 	pass_flags = PASSTABLE | PASSGRILLE | PASSBLOB
 	/// Steps the spray still takes towards spray_target.
-	var/steps_left = 0
+	var/steps_left = 0 as num
 	/// Actor responsible for player-directed chemical exposure.
 	var/mob/spray_actor
 	/// Deciseconds between steps.
-	var/step_delay = 0.5 SECONDS
+	var/step_delay = 0.5 SECONDS as num
 
 /// Where the spray is heading (a relation, set with spraying).
 /obj/effect/effect/water/var/turf/spray_target
 /// TRUE while the spray travels towards spray_target: step_process() runs every step_delay.
-/obj/effect/effect/water/var/spraying = FALSE
+/obj/effect/effect/water/var/spraying = FALSE as num
 
 CAPABILITIES(/obj/effect/effect/water)
 	configure(movable_motion(lifecycle_lifetime = 15 SECONDS))

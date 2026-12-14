@@ -19,7 +19,7 @@ CAPABILITIES(/mob/living/simple_mob/slime/xenobio)
 	on_change(nameof(consuming), ANY, then(PROC_REF(sync_slime_sprites)))
 	owns_one(nameof(slime_state), /datum/slime_state, starts = /datum/slime_state)
 	param(nameof(predecessor), pos = 1, apply = PROC_REF(inherit_made), keep = FALSE)
-	op("wrestle_off", hand(), ungated(), when(req_empty_hand()), stance(I_HELP, I_DISARM, I_HURT), priority(OP_PRIORITY_PART), label("Wrestle it off"), when(PROC_REF(eating_someone)), then(PROC_REF(xenoslime_wrestle_off)))
+	op("wrestle_off", hand(), ungated(), when(req_empty_hand()), stance(I_HELP, I_DISARM, I_HURT), priority(OP_PRIORITY_PART), label("Wrestle it off"), when_proc(PROC_REF(eating_someone)), then(PROC_REF(xenoslime_wrestle_off)))
 	// every slime of a colour shares its mutation table; each is numbered and named for it
 	per_type(nameof(slime_mutation), TYPE_PROC_REF(/datum, per_type_own))
 	rolls(nameof(number), range_of(1, 1000))

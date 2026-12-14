@@ -154,7 +154,7 @@ CAPABILITIES(/datum/prompt/choice/protean_layer_state)
 /datum/prompt/color/protean_blob
 	timeout = 0
 	ask_flags = ASK_CONSCIOUS
-	var/highlight = FALSE
+	var/highlight = FALSE as num
 
 /// A layer's colour; carries the style, the layer and its new state. Re-checked: conscious.
 /datum/prompt/color/protean_layer

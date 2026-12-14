@@ -8,10 +8,10 @@ MATERIAL_MIX(/obj/item/assembly/timer, list(MAT_STEEL = 500, MAT_GLASS = 50))
 
 	secured = 0
 
-	var/time = 10
+	var/time = 10 as num
 
 
-/obj/item/assembly/timer/var/timing = FALSE
+/obj/item/assembly/timer/var/timing = FALSE as num
 
 /obj/item/assembly/timer/activate()
 	if(!..())

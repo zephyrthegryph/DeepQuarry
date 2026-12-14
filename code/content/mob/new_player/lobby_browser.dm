@@ -14,6 +14,12 @@
 		)
 	)
 
+	// Re-entry can reuse idle pages from the previous body. The original
+	// client prewarm runs only on login, so offer those existing slots again.
+	for(var/index in list(TGUI_LOBBY_PREFERENCES, TGUI_LOBBY_JOBS))
+		var/datum/tgui_window/shell = client.tgui_window_of(TGUI_WINDOW_ID(index))
+		if(shell?.is_ready())
+			shell.offer_lobby_shell()
 	tgui_interact(src)
 
 /// Renders in the lobby browser element (initialized when the lobby opens).
@@ -44,21 +50,38 @@
 	data["server_name"] = displayed_name
 	data["map"] = using_map.full_name
 	data["station_time"] = stationtime2text()
-	data["display_loading"] = ticker_current_state() == GAME_STATE_STARTUP
-	data["round_start"] = !ticker_mode() || ticker_current_state() <= GAME_STATE_PREGAME
+	// The mode can still be absent after readiness has closed. Use the
+	// same state boundaries as the Ready and Late Join handlers below.
+	var/round_state = ticker_current_state()
+	data["display_loading"] = round_state == GAME_STATE_STARTUP || round_state == GAME_STATE_SETTING_UP
+	data["round_start"] = round_state <= GAME_STATE_PREGAME
+	data["round_playing"] = round_state == GAME_STATE_PLAYING
 	data["round_time"] = roundduration2text()
 	data["new_news"] = !!client?.check_for_new_server_news()
 	data["can_submit_feedback"] = SSsqlite.can_submit_feedback(client)
 	data["show_station_news"] = !!GLOB.news_data.station_newspaper()
 	data["new_station_news"] = client.prefs.lastlorenews != GLOB.news_data.newsindex
 	data["new_changelog"] = read_preference(/datum/preference/text/lastchangelog) != GLOB.changelog_hash
-	data["can_start_now"] = client.is_localhost() && check_rights_for(client, R_SERVER)
-	data["immediate_start"] = ticker_start_immediately() || ticker_current_state() > GAME_STATE_PREGAME
+	data["can_start_now"] = round_state <= GAME_STATE_PREGAME && client.is_localhost() && check_rights_for(client, R_SERVER)
+	data["immediate_start"] = ticker_start_immediately()
 
 	return data
 
 /mob/new_player/proc/ui_act_character_setup(datum/act/op/A)
 	client.prefs.ShowChoices(src)
+	var/datum/tgui_window/shell = client?.tgui_window_of(TGUI_WINDOW_ID(TGUI_LOBBY_PREFERENCES))
+	shell?.decline_lobby_shell()
+	return TRUE
+
+/// The Game Options window (the character setup window no longer carries a button for it).
+/mob/new_player/proc/ui_act_game_options(datum/act/op/A)
+	client?.game_options()
+	var/datum/tgui_window/shell = client?.tgui_window_of(TGUI_WINDOW_ID(TGUI_LOBBY_PREFERENCES))
+	shell?.decline_lobby_shell()
+	return TRUE
+
+/mob/new_player/proc/ui_act_wiki(datum/act/op/A)
+	wiki_open(A.actor, WIKI_ID_HOME)
 	return TRUE
 
 /mob/new_player/proc/ui_act_ready(datum/act/op/A)
@@ -76,20 +99,26 @@
 
 /mob/new_player/proc/ui_act_late_join(datum/act/op/A)
 	var/mob/user = A.actor
+	var/datum/tgui_window/shell = client?.tgui_window_of(TGUI_WINDOW_ID(TGUI_LOBBY_JOBS))
 	if(client?.login_hold_refuses())
+		shell?.decline_lobby_shell()
 		return TRUE
 	if(!SSticker || ticker_current_state() != GAME_STATE_PLAYING)
 		to_chat(user, span_red("The round is either not ready, or has already finished..."))
+		shell?.decline_lobby_shell()
 		return TRUE
 
 	var/time_till_respawn = time_till_respawn()
 	if(time_till_respawn == RESPAWN_NEVER) // Special case, never allowed to respawn
 		to_chat(user, span_warning("Respawning is not allowed!"))
+		shell?.decline_lobby_shell()
 		return TRUE
 	else if(time_till_respawn) // Nonzero time to respawn
 		to_chat(user, span_warning("You can't respawn yet! You need to wait another [round(time_till_respawn/10/60, 0.1)] minutes."))
+		shell?.decline_lobby_shell()
 		return TRUE
 	LateChoices()
+	shell?.decline_lobby_shell()
 	return TRUE
 
 /mob/new_player/proc/ui_act_observe(datum/act/op/A)
@@ -133,7 +162,7 @@
 
 /mob/new_player/proc/ui_act_start_immediately(datum/act/op/A)
 	var/mob/user = A.actor
-	if(!user.client.is_localhost() || !check_rights_for(user.client, R_SERVER))
+	if(ticker_current_state() > GAME_STATE_PREGAME || !user.client.is_localhost() || !check_rights_for(user.client, R_SERVER))
 		return FALSE
 
 	SSticker.request_immediate_start(TRUE)

@@ -83,30 +83,48 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
  *
  * return bool If the UI should be updated or not.
  */
-/datum/proc/tgui_act(action, list/params, datum/tgui/ui, datum/tgui_state/state)
+/datum/proc/tgui_act(action, list/params, datum/tgui/ui, datum/tgui_state/state, list/receipt)
 	SHOULD_CALL_PARENT(TRUE)
 	PUBLISH(src, ui_act, usr_ = ui.user, action = action)
 	// If UI is not interactive or usr calling Topic is not the UI user, bail.
 	if(!ui || ui.status != STATUS_INTERACTIVE)
 		if(ui && isobserver(ui.user))
 			log_world("UI: [ui.user] (observer) pressed [action] in [src.type]'s window: refused, an observer's window is read-only")
+		if(receipt)
+			ui?.input_window_result(receipt, ACT_REFUSED)
 		return TRUE
 	// A window button is an op with a ui_act() binding: it runs first (code/engine/present/outputs.dm, present_ui_act()).
 	var/datum/op_result/button = present_ui_act(src, ui.user, action, params, ui)
 	if(button)
+		if(receipt)
+			if(isnull(button.outcome))
+				button.window_receipt = receipt
+			ui.input_window_result(receipt, button.outcome)
 		return TRUE
 	// The modal actions every window has (ComplexModal): the answer to, or the close of, the window's current modal (code/library/ui/tgui/modal.dm).
 	if(action == OP_UI_MODAL_ANSWER)
-		return tgui_modal_window_answer(src, ui.user, params?["id"], params?["answer"])
+		. = tgui_modal_window_answer(src, ui.user, params?["id"], params?["answer"])
+		if(receipt)
+			ui.input_window_result(receipt, . ? ACT_COMMITTED : ACT_REFUSED)
+		return
 	if(action == OP_UI_MODAL_CLOSE)
-		return tgui_modal_window_close(src, ui.user, params?["id"])
+		. = tgui_modal_window_close(src, ui.user, params?["id"])
+		if(receipt)
+			ui.input_window_result(receipt, . ? ACT_COMMITTED : ACT_REFUSED)
+		return
 	// The one action every window has: the layout toggle (tgui LayoutToggle) writes the viewer's layout preference
 	// (write_preference() validates the value).
 	if(action == "change_ui_state")
 		var/new_state = params?["new_state"]
 		if(istext(new_state) && length(new_state) <= 64)
-			ui.user?.client?.prefs.write_preference(GLOB.preference_entries[/datum/preference/choiced/tgui_layout], new_state)
+			var/applied = ui.user?.client?.prefs.write_preference(GLOB.preference_entries[/datum/preference/choiced/tgui_layout], new_state)
+			if(receipt)
+				ui.input_window_result(receipt, applied ? ACT_COMMITTED : ACT_REFUSED)
+		else if(receipt)
+			ui.input_window_result(receipt, ACT_REFUSED)
 		return FALSE
+	if(receipt)
+		ui.input_window_result(receipt, ACT_REFUSED)
 	// No op or forward answers `action`: a client sent a name the window does not declare (the ui_actions lint checks
 	// literal act() names; this catches computed ones and stale clients). Logged, never silent.
 	log_world("UI: [ui.user] pressed '[action]' in [src.type]'s window: no ui_act() op or forward answers it")
@@ -177,18 +195,16 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
 	if(session)
 		rel_add(session, nameof(session.tgui_windows), null, window_id)
 
-/// Last successfully revealed native size and position by interface.
-/client/var/list/tgui_resolved_geometries
 /// The all-interface HTTP chunk manifest has been dispatched to one browser
 /// shell for this client. Chromium's cache is shared by that client's shells.
-/client/var/tgui_chunk_warm_started = FALSE
+/client/var/tgui_chunk_warm_started = FALSE as num
 
 /**
  * global
  *
  * TRUE if cache was reloaded by tgui dev server at least once.
  */
-/client/var/tgui_cache_reloaded = FALSE
+/client/var/tgui_cache_reloaded = FALSE as num
 
 /**
  * public
@@ -219,19 +235,17 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
 /// The messages the client's own stat panel window sends (client/on_stat_panel_message()). It sends many while its tabs fill (a borg's verbs), so it has a budget of its own.
 GLOBAL_LIST_INIT(stat_panel_message_types, list("ready", "ping", "log", "Update-Verbs", "Remove-Tabs", "Send-Tabs", "Reset-Tabs", "Set-Tab", "Inspect-Act", "Abilities-Act"))
 
-/**
- * Which budget a topic counts against (TOPIC_RATE_*). The class comes from what the server knows: the stat panel class needs the window to be
- * this client's own stat panel window and the message type to be one the panel really sends; the chunk class needs a real window of this client.
- * Anything the client merely claims (a window id of its choosing) falls to the normal budget.
- */
+/// Route verified window startup and column traffic to the bounded panel budget. The page
+/// hosts multiple windows, so the outer id alone must never promote an enclosed UI action.
 /proc/topic_rate_class(list/href_list, client/C)
 	if(!C)
 		return TOPIC_RATE_NORMAL
 	var/window_id = href_list["window_id"]
-	return topic_rate_class_of(href_list, C.stat_panel?.id, istext(window_id) && !!C.tgui_window_of(window_id))
+	var/datum/tgui_window/window = istext(window_id) ? C.tgui_window_of(window_id) : null
+	return topic_rate_class_of(href_list, C.stat_panel?.id, !!window, window && window == C.tgui_panel?.window)
 
-/// topic_rate_class() over what the server knows: the id of the client's stat panel window (null: it has none) and whether the topic's window is one of the client's.
-/proc/topic_rate_class_of(list/href_list, stat_panel_id, window_known)
+/// Both the host and stat panel identities come from this client's own window registry.
+/proc/topic_rate_class_of(list/href_list, stat_panel_id, window_known, column_host = FALSE)
 	// ALLOW(sys_topic_raw_dispatch): the tgui message protocol (tgui=1;type=...), not a datum href action; its messages reach tgui_act().
 	if(!href_list["tgui"])
 		return TOPIC_RATE_NORMAL
@@ -242,6 +256,24 @@ GLOBAL_LIST_INIT(stat_panel_message_types, list("ready", "ping", "log", "Update-
 	// Chunked messages will exceed the normal limit; the window and the client meter them (accept_payload_chunk())
 	if(type == "payloadChunk" && window_known)
 		return TOPIC_RATE_CHUNK
+	// Login opens multiple pages together. Their diagnostics and lifecycle replies
+	// used to exhaust the normal click budget before the first tab could initialize.
+	if(window_known && (type in list("wm/error", "log", "ready", "ping/reply", "visible")))
+		return TOPIC_RATE_STAT_PANEL
+	if(window_known && column_host && (type == "col/msg" || type == "col/page"))
+		// Bound inspection before metering. Larger envelopes take the ordinary path.
+		var/raw = href_list["payload"]
+		if(!istext(raw) || length(raw) > TGUI_RATE_ENVELOPE_LIMIT || !rustg_json_is_valid(raw))
+			return TOPIC_RATE_NORMAL
+		var/list/envelope = json_decode(raw)
+		if(!islist(envelope))
+			return TOPIC_RATE_NORMAL
+		if(type == "col/page")
+			return envelope["type"] == "WM-Error" ? TOPIC_RATE_STAT_PANEL : TOPIC_RATE_NORMAL
+		window_id = envelope["wid"]
+		type = envelope["type"]
+		if(!istext(window_id) || !istext(type))
+			return TOPIC_RATE_NORMAL
 	if(stat_panel_id && window_id == stat_panel_id && (type in GLOB.stat_panel_message_types))
 		return TOPIC_RATE_STAT_PANEL
 	return TOPIC_RATE_NORMAL

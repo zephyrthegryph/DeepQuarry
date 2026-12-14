@@ -4,7 +4,7 @@
 /mob/living/carbon/human
 	/// The species tail's animation state (an icon_state of the tail's animation sheet: "<tail>_idle3", "<tail>_loop1", "<tail>_once"),
 	/// or null for the still sprite. A dead human's tail is drawn still whatever this holds.
-	var/tail_anim_state
+	var/tail_anim_state as text|null
 
 
 /mob/living/carbon/human/update_transform(instant = FALSE)

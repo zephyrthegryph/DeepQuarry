@@ -1,4 +1,4 @@
-import { startMapSplitDrag } from './geometry';
+import { prepareMapSplit, startMapSplitDrag } from './geometry';
 
 /**
  * The column page's left edge: drags the map/column split live (BYOND's own
@@ -9,6 +9,7 @@ export function MapSplitHandle() {
   return (
     <div
       className="ChatSplitHandle ChatSplitHandle--left"
+      onPointerEnter={() => void prepareMapSplit()}
       onPointerDown={(event) =>
         startMapSplitDrag(event, (split) =>
           Byond.sendMessage('layout/mapsplit', { split }),

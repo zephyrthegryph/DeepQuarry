@@ -23,7 +23,7 @@ GLOBAL_LIST_EMPTY(gravity_generators)
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_OFF
-	var/sprite_number = 0
+	var/sprite_number = 0 as num
 
 	pixel_y = 16
 
@@ -39,10 +39,10 @@ CAPABILITIES(/obj/machinery/gravity_generator)
 	configure(movable_motion(unacidable = TRUE))
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(gravgen_blast_break))))
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(gravgen_blob_break))))
-	op("repair_screws", tool(TOOL_SCREWDRIVER), label("Secure the screws"), wait(0), when(PROC_REF(needs_screws)), says(MSG(gravgen/screwed)), then(PROC_REF(repair_stepped)))
-	op("repair_weld", lit_welder(fuel = 0), label("Mend the framework"), wait(0), when(PROC_REF(needs_welding)), says(MSG(gravgen/mended)), then(PROC_REF(repair_stepped)))
-	op("repair_plate", stack(/obj/item/stack/material/plasteel, 10), label("Add plating"), wait(0), when(PROC_REF(needs_plasteel)), says(MSG(gravgen/plated)), then(PROC_REF(repair_stepped)))
-	op("repair_wrench", tool(TOOL_WRENCH), label("Secure the plating"), wait(0), when(PROC_REF(needs_wrench)), says(MSG(gravgen/secured)), then(PROC_REF(repair_finished)))
+	op("repair_screws", tool(TOOL_SCREWDRIVER), label("Secure the screws"), wait(0), when_proc(PROC_REF(needs_screws)), says(MSG(gravgen/screwed)), then(PROC_REF(repair_stepped)))
+	op("repair_weld", lit_welder(fuel = 0), label("Mend the framework"), wait(0), when_proc(PROC_REF(needs_welding)), says(MSG(gravgen/mended)), then(PROC_REF(repair_stepped)))
+	op("repair_plate", stack(/obj/item/stack/material/plasteel, 10), label("Add plating"), wait(0), when_proc(PROC_REF(needs_plasteel)), says(MSG(gravgen/plated)), then(PROC_REF(repair_stepped)))
+	op("repair_wrench", tool(TOOL_WRENCH), label("Secure the plating"), wait(0), when_proc(PROC_REF(needs_wrench)), says(MSG(gravgen/secured)), then(PROC_REF(repair_finished)))
 
 /// The main part this part answers for (the main part answers for itself).
 /obj/machinery/gravity_generator/proc/grav_main()
@@ -182,17 +182,17 @@ CAPABILITIES(/obj/machinery/gravity_generator/part)
 	use_power = USE_POWER_IDLE
 
 	on = TRUE
-	var/breaker = TRUE
+	var/breaker = TRUE as num
 	/// The eight part objects around it (owned: created here, destroyed with it).
 	var/list/obj/machinery/gravity_generator/part/parts
 	var/tmp/obj/middle
-	var/charge_count = 100
+	var/charge_count = 100 as num
 	var/current_overlay = null
-	var/broken_state = 0
+	var/broken_state = 0 as num
 	var/list/levels
 	var/list/areas
 	/// GRAVGEN_IDLE, GRAVGEN_UP or GRAVGEN_DOWN: spinning up or down (spin_step()) or settled.
-	var/charging_state = GRAVGEN_IDLE
+	var/charging_state = GRAVGEN_IDLE as num
 
 
 // The main part: its window and breaker, its eight parts (owned), and its spin (spin_step(), every machine service interval while it spins
@@ -203,7 +203,7 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 	after_init(0, then(PROC_REF(find_levels)))
 	owns_many(nameof(parts), /obj/machinery/gravity_generator/part)
 	ref_one(nameof(middle), /obj)
-	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(spin_step)), when = PROC_REF(spinning))
+	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(spin_step)), when_proc = PROC_REF(spinning))
 	interface("GravityGenerator")
 	ui_shape(breaker = bool(), charge_count = num(), charging_state = int())
 	extend("ui_open", when(req_empty_hand()))

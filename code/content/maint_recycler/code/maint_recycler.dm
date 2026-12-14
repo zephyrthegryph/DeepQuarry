@@ -19,25 +19,25 @@
 	use_power = USE_POWER_IDLE
 
 
-	var/door_open = FALSE
-	var/door_moving = FALSE
-	var/door_locked = FALSE
+	var/door_open = FALSE as num
+	var/door_moving = FALSE as num
+	var/door_locked = FALSE as num
 
 	var/obj/effect/overlay/recycler/hatch
 	var/obj/effect/overlay/recycler/monitor_screen
 
-	var/item_offset_x = -7
-	var/item_offset_y = 0
-	var/item_overlay_scale = 0.4
+	var/item_offset_x = -7 as num
+	var/item_offset_y = 0 as num
+	var/item_overlay_scale = 0.4 as num
 
 	var/obj/item/inserted_item
 
 	var/list/hostile_towards //we remember mean people. do NOT recycle scugs. list of user keys
 	var/list/granted_points //assoc list. key to points given
 
-	var/is_on = FALSE
-	var/light_range_on = 2
-	var/light_power_on = 1
+	var/is_on = FALSE as num
+	var/light_range_on = 2 as num
+	var/light_power_on = 1 as num
 
 	//the tldr:
 	//if we can get infinite of it easily, it's worth 1.
@@ -46,8 +46,8 @@
 	// if it's technically a scene tool but mostly for shitposting (borg-os, bait toys, etc) we can recycle 'em for 10.
 	// we can get them back cheaply via the vendor anyway
 
-	var/point_cap = 150; //with the "baseline" for a scene item being about 50, this is 3 scene items per round. fair enough for me I think
-	var/default_value = 5 //if something doesn't have a value, it's put to this. considering we use the whitelist to figure this out, it SHOULD never happen, but you never know.
+	var/point_cap = 150 as num //with the "baseline" for a scene item being about 50, this is 3 scene items per round. fair enough for me I think
+	var/default_value = 5 as num //if something doesn't have a value, it's put to this. considering we use the whitelist to figure this out, it SHOULD never happen, but you never know.
 
 	var/static/list/item_whitelist = list(
 		/obj/item/holder/mouse = 1, //easy to get, and mostly just for comedic effect/justified mouse murder anyway
@@ -100,7 +100,7 @@
 		'code/content/maint_recycler/sfx/voice/thankyou/the-ecosystem-thanks-you.ogg'
 	)
 
-	var/static/angry_sounds = SFX_RECYCLER_DENIED_MIX
+	var/static/angry_sounds = SFX_RECYCLER_DENIED_MIX as text
 
 	///voice audio files filted via audacity:
 	/// * Rectifier distort @ 39
@@ -127,7 +127,7 @@ CAPABILITIES(/obj/machinery/maint_recycler)
 	op("close", ui_act("close"), then(PROC_REF(ui_act_close)))
 	op("open", ui_act("open"), then(PROC_REF(ui_act_open)))
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(crowbar_used)))
-	op("attackby", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Insert"), needs(req_is(nameof(door_open), TRUE, because = MSG(maint_recycler/door_open)), req_is(nameof(inserted_item), FALSE, because = /datum/msg/req_failed)), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(consent_question)), "title" = "Welcome to the Hydralulic Press Prompt", "choices" = list("OSHA is for chumps", "what the fuck? get me outta here!"), "buttons" = TRUE, "timeout" = 0), step = "consent", when = PROC_REF(holder_needs_consent), answerer = PROC_REF(holder_victim)), then(PROC_REF(interaction_attackby)))
+	op("attackby", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Insert"), needs(req_is(nameof(door_open), TRUE, because = MSG(maint_recycler/door_open)), req_is(nameof(inserted_item), FALSE, because = /datum/msg/req_failed)), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(consent_question)), "title" = "Welcome to the Hydralulic Press Prompt", "choices" = list("OSHA is for chumps", "what the fuck? get me outta here!"), "buttons" = TRUE, "timeout" = 0), step = "consent", when_proc = PROC_REF(holder_needs_consent), answerer = PROC_REF(holder_victim)), then(PROC_REF(interaction_attackby)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
 
 /obj/machinery/maint_recycler/dismantle()

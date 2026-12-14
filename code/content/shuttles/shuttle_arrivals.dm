@@ -6,9 +6,9 @@
 	location = FERRY_LOCATION_OFFSITE
 	warmup_time = 25 // Warmup takes 5 seconds, so 30 total.
 	always_process = TRUE
-	var/launch_delay = 3
+	var/launch_delay = 3 as num
 	/// Idle off-station with nobody aboard: it takes no step until a mob enters one of its areas (passenger_entered()).
-	var/tmp/awaiting_passengers = FALSE
+	var/tmp/awaiting_passengers = FALSE as num
 
 	// Maps must implement their own subtype for their arrivals shuttle, and define at least:
 	// shuttle_area
@@ -46,7 +46,9 @@
 			if(!check_for_passengers())
 				await_passengers()
 			else // No point arriving with an empty shuttle.
-				set_warmup_time(initial(warmup_time))
+				// Keep the same thirty-second countdown, including the moving leg.
+				var/approach_seconds = approach_y && world.params[SHUTTLE_GRID_PARAMETER] == "1" ? SHUTTLE_APPROACH_TIME / (1 SECOND) : 0
+				set_warmup_time(max(0, initial(warmup_time) - approach_seconds))
 				log_world("Arrivals [src]: passengers aboard at the offsite landmark; launching to the station.")
 				launch()
 				message_passengers("Arriving at [using_map.station_name] in thirty seconds...")

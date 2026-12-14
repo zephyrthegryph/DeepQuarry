@@ -74,12 +74,18 @@ ADMIN_VERB(avb_test_verb, R_SERVER, "FluffStation Browser Test Verb", "Unit test
 	TEST_ASSERT_NULL(SSadmin_verbs.browser_resolve("show_player_panel", R_EVERYTHING, flags), "a context-menu-only verb is not run from the browser")
 
 	var/datum/admin_verb/resolved = SSadmin_verbs.browser_resolve("avb_test_verb", R_SERVER, flags)
+	TEST_ASSERT(!resolved.button_picker(), "an ordinary verb cannot run through a picker request")
+	for(var/verb_type in list(/datum/admin_verb/Jump, /datum/admin_verb/spawn_atom, /datum/admin_verb/jumptocoord))
+		var/datum/admin_verb/picker = SSadmin_verbs.admin_verbs_by_type[verb_type]
+		TEST_ASSERT(picker.button_picker(), "[verb_type] has its own DM picker")
+		TEST_ASSERT_NULL(SSadmin_verbs.browser_resolve(picker.id, NONE, flags), "a picker still needs permission")
+		TEST_ASSERT_EQUAL(SSadmin_verbs.browser_resolve(picker.id, R_EVERYTHING, flags), picker, "the picker button resolves to its registered verb")
 	TEST_ASSERT_EQUAL(resolved, test_verb, "R_SERVER resolves the verb")
 	TEST_ASSERT_EQUAL(test_verb.calls, 0, "the verb has not run yet")
 	resolved.__avd_do_verb(null)
 	TEST_ASSERT_EQUAL(test_verb.calls, 1, "the resolved verb's body should be the one that runs")
 	// The command is the one the verb panel sends: the verb's name with dashes.
-	TEST_ASSERT_EQUAL(test_verb.command(), "Browser-Test-Verb", "the command is the verb name with dashes, as the verb panel sends it")
+	TEST_ASSERT_EQUAL(test_verb.command(), "FluffStation-Browser-Test-Verb", "the command is the verb name with dashes, as the verb panel sends it")
 
 /// The default pins are real verbs, few enough for a small panel, and the pin helpers behave.
 /datum/unit_test/admin_verb_browser_pins
@@ -143,3 +149,37 @@ ADMIN_VERB(avb_test_verb, R_SERVER, "FluffStation Browser Test Verb", "Unit test
 	TEST_ASSERT_EQUAL(admin_setting_verb(aliens_row, R_FUN, flags)?.id, "toggle_aliens", "R_FUN flips aliens")
 	TEST_ASSERT_EQUAL(admin_setting_verb(aliens_row, R_DEBUG, flags)?.id, "toggle_aliens", "R_DEBUG flips aliens")
 	TEST_ASSERT_NULL(admin_setting_verb(aliens_row, R_BAN, flags), "R_BAN may not flip aliens")
+
+/// A browser row and an Inspect action bind the same typed argument, never an unregistered command or a screen object.
+/datum/unit_test/admin_verb_map_targets/Run()
+	var/turf/T = run_loc_floor_bottom_left
+	var/obj/item/item = allocate(/obj/item, T)
+	var/obj/item/nested = allocate(/obj/item, item)
+	var/atom/movable/screen/click_catcher/catcher = allocate(/atom/movable/screen/click_catcher)
+	var/mob/living/carbon/human/person = allocate(/mob/living/carbon/human, T)
+	var/mob/observer/dead/ghost = allocate(/mob/observer/dead, T)
+	var/list/flags = avb_all_flags()
+	var/datum/admin_verb/unrelated = SSadmin_verbs.verb_by_id("avb_test_verb")
+	TEST_ASSERT(!unrelated.target_picker() && !unrelated.target_picker_accepts(T), "A zero-argument verb must never consume a map target.")
+	TEST_ASSERT(!person.input_map_pick(item, "left=1"), "An ordinary click must pass through without an armed client.")
+	for(var/id in list("cmd_admin_delete", "debug_variables", "jumptoturf", "jumptomob", "Getmob", "cmd_admin_check_contents", "show_player_panel"))
+		var/datum/admin_verb/V = SSadmin_verbs.verb_by_id(id)
+		TEST_ASSERT(V && V.target_picker(), "[id] must register an explicit map binding.")
+		TEST_ASSERT_NULL(SSadmin_verbs.browser_resolve(id, NONE, flags), "[id] requires staff rights.")
+		TEST_ASSERT(!V.target_picker_accepts(null) && !V.target_picker_accepts(catcher) && !V.target_picker_accepts(nested), "[id] must ignore non-world targets.")
+		TEST_ASSERT(V.target_picker_accepts(person), "[id] should work on a living mob.")
+		if(id == "show_player_panel")
+			TEST_ASSERT_NULL(SSadmin_verbs.browser_resolve(id, R_EVERYTHING, flags), "Show Player Panel remains context-only.")
+		else
+			TEST_ASSERT_EQUAL(SSadmin_verbs.browser_resolve(id, R_EVERYTHING, flags), V, "[id] must resolve to the original singleton.")
+		switch(id)
+			if("jumptoturf")
+				TEST_ASSERT_EQUAL(V.name, "Teleport To", "The staff label describes the jump.")
+				TEST_ASSERT_EQUAL(V.target_argument(item), T, "Picking an object must jump to the turf underneath.")
+				TEST_ASSERT_EQUAL(V.target_argument(T), T, "Picking a turf must keep it.")
+			if("cmd_admin_delete", "debug_variables")
+				TEST_ASSERT_EQUAL(V.target_argument(item), item, "[id] must not select the underlying turf instead.")
+				TEST_ASSERT_EQUAL(V.target_argument(T), T, "[id] accepts a turf.")
+			else
+				TEST_ASSERT(!V.target_picker_accepts(item) && !V.target_picker_accepts(T), "[id] only takes mobs.")
+				TEST_ASSERT_EQUAL(V.target_picker_accepts(ghost), id == "jumptomob" || id == "show_player_panel", "[id] must respect living-only bindings.")

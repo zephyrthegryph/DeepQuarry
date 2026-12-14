@@ -19,23 +19,23 @@ MATERIAL_MIX(/obj/item/weldingtool, list(MAT_STEEL = 25, MAT_GLASS = 10))
 	tool_qualities = list(TOOL_WELDER)
 
 	//Welding tool specific stuff
-	var/status = 1 		//Whether the welder is secured or unsecured (able to attach rods to it to make a flamethrower)
-	var/max_fuel = 20 	//The max amount of fuel the welder can hold
+	var/status = 1 as num 		//Whether the welder is secured or unsecured (able to attach rods to it to make a flamethrower)
+	var/max_fuel = 20 as num 	//The max amount of fuel the welder can hold
 
-	var/acti_sound = SFX_ITEMS_WELDERACTIVATE
-	var/deac_sound = SFX_ITEMS_WELDERDEACTIVATE
-	var/change_icons = TRUE
-	var/flame_intensity = 2 //how powerful the emitted light is when used.
-	var/flame_color = "#FF9933" // What color the welder light emits when its on.  Default is an orange-ish color.
-	var/eye_safety_modifier = 0 // Increasing this will make less eye protection needed to stop eye damage.  IE at 1, sunglasses will fully protect.
-	var/burned_fuel_for = 0 // Keeps track of how long the welder's been on, used to gradually empty the welder if left one, without RNG.
-	var/no_passive_burn = FALSE // If true, the welder will not passively burn fuel. Used for things like electric welders.
+	var/acti_sound = SFX_ITEMS_WELDERACTIVATE as text
+	var/deac_sound = SFX_ITEMS_WELDERDEACTIVATE as text
+	var/change_icons = TRUE as num
+	var/flame_intensity = 2 as num //how powerful the emitted light is when used.
+	var/flame_color = "#FF9933" as text // What color the welder light emits when its on.  Default is an orange-ish color.
+	var/eye_safety_modifier = 0 as num // Increasing this will make less eye protection needed to stop eye damage.  IE at 1, sunglasses will fully protect.
+	var/burned_fuel_for = 0 as num // Keeps track of how long the welder's been on, used to gradually empty the welder if left one, without RNG.
+	var/no_passive_burn = FALSE as num // If true, the welder will not passively burn fuel. Used for things like electric welders.
 	tool_qualities = list(TOOL_WELDER)
 
 //Whether or not the welding tool is off(0), on(1) or currently welding(2)
-/obj/item/weldingtool/var/welding = 0
+/obj/item/weldingtool/var/welding = 0 as num
 /// If true, keeps the welder processing even while off (fuel regeneration).
-/obj/item/weldingtool/var/always_process = FALSE
+/obj/item/weldingtool/var/always_process = FALSE as num
 
 /// Whether the periodic burn/regeneration runs: lit, or a welder that always processes (the every() gate, polled; a subtype overrides it).
 /obj/item/weldingtool/proc/burner_active(datum/act/A)
@@ -165,7 +165,7 @@ CAPABILITIES(/obj/item/weldingtool)
 	configure(item_thrown(force = 5.0))
 	configure(item_combat(force = 3.0))
 	configure(item_sounds(use = SFX_ITEMS_WELDER2, drop = SFX_ITEMS_DROP_WELDINGTOOL, pickup = SFX_ITEMS_PICKUP_WELDINGTOOL))
-	every(2 SECONDS, then(PROC_REF(weldingtool_step)), when = PROC_REF(burner_active))
+	every(2 SECONDS, then(PROC_REF(weldingtool_step)), when_proc = PROC_REF(burner_active))
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	drag_onto(PROC_REF(drag_to_hand_input))
@@ -393,7 +393,7 @@ MATERIAL_MIX(/obj/item/weldingtool/experimental, list(MAT_STEEL = 70, MAT_GLASS 
 	change_icons = 0
 	flame_intensity = 3
 	always_process = TRUE
-	var/nextrefueltick = 0
+	var/nextrefueltick = 0 as num
 
 CAPABILITIES(/obj/item/weldingtool/experimental)
 	configure(item_tooling(speed = 0.5))
@@ -495,9 +495,9 @@ CAPABILITIES(/obj/item/weldingtool/tubefed/survival)
 	max_fuel = 0	//We'll handle the consumption later.
 	item_state = "ewelder"
 	var/obj/item/cell/power_supply //What type of power cell this uses
-	var/charge_cost = 24	//The rough equivalent of 1 unit of fuel, based on us wanting 10 welds per battery
-	var/cell_type = /obj/item/cell/device
-	var/use_external_power = 0	//If in a borg or hardsuit, this needs to = 1
+	var/charge_cost = 24 as num	//The rough equivalent of 1 unit of fuel, based on us wanting 10 welds per battery
+	var/cell_type = /obj/item/cell/device //: path|null
+	var/use_external_power = 0 as num	//If in a borg or hardsuit, this needs to = 1
 	flame_color = "#00CCFF"  // Blue-ish, to set it apart from the gas flames.
 	acti_sound = SFX_EFFECTS_SPARKS4
 	deac_sound = SFX_EFFECTS_SPARKS4

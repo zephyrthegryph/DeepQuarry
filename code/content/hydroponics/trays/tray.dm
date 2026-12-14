@@ -10,36 +10,36 @@
 	flags = OPENCONTAINER
 	volume = 100
 
-	var/mechanical = 1         // Set to 0 to stop it from drawing the alert lights.
-	var/base_name = "tray"
+	var/mechanical = 1 as num         // Set to 0 to stop it from drawing the alert lights.
+	var/base_name = "tray" as text
 
 	// Plant maintenance vars.
-	var/waterlevel = 100       // Water (max 100)
-	var/nutrilevel = 10        // Nutrient (max 10)
-	var/pestlevel = 0          // Pests (max 10)
-	var/weedlevel = 0          // Weeds (max 10)
+	var/waterlevel = 100 as num       // Water (max 100)
+	var/nutrilevel = 10 as num        // Nutrient (max 10)
+	var/pestlevel = 0 as num          // Pests (max 10)
+	var/weedlevel = 0 as num          // Weeds (max 10)
 
 	// Tray state vars.
-	var/dead = 0               // Is it dead?
-	var/harvest = 0            // Is it ready to harvest?
-	var/age = 0                // Current plant age
-	var/sampled = 0            // Have we taken a sample?
+	var/dead = 0 as num               // Is it dead?
+	var/harvest = 0 as num            // Is it ready to harvest?
+	var/age = 0 as num                // Current plant age
+	var/sampled = 0 as num            // Have we taken a sample?
 
 	// Harvest/mutation mods.
-	var/yield_mod = 0          // Modifier to yield
-	var/mutation_mod = 0       // Modifier to mutation chance
-	var/toxins = 0             // Toxicity in the tray?
-	var/mutation_level = 0     // When it hits 100, the plant mutates.
-	var/tray_light = 1         // Supplied lighting.
-	var/age_mod = 0            // Variable for chems which speed up plant growth. On average, every 3 age mod reduces growing time by 2.5 minutes.
+	var/yield_mod = 0 as num          // Modifier to yield
+	var/mutation_mod = 0 as num       // Modifier to mutation chance
+	var/toxins = 0 as num             // Toxicity in the tray?
+	var/mutation_level = 0 as num     // When it hits 100, the plant mutates.
+	var/tray_light = 1 as num         // Supplied lighting.
+	var/age_mod = 0 as num            // Variable for chems which speed up plant growth. On average, every 3 age mod reduces growing time by 2.5 minutes.
 
 	// Mechanical concerns.
-	var/health = 0             // Plant health.
-	var/lastproduce = 0        // Last time tray was harvested
-	var/lastcycle = 0 // Cycle timing/tracking var.
-	var/cycledelay = 150       // Delay per cycle.
-	var/closed_system          // If set, the tray will attempt to take atmos from a pipe.
-	var/force_update           // Set this to bypass the cycle time check.
+	var/health = 0 as num             // Plant health.
+	var/lastproduce = 0 as num        // Last time tray was harvested
+	var/lastcycle = 0 as num // Cycle timing/tracking var.
+	var/cycledelay = 150 as num       // Delay per cycle.
+	var/closed_system as num|null          // If set, the tray will attempt to take atmos from a pipe.
+	var/force_update as num|null           // Set this to bypass the cycle time check.
 	var/obj/temp_chem_holder   // Something to hold reagents during process_reagents()
 	var/labelled
 
@@ -152,7 +152,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	op("ghost_harvest", observer(), label("Harvest"), needs(req(PROC_REF(can_ghost_harvest))),
 		asks(/datum/prompt/yes_no, fields = list("title" = "Living plant request", "question" = computed(PROC_REF(ghost_harvest_question)), "timeout" = 0), keeps = TARGET_PRESENT),
 		then(PROC_REF(ghost_harvested)))
-	op("close_lid", hand(), gesture(GESTURE_ALT), label("Toggle lid"), wait(0), when(PROC_REF(can_toggle_lid)), then(PROC_REF(interaction_close_lid)))
+	op("close_lid", hand(), gesture(GESTURE_ALT), label("Toggle lid"), wait(0), when_proc(PROC_REF(can_toggle_lid)), then(PROC_REF(interaction_close_lid)))
 	op("remove_label", menu(inspect_only = TRUE), label("Remove Label"), when(req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))), needs(req(PROC_REF(actor_can_act))), then(PROC_REF(interaction_remove_label)))
 	op("set_light", menu(inspect_only = TRUE), label("Set Light"), when(req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))), needs(req(PROC_REF(actor_can_act))),
 		asks(/datum/prompt/choice, fields = list("question" = "Specify a light level.", "title" = "Light Level", "choices" = list(0,1,2,3,4,5,6,7,8,9,10), "buttons" = FALSE, "timeout" = 0), step = "light"),
@@ -221,7 +221,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 		return OP_OK
 
 /// Is the plant frozen? -1 is used to define trays that can't be frozen. 0 is unfrozen and 1 is frozen.
-/obj/machinery/portable_atmospherics/hydroponics/var/frozen = 0
+/obj/machinery/portable_atmospherics/hydroponics/var/frozen = 0 as num
 
 /// Everything but cryogenically frozen (frozen == 1) grows.
 /obj/machinery/portable_atmospherics/hydroponics/proc/not_frozen()

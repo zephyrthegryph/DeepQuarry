@@ -7,18 +7,17 @@
 
 STATIC_ENTRY(item_rules)
 
-/proc/item_rules(sprite_sheets_obj = null, actions_types = null, storage_cost = null, climbing_delay = null, abstract = null, digestable = null, footprint = null)
-	RETURN_TYPE(/datum/entry)
+/proc/item_rules(sprite_sheets_obj = null, actions_types = null, storage_cost = null, climbing_delay = null, abstract = null, digestable = null, footprint = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_RULES, null, list("sprite_sheets_obj" = sprite_sheets_obj, "actions_types" = actions_types, "storage_cost" = storage_cost, "climbing_delay" = climbing_delay, "abstract" = abstract, "digestable" = digestable, "footprint" = footprint))
 
 /datum/type_trait/item_rules
 	var/list/sprite_sheets_obj = null
 	var/list/actions_types = null
 	var/storage_cost = null
-	var/climbing_delay = 1
-	var/abstract = FALSE
+	var/climbing_delay = 1 as num
+	var/abstract = FALSE as num
 	/// FALSE: a belly never digests the item.
-	var/digestable = TRUE
+	var/digestable = TRUE as num
 	/// list(w, h) cells in a cell grid, or null to take them from w_class (cell_footprint()).
 	var/list/footprint = null
 

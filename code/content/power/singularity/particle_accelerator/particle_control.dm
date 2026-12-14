@@ -11,11 +11,11 @@
 	use_power = USE_POWER_OFF
 	active = 0
 	dir = 1
-	var/strength_upper_limit = 2
-	var/interface_control = 1
+	var/strength_upper_limit = 2 as num
+	var/interface_control = 1 as num
 	/// The accelerator parts found by part_scan() (relation list).
 	var/list/obj/structure/particle_accelerator/connected_parts
-	var/assembled = 0
+	var/assembled = 0 as num
 	var/parts = null
 
 
@@ -233,15 +233,15 @@ CAPABILITIES(/obj/machinery/particle_accelerator/control_box)
 	configure(uses_power(idle = 500, active = 70000))
 	ref_many(nameof(connected_parts), /obj/structure/particle_accelerator)
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(emit_step)), when = nameof(active))
-	wires(name = "Particle accelerator control", count = 5, tools = FALSE, at = null, by_hand = TRUE, reach = PROC_REF(wires_exposed_now))
-	extend("wires.open", when(PROC_REF(wires_exposed_now)))
+	wires(name = "Particle accelerator control", count = 5, tools = FALSE, at = null, by_hand = TRUE, reach = proc_value(PROC_REF(wires_exposed_now)))
+	extend("wires.open", when_proc(PROC_REF(wires_exposed_now)))
 	on_wire(WIRE_PARTICLE_POWER, cut = PROC_REF(power_wire_cut), pulse = PROC_REF(power_wire_pulsed))
 	on_wire(WIRE_PARTICLE_STRENGTH, cut = PROC_REF(strength_wire_cut), pulse = PROC_REF(strength_wire_pulsed))
 	on_wire(WIRE_PARTICLE_INTERFACE, cut = PROC_REF(interface_wire_cut), pulse = PROC_REF(interface_wire_pulsed))
 	on_wire(WIRE_PARTICLE_POWER_LIMIT, cut = PROC_REF(limit_wire_cut), pulse = PROC_REF(limit_wire_pulsed))
 	interface("ParticleAccelerator")
 	ui_shape(assembled = bool(), strength = int(), power = bool())
-	extend("ui_open", when(PROC_REF(is_built)), needs(req(PROC_REF(interface_works))))
+	extend("ui_open", when_proc(PROC_REF(is_built)), needs(req(PROC_REF(interface_works))))
 	op("power", ui_act("power"), then(PROC_REF(ui_act_power)))
 	op("scan", ui_act("scan"), then(PROC_REF(ui_act_scan)))
 	op("add_strength", ui_act("add_strength"), then(PROC_REF(ui_act_add_strength)))

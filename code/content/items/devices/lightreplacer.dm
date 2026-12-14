@@ -39,19 +39,19 @@
 	icon = 'icons/obj/janitor.dmi'
 	icon_state = "lightreplacer0"
 
-	var/max_uses = 32
-	var/uses = 32
-	var/emagged = 0
-	var/charge = 0
-	var/selected_color = LIGHT_COLOR_INCANDESCENT_TUBE //Default color!
+	var/max_uses = 32 as num
+	var/uses = 32 as num
+	var/emagged = 0 as num
+	var/charge = 0 as num
+	var/selected_color = LIGHT_COLOR_INCANDESCENT_TUBE as text //Default color!
 
 	// Eating used bulbs gives us bulb shards
-	var/bulb_shards = 0
+	var/bulb_shards = 0 as num
 	// when we get this many shards, we get a free bulb.
-	var/shards_required = 4
+	var/shards_required = 4 as num
 
 	///For attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 
 /obj/item/lightreplacer/examine(mob/user)
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/item/lightreplacer)
 	op("add_light", item(/obj/item/light), wait(0), then(PROC_REF(light_in)))
 	op("fill_from_box", item(/obj/item/storage), wait(0), then(PROC_REF(fill_from_box)))
 	op("replace", at_target(/obj/machinery/light), wait(0), then(PROC_REF(replace_light_at)))
-	op("colour", in_hand(), when(PROC_REF(say_uses)), wait(0), asks(/datum/prompt/color, fields = list("question" = "Choose a color to set the light to! (Default is [LIGHT_COLOR_INCANDESCENT_TUBE])", "default" = nameof(selected_color))), then(PROC_REF(colour_asked)))
+	op("colour", in_hand(), when_proc(PROC_REF(say_uses)), wait(0), asks(/datum/prompt/color, fields = list("question" = "Choose a color to set the light to! (Default is [LIGHT_COLOR_INCANDESCENT_TUBE])", "default" = nameof(selected_color))), then(PROC_REF(colour_asked)))
 
 MSG_DEF_SELF(lightreplacer/bad_glass, "That is not glass.")
 MSG_DEF_SELF(lightreplacer/full, "The light replacer is full.")
@@ -252,14 +252,14 @@ MATERIAL_MIX(/obj/item/lightpainter, list(MAT_STEEL = 5000,MAT_GLASS = 1500))
 	color = "#bbbbff"
 
 
-	var/static/dcolor = "#e0eff0"
-	var/static/dnightcolor = "#efcc86"
+	var/static/dcolor = "#e0eff0" as text
+	var/static/dnightcolor = "#efcc86" as text
 	//set color values.
-	var/setcolor = "#e0eff0"
-	var/setnightcolor = "#efcc86"
-	var/resetmode = 1
+	var/setcolor = "#e0eff0" as text
+	var/setnightcolor = "#efcc86" as text
+	var/resetmode = 1 as num
 
-	var/dimming = 0.7 // multiply value to dim lights from setcolor to nightcolor
+	var/dimming = 0.7 as num // multiply value to dim lights from setcolor to nightcolor
 
 /obj/item/lightpainter/examine(mob/user)
 	. = ..()
@@ -272,7 +272,7 @@ MATERIAL_MIX(/obj/item/lightpainter, list(MAT_STEEL = 5000,MAT_GLASS = 1500))
 CAPABILITIES(/obj/item/lightpainter)
 	configure(item_worn(slots = SLOT_BELT))
 	op("paint", at_target(/obj/machinery/light), wait(0), then(PROC_REF(paint_light)))
-	op("use", in_hand(), wait(0), asks(/datum/prompt/color, fields = list("question" = "Choose Light Color", "default" = nameof(setcolor)), when = PROC_REF(not_painting)), then(PROC_REF(used_in_hand)))
+	op("use", in_hand(), wait(0), asks(/datum/prompt/color, fields = list("question" = "Choose Light Color", "default" = nameof(setcolor)), when_proc = PROC_REF(not_painting)), then(PROC_REF(used_in_hand)))
 
 /// The painter used on a fixture.
 /obj/item/lightpainter/proc/paint_light(datum/act/op/A)

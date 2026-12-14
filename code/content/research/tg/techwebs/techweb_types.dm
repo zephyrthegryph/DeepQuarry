@@ -43,7 +43,7 @@ GLOBAL_LIST_EMPTY(autounlock_techwebs)
  */
 /datum/techweb/autounlocking
 	///The buildtype we will automatically unlock.
-	var/allowed_buildtypes = ALL
+	var/allowed_buildtypes = ALL as num
 
 /datum/techweb/autounlocking/New()
 	. = ..()

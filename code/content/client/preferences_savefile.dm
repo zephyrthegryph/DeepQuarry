@@ -1,7 +1,7 @@
 // savefile is single-version on this fork. No legacy migrations carried over.
 #define SAVEFILE_VERSION_MAX	1
 
-/datum/preferences/proc/save_data_needs_update(list/save_data)
+/datum/preferences/proc/save_data_needs_update(list/save_data) as num
 	// null OR empty tree = fresh savefile / new char; anything else with the current
 	// version = fine; anything else = stale, wipe it.
 	// A brand-new /datum/json_savefile has a non-null but EMPTY tree, and an empty list is
@@ -138,9 +138,7 @@
 			write_preference(preference, preference.pref_serialize(LAZYACCESS(value_cache, preference_type)))
 
 	save_early_prefs()
-	savefile.save()
-
-	return TRUE
+	return savefile.save()
 
 /datum/preferences/proc/reset_slot()
 	var/bacpath = "[path].resetbac"
@@ -407,6 +405,11 @@ GLOBAL_LIST_INIT(retired_character_pref_keys, list(
 	"name_is_always_random",
 	"ttone",
 	"uplinklocation",
+	// The character setup cleanup cut these: nothing is carried between rounds, eggs are the species' own, and there are no custom weather messages.
+	"persistence_settings",
+	"vore_egg_type",
+	"custom_heat",
+	"custom_cold",
 ))
 
 /// A per-sound toggle that was switched off mutes the volume channel that replaced it.

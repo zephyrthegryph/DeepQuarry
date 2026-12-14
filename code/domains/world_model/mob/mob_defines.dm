@@ -19,7 +19,7 @@
 
 	var/datum/mind/mind
 
-	var/stat = CONSCIOUS //Whether a mob is alive or dead.
+	var/stat = CONSCIOUS as num //Whether a mob is alive or dead.
 
 
 
@@ -32,24 +32,24 @@
 
 
 
-	var/memory = ""
-	var/transforming = null	//Carbon
+	var/memory = "" as text
+	var/transforming = null as num|null	//Carbon
 	var/real_name = null
-	var/blinded = null
-	var/resting = 0			//Carbon
-	var/lying = 0
-	var/is_shifted = FALSE // Edit; pixel shifting
-	var/canmove = 1
+	var/blinded = null as num|null
+	var/resting = 0 as num			//Carbon
+	var/lying = 0 as num
+	var/is_shifted = FALSE as num // Edit; pixel shifting
+	var/canmove = 1 as num
 	//Allows mobs to move through dense areas without restriction. For instance, in space or out of holder objects.
-	var/incorporeal_move = 0 //0 is off, 1 is normal, 2 is for ninjas.
+	var/incorporeal_move = 0 as num //0 is off, 1 is normal, 2 is for ninjas.
 	var/list/pinned                     // Lazylist of things pinning this creature to walls (see living_defense.dm). Usually empty.
 	var/list/embedded                   // Lazylist of embedded items, since simple mobs don't have organs. Usually empty.
 	// ALLOW(instance_list): d: per-mob languages, filled at runtime; mobs are few
 	var/list/languages = list()         // For speaking/listening.
 	// ALLOW(instance_list): d: per-mob language_keys, filled at runtime; mobs are few
 	var/list/language_keys = list()		// List of language keys indexing languages
-	var/species_language = null			// For species who want reset to use a specified default.
-	var/only_species_language  = 0		// For species who can only speak their default and no other languages. Does not affect understanding.
+	var/species_language = null as text|null			// For species who want reset to use a specified default.
+	var/only_species_language  = 0 as num		// For species who can only speak their default and no other languages. Does not affect understanding.
 	// ALLOW(instance_list): c: shared per type by per_type(..., per_type_own) in the type's CAPABILITIES block, so instances share one list
 	var/list/speak_emote = list("says") // Verbs used when speaking. Defaults to 'say' if speak_emote is null.
 
@@ -58,7 +58,7 @@
 	/// What onlookers see when this mob dies ("\The [src] <death_message>"). See /mob/proc/get_death_message().
 
 
-	var/m_intent = I_RUN//Living
+	var/m_intent = I_RUN as text//Living
 	/// Set around a holder-driven forced step (a chair/wheelchair moving its
 	/// own buckled occupant directly, handle_buckled_mob_movement()) so
 	/// /mob/living/Move() doesn't redirect that step back into the buckled
@@ -80,7 +80,7 @@
 
 
 	var/datum/dna/dna = null//Carbon
-	var/radiation = 0.0//Carbon
+	var/radiation = 0.0 as num//Carbon
 
 	/// Lazy list of active mutation defines (HULK, HUSK, XRAY, ...). Null when empty.
 	/// Do not read/write this directly outside mutations.dm -- use has_mutation(),
@@ -104,7 +104,7 @@
 	mouse_drag_pointer = MOUSE_ACTIVE_POINTER
 
 
-	var/status_flags = CANPUSH	//bitflags: CANPUSH, LEAPING, HIDING, PASSEMOTES, FAKEDEATH. Status immunities and godmode are effects (EFFECT_IMMUNE_*, EFFECT_GODMODE).
+	var/status_flags = CANPUSH as num|null	//bitflags: CANPUSH, LEAPING, HIDING, PASSEMOTES, FAKEDEATH. Status immunities and godmode are effects (EFFECT_IMMUNE_*, EFFECT_GODMODE).
 
 	var/tmp/area/lastarea = null
 
@@ -113,24 +113,24 @@
 
 
 	//Whether or not mobs can understand other mobtypes. These stay in /mob so that ghosts can hear everything.
-	var/universal_speak = 0 // Set to 1 to enable the mob to speak to everyone -- TLE
+	var/universal_speak = 0 as num // Set to 1 to enable the mob to speak to everyone -- TLE
 
-	var/stance_damage = 0 //Whether this mob's ability to stand has been affected
+	var/stance_damage = 0 as num //Whether this mob's ability to stand has been affected
 
 	// teleop (the mob this clientless mob's player is controlling, so it is not treated as SSD) is a weak lazy state field (code/datums/sparse_vars/mob_state.dm).
 
 	// ALLOW(instance_list): c: shared per type by per_type(..., per_type_own) in the type's CAPABILITIES block, so instances share one list
 	var/list/shouldnt_see = list(/mob/observer/eye)	//list of objects that this mob shouldn't see in the stat panel. this silliness is needed because of AI alt+click and cult blood runes. Shared per type by per_type() below.
 
-	var/mob_size = MOB_MEDIUM
+	var/mob_size = MOB_MEDIUM as num
 
-	var/seedarkness = 1	//Determines mob's ability to see shadows. 1 = Normal vision, 0 = darkvision
+	var/seedarkness = 1 as num	//Determines mob's ability to see shadows. 1 = Normal vision, 0 = darkvision
 
 
-	var/low_priority = FALSE //Skip processing life() if there's just no players on this Z-level
+	var/low_priority = FALSE as num //Skip processing life() if there's just no players on this Z-level
 
-	var/default_pixel_x = 0 //For offsetting mobs
-	var/default_pixel_y = 0
+	var/default_pixel_x = 0 as num //For offsetting mobs
+	var/default_pixel_y = 0 as num
 
 
 	// registered_z (the z-level the mob is listed under in players_by_zlevel) is a lazy state field (code/datums/sparse_vars/mob_state.dm).
@@ -190,13 +190,13 @@ CAPABILITIES(/mob)
 	ref_many(nameof(embedded), /obj/item) // Items embedded in a mob with no organs to hold them: a deleted item leaves the list.
 	on_notice(/datum/notice/belly_changed, then(PROC_REF(belly_changed)))
 	// The Abilities tab lists the item actions the player can do now: a stat or status change (unconscious, stunned: AB_CHECK_*) lists or hides them (content/abilities/ability_panel.dm).
-	on_change(cond_published(MOB_KEY_STATUS, nameof(stat)), ANY, when(PROC_REF(abilities_state_wanted)), then(PROC_REF(abilities_state_changed)))
+	on_change(cond_published(MOB_KEY_STATUS, nameof(stat)), ANY, when_proc(PROC_REF(abilities_state_wanted)), then(PROC_REF(abilities_state_changed)))
 	// Pulling an embedded object out (mob.dm): the one pulling stays next to the body for three seconds.
 	op("yank_out", ai(), needs(req_capable()), takes("selection", "self"), wait(3 SECONDS), then(PROC_REF(yank_out_done)))
 	// A timed move between levels: diving, swimming, climbing a lattice or flying up (multiz/movement.dm).
 	op("zmove", ai(), needs(req_capable()), takes("time", "direction", "start", "destination", "done", "failed", "flight"), wait(PROC_REF(zmove_time)), on_interrupt(PROC_REF(zmove_timed_failed)), then(PROC_REF(zmove_timed_done)))
 	// A spin (animations.dm): a quarter turn every lap, whatever the mob does meanwhile; not an action, so it keeps nothing and holds nothing.
-	op("spin", ai(), claims(0), takes("left", "speed", "facing"), wait(PROC_REF(spin_lap_time), keeps = 0, repeats = PROC_REF(spin_more), after_step = PROC_REF(spin_step)))
+	op("spin", ai(), claims(0), takes("left", "speed", "facing"), wait(PROC_REF(spin_lap_time), keeps = 0, repeats = proc_value(PROC_REF(spin_more)), after_step = PROC_REF(spin_step)))
 	mob_state()
 	telekinetic_reach()
 	godmode_immunities()
@@ -263,12 +263,12 @@ CAPABILITIES(/mob)
 
 
 
-	var/size_multiplier = 1 //multiplier for the mob's icon size
+	var/size_multiplier = 1 as num //multiplier for the mob's icon size
 
 
 // Tracked inputs of the Life presentation reactions (HUD, sight, canmove; living_systems.dm): their setters publish.
 /// A mob's stat: set_stat() is its setter (always use it, never write the var) and publishes the stat key on a real change.
-/mob/proc/set_stat(value)
+/mob/proc/set_stat(value as num)
 	if(TRACKED_UNCHANGED(stat, value))
 		return FALSE
 	stat = value
@@ -277,7 +277,7 @@ CAPABILITIES(/mob)
 SETTER(/mob, stat)
 
 
-/mob/proc/set_mob_size(value)
+/mob/proc/set_mob_size(value as num)
 	if(mob_size == value)
 		return FALSE
 	mob_size = value

@@ -240,7 +240,7 @@
 /datum/surgical_step/tear_vessel/perform(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target)
 	add_attack_logs(user, target, "Tore a blood vessel in [part.name] with [tool]")
 	target.injure(INJURY_CUT, 30, part, tool, affliction = /datum/affliction/wound/internal_bleeding, flags = INJURE_IGNORE_RESISTANCE)
-	target.drip(30)
+	target.drip(target.blood_share(30))
 	gibs(target.loc, target.dna, /obj/effect/gibspawner/human, target.species.flesh_color, target.species.blood_color)
 	target.emote("scream")
 

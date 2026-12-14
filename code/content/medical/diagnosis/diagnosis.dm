@@ -11,29 +11,29 @@
 	/// Patient name at scan time.
 	var/patient_name
 	/// DIAG_STATUS_*.
-	var/status = DIAG_STATUS_ALIVE
+	var/status = DIAG_STATUS_ALIVE as text
 	/// Overall DIAG_BAND_*.
-	var/band = DIAG_BAND_NONE
+	var/band = DIAG_BAND_NONE as text
 	/// Feigned death was applied to this report.
-	var/fake_death = FALSE
+	var/fake_death = FALSE as num
 	/// world.time of death, when dead (or feigning it).
 	var/time_of_death
 
 	// --- Vitals (null = not measured / no such system) ---
-	var/heart_rate
+	var/heart_rate as num|null
 	/// list(systolic, diastolic)
 	var/list/blood_pressure
 	/// SpO2, 0..100
-	var/oxygenation
-	var/respiratory_rate
+	var/oxygenation as num|null
+	var/respiratory_rate as num|null
 	/// RHYTHM_* cardiac rhythm.
 	var/heart_rhythm
 	/// Core temperature, °C.
-	var/temperature
+	var/temperature as num|null
 	/// "alert", "drowsy", "unresponsive" or "none".
-	var/consciousness
+	var/consciousness as text|null
 	/// Blood volume, % of normal.
-	var/blood_percent
+	var/blood_percent as num|null
 
 	/// /datum/diagnosis_finding, most severe first. Lazy.
 	var/list/findings
@@ -101,13 +101,13 @@ CAPABILITIES(/datum/diagnosis)
 /datum/diagnosis_finding
 	var/name
 	/// DIAG_FINDING_*.
-	var/kind = DIAG_FINDING_CONDITION
+	var/kind = DIAG_FINDING_CONDITION as text
 	/// DIAG_BAND_*.
-	var/band = DIAG_BAND_MINOR
+	var/band = DIAG_BAND_MINOR as text
 	/// Part name, when the profile localizes. Empty = systemic / unknown.
-	var/location = ""
+	var/location = "" as text
 	/// Clinical description, when the profile describes.
-	var/description
+	var/description as text|null
 	/// "new" / "worsening" / "improving" / "stable", when the profile trends.
 	var/trend
 	/// Advice line, when the profile gives hints.

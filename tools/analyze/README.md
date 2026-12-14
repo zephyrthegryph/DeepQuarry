@@ -183,7 +183,7 @@ the other engines write their generators against. Three lints (`sem/reads`, `sem
 generators (`reads`, `system_accessors`), one oracle (the reads spike).
 
 ```
-analyze sem reads /obj/machinery/power/apc cell_low     what a handler reads (key, kind, declaring type, diagnostics)
+analyze sem reads /obj/machinery/power/apc cell_low     what a handler reads (key, kind, declaring type, the line each read is first found on, diagnostics)
 analyze sem oracle [--all]                              the reads spike: generated reads vs the hand-written lists
 analyze gen [--check] [NAME...]                         write (or check) code/engine/_generated/*.dm
 analyze fixture sem/keys [--bless]                      findings with messages on fixtures/sem__keys; --bless writes expected.txt
@@ -492,14 +492,14 @@ they read a block. The legacy backslash list is still read, for the fixtures. `l
 
 `stats.dm` (`analyze gen stats`, E3): for each `STAT(T, name, RULE, base =, reapply =, units =, formula = PROC_REF(x), reads = list(...), schema =,
 virtual = TRUE)` the stat's var on `T` with the rule's base as its default (not when `T` or an ancestor already declares a var of that name, when the
-name is one of BYOND's own, or with `virtual = TRUE`; the line carries `// ALLOW(base_vars)`), a `__stat_<name>()` proc returning the stat's row, and
-the registration the stat layer reads at boot. A row declared under `code/tests/` is written inside `#if defined(UNIT_TESTS)`. The generator ignores its
+name is one of BYOND's own, or with `virtual = TRUE`; the line carries `// ALLOW(base_vars)`), and
+the registration the stat layer reads at boot (`/datum/stat_decl/T/__name/spec()`, which returns the type and the stat's row). A row declared under `code/tests/` is written inside `#if defined(UNIT_TESTS)`. The generator ignores its
 own previous output when it decides which vars a type already has. `system_accessors.dm` does the same for accessors declared under `code/tests/`.
 
 `ui_types` (`analyze gen ui_types`, E2/E5): for each `CAPABILITIES(T, ...)` that names `interface("Window", ...)`, one TypeScript file
 `tgui/packages/tgui/interfaces/generated/<Window>.d.ts` (not a DM file: `Generator::files()` returns `(path, text)` pairs, compared byte for byte
 by `--check` and not looked for in `fluffstation.dme`). `ui_shape(var, ...)` lists the data fields, each typed from the tracked var's schema
-(`TRACKED_SCHEMA(T, var, schema)` or `SCHEMA(T, var, schema)`), and the `ui_act()` ops of the same list give the actions type with their `arg()`s
+(the field's `//:` annotation, `var/target_pressure = 101 //: num min 0 max MAX_PUMP_PRESSURE step 1`), and the `ui_act()` ops of the same list give the actions type with their `arg()`s
 (`arg("pressure", from = nameof(target_pressure))` takes the var's schema). The doc comment on every field is the schema's range text, the
 text `schema_range_text()` returns at runtime (`/** num 0..MAX_PUMP_PRESSURE step 1 */`), so E0 proof 10 can compare the two; the TypeScript type
 of a numeric field stays `number`. `tools/build/lib/ui_types.ts` (the legacy UI-table dump) leaves a file with this generator's header alone.

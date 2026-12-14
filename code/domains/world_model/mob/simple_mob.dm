@@ -14,23 +14,23 @@
 
 
 
-	var/tt_desc = null //Tooltip description
+	var/tt_desc = null as text|null //Tooltip description
 
 	//Settings for played mobs
-	var/draws_life_state = TRUE		// FALSE: the type keeps its mapped icon_state and its base draw adds no life state, hands, fullness, pounce or eyes
-	var/has_hands = 0				// Set to 1 to enable the use of hands and the hands hud
-	var/humanoid_hands = 0			// Can a player in this mob use things like guns or AI cards?
-	var/hand_form = "hands"			// Used in IsHumanoidToolUser. 'Your X are not fit-'.
+	var/draws_life_state = TRUE as num		// FALSE: the type keeps its mapped icon_state and its base draw adds no life state, hands, fullness, pounce or eyes
+	var/has_hands = 0 as num				// Set to 1 to enable the use of hands and the hands hud
+	var/humanoid_hands = 0 as num			// Can a player in this mob use things like guns or AI cards?
+	var/hand_form = "hands" as text			// Used in IsHumanoidToolUser. 'Your X are not fit-'.
 	var/list/hud_gears				// Slots to show on the hud (typically none)
 	var/ui_icons					// Icon file path to use for the HUD, otherwise generic icons are used
-	var/player_msg					// Message to print to players about 'how' to play this mob on login.
+	var/player_msg as text|null					// Message to print to players about 'how' to play this mob on login.
 
 	//Mob icon/appearance settings
-	var/icon_living = ""			// The iconstate if we're alive, required
-	var/icon_dead = ""				// The iconstate if we're dead, required
-	var/icon_gib = "generic_gib"	// The iconstate for being gibbed, optional. Defaults to a generic gib animation.
-	var/icon_rest = null			// The iconstate for resting, optional
-	var/has_eye_glow = FALSE		// If true, adds an overlay over the lighting plane for [icon_state]-eyes.
+	var/icon_living = "" as text|null			// The iconstate if we're alive, required
+	var/icon_dead = "" as text|null				// The iconstate if we're dead, required
+	var/icon_gib = "generic_gib" as text|null	// The iconstate for being gibbed, optional. Defaults to a generic gib animation.
+	var/icon_rest = null as text|null			// The iconstate for resting, optional
+	var/has_eye_glow = FALSE as num		// If true, adds an overlay over the lighting plane for [icon_state]-eyes.
 	var/custom_eye_color = null
 
 	//Mob talking settings
@@ -38,119 +38,119 @@
 	var/has_langs = list(LANGUAGE_GALCOM)// Text name of their language if they speak something other than galcom. They speak the first one.
 
 	//Movement things.
-	var/movement_cooldown = 1 // 1 is slower than normal human speed // Lower is faster.
-	var/movement_sound = null			// If set, will play this sound when it moves on its own will.
-	var/turn_sound = null				// If set, plays the sound when the mob's dir changes in most cases.
-	var/movement_shake_radius = 0		// If set, moving will shake the camera of all living mobs within this radius slightly.
-	var/aquatic_movement = 0			// If set, the mob will move through fluids with no hinderance.
+	var/movement_cooldown = 1 as num // 1 is slower than normal human speed // Lower is faster.
+	var/movement_sound = null as text|null			// If set, will play this sound when it moves on its own will.
+	var/turn_sound = null as text|null				// If set, plays the sound when the mob's dir changes in most cases.
+	var/movement_shake_radius = 0 as num		// If set, moving will shake the camera of all living mobs within this radius slightly.
+	var/aquatic_movement = 0 as num			// If set, the mob will move through fluids with no hinderance.
 
 	//Mob interaction
-	var/response_help   = "tries to help"	// If clicked on help intent
-	var/response_disarm = "tries to disarm" // If clicked on disarm intent
-	var/response_harm   = "tries to hurt"	// If clicked on harm intent
+	var/response_help   = "tries to help" as text	// If clicked on help intent
+	var/response_disarm = "tries to disarm" as text // If clicked on disarm intent
+	var/response_harm   = "tries to hurt" as text	// If clicked on harm intent
 	var/list/friends		// Mobs on this list wont get attacked regardless of faction status. Lazy.
-	var/harm_intent_damage = 3		// How much an unarmed harm click does to this mob.
+	var/harm_intent_damage = 3 as num		// How much an unarmed harm click does to this mob.
 	var/list/loot_list		// The list of lootable objects to drop, with "/path = prob%" structure. Interned per subtype in Initialize().
 	var/obj/item/card/id/myid// An ID card if they have one to give them access to stuff.
 	var/organ_names = /datum/decl/mob_organ_names //'False' bodyparts that can be shown as hit by projectiles in place of the default humanoid bodyplan.
 
 	//Mob environment settings
-	var/minbodytemp = 250			// Minimum "okay" temperature in kelvin
-	var/maxbodytemp = 350			// Maximum of above
-	var/heat_damage_per_tick = 3	// Amount of damage applied if animal's body temperature is higher than maxbodytemp
-	var/cold_damage_per_tick = 2	// Same as heat_damage_per_tick, only if the bodytemperature it's lower than minbodytemp
+	var/minbodytemp = 250 as num			// Minimum "okay" temperature in kelvin
+	var/maxbodytemp = 350 as num			// Maximum of above
+	var/heat_damage_per_tick = 3 as num	// Amount of damage applied if animal's body temperature is higher than maxbodytemp
+	var/cold_damage_per_tick = 2 as num	// Same as heat_damage_per_tick, only if the bodytemperature it's lower than minbodytemp
 
-	var/min_oxy = 5					// Oxygen in moles, minimum, 0 is 'no minimum'
-	var/max_oxy = 0					// Oxygen in moles, maximum, 0 is 'no maximum'
-	var/min_tox = 0					// Phoron min
-	var/max_tox = 1					// Phoron max
-	var/min_co2 = 0					// CO2 min
-	var/max_co2 = 5					// CO2 max
-	var/min_n2 = 0					// N2 min
-	var/max_n2 = 0					// N2 max
-	var/min_ch4 = 0					// CH4 min
-	var/max_ch4 = 5					// CH4 max
-	var/unsuitable_atoms_damage = 2	// This damage is taken when atmos doesn't fit all the requirements above
+	var/min_oxy = 5 as num					// Oxygen in moles, minimum, 0 is 'no minimum'
+	var/max_oxy = 0 as num					// Oxygen in moles, maximum, 0 is 'no maximum'
+	var/min_tox = 0 as num					// Phoron min
+	var/max_tox = 1 as num					// Phoron max
+	var/min_co2 = 0 as num					// CO2 min
+	var/max_co2 = 5 as num					// CO2 max
+	var/min_n2 = 0 as num					// N2 min
+	var/max_n2 = 0 as num					// N2 max
+	var/min_ch4 = 0 as num					// CH4 min
+	var/max_ch4 = 5 as num					// CH4 max
+	var/unsuitable_atoms_damage = 2 as num	// This damage is taken when atmos doesn't fit all the requirements above
 
 	//Hostility settings
-	var/taser_kill = 1				// Is the mob weak to tasers
+	var/taser_kill = 1 as num				// Is the mob weak to tasers
 
 	//Attack ranged settings
 	var/projectiletype				// The projectiles I shoot
 	var/projectilesound				// The sound I make when I do it
-	var/projectile_accuracy = 0		// Accuracy modifier to add onto the bullet when its fired.
-	var/projectile_dispersion = 0	// How many degrees to vary when I do it.
+	var/projectile_accuracy = 0 as num		// Accuracy modifier to add onto the bullet when its fired.
+	var/projectile_dispersion = 0 as num	// How many degrees to vary when I do it.
 	var/casingtype					// What to make the hugely laggy casings pile out of
 
 	// Reloading settings, part of ranged code
-	var/needs_reload = FALSE							// If TRUE, mob needs to reload occasionally
-	var/reload_max = 1									// How many shots the mob gets before it has to reload, will not be used if needs_reload is FALSE
-	var/reload_count = 0								// A counter to keep track of how many shots the mob has fired so far. Reloads when it hits reload_max.
-	var/reload_time = 4 SECONDS							// How long it takes for a mob to reload. This is to buy a player a bit of time to run or fight.
-	var/reload_sound = SFX_WEAPONS_FLIPBLADE	// What sound gets played when the mob successfully reloads. Defaults to the same sound as reloading guns. Can be null.
+	var/needs_reload = FALSE as num							// If TRUE, mob needs to reload occasionally
+	var/reload_max = 1 as num									// How many shots the mob gets before it has to reload, will not be used if needs_reload is FALSE
+	var/reload_count = 0 as num								// A counter to keep track of how many shots the mob has fired so far. Reloads when it hits reload_max.
+	var/reload_time = 4 SECONDS as num							// How long it takes for a mob to reload. This is to buy a player a bit of time to run or fight.
+	var/reload_sound = SFX_WEAPONS_FLIPBLADE as text	// What sound gets played when the mob successfully reloads. Defaults to the same sound as reloading guns. Can be null.
 
 	//Mob melee settings
-	var/melee_damage_lower = 2		// Lower bound of randomized melee damage
-	var/melee_damage_upper = 6		// Upper bound of randomized melee damage
+	var/melee_damage_lower = 2 as num		// Lower bound of randomized melee damage
+	var/melee_damage_upper = 6 as num		// Upper bound of randomized melee damage
 	var/list/attacktext
 	var/list/friendly
-	var/attack_sound = null				// Sound to play when I attack
-	var/melee_miss_chance = 0			// percent chance to miss a melee attack.
-	var/attack_armor_pen = 0			// How much armor pen this attack has.
-	var/attack_injury_kind = INJURY_BLUNT	// What the melee attack inflicts (INJURY_*); armour is looked up by it.
+	var/attack_sound = null as text|null				// Sound to play when I attack
+	var/melee_miss_chance = 0 as num			// percent chance to miss a melee attack.
+	var/attack_armor_pen = 0 as num			// How much armor pen this attack has.
+	var/attack_injury_kind = INJURY_BLUNT as num	// What the melee attack inflicts (INJURY_*); armour is looked up by it.
 
-	var/melee_attack_delay = 2			// If set, the mob will do a windup animation and can miss if the target moves out of the way.
-	var/ranged_attack_delay = null
-	var/special_attack_delay = null
+	var/melee_attack_delay = 2 as num|null			// If set, the mob will do a windup animation and can miss if the target moves out of the way.
+	var/ranged_attack_delay = null as num|null
+	var/special_attack_delay = null as num|null
 	COOLDOWN_DECLARE(ranged_cooldown)
-	var/ranged_cooldown_time = 0
-	var/picked_color = FALSE
-	var/picked_size = FALSE
+	var/ranged_cooldown_time = 0 as num
+	var/picked_color = FALSE as num
+	var/picked_size = FALSE as num
 
 	//Special attacks
 //	var/special_attack_prob = 0				// The chance to ATTEMPT a special_attack_target(). If it fails, it will do a regular attack instead.
 											// This is commented out to ease the AI attack logic by being (a bit more) determanistic.
 											// You should instead limit special attacks using the below vars instead.
-	var/special_attack_min_range = null		// The minimum distance required for an attempt to be made.
-	var/special_attack_max_range = null		// The maximum for an attempt.
-	var/special_attack_charges = null		// If set, special attacks will work off of a charge system, and won't be usable if all charges are expended. Good for grenades.
-	var/special_attack_cooldown = null		// If set, special attacks will have a cooldown between uses.
+	var/special_attack_min_range = null as num|null		// The minimum distance required for an attempt to be made.
+	var/special_attack_max_range = null as num|null		// The maximum for an attempt.
+	var/special_attack_charges = null as num|null		// If set, special attacks will work off of a charge system, and won't be usable if all charges are expended. Good for grenades.
+	var/special_attack_cooldown = null as num|null		// If set, special attacks will have a cooldown between uses.
 	COOLDOWN_DECLARE(special_attack_cooldown_until)			// world.time when a special attack occured last, for cooldown calculations.
 
 	//Damage resistances
-	var/grab_resist = 0				// Chance for a grab attempt to fail. Note that this is not a true resist and is just a prob() of failure.
-	var/resistance = 0				// Damage reduction for all types
+	var/grab_resist = 0 as num				// Chance for a grab attempt to fail. Note that this is not a true resist and is just a prob() of failure.
+	var/resistance = 0 as num				// Damage reduction for all types
 	// Protection against heat/cold/electric/water effects.
 	// 0 is no protection, 1 is total protection. Negative numbers increase vulnerability.
-	var/heat_resist = 0.0
-	var/cold_resist = 0.0
-	var/shock_resist = 0.0
-	var/water_resist = 1.0
-	var/poison_resist = 0.0
-	var/thick_armor = FALSE // Stops injections and "injections".
-	var/supernatural = FALSE		// Ditto.
+	var/heat_resist = 0.0 as num
+	var/cold_resist = 0.0 as num
+	var/shock_resist = 0.0 as num
+	var/water_resist = 1.0 as num
+	var/poison_resist = 0.0 as num
+	var/thick_armor = FALSE as num // Stops injections and "injections".
+	var/supernatural = FALSE as num		// Ditto.
 
 	// don't process me if there's nobody around to see it
 	low_priority = TRUE
 	// Used for if the mob can drop limbs. Overrides species dmi.
 	// Used for if the mob can drop limbs. Overrides the icon cache key, so it doesn't keep remaking the icon needlessly.
-	var/understands_common = TRUE // Makes it so that simplemobs can understand galcomm without being able to speak it.
-	var/heal_countdown = 5 // A cooldown ticker for passive healing
+	var/understands_common = TRUE as num // Makes it so that simplemobs can understand galcomm without being able to speak it.
+	var/heal_countdown = 5 as num // A cooldown ticker for passive healing
 	var/list/myid_access	// Lazy per-subtype constant.
-	var/ID_provided = FALSE
+	var/ID_provided = FALSE as num
 	// Move/Shoot/Attack delays based on damage
-	var/damage_fatigue_mult = 1			// Our multiplier for how heavily mobs are affected by injury. [UPDATE THIS IF THE FORMULA CHANGES]: Formula = injury_level = round(rand(1,3) * damage_fatigue_mult * clamp(((rand(2,5) * vitality()) - rand(0,2)), 1, 5))
-	var/injury_level = 0 				// What our injury level is. Rather than being the flat damage, this is the amount added to various delays to simulate injuries in a manner as lightweight as possible.
-	var/threshold = 0.6					// When we start slowing down. Configure this setting per-mob. Default is 60%
-	var/injury_enrages = FALSE			// Do injuries enrage (aka strengthen) our mob? If yes, we'll interpret how hurt we are differently.
+	var/damage_fatigue_mult = 1 as num			// Our multiplier for how heavily mobs are affected by injury. [UPDATE THIS IF THE FORMULA CHANGES]: Formula = injury_level = round(rand(1,3) * damage_fatigue_mult * clamp(((rand(2,5) * vitality()) - rand(0,2)), 1, 5))
+	var/injury_level = 0 as num 				// What our injury level is. Rather than being the flat damage, this is the amount added to various delays to simulate injuries in a manner as lightweight as possible.
+	var/threshold = 0.6 as num					// When we start slowing down. Configure this setting per-mob. Default is 60%
+	var/injury_enrages = FALSE as num			// Do injuries enrage (aka strengthen) our mob? If yes, we'll interpret how hurt we are differently.
 
-	var/has_recoloured = FALSE
+	var/has_recoloured = FALSE as num
 	COOLDOWN_DECLARE(hunting_cooldown)
-	var/hasthermals = TRUE
-	var/isthermal = 0
+	var/hasthermals = TRUE as num
+	var/isthermal = 0 as num
 
 	//vars for vore_icons toggle control
-	var/vore_icons_cache = null // null by default. Going from ON to OFF should store vore_icons val here, OFF to ON reset as null
+	var/vore_icons_cache = null as num|null // null by default. Going from ON to OFF should store vore_icons val here, OFF to ON reset as null
 
 	var/obj/movement_target //Used by some mobs to hunt down food. Mainly noodle and Ian.
 
@@ -160,8 +160,8 @@ CAPABILITIES(/mob/living/simple_mob)
 	per_type(nameof(attacktext), PROC_REF(build_attacktext), copy_on_write = TRUE)
 	configure(atom_rules(armor_spec = "bio=100;rad=100"))
 	// Another player's toggles on an animal beside them, in the Inspect tab's actions (vore/eating/simple_animal.dm).
-	op("toggle_animal_digestion", menu(inspect_only = TRUE, desc = "Enables digestion on this mob for 20 minutes."), label("Toggle Animal's Digestion"), when(PROC_REF(vore_toggles_offered)), when(req_actor_kind(/mob/living/carbon/human)), needs(req_adjacent(), req_capable(), req(PROC_REF(vore_toggle_belly_ready))), then(PROC_REF(toggle_digestion_op)))
-	op("toggle_animal_gurgle", menu(inspect_only = TRUE, desc = "Switches between Fancy and Classic sounds on this mob."), label("Toggle Animal's Gurgle Sounds"), when(PROC_REF(vore_toggles_offered)), when(req_actor_kind(/mob/living)), needs(req_adjacent(), req_capable(), req(PROC_REF(vore_toggle_belly_ready))), then(PROC_REF(toggle_fancygurgle_op)))
+	op("toggle_animal_digestion", menu(inspect_only = TRUE, desc = "Enables digestion on this mob for 20 minutes."), label("Toggle Animal's Digestion"), when_proc(PROC_REF(vore_toggles_offered)), when(req_actor_kind(/mob/living/carbon/human)), needs(req_adjacent(), req_capable(), req(PROC_REF(vore_toggle_belly_ready))), then(PROC_REF(toggle_digestion_op)))
+	op("toggle_animal_gurgle", menu(inspect_only = TRUE, desc = "Switches between Fancy and Classic sounds on this mob."), label("Toggle Animal's Gurgle Sounds"), when_proc(PROC_REF(vore_toggles_offered)), when(req_actor_kind(/mob/living)), needs(req_adjacent(), req_capable(), req(PROC_REF(vore_toggle_belly_ready))), then(PROC_REF(toggle_fancygurgle_op)))
 	op("toggle_vore_icons", menu(button = "Toggle Vore Sprite", desc = "Toggle visibility of changed mob sprite when you have eaten other things.", category = ABILITY_CATEGORY_GENERAL), label("Toggle Vore Sprite"), needs(req_self()), then(PROC_REF(toggle_vore_icons_op)))
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(simple_mob_blast))))
 	on_notice(/datum/notice/bumped, then(PROC_REF(bumped_by)))
@@ -214,7 +214,7 @@ CAPABILITIES(/mob/living/simple_mob)
 // Verbs every simple mob has, or doesn't, by what it is (code/engine/grant_verbs.dm).
 
 /// Its ID card, when its type gives it one (owns_one(starts =)), with the type's access.
-/mob/living/simple_mob/proc/start_id(current, mapload)
+/mob/living/simple_mob/proc/start_id(current, mapload) as /obj/item/card/id
 	if(!ID_provided)
 		return null
 	var/obj/item/card/id/card = new /obj/item/card/id(src)
@@ -254,7 +254,7 @@ CAPABILITIES(/mob/living/simple_mob)
 	if(picked_size)
 		to_chat(src, span_notice("You have already picked a size! If you picked the wrong size, ask an admin to change your picked_size variable to 0."))
 		return
-	if(!vore_prefs.resizable)
+	if(!pref_allowed(src, src, PREF_RESIZE))
 		to_chat(src, span_warning("You are immune to resizing!"))
 		return
 
@@ -432,7 +432,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	else if(COOLDOWN_TIMELEFT(src, hunting_cooldown))
 		to_chat(src, "You must wait for a while before using this again.")
 
-/mob/living/simple_mob/proc/character_directory_species()
+/mob/living/simple_mob/proc/character_directory_species() as text
 	return "simplemob"
 
 /mob/living/simple_mob/proc/toggle_vore_icons()
@@ -451,7 +451,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	toggle_vore_icons()
 
 /// Simple mob slip logic, should be overriden if you want the simple mob to slip under certain conditions
-/mob/living/simple_mob/proc/animal_slip(wet_level, dirtslip)
+/mob/living/simple_mob/proc/animal_slip(wet_level, dirtslip) as num
 	return FALSE
 
 // === merged from simple_mob_vr.dm during hard-fork de-suffix (verified no override-order change) ===
@@ -459,50 +459,50 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	melee_attack_delay = 1
 	melee_miss_chance = 25
 
-	var/temperature_range = 40			// How close will they get to environmental temperature before their body stops changing its heat
+	var/temperature_range = 40 as num			// How close will they get to environmental temperature before their body stops changing its heat
 
-	var/vore_active = 0					// If vore behavior is enabled for this mob
+	var/vore_active = 0 as num					// If vore behavior is enabled for this mob
 
-	var/vore_max_size = RESIZE_HUGE		// The max size this mob will consider eating
-	var/vore_min_size = RESIZE_TINY 	// The min size this mob will consider eating
+	var/vore_max_size = RESIZE_HUGE as num		// The max size this mob will consider eating
+	var/vore_min_size = RESIZE_TINY as num 	// The min size this mob will consider eating
 	var/vore_bump_chance = 0			// Chance of trying to eat anyone that bumps into them, regardless of hostility
-	var/vore_bump_emote	= "grabs hold of"				// Allow messages for bumpnom mobs to have a flavorful bumpnom
-	var/vore_pounce_chance = 5			// Chance of this mob knocking down an opponent
+	var/vore_bump_emote	= "grabs hold of" as text				// Allow messages for bumpnom mobs to have a flavorful bumpnom
+	var/vore_pounce_chance = 5 as num			// Chance of this mob knocking down an opponent
 	COOLDOWN_DECLARE(vore_pounce_cooldown) // Cooldown timer - if it fails a pounce it won't pounce again for a while
-	var/vore_pounce_successrate	= 100	// Chance of a pounce succeeding against a theoretical 0-health opponent
-	var/vore_pounce_falloff = 1			// Success rate falloff per %health of target mob.
-	var/vore_pounce_maxhealth = 80		// Mob will not attempt to pounce targets above this %health
-	var/vore_standing_too = 0			// Can also eat non-stunned mobs
-	var/vore_ignores_undigestable = FALSE	// If set to true, will refuse to eat mobs who are undigestable by the prefs toggle.
-	var/swallowsound = null				// What noise plays when you succeed in eating the mob.
+	var/vore_pounce_successrate	= 100 as num	// Chance of a pounce succeeding against a theoretical 0-health opponent
+	var/vore_pounce_falloff = 1 as num			// Success rate falloff per %health of target mob.
+	var/vore_pounce_maxhealth = 80 as num		// Mob will not attempt to pounce targets above this %health
+	var/vore_standing_too = 0 as num			// Can also eat non-stunned mobs
+	var/vore_ignores_undigestable = FALSE as num	// If set to true, will refuse to eat mobs who are undigestable by the prefs toggle.
+	var/swallowsound = null as text|null				// What noise plays when you succeed in eating the mob.
 
-	var/vore_default_mode = DM_DIGEST	// Default bellymode (DM_DIGEST, DM_HOLD, DM_ABSORB)
-	var/vore_default_flags = 0			// No flags
-	var/vore_digest_chance = 25			// Chance to switch to digest mode if resisted
-	var/vore_absorb_chance = 0			// Chance to switch to absorb mode if resisted
-	var/vore_escape_chance = 25			// Chance of resisting out of mob
-	var/vore_escape_chance_absorbed = 20// Chance of absorbed prey finishing an escape. Requires a successful escape roll against the above as well.
+	var/vore_default_mode = DM_DIGEST as text	// Default bellymode (DM_DIGEST, DM_HOLD, DM_ABSORB)
+	var/vore_default_flags = 0 as num			// No flags
+	var/vore_digest_chance = 25 as num			// Chance to switch to digest mode if resisted
+	var/vore_absorb_chance = 0 as num			// Chance to switch to absorb mode if resisted
+	var/vore_escape_chance = 25 as num			// Chance of resisting out of mob
+	var/vore_escape_chance_absorbed = 20 as num// Chance of absorbed prey finishing an escape. Requires a successful escape roll against the above as well.
 
-	var/vore_stomach_name				// The name for the first belly if not "stomach"
-	var/vore_stomach_flavor				// The flavortext for the first belly if not the default
+	var/vore_stomach_name as text|null				// The name for the first belly if not "stomach"
+	var/vore_stomach_flavor as text|null				// The flavortext for the first belly if not the default
 
-	var/vore_default_item_mode = IM_DIGEST_FOOD			//How belly will interact with items
-	var/vore_default_contaminates = TRUE // Will it contaminate? // Put back to true like it always was.
-	var/vore_default_contamination_flavor = "Generic"	//Contamination descriptors
-	var/vore_default_contamination_color = "green"		//Contamination color
+	var/vore_default_item_mode = IM_DIGEST_FOOD as text			//How belly will interact with items
+	var/vore_default_contaminates = TRUE as num // Will it contaminate? // Put back to true like it always was.
+	var/vore_default_contamination_flavor = "Generic" as text	//Contamination descriptors
+	var/vore_default_contamination_color = "green" as text		//Contamination color
 
 
-	var/vore_attack_override = FALSE	// Enable on mobs you want to have special behaviour on melee grab attack.
+	var/vore_attack_override = FALSE as num	// Enable on mobs you want to have special behaviour on melee grab attack.
 
-	var/mount_offset_x = 5				// Horizontal riding offset.
-	var/mount_offset_y = 8				// Vertical riding offset
+	var/mount_offset_x = 5 as num				// Horizontal riding offset.
+	var/mount_offset_y = 8 as num				// Vertical riding offset
 
 	var/obj/item/radio/headset/mob_radio		//Adminbus headset for simplemob shenanigans.
-	var/damage_threshold  = 0 //For some mobs, they have a damage threshold required to deal damage to them.
+	var/damage_threshold  = 0 as num //For some mobs, they have a damage threshold required to deal damage to them.
 
-	var/nom_mob = FALSE //If a mob is meant to be hostile for vore purposes but is otherwise not hostile, if true makes certain AI ignore the mob
+	var/nom_mob = FALSE as num //If a mob is meant to be hostile for vore purposes but is otherwise not hostile, if true makes certain AI ignore the mob
 
-	var/voremob_loaded = FALSE // On-demand belly loading.
+	var/voremob_loaded = FALSE as num // On-demand belly loading.
 
 //For all those ID-having mobs
 /mob/living/simple_mob/GetIdCard()
@@ -514,7 +514,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	if(myid)
 		return myid
 
-/mob/living/simple_mob/proc/will_eat(mob/living/M)
+/mob/living/simple_mob/proc/will_eat(mob/living/M) as num
 	if(client) //You do this yourself, dick!
 		// ai_log("vr/wont eat [M] because we're player-controlled", 3) // AI TEMPORARY REMOVAL
 		return 0
@@ -526,16 +526,17 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		return 0
 	if(M.is_incorporeal()) // No eating the phased ones
 		return 0
-	if(vore_ignores_undigestable && !M.vore_prefs.digestable) //Don't eat people with nogurgle prefs
+	if(vore_ignores_undigestable && !pref_allowed(M, src, PREF_DIGEST, PREF_ROLE_PREY)) //Don't eat people with nogurgle prefs
 		// ai_log("vr/wont eat [M] because I am picky", 3) // AI TEMPORARY REMOVAL
 		return 0
-	if(!M.vore_prefs.allowmobvore || !M.vore_prefs.devourable) // Don't eat people who don't want to be ate by mobs
+	if(!pref_allowed(M, src, PREF_MOB_VORE, PREF_ROLE_PREY) || !pref_allowed(M, src, PREF_DEVOUR, PREF_ROLE_PREY)) // Don't eat people who don't want to be ate by mobs
 		// ai_log("vr/wont eat [M] because they don't allow mob vore", 3) // AI TEMPORARY REMOVAL
 		return 0
 	if(LAZYFIND(prey_excludes, M)) // They're excluded
 		// ai_log("vr/wont eat [M] because they are excluded", 3) // AI TEMPORARY REMOVAL
 		return 0
-	if(M.size_multiplier < vore_min_size || M.size_multiplier > vore_max_size)
+	var/prey_size = M.get_effective_size(TRUE)
+	if(prey_size < vore_min_size || prey_size > vore_max_size)
 		// ai_log("vr/wont eat [M] because they too small or too big", 3) // AI TEMPORARY REMOVAL
 		return 0
 	if(living_rules_of(src).vore_capacity != 0 && (vore_fullness >= living_rules_of(src).vore_capacity)) // We're too full to fit them
@@ -565,7 +566,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	else
 		return ..()
 
-/mob/living/simple_mob/proc/CanPounceTarget(mob/living/M) //returns either FALSE or a %chance of success
+/mob/living/simple_mob/proc/CanPounceTarget(mob/living/M) as num //returns either FALSE or a %chance of success
 	if(!M.canmove || issilicon(M) || !COOLDOWN_FINISHED(src, vore_pounce_cooldown)) //eliminate situations where pouncing CANNOT happen
 		return FALSE
 	if(M.is_incorporeal())
@@ -580,7 +581,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	else
 		return max(0,(vore_pounce_successrate - (vore_pounce_falloff * TargetHealthPercent)))
 
-/mob/living/simple_mob/proc/PounceTarget(mob/living/M, successrate = 100)
+/mob/living/simple_mob/proc/PounceTarget(mob/living/M, successrate = 100 as num)
 	COOLDOWN_START(src, vore_pounce_cooldown, 20 SECONDS) // don't attempt another pounce for a while
 	if(prob(successrate)) // pounce success!
 		M.status_at_least(STAT_WEAKENED, 5)
@@ -639,7 +640,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	if(LAZYLEN(vore_organs))
 		return
 
-	vore_prefs.can_be_drop_pred = TRUE// Mobs will eat anyone that decides to drop/slip into them by default.
+	pref_set(src, PREF_SPONT_PRED, PREF_YES) // Mobs will eat anyone that decides to drop/slip into them by default.
 	load_default_bellies()
 
 /mob/living/simple_mob/proc/load_default_bellies()
@@ -686,7 +687,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		"The juices pooling beneath you sizzle against your sore skin.",
 		"The churning walls slowly pulverize you into meaty nutrients.",
 		"The stomach glorps and gurgles as it tries to work you into slop."))
-	vore_prefs.can_be_drop_pred = TRUE// Mobs will eat anyone that decides to drop/slip into them by default.
+	pref_set(src, PREF_SPONT_PRED, PREF_YES) // Mobs will eat anyone that decides to drop/slip into them by default.
 	B.set_belly_fullscreen("a_tumby")
 	B.set_belly_fullscreen_color("#823232")
 	B.set_belly_fullscreen_color2("#823232")
@@ -761,7 +762,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		return FALSE
 	if(M in src?.buckled_mob_list())
 		return FALSE
-	if(M.size_multiplier > size_multiplier * 1.2)
+	if(M.get_effective_size(FALSE) > get_effective_size(FALSE) * 1.2)
 		to_chat(src,span_warning("This isn't a pony show! You need to be bigger for them to ride."))
 		return FALSE
 
@@ -887,11 +888,11 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 /mob/living/simple_mob
 	//speech sounds
 	var/list/speech_sounds = list() // ALLOW(instance_list): d: per-mob speech_sounds, sized at creation and filled in place; mobs are few
-	var/speech_chance = 75 //mobs can be a bit more emotive than carbon/humans
-	var/speech_sound_enabled = TRUE
+	var/speech_chance = 75 as num //mobs can be a bit more emotive than carbon/humans
+	var/speech_sound_enabled = TRUE as num
 
 	//spitting projectiles
-	var/spitting = 0
+	var/spitting = 0 as num
 	var/spit_projectile = null // what our spit projectile is. Can be anything
 
 	//no stripping of simplemobs

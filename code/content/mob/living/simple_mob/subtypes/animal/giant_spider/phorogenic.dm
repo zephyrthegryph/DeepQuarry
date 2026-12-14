@@ -48,14 +48,14 @@
 	/obj/item/stack/material/phoron = 30
 	)
 
-	var/exploded = FALSE
-	var/explosion_dev_range		= 3
-	var/explosion_heavy_range	= 3
-	var/explosion_light_range	= 4
-	var/explosion_flash_range	= 6 // This doesn't do anything iirc.
+	var/exploded = FALSE as num
+	var/explosion_dev_range		= 3 as num
+	var/explosion_heavy_range	= 3 as num
+	var/explosion_light_range	= 4 as num
+	var/explosion_flash_range	= 6 as num // This doesn't do anything iirc.
 
-	var/explosion_delay_lower	= 1 SECOND	// Lower bound for explosion delay.
-	var/explosion_delay_upper	= 2 SECONDS	// Upper bound.
+	var/explosion_delay_lower	= 1 SECOND as num	// Lower bound for explosion delay.
+	var/explosion_delay_upper	= 2 SECONDS as num	// Upper bound.
 
 /mob/living/simple_mob/animal/giant_spider/phorogenic
 	icon_scale_x = 1.25

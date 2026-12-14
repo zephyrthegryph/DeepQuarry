@@ -1,8 +1,8 @@
 // Formerly /datum/shuttle/ferry/supply
 /datum/shuttle/autodock/ferry/supply
-	var/away_location = FERRY_LOCATION_OFFSITE	//the location to hide at while pretending to be in-transit
-	var/late_chance = 80
-	var/max_late_time = 300
+	var/away_location = FERRY_LOCATION_OFFSITE as num	//the location to hide at while pretending to be in-transit
+	var/late_chance = 80 as num
+	var/max_late_time = 300 as num
 	shuttle_flags = SHUTTLE_FLAGS_PROCESS|SHUTTLE_FLAGS_SUPPLY
 	category = /datum/shuttle/autodock/ferry/supply
 
@@ -48,16 +48,38 @@
 	var/obj/effect/shuttle_landmark/away_waypoint = get_location_waypoint(away_location)
 	set_moving_status(SHUTTLE_INTRANSIT)
 
-	//If we are at the away_landmark then we are just pretending to move, otherwise actually do the move
-	if (next_location() == away_waypoint)
-		attempt_move(away_waypoint)
-
 	//wait ETA here, plus a late arrival sometimes.
 	COOLDOWN_START(src, arrive_time, supply_movetime())
 	var/wait = supply_movetime()
 	if (next_location() != away_waypoint && prob(late_chance))
 		wait += rand(0,max_late_time)
+	// Cargo bays are enclosed. Reserve the berth throughout travel and move
+	// through the one clear tile west of the station's loading platform.
+	if((approach_x || approach_y) && world.params[SHUTTLE_GRID_PARAMETER] == "1")
+		wait = max(round(wait), SHUTTLE_APPROACH_TIME)
+		COOLDOWN_START(src, arrive_time, wait)
+		if(destination != next_location() || !start_grid_coast(current_location(), destination, destination == away_waypoint, approach_x, approach_y, wait))
+			abort_scheduled_approach()
+			return
+		after(src, wait, PROC_REF(supply_grid_arrive), with = list(destination, away_waypoint), keeps_dead = TRUE)
+		return
+	if(next_location() == away_waypoint)
+		attempt_move(away_waypoint)
 	after(src, wait, PROC_REF(supply_arrive), with = list(destination, away_waypoint))
+
+/datum/shuttle/autodock/ferry/supply/proc/supply_grid_arrive(obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/away_waypoint)
+	if(moving_status != SHUTTLE_INTRANSIT)
+		return
+	if(QDELETED(destination) || destination != next_location() || !attempt_move(destination, FALSE, TRUE))
+		if(!flight_grid_abort(ship = src))
+			after(src, 1 SECOND, PROC_REF(supply_grid_arrive), with = list(destination, away_waypoint), keeps_dead = TRUE)
+			return
+		abort_scheduled_approach()
+		return
+	set_moving_status(SHUTTLE_IDLE)
+	make_sounds(HYPERSPACE_END)
+	if(destination == away_waypoint)
+		SSsupply.sell()
 
 /datum/shuttle/autodock/ferry/supply/proc/supply_arrive(obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/away_waypoint)
 	if (next_location() != away_waypoint)
@@ -100,7 +122,7 @@
 /datum/shuttle/autodock/ferry/supply/cargo
 	name = "Supply"
 	location = FERRY_LOCATION_OFFSITE
-	shuttle_area = /area/shuttle/supply
+	shuttle_area = list(/area/shuttle/supply)
 	warmup_time = 10
 	landmark_offsite_tag = "supply_cc"
 	landmark_station_tag = "supply_station"

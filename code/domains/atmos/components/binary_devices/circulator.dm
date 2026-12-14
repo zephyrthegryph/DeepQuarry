@@ -9,20 +9,20 @@
 	anchored = FALSE
 	pipe_flags = PIPING_DEFAULT_LAYER_ONLY|PIPING_ONE_PER_TURF
 
-	var/kinetic_efficiency = 0.04 //combined kinetic and kinetic-to-electric efficiency
-	var/volume_ratio = 0.2
+	var/kinetic_efficiency = 0.04 as num //combined kinetic and kinetic-to-electric efficiency
+	var/volume_ratio = 0.2 as num
 
-	var/recent_moles_transferred = 0
-	var/last_heat_capacity = 0
-	var/last_temperature = 0
-	var/last_pressure_delta = 0
-	var/last_worldtime_transfer = 0
-	var/last_stored_energy_transferred = 0
-	var/volume_capacity_used = 0
-	var/stored_energy = 0
-	var/temperature_overlay
+	var/recent_moles_transferred = 0 as num
+	var/last_heat_capacity = 0 as num
+	var/last_temperature = 0 as num
+	var/last_pressure_delta = 0 as num
+	var/last_worldtime_transfer = 0 as num
+	var/last_stored_energy_transferred = 0 as num
+	var/volume_capacity_used = 0 as num
+	var/stored_energy = 0 as num
+	var/temperature_overlay as text|null
 	/// What its turbine shows: "off", "slow" or "run" (set as it circulates).
-	var/run_state = "off"
+	var/run_state = "off" as text
 
 	density = TRUE
 
@@ -35,7 +35,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/circulator)
 	rotatable()
 	op("anchor", tool(TOOL_WRENCH), label("Wrench"), wait(0), says(PROC_REF(anchor_message)), then(PROC_REF(anchor_toggled)))
 
-/obj/machinery/atmospherics/binary/circulator/proc/return_transfer_air()
+/obj/machinery/atmospherics/binary/circulator/proc/return_transfer_air() as /datum/gas_mixture
 	var/datum/gas_mixture/removed
 	if(anchored && !broken_now() && network1)
 		var/input_starting_pressure = air1.return_pressure()

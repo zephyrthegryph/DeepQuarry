@@ -6,7 +6,6 @@
 	dir = NORTH
 
 	icon_state = "doppler"
-	circuit = VARIANT(/obj/item/circuitboard/doppler_array)
 
 	var/list/detected_explosions
 
@@ -14,7 +13,7 @@
 /obj/machinery/doppler_array/proc/attach_experiment_handler()
 	//Explosive analysis
 	var/static/list/explosive_events = list(
-		/datum/notice/machinery_explosion_detected = TYPE_PROC_REF(/datum/experiment_handler, try_run_ordinance_experiment),
+		/datum/notice/machinery_explosion_detected = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_ordinance_experiment)),
 	)
 	new /datum/experiment_handler(src, \
 		config_mode = EXPERIMENT_CONFIG_ALTCLICK, \
@@ -30,7 +29,7 @@
 MSG_DEF_SELF(doppler/needs_parts, "needs a rapid part exchange device")
 
 CAPABILITIES(/obj/machinery/doppler_array)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/doppler_array), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(attach_experiment_handler))
 	setup(PROC_REF(listen_for_explosions))
 	interface("DopplerArray")

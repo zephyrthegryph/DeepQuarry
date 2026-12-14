@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Prompt windows (alert, text, number, list, key combo) now fit their content like every other window instead of only ever growing from a guessed size"
+  - bugfix: "Prompt windows put the keyboard focus on their entry field once shown, so Enter submits without clicking first; checkbox prompts submit on Enter too"
+  - bugfix: "Text prompts strip every pasted line break, not just the first"

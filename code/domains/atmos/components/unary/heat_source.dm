@@ -1,6 +1,6 @@
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/heater)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/unary_atmos/heater, maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(TYPE_PROC_REF(/obj/machinery, default_apply_parts))
 	configure(uses_power(idle = 5))
 	hose_sockets(list(/datum/hose_connector/input, /datum/hose_connector/output))
@@ -34,20 +34,19 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/heater)
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_OFF
-	circuit = /obj/item/circuitboard/unary_atmos/heater
 
-	var/max_temperature = T20C + 680
-	var/internal_volume = 600	//L
-	var/heating_efficiency = 1
+	var/max_temperature = T20C + 680 as num
+	var/internal_volume = 600 as num	//L
+	var/heating_efficiency = 1 as num
 
-	var/max_power_rating = 20000	//power rating when the usage is turned up to 100
-	var/power_setting = 100
+	var/max_power_rating = 20000 as num	//power rating when the usage is turned up to 100
+	var/power_setting = 100 as num
 
-	var/set_temperature = T20C	//thermostat
-	var/heating = 0		//mainly for icon updates
+	var/set_temperature = T20C as num	//thermostat
+	var/heating = 0 as num		//mainly for icon updates
 	/// TRUE while it heats: its heater exists exactly while this is set.
-	var/pumping = FALSE
-	var/reagent_cooling = 0
+	var/pumping = FALSE as num
+	var/reagent_cooling = 0 as num
 
 /obj/machinery/atmospherics/unary/heater/atmos_init()
 	if(node)
@@ -87,7 +86,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/heater)
 /obj/machinery/atmospherics/unary/heater/proc/reconsider(datum/act/A)
 	var/on = !!(operable() && use_power)
 	set_pumping(on)
-	set_heating(on && network && air_contents.total_moles() && air_contents.return_temperature() < set_temperature)
+	set_heating(!!(on && network && air_contents.total_moles() && air_contents.return_temperature() < set_temperature))
 
 /// One interval of heating: it pays its work and uses up coolant (the heat itself moves in Rust).
 /obj/machinery/atmospherics/unary/heater/proc/service(datum/act/A)
@@ -167,7 +166,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/heater)
 	heating_efficiency = max(initial(heating_efficiency), (laser_rating-1))
 	set_power_level(power_setting)
 
-/obj/machinery/atmospherics/unary/heater/proc/set_power_level(new_power_setting)
+/obj/machinery/atmospherics/unary/heater/proc/set_power_level(new_power_setting as num)
 	set_power_setting(new_power_setting)
 	power_rating = max_power_rating * (power_setting/100)
 	heat_entries_refresh(src)

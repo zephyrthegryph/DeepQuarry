@@ -7,7 +7,7 @@
 	/// There is only ever the one: if it is destroyed, it is gone.
 	var/obj/item/rig/protean/rig
 	/// world.time of the last form change (form strain).
-	var/last_switch_time = 0
+	var/last_switch_time = 0 as num
 
 CAPABILITIES(/datum/forms/protean)
 	ref_one(nameof(rig), /obj/item/rig/protean)
@@ -36,8 +36,7 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 		rel_clear(rig, nameof(rig.myprotean))
 	..()
 
-/datum/forms/protean/proc/blob_form()
-	RETURN_TYPE(/datum/form/protean_blob)
+/datum/forms/protean/proc/blob_form() as /datum/form/protean_blob
 	return forms[/datum/form/protean_blob]
 
 /// Inside our own control cluster (worn or lying about).
@@ -90,7 +89,7 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 	var/turf/T = get_turf(rig)
 	H.forceMove(T)
 	if(wearer && devour)
-		if(H.vore_prefs.can_be_drop_pred && wearer.vore_prefs.devourable && wearer.vore_prefs.can_be_drop_prey && vore_selected_of(H))
+		if(pref_allowed(H, H, PREF_SPONT_PRED, PREF_ROLE_PRED) && pref_allowed(wearer, H, PREF_DEVOUR, PREF_ROLE_PREY) && pref_allowed(wearer, H, PREF_SPONT_PREY, PREF_ROLE_PREY) && vore_selected_of(H))
 			H.begin_instant_nom(H, wearer, H, vore_selected_of(H))
 		else
 			to_chat(H, span_vwarning("You can't assimilate your current host."))
@@ -145,18 +144,17 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 	holder_type = /obj/item/holder/protoblob
 	enter_message = "collapses into a gooey blob!"
 	/// Id of the /datum/protean_blob_style being worn.
-	var/style_id = "puddle1"
-	var/color_primary = "#363636"
-	var/color_highlight = "#ba3636"
+	var/style_id = "puddle1" as text
+	var/color_primary = "#363636" as text
+	var/color_highlight = "#ba3636" as text
 	/// style id -> list of layer states, for layered styles. Lazy.
 	var/list/layer_states
 	/// style id -> list of layer colours, for layered styles. Lazy.
 	var/list/layer_colors
 	/// Dispersed into a thin veil (the Hide Self power).
-	var/hiding = FALSE
+	var/hiding = FALSE as num
 
-/datum/form/protean_blob/proc/get_style()
-	RETURN_TYPE(/datum/protean_blob_style)
+/datum/form/protean_blob/proc/get_style() as /datum/protean_blob_style
 	return GLOBAL_TABLE_GET(protean_blob_styles)[style_id] || GLOBAL_TABLE_GET(protean_blob_styles)["puddle1"]
 
 /datum/form/protean_blob/on_enter(datum/forms/F, mob/living/carbon/human/H)
@@ -237,15 +235,15 @@ GLOBAL_TABLE(protean_blob_styles, GLOBAL_PROC_REF(build_protean_blob_styles))
 /// A single-sprite style: a body tinted with the primary colour and eyes
 /// tinted with the highlight colour.
 /datum/protean_blob_style
-	var/id
-	var/name
+	var/id as text|null
+	var/name as text|null
 	var/icon = 'icons/mob/species/protean/protean.dmi'
 	/// Horizontal offset of wide sprites.
-	var/pixel_x = 0
-	var/vore_capacity = 1
+	var/pixel_x = 0 as num
+	var/vore_capacity = 1 as num
 	/// Radial preview.
 	var/preview_icon
-	var/preview_state
+	var/preview_state as text|null
 
 /datum/protean_blob_style/proc/radial_image()
 	return image(icon = preview_icon || icon, icon_state = preview_state || id, pixel_x = pixel_x)
@@ -420,17 +418,17 @@ TYPE_TABLE_DECLARE(/datum/protean_blob_style/layered, layer_specs, list())
 	var/list/options
 	var/default_state
 	/// The colour can be picked; otherwise it stays white.
-	var/colorable = TRUE
+	var/colorable = TRUE as num
 	/// Players choose this layer; FALSE for layers derived from others.
-	var/editable = TRUE
+	var/editable = TRUE as num
 	/// Draw the belly-fullness variant.
-	var/shows_fullness = TRUE
+	var/shows_fullness = TRUE as num
 	/// Draw above lighting (eyes).
-	var/glows = FALSE
+	var/glows = FALSE as num
 	/// Radial preview placement.
 	var/preview_dir = SOUTH
-	var/preview_pixel_x = 0
-	var/preview_pixel_y = 0
+	var/preview_pixel_x = 0 as num
+	var/preview_pixel_y = 0 as num
 
 /datum/protean_blob_layer/New(label, list/options, default_state, colorable = TRUE, editable = TRUE, shows_fullness = TRUE, glows = FALSE, preview_dir = SOUTH, preview_pixel_x = 0, preview_pixel_y = 0)
 	src.label = label
@@ -499,8 +497,7 @@ TYPE_TABLE(/datum/protean_blob_style/layered/dullahan, layer_specs, list( \
 	states[6] = (states[3] == "dullahanmetal2") ? "dullahanextendedon" : "dullahanextendedoff"
 
 /// The character's protean forms, or null when it is not a protean.
-/mob/living/proc/get_protean_forms()
-	RETURN_TYPE(/datum/forms/protean)
+/mob/living/proc/get_protean_forms() as /datum/forms/protean
 	return null
 
 /mob/living/carbon/human/get_protean_forms()

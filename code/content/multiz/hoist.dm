@@ -35,7 +35,7 @@ CAPABILITIES(/obj/item/hoist_kit)
 
 /// Why the dragged thing can't be clamped on, or null (admission.md D6: a pure reason).
 /obj/effect/hoist_hook/proc/attach_refusal(datum/act/op/A)
-	var/atom/movable/held = A.held
+	var/atom/movable/held = A.dragged
 	if(!istype(held) || !atom_rules_of(held).simulated || held.anchored)
 		return msg_reason("you can't do that")
 	if(source_hoist().hoistee())
@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/hoist_kit)
 /// Old MouseDrop_T: clamp the dragged thing onto the hook. Replaces the buckle drag.
 /obj/effect/hoist_hook/proc/interaction_hoist_hook_attach(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/AM = A.held
+	var/atom/movable/AM = A.dragged
 	source_hoist().attach_hoistee(AM)
 	act_message(user, AM, MSG_SELF(span_danger("You attach %T% to \the [src].")), \
 		MSG_OTHERS(span_danger("%U% attaches %T% to \the [src].")), \
@@ -114,7 +114,7 @@ CAPABILITIES(/obj/effect/hoist_hook)
 /obj/structure/hoist
 	icon = 'icons/obj/hoists.dmi'
 	icon_state = "hoist_base"
-	var/broken = 0
+	var/broken = 0 as num
 	density = FALSE
 	anchored = TRUE
 	name = "hoist"
@@ -206,9 +206,9 @@ CAPABILITIES(/obj/structure/hoist)
 
 /// The hoisted thing's size: how heavy the lift is.
 /obj/structure/hoist/proc/hoistee_size()
-	if(ismob(hoistee()))
-		var/mob/M = hoistee()
-		return M.mob_size
+	if(isliving(hoistee()))
+		var/mob/living/M = hoistee()
+		return MOB_EFFECTIVE_CLASS(M)
 	if(isobj(hoistee()))
 		var/obj/O = hoistee()
 		return O.w_class

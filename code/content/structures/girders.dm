@@ -6,20 +6,20 @@
 	density = TRUE
 	layer = TABLE_LAYER // moved so that they render above catwalks.
 	w_class = ITEMSIZE_HUGE
-	var/state = 0
+	var/state = 0 as num
 	max_integrity = 200
-	var/displaced_health = 50
-	var/cover = 50 //how much cover the girder provides against projectiles.
-	var/default_material = MAT_STEEL
+	var/displaced_health = 50 as num
+	var/cover = 50 as num //how much cover the girder provides against projectiles.
+	var/default_material = MAT_STEEL as text
 	var/datum/material/girder_material
 	var/datum/material/reinf_material
-	var/reinforcing = 0
-	var/upgrading = FALSE
-	var/applies_material_colour = 1
-	var/wall_type = /turf/simulated/wall
+	var/reinforcing = 0 as num
+	var/upgrading = FALSE as num
+	var/applies_material_colour = 1 as num
+	var/wall_type = /turf/simulated/wall //: path
 
 /// TRUE while its material needs processing (radioactive or similar); set by set_material().
-/obj/structure/girder/var/material_processing = FALSE
+/obj/structure/girder/var/material_processing = FALSE as num
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
 /obj/structure/girder/proc/build_of(material_key)
@@ -326,7 +326,7 @@ MSG_DEF_SELF(girder/slicing, span_notice("Now slicing apart the girder..."))
 	icon_state= "cultgirder"
 	max_integrity = 250
 	cover = 70
-	girder_material = "cult"
+	default_material = MAT_CULT
 	applies_material_colour = 0
 
 /obj/structure/girder/cult/draw(datum/look/look)
@@ -354,7 +354,7 @@ MSG_DEF_SELF(girder/slicing, span_notice("Now slicing apart the girder..."))
 	icon_state = "girder_resin"
 	max_integrity = 225
 	cover = 60
-	girder_material = MAT_RESIN
+	default_material = MAT_RESIN
 
 /obj/structure/girder/bay
 	wall_type = /turf/simulated/wall/bay

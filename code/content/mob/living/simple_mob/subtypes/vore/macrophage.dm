@@ -38,7 +38,7 @@
 	attacktext = list("squashed")
 	friendly = list("shoos", "rubs")
 
-	vore_bump_chance = "attempts to absorb"
+	vore_bump_emote = "attempts to absorb"
 
 	vore_active = TRUE
 	vore_pounce_chance = 45
@@ -105,7 +105,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/macrophage)
 
 /// Burst from a host: it dies within 3 minutes unless it is holding a human. A field: the check
 /// repeats while it is set.
-/mob/living/simple_mob/vore/aggressive/macrophage/var/deathwatch = FALSE
+/mob/living/simple_mob/vore/aggressive/macrophage/var/deathwatch = FALSE as num
 
 /// Every 3 minutes while deathwatch is set (its every() in the type's CAPABILITIES).
 /mob/living/simple_mob/vore/aggressive/macrophage/proc/deathcheck(datum/act/A)

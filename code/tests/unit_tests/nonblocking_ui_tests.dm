@@ -1,15 +1,11 @@
 // Opening a tgui window never sleeps its caller, and a file is asked for like any other prompt (doc/rewrite/proposals/nonblocking_ui.md).
 
-/// A window with a stand-in transport: the probes it would send are recorded (and answered by the test), the messages it would write are collected.
+/// Collect messages that would have gone to the page.
 /datum/tgui_window/stub
-	var/list/probes = list()
 	var/list/sent = list()
 
 /datum/tgui_window/stub/reachable()
 	return TRUE
-
-/datum/tgui_window/stub/open_probe(control_id, handler)
-	probes += list(list(control_id, handler))
 
 /datum/tgui_window/stub/deliver(message)
 	sent += message
@@ -19,66 +15,46 @@
 	test_driver_begin()
 	var/datum/tgui_window/stub/W = allocate(/datum/tgui_window/stub, null, TGUI_WINDOW_ID(1), TRUE)
 	W.initialize(strict_mode = TRUE)
-	// initialize() has returned with the open still waiting on the client.
-	TEST_ASSERT(W.opening, "the open is in progress after initialize() returns")
-	TEST_ASSERT_EQUAL(W.status, TGUI_WINDOW_LOADING, "the window is loading")
-	TEST_ASSERT_EQUAL(length(W.probes), 1, "one probe is out: does the pooled window exist")
-	TEST_ASSERT_EQUAL(W.probes[1][1], TGUI_WINDOW_ID(1), "it asks about the window's own id")
-	var/document = W.document_id
+	TEST_ASSERT(W.native_shell, "a pooled MAIN targets its browser child")
+	TEST_ASSERT(!after_pending(W, "ready_watch"), "the dedicated page watch does not run on pooled shells")
+	TEST_ASSERT_EQUAL(W.status, TGUI_WINDOW_LOADING, "page readiness is independent")
 	W.send_message("update", list("hello" = "world"))
-	TEST_ASSERT_EQUAL(length(W.message_queue), 1, "an update sent meanwhile waits in the queue")
-	TEST_ASSERT_EQUAL(length(W.sent), 0, "and nothing is written to the page")
-	W.open_probe_exists("MAIN", document)
-	TEST_ASSERT_EQUAL(length(W.probes), 2, "the window existing leads to the shell probe")
-	W.open_probe_shell("", document)
-	TEST_ASSERT_EQUAL(length(W.probes), 3, "the page is browsed and the last probe goes out")
-	// The page reports in before the last probe answered: it is READY but the output control is not known yet, so nothing is flushed.
+	W.send_message("update", list("second" = 1))
+	TEST_ASSERT_EQUAL(length(W.sent), 0, "the page has not yet reported ready")
 	W.became_ready()
 	TEST_ASSERT_EQUAL(W.status, TGUI_WINDOW_READY, "the page's ready is taken")
-	TEST_ASSERT_EQUAL(length(W.sent), 0, "the queue is still held while the last probe is out")
-	W.send_message("update", list("second" = 1))
-	TEST_ASSERT_EQUAL(length(W.sent), 0, "a message sent in that gap is held too")
-	W.open_probe_browser("BROWSER", document)
-	TEST_ASSERT(!W.opening, "the last probe ends the open")
-	TEST_ASSERT(W.is_browser, "and decides the output control")
 	TEST_ASSERT_EQUAL(length(W.sent), 2, "both held messages are delivered")
 	TEST_ASSERT_NULL(W.message_queue, "and the queue is empty")
 	TEST_ASSERT(findtext(W.sent[1], "hello"), "in the order they were sent")
 	W.send_message("update", list("third" = 1))
 	TEST_ASSERT_EQUAL(length(W.sent), 3, "afterwards a message goes straight through")
-	test_time(TGUI_OPEN_PROBE_TIMEOUT + 1 SECOND)
-	TEST_ASSERT_EQUAL(W.status, TGUI_WINDOW_READY, "the finished open's timeout was cancelled")
 	test_driver_end()
 
 /datum/unit_test/tgui_window_open_stale_and_timeout
 /datum/unit_test/tgui_window_open_stale_and_timeout/Run()
 	test_driver_begin()
-	// A late answer of a superseded page is ignored.
-	var/datum/tgui_window/stub/W = allocate(/datum/tgui_window/stub, null, TGUI_WINDOW_ID(2), TRUE)
+	var/datum/tgui_window/stub/W = allocate(/datum/tgui_window/stub, null, "mapwindow.tooltip", FALSE)
 	W.initialize()
+	TEST_ASSERT(!W.native_shell, "a dedicated browser takes output directly")
+	TEST_ASSERT(after_pending(W, "ready_watch"), "the dedicated page is watched immediately")
+	W.send_message("update", list("kept" = 1))
 	var/old_document = W.document_id
+	test_time(TGUI_READY_WATCH + 1 SECOND)
+	TEST_ASSERT(W.document_id != old_document, "a silent page is replaced after the ready timeout")
+	W.on_message("ready", list(), list("document_id" = old_document))
+	TEST_ASSERT_EQUAL(W.status, TGUI_WINDOW_LOADING, "the obsolete page cannot claim the queue")
+	TEST_ASSERT_EQUAL(length(W.sent), 0, "a stale ready does not deliver the pending update")
+	W.on_message("ready", list(), list("document_id" = W.document_id))
+	TEST_ASSERT_EQUAL(length(W.sent), 1, "the replacement receives the pending update once")
+	TEST_ASSERT(!after_pending(W, "ready_watch"), "ready cancels the page timeout")
 	W.initialize()
-	TEST_ASSERT(W.document_id != old_document, "a second initialize() is a new page")
-	W.open_probe_exists("MAIN", old_document)
-	TEST_ASSERT_EQUAL(length(W.probes), 2, "the old page's answer starts nothing")
-	// A probe that never answers: the open is abandoned and the shell is free again.
-	W.send_message("update", list("lost" = 1))
-	test_time(TGUI_OPEN_PROBE_TIMEOUT + 1 SECOND)
-	TEST_ASSERT(!W.opening, "the open timed out")
-	TEST_ASSERT_EQUAL(W.status, TGUI_WINDOW_CLOSED, "the shell is closed and can be handed out again")
-	TEST_ASSERT_NULL(W.message_queue, "its held messages are dropped")
-	var/new_document = W.document_id
-	W.open_probe_exists("MAIN", new_document)
-	TEST_ASSERT_EQUAL(length(W.probes), 2, "an answer after the timeout starts nothing")
-	// Closing while the open is waiting ends it the same way.
-	var/datum/tgui_window/stub/C = allocate(/datum/tgui_window/stub, null, TGUI_WINDOW_ID(3), TRUE)
-	C.initialize()
-	var/closed_document = C.document_id
-	C.close(can_be_suspended = FALSE)
-	TEST_ASSERT(!C.opening, "close() ends an open in progress")
-	TEST_ASSERT_EQUAL(C.status, TGUI_WINDOW_CLOSED, "the window is closed")
-	C.open_probe_exists("MAIN", closed_document)
-	TEST_ASSERT_EQUAL(length(C.probes), 1, "and a late answer starts nothing")
+	W.send_raw_message("discard")
+	W.close(can_be_suspended = FALSE)
+	TEST_ASSERT(!after_pending(W, "ready_watch"), "closing cancels the page timeout")
+	TEST_ASSERT_NULL(W.message_queue, "closing drops pending updates")
+	W.on_message("ready", list(), list("document_id" = W.document_id))
+	TEST_ASSERT_EQUAL(W.status, TGUI_WINDOW_CLOSED, "a late ready cannot revive the closed window")
+	TEST_ASSERT_EQUAL(length(W.sent), 1, "no updates escape after close")
 	test_driver_end()
 
 /// The owner of a file prompt: records what its handler saw.

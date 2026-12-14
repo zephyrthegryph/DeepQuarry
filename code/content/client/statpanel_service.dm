@@ -7,7 +7,7 @@ SYSTEM_DEF(statpanels)
 	name = "Stat Panels"
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 	/// TRUE while a pass that ran out of budget waits to resume.
-	VAR_PRIVATE/resuming = FALSE
+	VAR_PRIVATE/resuming = FALSE as num
 	var/list/currentrun = list()
 	var/list/global_data
 	/// ckey -> (section -> the version of it as last sent to that client): what each admin's MC Health panel already holds.
@@ -15,70 +15,71 @@ SYSTEM_DEF(statpanels)
 	/// What the MC Health panel's data is built into (mc_health.dm), shared by every admin on the panel: made when one first opens it, built a slice a fire.
 	var/datum/mc_health_build/mc_build
 	/// Ready clients on the MC tab at the start of this pass (nothing is built when none is).
-	var/mc_watchers = 0
+	var/mc_watchers = 0 as num
 	/// The ms of the longest MC send to one client so far, how many sends there were, and how many ran past MC_HEALTH_TURN_MS.
-	var/mc_send_max_ms = 0
-	var/mc_sends = 0
-	var/mc_slow_sends = 0
+	var/mc_send_max_ms = 0 as num
+	var/mc_sends = 0 as num
+	var/mc_slow_sends = 0 as num
 	/// The longest single client's turn in refresh_tabs so far, ms, and the turns past STATPANEL_SLOW_MS (the STATPANELS trace line).
-	var/turn_max_ms = 0
-	var/slow_turns = 0
+	var/turn_max_ms = 0 as num
+	var/slow_turns = 0 as num
 
 	///how many subsystem fires between most tab updates
-	var/default_wait = 10
+	var/default_wait = 10 as num
 	///how many subsystem fires between updates of misc tabs
-	var/misc_wait = 3
+	var/misc_wait = 3 as num
 	///how many subsystem fires between updates of the status tab
-	var/status_wait = 2
+	var/status_wait = 2 as num
 	///how many subsystem fires (0.4 s each) between updates of the MC tab: about once a second
-	var/mc_wait = 3
+	var/mc_wait = 3 as num
 	///how many full runs this subsystem has completed. used for variable rate refreshes.
-	var/num_fires = 0
+	var/num_fires = 0 as num
 
 CAPABILITIES(/datum/system/statpanels)
 	owns_one(nameof(mc_build), /datum/mc_health_build)
 
 /datum/system/statpanels/reactions()
 	. = ..()
-	. += every(4, PROC_REF(refresh_tabs), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(4, PROC_REF(refresh_tabs), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
+
+/datum/system/statpanels/proc/station_status_lines()
+	var/tps = time_track_measured_tps()
+	var/list/lines = list(
+		"Map: [using_map.name]",
+		"Round ID: [GLOB.round_id ? GLOB.round_id : "NULL"]",
+		"Server Time: [time2text(world.timeofday, "YYYY-MM-DD hh:mm:ss")]",
+		"Round Time: [roundduration2text()]",
+		"Station Date: [stationdate2text()], [capitalize(GLOB.world_time_season)]",
+		"Station Time: [stationtime2text()]",
+		tps < 0 ? "Time Dilation: measuring…" : "Time Dilation: [round(time_track_time_dilation_current(), 0.1)]% ([round(tps, 0.1)]/[world.fps] TPS) AVG:([round(time_track_time_dilation_avg_fast(),1)]%, [round(time_track_time_dilation_avg(),1)]%, [round(time_track_time_dilation_avg_slow(),1)]%)"
+	)
+
+	// The custom event's OOC info is a Status line only while an admin has one set (no placeholder line otherwise).
+	var/event_line = custom_event_status_line()
+	if(event_line)
+		lines += event_line
+
+	if(emergency_shuttle_evac())
+		var/ETA = SSemergency_shuttle.get_status_panel_eta()
+		if(ETA)
+			lines += "[ETA]"
+
+	if(after_pending(SSticker, "reboot_timer"))
+		var/reboot_time = after_left(SSticker, "reboot_timer")
+		if(reboot_time)
+			lines += "Reboot: [DisplayTimeText(reboot_time, 1)]"
+	// admin must have delayed round end
+	else if(ticker_ready_for_reboot())
+		lines += "Reboot: DELAYED"
+	return lines
 
 /datum/system/statpanels/proc/refresh_tabs(dt)
 	var/resumed = resuming
 	resuming = FALSE
 	if (!resumed)
 		num_fires++
-	// The Status lines are only read by a status send (every status_wait fires; an immediate send reads the last ones).
 	if (!resumed && (num_fires % status_wait == 0 || !global_data))
-		global_data = list(
-			//"Map: [SSmapping.config?.map_name || "Loading..."]",
-			"Map: [using_map.name]",
-			//cached ? "Next Map: [cached.map_name]" : null,
-			//"Next Map: -- Not Available --",
-			"Round ID: [GLOB.round_id ? GLOB.round_id : "NULL"]",
-			"Server Time: [time2text(world.timeofday, "YYYY-MM-DD hh:mm:ss")]",
-			"Round Time: [roundduration2text()]",
-			"Station Date: [stationdate2text()], [capitalize(GLOB.world_time_season)]",
-			"Station Time: [stationtime2text()]",
-			"Time Dilation: [round(time_track_time_dilation_current(),1)]% AVG:([round(time_track_time_dilation_avg_fast(),1)]%, [round(time_track_time_dilation_avg(),1)]%, [round(time_track_time_dilation_avg_slow(),1)]%)"
-		)
-
-		// The custom event's OOC info is a Status line only while an admin has one set (no placeholder line otherwise).
-		var/event_line = custom_event_status_line()
-		if(event_line)
-			global_data += event_line
-
-		if(emergency_shuttle_evac())
-			var/ETA = SSemergency_shuttle.get_status_panel_eta()
-			if(ETA)
-				global_data += "[ETA]"
-
-		if(after_pending(SSticker, "reboot_timer"))
-			var/reboot_time = after_left(SSticker, "reboot_timer")
-			if(reboot_time)
-				global_data += "Reboot: [DisplayTimeText(reboot_time, 1)]"
-		// admin must have delayed round end
-		else if(ticker_ready_for_reboot())
-			global_data += "Reboot: DELAYED"
+		global_data = station_status_lines()
 
 	if (!resumed)
 		src.currentrun = GLOB.clients.Copy()
@@ -98,7 +99,9 @@ CAPABILITIES(/datum/system/statpanels)
 			continue
 		var/turn_started = TICK_USAGE_REAL
 
-		if(target.stat_tab == "Status" && num_fires % status_wait == 0)
+		// Status stays resident behind other tabs. Switching back reads the
+		// latest snapshot locally even when the next input is delayed.
+		if(num_fires % status_wait == 0)
 			set_status_tab(target)
 
 		if(!admin_can(target, 0))
@@ -186,11 +189,8 @@ CAPABILITIES(/datum/system/statpanels)
 	return "Custom Event: [message]"
 
 /datum/system/statpanels/proc/set_status_tab(client/target)
-	if(!global_data)//statbrowser hasnt fired yet and we were called from immediate_send_stat_data()
-		return
-
 	target.stat_panel.send_message("update_stat", list(
-		global_data = global_data,
+		global_data = length(global_data) ? global_data : station_status_lines(),
 		ping_str = "Ping: [round(target.lastping, 1)]ms (Average: [round(target.avgping, 1)]ms)",
 		other_str = target.mob?.get_status_tab_items(),
 	), same_key = "update_stat")
@@ -245,7 +245,7 @@ CAPABILITIES(/datum/system/statpanels)
 		mc_sent_by_client -= target.ckey
 
 /datum/system/statpanels/proc/set_tickets_tab(client/target)
-	var/list/tickets = list()
+	var/list/tickets = list("rows" = list(), "open" = 0)
 	if(check_rights_for(target, R_ADMIN|R_SERVER|R_MOD|R_MENTOR)) //Prevents non-staff from opening the list of ahelp tickets
 		tickets = GLOB.tickets.stat_entry(target)
 	target.stat_panel.send_message("update_tickets", tickets, same_key = "update_tickets")

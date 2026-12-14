@@ -157,7 +157,7 @@ CAPABILITIES(/turf/simulated/wall/fancy_shuttle)
 	var/fancy_shuttle_tag
 
 CAPABILITIES(/obj/effect/floor_decal/fancy_shuttle)
-	configure(map_resolver(GLOBAL_PROC_REF(resolve_fancy_shuttle_decal), vars = list("fancy_shuttle_tag")))
+	configure(map_resolver(GLOBAL_PROC_REF(resolve_fancy_shuttle_decal), reads = list("fancy_shuttle_tag")))
 
 /// The map resolver of fancy shuttle floors: cuts this tile's piece out of the helper's split icon,
 /// once the load is in place (the helper may be loaded after the decal).
@@ -197,7 +197,7 @@ CAPABILITIES(/obj/effect/floor_decal/fancy_shuttle)
 
 /// The sprite of this window out of its helper's sheet, set once the helper is looked up after init (a shuttle jump sets the icon and state itself).
 /obj/structure/window/fancy_shuttle/var/fancy_walls_icon
-/obj/structure/window/fancy_shuttle/var/fancy_walls_state
+/obj/structure/window/fancy_shuttle/var/fancy_walls_state as text|null
 
 CAPABILITIES(/obj/structure/window/fancy_shuttle)
 	after_init(0, then(PROC_REF(settle_fancy_state)))

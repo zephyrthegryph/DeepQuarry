@@ -5,24 +5,23 @@
 	icon_state = "colormate"
 	density = TRUE
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/colormate)
 	var/atom/movable/inserted
-	var/activecolor = "#FFFFFF"
+	var/activecolor = "#FFFFFF" as text
 	var/list/color_matrix_last
-	var/active_mode = COLORMATE_HSV
+	var/active_mode = COLORMATE_HSV as num
 
-	var/build_hue = 0
-	var/build_sat = 1
-	var/build_val = 1
+	var/build_hue = 0 as num
+	var/build_sat = 1 as num
+	var/build_val = 1 as num
 
 	/// Minimum lightness for normal mode
-	var/minimum_normal_lightness = 50
+	var/minimum_normal_lightness = 50 as num
 	/// Minimum lightness for matrix mode, tested using 4 test colors of full red, green, blue, white.
-	var/minimum_matrix_lightness = 75
+	var/minimum_matrix_lightness = 75 as num
 	/// Minimum matrix tests that must pass for something to be considered a valid color (see above)
-	var/minimum_matrix_tests = 2
+	var/minimum_matrix_tests = 2 as num
 	/// Temporary messages
-	var/temp
+	var/temp as text|null
 
 	var/static/list/allowed_types = list(
 		/obj/item/clothing,
@@ -53,7 +52,7 @@ MSG_DEF_SELF(gear_painter/loaded, "the machine is already loaded")
 
 CAPABILITIES(/obj/machinery/gear_painter)
 	tabletop(carry = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/colormate), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	default_parts()
 	configure(machine_usage(wrench_time = 40))
 	setup(PROC_REF(seed_colour_matrix))
@@ -61,7 +60,7 @@ CAPABILITIES(/obj/machinery/gear_painter)
 	interface("ColorMate")
 	ui_shape(message = schema_text(), title = schema_text(), matrix_only = bool(), matrixcolors = row(rr = num(), rg = num(), rb = num(), gr = num(), gg = num(), gb = num(), br = num(), bg = num(), bb = num(), cr = num(), cg = num(), cb = num()), temp = nullable(schema_text()), item_name = nullable(schema_text()), item_sprite = nullable(schema_text()), item_preview = nullable(schema_text()), activemode = int(), buildhue = num(), buildsat = num(), buildval = num())
 	op("switch_modes", ui_act("switch_modes", arg("mode", num())), then(PROC_REF(ui_act_switch_modes)))
-	op("choose_color", ui_act("choose_color"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/color, fields = list("default" = computed(PROC_REF(colour_default)), "title" = "ColorMate colour picking", "question" = "Choose a color: ", "timeout" = 0), when = PROC_REF(colour_item_present)), then(PROC_REF(ui_act_choose_color)))
+	op("choose_color", ui_act("choose_color"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/color, fields = list("default" = computed(PROC_REF(colour_default)), "title" = "ColorMate colour picking", "question" = "Choose a color: ", "timeout" = 0), when_proc = PROC_REF(colour_item_present)), then(PROC_REF(ui_act_choose_color)))
 	op("paint", ui_act("paint"), then(PROC_REF(ui_act_paint)))
 	op("drop", ui_act("drop"), then(PROC_REF(ui_act_drop)))
 	op("clear", ui_act("clear"), then(PROC_REF(ui_act_clear)))

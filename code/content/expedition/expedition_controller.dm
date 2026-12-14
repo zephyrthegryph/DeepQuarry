@@ -17,10 +17,10 @@
 /datum/expedition_teardown_job
 	/// The released site, owned by the job (taken from the service's sites) until the wipe ends.
 	var/tmp/datum/expedition_site/site
-	var/z_level
+	var/z_level as num|null
 	var/reason
-	var/yield_count = 0
-	var/tick_budget = 60
+	var/yield_count = 0 as num
+	var/tick_budget = 60 as num
 	/// The z's turfs, in wipe order, while the job runs.
 	var/tmp/list/turfs
 
@@ -94,7 +94,7 @@ SYSTEM_DEF(expedition)
 	/// Wiped z-levels available for reuse.
 	var/list/free_z = list()
 	/// Running survey-point score earned by completed missions this round.
-	var/survey_points_total = 0
+	var/survey_points_total = 0 as num
 	/// Z-levels currently being cleared incrementally and unavailable for reuse.
 	var/list/teardown_z = list()
 
@@ -115,7 +115,7 @@ CAPABILITIES(/datum/system/expedition)
 	var/datum/expedition_mission/mission = descriptor.mission
 	plan.generation_progress = 15
 	plan.generation_stage = "Generating terrain"
-	generate_site_async(mission, descriptor.difficulty, descriptor.assigned_shuttle(), descriptor.origin_console(), plan, PROC_REF(site_materialized), src, list(descriptor, plan, mission))
+	generate_site_async(mission, descriptor.difficulty, descriptor.assigned_shuttle(), descriptor.origin_console(), plan, list(descriptor, plan, mission))
 
 /// The generated site replaces its descriptor (the destination the crew planned against).
 /datum/system/expedition/proc/site_materialized(datum/expedition_site/descriptor, datum/flight_plan/plan, datum/expedition_mission/mission, datum/expedition_site/site)
@@ -160,7 +160,7 @@ CAPABILITIES(/datum/system/expedition)
 
 /datum/system/expedition/reactions()
 	. = ..()
-	. += every(2 SECONDS, PROC_REF(poll_sites), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(2 SECONDS, PROC_REF(poll_sites), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// Wakes the poll after a site is registered.
 /datum/system/expedition/proc/demand()
@@ -283,25 +283,25 @@ CAPABILITIES(/datum/system/expedition)
 
 /// generate_site() for the live game: the same attempts, but planning and materializing run as
 /// lane work and timers (object_model_core.md §4.11), so nothing sleeps. when it ends,
-/// after(then_owner, 0, then, with = then_with + the site, or null) runs.
-/datum/system/expedition/proc/generate_site_async(datum/expedition_mission/mission = null, difficulty = EXP_DIFF_LOW, datum/shuttle/autodock/overmap/assigned_shuttle = null, obj/machinery/computer/shuttle_control/explore/origin_console = null, datum/flight_plan/flight_plan = null, then = null, datum/then_owner = null, list/then_with = null)
+/// after(src, 0, PROC_REF(site_materialized), with = then_with + the site, or null) runs (its one caller's continuation, named here: no
+/// proc name is carried through the generation).
+/datum/system/expedition/proc/generate_site_async(datum/expedition_mission/mission = null, difficulty = EXP_DIFF_LOW, datum/shuttle/autodock/overmap/assigned_shuttle = null, obj/machinery/computer/shuttle_control/explore/origin_console = null, datum/flight_plan/flight_plan = null, list/then_with = null)
 	if(mission)
 		difficulty = mission.difficulty
 	var/gen_started = REALTIMEOFDAY
 	var/list/needs_wipe = list()
 	// A fresh z-level loads as a job: generation carries on from generation_z_ready() when it has.
-	var/z = acquire_z(needs_wipe, PROC_REF(generation_z_ready), src, list(mission, difficulty, assigned_shuttle, origin_console, flight_plan, then, then_owner, then_with, gen_started))
+	var/z = acquire_z(needs_wipe, PROC_REF(generation_z_ready), src, list(mission, difficulty, assigned_shuttle, origin_console, flight_plan, then_with, gen_started))
 	if(z == EXP_Z_PENDING)
 		return
-	generation_z_ready(mission, difficulty, assigned_shuttle, origin_console, flight_plan, then, then_owner, then_with, gen_started, z, needs_wipe)
+	generation_z_ready(mission, difficulty, assigned_shuttle, origin_console, flight_plan, then_with, gen_started, z, needs_wipe)
 
 /// A z-level for a generation is ready (or `z` is not a level: none could be had). `needs_wipe` holds a pooled level
 /// that must be wiped first.
-/datum/system/expedition/proc/generation_z_ready(datum/expedition_mission/mission, difficulty, datum/shuttle/autodock/overmap/assigned_shuttle, obj/machinery/computer/shuttle_control/explore/origin_console, datum/flight_plan/flight_plan, then, datum/then_owner, list/then_with, gen_started, z, list/needs_wipe = null)
+/datum/system/expedition/proc/generation_z_ready(datum/expedition_mission/mission, difficulty, datum/shuttle/autodock/overmap/assigned_shuttle, obj/machinery/computer/shuttle_control/explore/origin_console, datum/flight_plan/flight_plan, list/then_with, gen_started, z, list/needs_wipe = null)
 	if(!isnum(z) || z < 1)
 		log_world("Expedition: failed to acquire a z-level for a new site.")
-		if(then)
-			after(then_owner, 0, then, with = (then_with || list()) + list(null))
+		after(src, 0, PROC_REF(site_materialized), with = (then_with || list()) + list(null))
 		return
 	var/list/generation = list(
 		"mission" = mission,
@@ -317,8 +317,6 @@ CAPABILITIES(/datum/system/expedition)
 		"attempt" = 0,
 		"yields" = 0,
 		"elapsed" = 0,
-		"then" = then,
-		"then_owner" = then_owner,
 		"then_with" = then_with,
 	)
 	if(flight_plan && !QDELETED(flight_plan))
@@ -371,11 +369,11 @@ CAPABILITIES(/datum/system/expedition)
 
 /datum/system/expedition/proc/generation_publish(list/generation, datum/generated_station_spec/station_spec, datum/generated_station_materialization/station_materialization)
 	var/datum/expedition_site/site = publish_generated_site(generation["mission"], generation["difficulty"], generation["shuttle"], generation["console"], generation["plan"], generation["z"], generation["started"], generation["zalloc"], generation["seed"], station_spec, station_materialization, generation["yields"], generation["elapsed"])
-	if(generation["then"])
-		after(generation["then_owner"], 0, generation["then"], with = (generation["then_with"] || list()) + list(site))
+	after(src, 0, PROC_REF(site_materialized), with = (generation["then_with"] || list()) + list(site))
 
 /// wipe_z() as lane work: a turf at a time within the scheduler's budget, then src.on_done(on_done_with...).
 /datum/system/expedition/proc/wipe_z_async(z, on_done, list/on_done_with = null)
+	PROC_SLOT(on_done)
 	evacuate_mobs_from_z(z)
 	// The z is about to be reused: views naming its turfs are cleared first.
 	relation_drop_z(z)
@@ -397,7 +395,7 @@ CAPABILITIES(/datum/system/expedition)
 
 /// The rest of a generation once the station stands (or every attempt failed): the emergency
 /// annex if needed, the site, its runtime, landing zone and mission. Returns the site.
-/datum/system/expedition/proc/publish_generated_site(datum/expedition_mission/mission, difficulty, datum/shuttle/autodock/overmap/assigned_shuttle, obj/machinery/computer/shuttle_control/explore/origin_console, datum/flight_plan/flight_plan, z, gen_started, t_zalloc, generation_seed, datum/generated_station_spec/station_spec, datum/generated_station_materialization/station_materialization, materialization_yields, materialization_elapsed)
+/datum/system/expedition/proc/publish_generated_site(datum/expedition_mission/mission, difficulty, datum/shuttle/autodock/overmap/assigned_shuttle, obj/machinery/computer/shuttle_control/explore/origin_console, datum/flight_plan/flight_plan, z, gen_started, t_zalloc, generation_seed, datum/generated_station_spec/station_spec, datum/generated_station_materialization/station_materialization, materialization_yields, materialization_elapsed) as /datum/expedition_site
 	if(!station_materialization)
 		wipe_z(z)
 		generation_seed = max(1, generation_seed % 16000000)
@@ -490,6 +488,7 @@ CAPABILITIES(/datum/system/expedition)
 /// caller wipes it as lane work). `on_new_z`: a fresh level loads as a job instead and EXP_Z_PENDING is returned;
 /// the callback gets the new z (or FALSE).
 /datum/system/expedition/proc/acquire_z(list/needs_wipe, on_new_z = null, datum/on_new_z_owner = null, list/on_new_z_with = null)
+	PROC_SLOT(on_new_z)
 	while(length(free_z))
 		var/z = free_z[1]
 		free_z.Cut(1, 2)

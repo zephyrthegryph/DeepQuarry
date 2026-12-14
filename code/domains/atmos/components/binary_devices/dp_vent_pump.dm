@@ -20,15 +20,15 @@
 	pipe_flags = PIPING_ALL_LAYER
 	connect_types = CONNECT_TYPE_REGULAR|CONNECT_TYPE_SUPPLY|CONNECT_TYPE_SCRUBBER //connects to regular, supply and scrubbers pipes
 
-	var/pump_direction = 1 //0 = siphoning, 1 = releasing
+	var/pump_direction = 1 as num //0 = siphoning, 1 = releasing
 
 	// The bounds and the checks are the vent's Rust component's (get_/set_ over native_write()): there is no var for them.
 	init_external_pressure_bound = ONE_ATMOSPHERE
 	init_input_pressure_min = 0
 	init_output_pressure_max = 10000
 
-	var/frequency = ZERO_FREQ
-	var/id = null
+	var/frequency = ZERO_FREQ as num
+	var/id = null as text|null
 	var/datum/radio_frequency/radio_connection
 
 	init_pressure_checks = PRESSURE_CHECK_EXTERNAL
@@ -132,7 +132,7 @@
 	return native_write(src, NATIVE_DPVENTPUMP_PRESSURE_CHECKS, value)
 
 /// A step's result: the flow and the power it drew, billed.
-/obj/machinery/atmospherics/binary/dp_vent_pump/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/binary/dp_vent_pump/rust_device_stepped(moles, power_w as num, target_reached)
 	atmos_note_flow_rate(src, abs(moles))
 	set_last_power_draw(power_w)
 	if(power_w > 0)
@@ -147,7 +147,7 @@
 
 //Radio remote control
 
-/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_frequency(new_frequency)
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_frequency(new_frequency as num)
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)

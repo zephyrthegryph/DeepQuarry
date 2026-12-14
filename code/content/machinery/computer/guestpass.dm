@@ -10,8 +10,8 @@
 
 	var/list/temp_access //to prevent agent cards stealing access as permanent
 	COOLDOWN_DECLARE(expiration_time)
-	var/expired = 0
-	var/reason = "NOT SPECIFIED"
+	var/expired = 0 as num
+	var/reason = "NOT SPECIFIED" as text
 	special_handling = TRUE
 
 /// Draws none of what the providers above draw.
@@ -108,14 +108,13 @@ CAPABILITIES(/obj/item/card/id/guest)
 	icon_keyboard = null
 	icon_screen = "pass"
 	density = FALSE
-	circuit = VARIANT(/obj/item/circuitboard/guestpass)
 	flags = WALL_ITEM
 
 	var/obj/item/card/id/giver
 	var/list/accesses
-	var/giv_name = "NOT SPECIFIED"
-	var/reason = "NOT SPECIFIED"
-	var/duration = 5
+	var/giv_name = "NOT SPECIFIED" as text
+	var/reason = "NOT SPECIFIED" as text
+	var/duration = 5 as num
 
 	var/list/internal_log
 	mode = 0  // 0 - making pass, 1 - viewing logs
@@ -183,6 +182,7 @@ CAPABILITIES(/obj/machinery/computer/guestpass)
 	op("insert_id", item(/obj/item/card/id), priority(OP_PRIORITY_DEFAULT - 1), label("Insert ID"), needs(req(PROC_REF(can_insert_id))), then(PROC_REF(interaction_insert_id)))
 	op("eject_id", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject ID Card"), needs(req_adjacent(), req_capable(), req(PROC_REF(actor_may_act))), then(PROC_REF(interaction_eject_id)))
 	owns_one(nameof(giver), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/guestpass)))
 
 /obj/machinery/computer/guestpass/ui_data(datum/act/eval/A)
 	var/list/data = list()

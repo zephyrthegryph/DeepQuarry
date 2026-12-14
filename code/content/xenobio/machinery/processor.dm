@@ -8,12 +8,11 @@
 	icon_state = "processor1"
 	density = TRUE
 	anchored = TRUE
-	circuit = /obj/item/circuitboard/processor
-	var/processing = FALSE // So I heard you like processing.
+	var/processing = FALSE as num // So I heard you like processing.
 	var/list/to_be_processed
-	var/monkeys_recycled = 0
+	var/monkeys_recycled = 0 as num
 	/// Recycled bodies per monkey cube pressed.
-	var/monkeys_per_cube = 4
+	var/monkeys_per_cube = 4 as num
 
 /obj/item/circuitboard/processor
 	name = T_BOARD("slime processor")
@@ -27,7 +26,7 @@
 
 CAPABILITIES(/obj/machinery/processor)
 	tabletop()
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/processor, maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	default_parts()
 	every(1 SECOND, then(PROC_REF(processing_step)), when = all_of(nameof(processing), nameof(anchored)))
 	op("start", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Start"), needs(req_bolted(), req_is(nameof(processing), FALSE, because = MSG(processor/processing))), then(PROC_REF(interaction_start)))
@@ -131,7 +130,7 @@ MSG_DEF_SELF(processor/processing, "the processor is in the process of processin
 
 /obj/machinery/processor/proc/interaction_insert(datum/act/op/A)
 	var/mob/living/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	var/atom/movable/AM = dropping
 	if(user.stat || user.incapacitated(INCAPACITATION_DISABLED) || !istype(user))
 		return OP_OK

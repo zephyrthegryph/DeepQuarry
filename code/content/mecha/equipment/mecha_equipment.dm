@@ -5,20 +5,20 @@
 	name = "mecha equipment"
 	icon = 'icons/mecha/mecha_equipment.dmi'
 	icon_state = "mecha_equip"
-	var/equip_cooldown = 0
-	var/equip_ready = TRUE
-	var/energy_drain = 0
-	var/range = MECH_MELEE //bitflags
+	var/equip_cooldown = 0 as num
+	var/equip_ready = TRUE as num
+	var/energy_drain = 0 as num
+	var/range = MECH_MELEE as num //bitflags
 	/// Bitflag. Used by exosuit fabricator to assign sub-categories based on which exosuits can equip this.
-	var/mech_flags = NONE
-	var/salvageable = TRUE
-	var/required_type = /obj/mecha //may be either a type or a list of allowed types
-	var/equip_type = null //mechaequip2
-	var/allow_duplicate = FALSE
-	var/ready_sound = SFX_MECHA_MECH_RELOAD_DEFAULT //Sound to play once the fire delay passed.
-	var/enable_special = FALSE	// Will the tool do its special?
+	var/mech_flags = NONE as num
+	var/salvageable = TRUE as num
+	var/required_type = /obj/mecha //: path /obj/mecha|list(path /obj/mecha)
+	var/equip_type = null as text|null //mechaequip2
+	var/allow_duplicate = FALSE as num
+	var/ready_sound = SFX_MECHA_MECH_RELOAD_DEFAULT as text //Sound to play once the fire delay passed.
+	var/enable_special = FALSE as num	// Will the tool do its special?
 
-	var/step_delay = 0	// Does the component slow/speed up the suit?
+	var/step_delay = 0 as num	// Does the component slow/speed up the suit?
 
 /// The mech this is mounted on. A field: equipment declares its periodic work on it.
 /obj/item/mecha_parts/mecha_equipment/var/obj/mecha/chassis
@@ -180,8 +180,8 @@ MSG_DEF_SELF(mecha/weapon_needs_combat, "Only a combat exosuit can mount a weapo
 	var/list/row = mecha_hardpoint_vars(equip_type)
 	if(!row)
 		return FALSE
-	var/list/held = M.vars[row[1]]
-	return length(held) < M.vars[row[2]]
+	var/list/held = M.get_var_by_name(row[1])
+	return length(held) < M.get_var_by_name(row[2])
 
 /// Why this equipment can't go on M now, or null (a pure requirement: it reads the exosuit, never changes it). A duplicate is refused unless
 /// allow_duplicate; its own hardpoint type first, then the universal hardpoints, which take a weapon only on a combat exosuit.

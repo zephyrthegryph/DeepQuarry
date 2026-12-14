@@ -38,7 +38,7 @@
 /datum/shuttle/autodock/ferry/ferrydemo
 	name = "Ferry-Demo"
 	warmup_time = 0
-	shuttle_area = /area/shuttle/ferrydemo
+	shuttle_area = list(/area/shuttle/ferrydemo)
 	docking_controller_tag = "ferrydemo_shuttle"
 	landmark_station_tag = "nav_station_docking1"
 	landmark_offsite_tag = "nav_ferrydemo_space"
@@ -65,7 +65,7 @@
 /datum/shuttle/autodock/multi/multidemo
 	name = "Multi-Demo"
 	warmup_time = 0
-	shuttle_area = /area/shuttle/multidemo
+	shuttle_area = list(/area/shuttle/multidemo)
 	docking_controller_tag = "multidemo_shuttle"
 	current_location_tag = "nav_multidemo_start"
 	destination_tags = list("nav_station_docking2", "nav_shared_space", "nav_station_docking1", "nav_multidemo_nearby")
@@ -104,7 +104,7 @@
 /datum/shuttle/autodock/web_shuttle/webdemo
 	name = "Web-Demo"
 	warmup_time = 0
-	shuttle_area = /area/shuttle/webdemo
+	shuttle_area = list(/area/shuttle/webdemo)
 	current_location_tag = "nav_station_inside"
 	docking_controller_tag = "webdemo_docker"
 	web_master_type = /datum/shuttle_web_master/webdemo

@@ -34,17 +34,17 @@ GLOBAL_LIST_INIT(advance_cures, list(
 	var/threat
 	var/speed
 
-	var/mutability = 1
-	var/keepid = FALSE
-	var/archivecure
+	var/mutability = 1 as num
+	var/keepid = FALSE as num
+	var/archivecure as num|null
 
 	/// The strain's composition: /datum/viral_trait instances (each carries
 	/// its per-strain state: neutered, power, thresholds). This is the
 	/// strain's variant data; GetDiseaseID() is derived from it.
 	var/list/symptoms = list() // ALLOW(instance_list): d: every engineered strain has traits
 
-	var/s_processing = FALSE
-	var/id = ""
+	var/s_processing = FALSE as num
+	var/id = "" as text|null //: text
 
 CAPABILITIES(/datum/affliction/contagion/engineered)
 	owns_many(nameof(symptoms))
@@ -534,7 +534,7 @@ ADMIN_VERB(AdminCreateVirus, R_SPAWN|R_EVENT, "Create Advanced Virus", "Create a
 /datum/admin_virus_creation
 	var/datum/affliction/contagion/engineered/strain
 	var/datum/viral_trait/candidate
-	var/remaining = VIRUS_SYMPTOM_LIMIT
+	var/remaining = VIRUS_SYMPTOM_LIMIT as num
 
 CAPABILITIES(/datum/admin_virus_creation)
 	owns_one(nameof(strain), /datum/affliction/contagion/engineered)
@@ -774,5 +774,3 @@ CAPABILITIES(/datum/admin_virus_creation)
 			return "[pick(prefixes)][pick(bodies)][pick(suffixes)]"
 		if(3)
 			return "[pick(bodies)][pick(suffixes)]"
-
-SCHEMA(/datum/affliction/contagion/engineered, id, schema_text())

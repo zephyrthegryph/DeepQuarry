@@ -3,7 +3,7 @@
 /mob/living/simple_mob/vore/alienanimals/catslug/custom
 	desc = "A noodley bodied creature with thin arms and legs, and gloomy dark eyes. You shouldn't ever see this."
 	humanoid_hands = 1	//These should all be ones requiring admin-intervention to play as, so they can get decent tool-usage, as a treat.
-	var/siemens_coefficient = 1 		//Referenced later by others.
+	var/siemens_coefficient = 1 as num 		//Referenced later by others.
 	can_wear_hat = FALSE
 
 CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/catslug/custom)

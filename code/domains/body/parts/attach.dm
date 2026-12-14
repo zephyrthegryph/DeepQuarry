@@ -9,7 +9,11 @@
 // forceMove, qdel) runs the same bookkeeping.
 //
 // What the hooks derive, and who else may write it:
-//   organ.owner                      only adopt_part()/release_part()
+//   organ.owner                      only adopt_part()/release_part(): the
+//                                    human the part serves (part_owner()), so
+//                                    only a humanoid body's parts have one; a
+//                                    part of any other body (a larva's hive
+//                                    node) belongs to it by its slot alone
 //   mob.organs, organs_by_name       only adopt_part()/release_part(): derived
 //                                    caches of the ledger (external parts only)
 //   limb.children, limb.parent       only link_to_holder()/unlink_from_holder():
@@ -35,8 +39,7 @@ GLOBAL_VAR_INIT(part_trace, FALSE)
 /// The part place_into() is moving between two places in the same body, for
 /// the length of that one move, or null. Its detach half is then a reparent.
 /// The handle of the organ moving inside its own body right now (set and cleared around one commit in place_into()); a handle holds no reference.
-GLOBAL_VAR(part_reparenting)
-SCHEMA(/datum/controller/global_vars, part_reparenting, schema_any())
+GLOBAL_VAR(part_reparenting) //: any
 
 /obj/item/organ
 
@@ -82,7 +85,8 @@ SCHEMA(/datum/controller/global_vars, part_reparenting, schema_any())
 
 /// This part (and its subtree) left a tree slot of `holder`.
 /obj/item/organ/proc/on_detached(atom/holder, slot_id)
-	var/mob/living/M = owner
+	// The body it left: its human, or for a body that serves none (owner null) the mob whose interior slot it left.
+	var/mob/living/M = owner || part_destination_owner(holder, slot_id)
 	if(!M)
 		return
 	// A move within one body can commit the new slot before the old one lets go:
@@ -96,6 +100,11 @@ SCHEMA(/datum/controller/global_vars, part_reparenting, schema_any())
 			rel_clear(part, nameof(part.owner))
 		return
 	M.body.release_subtree(src, part_holder_destroying(holder) || QDELETED(M))
+
+/// The mob whose body this part is in: the human it serves (owner), or, for a body that serves none (a larva, a butchery animal; see
+/// part_owner()), the mob whose slot it sits in. Null for a part in no body.
+/obj/item/organ/proc/body_mob() as /mob/living
+	return owner || resolve_owner()
 
 /// The mob a part put in `slot_id` on `holder` would belong to, or null.
 /proc/part_destination_owner(atom/holder, slot_id)
@@ -153,7 +162,7 @@ SCHEMA(/datum/controller/global_vars, part_reparenting, schema_any())
 /// Changes this part's organ_tag, which is its key in its slot and in its
 /// owner's caches.
 SETTER(/obj/item/organ, organ_tag)
-/obj/item/organ/proc/set_organ_tag(new_tag)
+/obj/item/organ/proc/set_organ_tag(new_tag as text)
 	if(TRACKED_UNCHANGED(organ_tag, new_tag))
 		return FALSE
 	var/mob/living/M = owner
@@ -223,13 +232,17 @@ SETTER(/obj/item/organ, organ_tag)
 	if(GLOB.part_trace)
 		log_runtime("PARTS: [key_name(owner)] adopted [root] ([root.type]) with [length(tree) - 1] part(s) below it")
 
+/// The human this body's parts serve (organ.owner): none for a body that is not a human's. /datum/body/humanoid answers its human.
+/datum/body/proc/part_owner() as /mob/living/carbon/human
+	return null
+
 /// One part joins: owner, caches, afflictions it carried, its own reaction.
 /datum/body/proc/adopt_part(obj/item/organ/part)
-	if(part.owner && part.owner != owner)
+	if(part.owner && part.owner != part_owner())
 		// A move always detaches first, so this is a missed detach.
 		log_runtime("PARTS: [part] ([part.type]) joined [key_name(owner)] still owned by [key_name(part.owner)]")
 		part_uncache(part.owner, part)
-	rel_set(part, nameof(part.owner), owner)
+	rel_set(part, nameof(part.owner), part_owner())
 	part_cache(owner, part)
 	attach_part(part)
 	part.joined_body(owner)
@@ -238,7 +251,7 @@ SETTER(/obj/item/organ, organ_tag)
 /// `root` and its subtree left this body. Children first. `destroying`: the
 /// holder is being destroyed, so only the derived state is cleared (see the
 /// header).
-/datum/body/proc/release_subtree(obj/item/organ/root, destroying = FALSE)
+/datum/body/proc/release_subtree(obj/item/organ/root, destroying = FALSE as num)
 	// Moving within this body: the attach half re-adopts it at once, so this
 	// half neither reacts (left_body) nor counts a loss.
 	var/reparent = entity_handle_is(GLOB.part_reparenting, root)
@@ -246,7 +259,7 @@ SETTER(/obj/item/organ, organ_tag)
 	var/list/vital_lost
 	for(var/i in length(tree) to 1 step -1)
 		var/obj/item/organ/part = tree[i]
-		if(part.owner != owner)
+		if(part.owner != part_owner())
 			continue
 		// A deleted part doesn't kill on its way out: the body's own evaluation
 		// notices a missing brain, as it always has.
@@ -312,7 +325,7 @@ STAT(/obj/item/organ, ticks_loose, ANY)
 	return ticks_loose && loose_alive()
 
 /obj/item/organ/proc/loose_alive()
-	if(owner || (status & ORGAN_DEAD))
+	if(body_mob() || (status & ORGAN_DEAD))
 		return FALSE
 	return !(is_robotic() && damage >= max_damage)
 

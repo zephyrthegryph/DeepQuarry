@@ -20,12 +20,14 @@
 	park_after = LIFE_PARK_AFTER
 	min_relevance = RELEVANCE_NEAR
 	wake_keys = LIFE_WAKE_KEYS
-	table_proc = TYPE_PROC_REF(/mob/living, life_steps)
 	frame_type = /datum/seq_frame/life
 	profile_stride = LIFE_PROFILE_STRIDE
 	admit_guard = TRUE
-	// Steps are called through the generated switch in life_dispatch.dm, not by name.
-	typed_dispatch = TRUE
+	// Steps are called through the switch analyze gen writes (code/engine/_generated/life_dispatch.dm), not by name.
+
+/// The mob's own Life table: its type's life_steps().
+/datum/sequence/life/entity_steps(mob/living/L)
+	return L.life_steps()
 
 /// A suspended mob (absorbed prey, a body kept for reforming) runs no frame until it is resumed.
 /datum/sequence/life/admit(mob/living/L)
@@ -52,9 +54,8 @@
 	)
 
 /// The Life steps of this mob type: seq_step()s (life_steps.dm). Built once per type, body plan and contributors.
-/mob/living/proc/life_steps()
+/mob/living/proc/life_steps() as /list
 	SHOULD_CALL_PARENT(TRUE)
-	RETURN_TYPE(/list)
 	return list()
 
 /// Life tables read the body plan (physiology), which set_species() can swap: recompose_life() after a swap.
@@ -69,12 +70,12 @@
 /// status_ok is what the status step's update_status() returned (a frame field it sets; unset reads as alive).
 /datum/seq_frame/life
 	/// This frame is paused by stasis (the body's counter, advanced once per frame): biology steps skip it.
-	var/stasis = FALSE
+	var/stasis = FALSE as num
 	/// Set by the status step for the steps after it (the "status_ok" condition). Null: not set this frame.
-	var/status_ok
+	var/status_ok as num|null
 	// Pooled frame cache, filled once per frame, cleared by begin() and reset()
 	var/datum/gas_mixture/env
-	var/env_known = FALSE
+	var/env_known = FALSE as num
 
 /datum/seq_frame/life/begin()
 	var/mob/living/L = entity

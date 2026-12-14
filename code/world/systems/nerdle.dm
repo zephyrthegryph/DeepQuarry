@@ -2,17 +2,17 @@
 SYSTEM_DEF(nerdle)
 	name = "nerdle"
 	init_stage = INITSTAGE_MAIN
-	var/target_word = "fuckd"
+	var/target_word = "fuckd" as text
 
 	var/list/player_attempts = list(0,0,0,0,0,0,0)//serialized, index = count of people who win/lose with that many guesses, 7 is for all the losers
-	var/total_players = 0
+	var/total_players = 0 as num
 
 /datum/system/nerdle/initialize()
 	var/list/l = world.file2list("strings/nerdle_dict.txt")
 	target_word = pick(l)
 	l = null
 
-/datum/system/nerdle/proc/report_winner_or_loser(guesses, failure = FALSE)
+/datum/system/nerdle/proc/report_winner_or_loser(guesses, failure = FALSE as num)
 	guesses = clamp(guesses,1,7)
 	if(failure)
 		guesses = 7 //fail

@@ -6,7 +6,7 @@
 	is_can = TRUE
 
 /// How many times this can has been shaken; it settles back down over time.
-/obj/item/reagent_containers/food/drinks/cans/var/shaken = 0
+/obj/item/reagent_containers/food/drinks/cans/var/shaken = 0 as num
 
 // A can is opened by using it, except in a hostile stance, where it is shaken (shaking a shut can makes it foam when it is opened).
 CAPABILITIES(/obj/item/reagent_containers/food/drinks/cans)
@@ -273,7 +273,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/cans/boda)
 CAPABILITIES(/obj/item/reagent_containers/food/drinks/cans/bodaplus)
 	configure(item_handling(center_x = 16, center_y = 8))
 	rolls(nameof(flavouring), pick_one(list(REAGENT_ID_APPLEJUICE, REAGENT_ID_GRAPEJUICE, REAGENT_ID_LEMONJUICE, REAGENT_ID_LIMEJUICE, REAGENT_ID_WATERMELONJUICE, REAGENT_ID_BANANA, REAGENT_ID_BERRYJUICE, REAGENT_ID_PINEAPPLEJUICE)))
-	configure(reagents(contents_from = PROC_REF(flavouring_contents)))
+	configure(reagents(contents_proc = PROC_REF(flavouring_contents)))
 	configure(reagents(add = list(REAGENT_ID_SODAWATER = 15)))
 
 /obj/item/reagent_containers/food/drinks/cans/bodaplus

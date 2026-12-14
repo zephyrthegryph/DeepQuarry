@@ -2,7 +2,7 @@
 // read a field with STATE_GET(M, vr_state, field), write with STATE_SET(M, vr_state, field, value), end it with vr_state_clear(M).
 
 /datum/vr_state_state
-	var/died_in_vr = FALSE
+	var/died_in_vr = FALSE as num
 
 /mob
 	var/datum/vr_state_state/vr_state

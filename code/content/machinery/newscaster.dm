@@ -3,34 +3,34 @@
 //###-Agouri###################################
 
 /datum/feed_message
-	var/author =""
+	var/author ="" as text
 	var/title
-	var/body =""
-	var/message_type ="Story"
+	var/body ="" as text
+	var/message_type ="Story" as text
 	var/datum/feed_channel/parent_channel
-	var/is_admin_message = 0
+	var/is_admin_message = 0 as num
 	var/img = null
-	var/caption = ""
-	var/time_stamp = ""
-	var/backup_body = ""
-	var/backup_author = ""
+	var/caption = "" as text
+	var/time_stamp = "" as text
+	var/backup_body = "" as text
+	var/backup_author = "" as text
 	var/backup_img = null
-	var/backup_caption = ""
-	var/post_time = 0
+	var/backup_caption = "" as text
+	var/post_time = 0 as num
 
 CAPABILITIES(/datum/feed_message)
 	ref_one(nameof(parent_channel), /datum/feed_channel)
 
 /datum/feed_channel
-	var/channel_name=""
+	var/channel_name="" as text
 	var/list/datum/feed_message/messages = list() // ALLOW(instance_list): d: newscaster channel posts
-	var/locked=0
-	var/author=""
-	var/backup_author=""
-	var/censored=0
-	var/is_admin_channel=0
-	var/updated = 0
-	var/announcement = ""
+	var/locked=0 as num
+	var/author="" as text
+	var/backup_author="" as text
+	var/censored=0 as num
+	var/is_admin_channel=0 as num
+	var/updated = 0 as num
+	var/announcement = "" as text
 
 CAPABILITIES(/datum/feed_channel)
 	owns_many(nameof(messages))
@@ -125,34 +125,34 @@ CAPABILITIES(/datum/feed_network)
 	layer = ABOVE_WINDOW_LAYER
 	vis_flags = VIS_HIDE // They have an emissive that looks bad in openspace due to their wall-mounted nature
 	flags = WALL_ITEM
-	var/ispowered = 1 //starts powered, changes with power_change()
+	var/ispowered = 1 as num //starts powered, changes with power_change()
 	//var/list/datum/feed_channel/channel_list = list() //This list will contain the names of the feed channels. Each name will refer to a data region where the messages of the feed channels are stored.
 	//OBSOLETE: We're now using a global news network
-	var/paper_remaining = 15
-	var/securityCaster = 0
+	var/paper_remaining = 15 as num
+	var/securityCaster = 0 as num
 		// 0 = Caster cannot be used to issue wanted posters
 		// 1 = the opposite
-	var/static/unit_no_cur = 0 //Each newscaster has a unit number
-	var/unit_no
+	var/static/unit_no_cur = 0 as num //Each newscaster has a unit number
+	var/unit_no as num|null
 	//var/datum/feed_message/wanted //We're gonna use a feed_message to store data of the wanted person because fields are similar
 	//var/wanted_issue = 0          //OBSOLETE
 		// 0 = there's no WANTED issued, we don't need a special icon_state
 		// 1 = Guess what.
-	var/alert_delay = 500
-	var/alert = 0
+	var/alert_delay = 500 as num
+	var/alert = 0 as num
 		// 0 = there hasn't been a news/wanted update in the last alert_delay
 		// 1 = there has
-	var/scanned_user = "Unknown" //Will contain the name of the person who currently uses the newscaster
+	/// Will contain the name of the person who currently uses the newscaster
+	var/scanned_user = "Unknown" as text //: text
 	var/msg = "";                //Feed message
 	var/title = "";				// Feed title
 	var/datum/news_photo/photo_data = null
 	var/channel_name = ""; //the feed channel which will be receiving the feed, or being created
-	var/c_locked=0;        //Will our new channel be locked to public submissions?
-	var/hitstaken = 0      //Death at 3 hits from an item with force>=15
+	var/c_locked=0 as num        //Will our new channel be locked to public submissions?
+	var/hitstaken = 0 as num      //Death at 3 hits from an item with force>=15
 	var/datum/feed_channel/viewing_channel
 	anchored = TRUE
 	var/obj/machinery/exonet_node/node
-	circuit = VARIANT(/obj/item/circuitboard/newscaster)
 	// TGUI
 	var/list/temp = null
 
@@ -165,21 +165,21 @@ CAPABILITIES(/obj/machinery/newscaster)
 	op("cleartemp", ui_act("cleartemp"), then(PROC_REF(ui_act_cleartemp)))
 	op("set_channel_lock", ui_act("set_channel_lock"), then(PROC_REF(ui_act_set_channel_lock)))
 	op("set_attachment", ui_act("set_attachment"),
-		asks(/datum/prompt/choice, fields = list("question" = "Select image (numbered in order taken)", "title" = "Picture Choice", "choices" = computed(PROC_REF(photo_choices)), "timeout" = 0), step = "photo", when = PROC_REF(asks_photo)),
+		asks(/datum/prompt/choice, fields = list("question" = "Select image (numbered in order taken)", "title" = "Picture Choice", "choices" = computed(PROC_REF(photo_choices)), "timeout" = 0), step = "photo", when_proc = PROC_REF(asks_photo)),
 		then(PROC_REF(ui_act_set_attachment)))
 	owns_one(nameof(photo_data), /datum/news_photo)
 	interface("Newscaster")
 	ui_shape(user = schema_text(), wanted_issue = nullable(row(author = schema_text(), criminal = schema_text(), desc = schema_text(), img = nullable(schema_text()))), securityCaster = bool(), channels = list_of(row(admin = bool(), ref = int(), name = schema_text(), censored = bool())), photo_data = bool(), total_num = int(), active_num = int(), message_num = int(), viewing_channel = nullable(row(name = schema_text(), author = schema_text(), censored = bool(), messages = list_of(row(title = nullable(schema_text()), body = schema_text(), img = nullable(schema_text()), type = schema_text(), caption = nullable(schema_text()), author = schema_text(), timestamp = schema_text(), ref = int())), ref = int())), company = schema_text(), temp = nullable(row(text = schema_text(), style = schema_text())), channel_name = schema_text(), c_locked = bool(), msg = schema_text(), title = schema_text(), paper_remaining = int())
 	op("set_channel_name", ui_act("set_channel_name", arg("val", schema_text(4096))), then(PROC_REF(ui_act_set_channel_name)))
-	op("submit_new_channel", ui_act("submit_new_channel"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/yes_no/news_channel_create, fields = list("title" = "Network Channel Handler", "question" = "Please confirm Feed channel creation", "author" = computed(PROC_REF(channel_author)), "channel" = computed(PROC_REF(channel_prompt_name)), "locked" = computed(PROC_REF(channel_prompt_locked)), "timeout" = 0), when = PROC_REF(channel_can_create)), then(PROC_REF(ui_act_submit_new_channel)))
+	op("submit_new_channel", ui_act("submit_new_channel"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/yes_no/news_channel_create, fields = list("title" = "Network Channel Handler", "question" = "Please confirm Feed channel creation", "author" = computed(PROC_REF(channel_author)), "channel" = computed(PROC_REF(channel_prompt_name)), "locked" = computed(PROC_REF(channel_prompt_locked)), "timeout" = 0), when_proc = PROC_REF(channel_can_create)), then(PROC_REF(ui_act_submit_new_channel)))
 	op("set_channel_receiving", ui_act("set_channel_receiving"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/choice, fields = list("title" = "Network Channel Handler", "question" = "Choose receiving Feed Channel", "choices" = computed(PROC_REF(receiving_channels)), "timeout" = 0)), then(PROC_REF(ui_act_set_channel_receiving)))
 	op("set_new_message", ui_act("set_new_message"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/text, fields = list("title" = "Network Channel Handler", "question" = "Write your Feed story", "default" = "", "max_len" = MAX_MESSAGE_LEN, "multiline" = TRUE, "encode" = FALSE, "timeout" = 0)), then(PROC_REF(ui_act_set_new_message)))
 	op("set_new_title", ui_act("set_new_title"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/text, fields = list("title" = "Network Channel Handler", "question" = "Enter your Feed title", "default" = "", "max_len" = MAX_KEYPAD_INPUT_LEN, "timeout" = 0)), then(PROC_REF(ui_act_set_new_title)))
 	op("submit_new_message", ui_act("submit_new_message"), then(PROC_REF(ui_act_submit_new_message)))
 	op("print_paper", ui_act("print_paper"), then(PROC_REF(ui_act_print_paper)))
 	op("set_wanted_desc", ui_act("set_wanted_desc", arg("val", schema_text(4096))), then(PROC_REF(ui_act_set_wanted_desc)))
-	op("submit_wanted", ui_act("submit_wanted"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/yes_no, fields = list("title" = "Network Security Handler", "question" = "Please confirm Wanted Issue change.", "yes_text" = "Confirm", "no_text" = "Cancel", "timeout" = 0), when = PROC_REF(wanted_can_submit)), then(PROC_REF(ui_act_submit_wanted)))
-	op("cancel_wanted", ui_act("cancel_wanted"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/yes_no, fields = list("title" = "Network Security Handler", "question" = "Please confirm Wanted Issue removal", "yes_text" = "Confirm", "no_text" = "Cancel", "timeout" = 0), when = PROC_REF(wanted_can_remove)), then(PROC_REF(ui_act_cancel_wanted)))
+	op("submit_wanted", ui_act("submit_wanted"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/yes_no, fields = list("title" = "Network Security Handler", "question" = "Please confirm Wanted Issue change.", "yes_text" = "Confirm", "no_text" = "Cancel", "timeout" = 0), when_proc = PROC_REF(wanted_can_submit)), then(PROC_REF(ui_act_submit_wanted)))
+	op("cancel_wanted", ui_act("cancel_wanted"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/yes_no, fields = list("title" = "Network Security Handler", "question" = "Please confirm Wanted Issue removal", "yes_text" = "Confirm", "no_text" = "Cancel", "timeout" = 0), when_proc = PROC_REF(wanted_can_remove)), then(PROC_REF(ui_act_cancel_wanted)))
 	op("censor_channel_author", ui_act("censor_channel_author", arg("ref")), then(PROC_REF(ui_act_censor_channel_author)))
 	op("censor_channel_story_author", ui_act("censor_channel_story_author", arg("ref")), then(PROC_REF(ui_act_censor_channel_story_author)))
 	op("censor_channel_story_body", ui_act("censor_channel_story_body", arg("ref")), then(PROC_REF(ui_act_censor_channel_story_body)))
@@ -190,6 +190,7 @@ CAPABILITIES(/obj/machinery/newscaster)
 	display_disconnect_op()
 	ref_one(nameof(viewing_channel), /datum/feed_channel)
 	ref_one(nameof(node), /obj/machinery/exonet_node)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/newscaster)))
 
 /obj/machinery/newscaster/security_unit                   //Security unit
 	name = "Security Newscaster"
@@ -206,7 +207,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 
 
 /// TRUE while the network circulates a wanted issue: every caster shows it (set by the network, wanted_changed()).
-/obj/machinery/newscaster/var/wanted_up = FALSE
+/obj/machinery/newscaster/var/wanted_up = FALSE as num
 
 /// What the caster shows: dark (and cracked) without power or broken; else the wanted notice, which hides everything else, or the normal
 /// screen with the new-message alert and its cracks, lit while it is on.
@@ -607,7 +608,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 	no_text = "Cancel"
 	var/author
 	var/channel
-	var/locked = FALSE
+	var/locked = FALSE as num
 
 /// Prompt fields are sampled at opening, as the former request captured them.
 /obj/machinery/newscaster/proc/channel_author(datum/act/op/A)
@@ -708,7 +709,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 		SStgui.update_uis(src)
 
 /datum/news_photo
-	var/is_synth = 0
+	var/is_synth = 0 as num
 	var/obj/item/photo/photo
 
 CAPABILITIES(/datum/news_photo)
@@ -808,4 +809,3 @@ CAPABILITIES(/datum/news_photo)
 /// photo (a relation view: it reads null once the target is deleted).
 /datum/news_photo/proc/photo() as /obj/item/photo
 	return photo
-SCHEMA(/obj/machinery/newscaster, scanned_user, schema_text())

@@ -7,14 +7,14 @@
  *
  * Please see [code/__HELPERS/pathfinding/jps.dm] for details on what JPS does/is.
  */
-/proc/path_jps(atom/movable/actor = GLOB.generic_pathfinding_actor, turf/goal, turf/start = get_turf(actor), target_distance = 1, max_path_length = 128)
+/proc/path_jps(atom/movable/actor = GLOB.generic_pathfinding_actor, turf/goal, turf/start = get_turf(actor), target_distance = 1 as num, max_path_length = 128 as num)
 	var/datum/pathfinding/jps/instance = new(actor, start, goal, target_distance, max_path_length)
 	return SSpathing.run_pathfinding(instance)
 
 /**
  * Please see [code/__HELPERS/pathfinding/astar.dm] for details on what JPS does/is.
  */
-/proc/path_astar(atom/movable/actor = GLOB.generic_pathfinding_actor, turf/goal, turf/start = get_turf(actor), target_distance = 1, max_path_length = 128)
+/proc/path_astar(atom/movable/actor = GLOB.generic_pathfinding_actor, turf/goal, turf/start = get_turf(actor), target_distance = 1 as num, max_path_length = 128 as num)
 	var/datum/pathfinding/astar/instance = new(actor, start, goal, target_distance, max_path_length)
 	return SSpathing.run_pathfinding(instance)
 
@@ -64,7 +64,7 @@
 	else
 		log_and_message_admins("turf pair [COORD(start)], [COORD(goal)] succeeded", user)
 
-/proc/pathfinding_run_benchmark(times = 1000, turf/source, mob/user)
+/proc/pathfinding_run_benchmark(times = 1000 as num, turf/source, mob/user)
 	if(!source)
 		source = get_turf(user)
 	var/list/turf/nearby = RANGE_TURFS(100, source)

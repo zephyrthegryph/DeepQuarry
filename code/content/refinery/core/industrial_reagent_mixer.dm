@@ -5,11 +5,10 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/industrial_reagent_mixer)
 	default_max_vol = 240 // Two large beakers of volume
-	var/mixer_angle = 0
-	var/mixer_rotation_rate = 45
-	var/got_input = FALSE
+	var/mixer_angle = 0 as num
+	var/mixer_rotation_rate = 45 as num
+	var/got_input = FALSE as num
 
 /// The arm starts pointing the way the mixer faces (derives(), at init).
 /obj/machinery/reagent_refinery/mixer/proc/facing_angle(target)
@@ -116,3 +115,4 @@ CAPABILITIES(/obj/machinery/reagent_refinery/mixer)
 	without("reagent_refinery_set_transfer_amount")
 	op("set_rotation", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_set_rotation)))
 	op("set_rotation_2", menu(inspect_only = TRUE), label("Set Mixer Rotation"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_set_rotation)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/industrial_reagent_mixer)))

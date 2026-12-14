@@ -1,8 +1,8 @@
 // Sequence step tables (doc/rewrite/life_sequences.md). The runner is sequence.dm; frames and states are
 // sequence_state.dm.
 //
-// A sequence's steps are procs on the entity type. The type lists them in the table proc the sequence names
-// (`table_proc`, e.g. /mob/living/proc/life_steps()), composed like reactions():
+// A sequence's steps are procs on the entity type. The sequence's entity_steps() returns the entity type's table (Life calls
+// /mob/living/proc/life_steps()), composed like reactions():
 //
 //	/mob/living/life_steps()
 //		. = ..()
@@ -10,10 +10,10 @@
 //			reads = list(MOB_KEY_LOC, nameof(stat)), should_run = PROC_REF(life_breathing_due))
 //
 // A subtype changes a step by overriding its proc (with ..() for the parent's code): that is what the pipeline
-// runner's families, variants and plans did. An entity's composed table is its type's table proc, plus the same
-// proc on each capability of its type that defines it (a contributed step runs on the capability with
-// (entity, frame)), plus its own contributors (seq_extra_add()), plus the sequence's anchors. It is built once per
-// key: the type, seq_plan_key() (a body plan) and the contributors' types.
+// runner's families, variants and plans did. An entity's composed table is its type's table (entity_steps()), plus the
+// seq_steps(seq) of each capability of its type (a contributed step runs on the capability with (entity, frame)), plus
+// those of its own contributors (seq_extra_add()), plus the sequence's anchors. It is built once per key: the type,
+// seq_plan_key() (a body plan) and the contributors' types.
 //
 // Order is `after =` edges only. An anchor (seq_anchor(), a named no-op) is a barrier: it is passed only when no
 // step is ready, so the steps after one anchor all run before the next anchor's. Steps no edge orders run by key.
@@ -24,7 +24,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 	/// Its name in the table: `after` and run_step_now() name it. Default: the handler, or for a contributed step
 	/// "[contributor type]:[handler]".
 	var/key
-	/// Proc name (PROC_REF) on its target. On the entity: handler(frame). On a contributor: handler(entity, frame).
+	/// seq_step()'s proc-ref slot: a proc on its target. On the entity: handler(frame). On a contributor: handler(entity, frame).
 	/// The return value is ignored, except STEP_ABORT.
 	var/handler
 	/// Keys this step runs after (steps or anchors). A key missing from a table orders nothing there.
@@ -38,59 +38,70 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 	/// back to sleep without running) and after every run (FALSE: it sleeps). Cheap, read-only, and right for an
 	/// entity that isn't running: the missed-wake audit asks it of sleeping steps.
 	var/should_run
-	/// Deciseconds after it falls asleep before it wakes anyway (a step whose work still drifts): a number, or a
-	/// proc name on its target returning one (0: no rewake).
+	/// A proc on its target (seq_step()'s proc-ref slot) returning the deciseconds after it falls asleep before it wakes anyway
+	/// (a step whose work still drifts; 0: no rewake). Null: rewake_in.
 	var/rewake
+	/// The same as a fixed number of deciseconds (seq_step(rewake_in =)); 0: none.
+	var/rewake_in = 0 as num
 	/// What raises its reads: list(read key = its producers), plus a LIFE_WOKEN_BY_TIME entry for a
 	/// rewake that stands for work drifting with time (the audit's message; Life's steps are checked by
 	/// life_seq/steps_declare_their_wakes). Text in older tables.
 	var/woken_by
 	/// Runs once per wake: a wake by one of its reads runs it without asking should_run(), and it sleeps after every run
 	/// (an event-driven step: its reads say there is work, nothing else does). Its should_run is seq_never().
-	var/once = FALSE
+	var/once = FALSE as num
 	/// A named no-op: it only orders others.
-	var/anchor = FALSE
+	var/anchor = FALSE as num
 
 	// ---- compiled into its table
 	/// SEQ_TARGET_*.
-	var/target_kind = SEQ_TARGET_ENTITY
+	var/target_kind = SEQ_TARGET_ENTITY as num
 	/// SEQ_TARGET_STATIC: the shared contributor (a capability).
 	var/datum/capability/contributor
 	/// SEQ_TARGET_EXTRA: its contributor's index in the state's extras.
-	var/extra_slot = 0
+	var/extra_slot = 0 as num
 	/// Its position in the table (runnable steps only).
-	var/pos = 0
+	var/pos = 0 as num
 	/// Condition bits `when` needs true / false.
-	var/cond_req = 0
-	var/cond_forbid = 0
+	var/cond_req = 0 as num
+	var/cond_forbid = 0 as num
 	/// Condition bits whose reads all wake this step: a skip blocked only by these sleeps.
-	var/covered = 0
+	var/covered = 0 as num
 	/// publish_change() keys that wake it (its reads' and its conditions').
 	var/list/keys
 	/// Its cost slot in the sequence (profiled frames).
-	var/slot = 0
+	var/slot = 0 as num
 
 /// A step of a sequence's table (see the top of this file). `when`, `after` and `reads` take one value or a list.
 /// Named seq_step() because step() is BYOND's movement proc.
-/proc/seq_step(handler, after = null, when = null, reads = null, should_run = null, rewake = null, key = null, woken_by = null, once = FALSE)
-	var/datum/seq_step/S = new
-	if(once)
-		if(should_run)
-			CRASH("seq_step([handler]): a once step has no should_run (it runs once per wake)")
-		S.once = TRUE
-		should_run = TYPE_PROC_REF(/datum, seq_never)
-	S.handler = handler
+/proc/seq_step(handler, after = null, when = null, reads = null, should_run = null, rewake = null, key = null, woken_by = null, once = FALSE as num, rewake_in = 0 as num)
+	PROC_SLOT(handler)
+	PROC_SLOT(should_run)
+	PROC_SLOT(rewake)
+	var/datum/seq_step/S = new(handler, rewake)
+	if(once && should_run)
+		CRASH("[handler]: a once seq step has no should_run (it runs once per wake)")
+	if(rewake && rewake_in)
+		CRASH("[handler]: a seq step's rewake (a proc) and rewake_in (deciseconds) are one setting: give one")
+	S.once = !!once
 	S.key = isnull(key) ? null : "[key]"
 	S.after = seq_as_list(after)
 	S.when = seq_as_list(when)
 	S.reads = seq_reads(reads)
-	S.should_run = should_run
-	S.rewake = rewake
+	S.should_run = once ? TYPE_PROC_REF(/datum, seq_never) : should_run
+	S.rewake_in = rewake_in
 	S.woken_by = woken_by
 	return S
 
+/// `handler` and `rewake` are the step's procs (proc-ref slots: seq_step() and seq_collect() pass them on).
+/datum/seq_step/New(handler, rewake)
+	PROC_SLOT(handler)
+	PROC_SLOT(rewake)
+	src.handler = handler
+	src.rewake = rewake
+
 /// The should_run of a once step: it has work only when a read woke it, which the wake itself says.
-/datum/proc/seq_never()
+/datum/proc/seq_never() as num
 	return FALSE
 
 /// A named no-op step that orders others (a band: `after = LIFE_BODY`). A barrier: passed only when no step is ready.
@@ -107,11 +118,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_condition)
 /// A step blocked by a condition with reads sleeps until one of them changes; one without reads (nothing announces
 /// its change) keeps the step awake. Evaluated lazily, once per frame.
 /datum/seq_condition
-	var/name
+	var/name as text|null
 	var/check
 	var/list/reads
 
 /proc/seq_condition(name, check, reads = null)
+	PROC_SLOT(check)
 	var/datum/seq_condition/C = new
 	C.name = "[name]"
 	C.check = check
@@ -152,7 +164,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 	var/datum/sequence/seq
 	/// Runnable steps, in run order (anchors are dropped).
 	var/list/steps
-	var/n = 0
+	var/n = 0 as num
 	/// Parallel to steps: TRUE where the step has conditions.
 	var/list/gated
 	/// Every key in run order, anchors included (what the order tests lock).
@@ -171,8 +183,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 	seq?.error("[key]: [msg]")
 
 /// E's table: built on first use per key. `extras` are E's own contributors, sorted by type (seq_state.extras).
-/datum/sequence/proc/table_for(datum/E, list/extras)
-	RETURN_TYPE(/datum/seq_table)
+/datum/sequence/proc/table_for(datum/E, list/extras) as /datum/seq_table
 	var/key = table_key(E, extras)
 	var/datum/seq_table/T = tables[key]
 	if(!T)
@@ -197,7 +208,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 	return null
 
 /// Composes, orders and compiles E's table.
-/datum/sequence/proc/build_table(datum/E, list/extras, key)
+/datum/sequence/proc/build_table(datum/E, list/extras, key) as /datum/seq_table
 	var/datum/seq_table/T = new
 	T.key = key
 	T.seq = src
@@ -207,16 +218,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 	var/list/declared = list()
 	for(var/datum/seq_step/A as anything in anchor_decls)
 		seq_collect(T, decls, declared, A, SEQ_TARGET_ENTITY, null, 0)
-	if(table_proc)
-		seq_collect_list(T, decls, declared, call(E, table_proc)(), SEQ_TARGET_ENTITY, null, 0)
+	seq_collect_list(T, decls, declared, entity_steps(E), SEQ_TARGET_ENTITY, null, 0)
 	if(isatom(E))
 		for(var/datum/capability/C as anything in caps_of(E))
-			if(hascall(C, table_proc))
-				seq_collect_list(T, decls, declared, call(C, table_proc)(), SEQ_TARGET_STATIC, C, 0)
+			seq_collect_list(T, decls, declared, C.seq_steps(src), SEQ_TARGET_STATIC, C, 0)
 	for(var/i in 1 to length(extras))
 		var/datum/X = extras[i]
-		if(hascall(X, table_proc))
-			seq_collect_list(T, decls, declared, call(X, table_proc)(), SEQ_TARGET_EXTRA, X, i)
+		seq_collect_list(T, decls, declared, X.seq_steps(src), SEQ_TARGET_EXTRA, X, i)
 	var/list/deps = list()
 	var/list/anchor_set = list()
 	for(var/k in declared)
@@ -302,19 +310,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 /proc/seq_collect_list(datum/seq_table/T, list/decls, list/declared, list/entries, kind, datum/contributor, extra_slot)
 	for(var/entry in entries)
 		if(!istype(entry, /datum/seq_step))
-			T.error("[contributor ? contributor.type : "the entity's table"] returned [entry], not a seq_step()")
+			T.error("[contributor ? contributor.type : "the entity's table"] returned [entry], not a step of seq_step")
 			continue
 		seq_collect(T, decls, declared, entry, kind, contributor, extra_slot)
 
 /// Adds a compiled copy of `D` to the table being built.
-/proc/seq_collect(datum/seq_table/T, list/decls, list/declared, datum/seq_step/D, kind, datum/contributor, extra_slot)
-	var/datum/seq_step/S = new
-	S.handler = D.handler
+/proc/seq_collect(datum/seq_table/T, list/decls, list/declared, datum/seq_step/D, kind as num, datum/contributor, extra_slot as num)
+	var/datum/seq_step/S = new(D.handler, D.rewake)
 	S.after = D.after
 	S.when = D.when
 	S.reads = D.reads
 	S.should_run = D.should_run
-	S.rewake = D.rewake
+	S.rewake_in = D.rewake_in
 	S.woken_by = D.woken_by
 	S.once = D.once
 	S.anchor = D.anchor

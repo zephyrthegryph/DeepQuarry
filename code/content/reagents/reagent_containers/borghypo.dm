@@ -10,23 +10,23 @@
 	max_transfer_amount = 10
 
 	/// The single chemical we have currently selected. Used to index `reagent_volumes`, `reagent_names`, and `reagent_ids`.
-	var/mode = 1
+	var/mode = 1 as num
 	/// Amount of power this hypo will remove from the robot user's internal cell when a reagent's stores are replenished.
-	var/charge_cost = 325
-	var/charge_tick = 0
+	var/charge_cost = 325 as num
+	var/charge_tick = 0 as num
 	/// Time it takes for shots to recharge (in seconds)
-	var/recharge_time = 5
+	var/recharge_time = 5 as num
 	/// If true, can inject through things like spacesuits and armor.
-	var/bypass_protection = FALSE
+	var/bypass_protection = FALSE as num
 	/// Affects whether the TGUI will display itself as a chem or drink dispenser.
-	var/is_dispensing_drinks = FALSE
+	var/is_dispensing_drinks = FALSE as num
 	/// String contents in the TGUI search bar.
 	var/ui_chemical_search
 	/// Whether or not we're dispensing just a single reagent or are dispensing multiple reagents via a recipe
-	var/is_dispensing_recipe = FALSE
+	var/is_dispensing_recipe = FALSE as num
 	/// The recipe we will dispense if `is_dispensing_recipe` is `TRUE`
 	var/selected_recipe_id
-	var/hypo_sound = SFX_EFFECTS_HYPOSPRAY	// What sound do we play on use?
+	var/hypo_sound = SFX_EFFECTS_HYPOSPRAY as text	// What sound do we play on use?
 
 	var/list/reagent_volumes = list() // ALLOW(instance_list): d: filled in Initialize() with every reagent the hypo carries
 	/// Associated list of the names of each of our reagents. Indexed via `mode`.
@@ -114,7 +114,7 @@ TYPE_TABLE(/obj/item/reagent_containers/borghypo/merc, borghypo_reagent_ids, lis
 		LAZYADD(reagent_names, hypo_reagent.name)
 
 /// TRUE while a reagent is short (a dose sets it): the slow step recharges from the cyborg; full, it parks.
-/obj/item/reagent_containers/borghypo/var/tmp/refilling = FALSE
+/obj/item/reagent_containers/borghypo/var/tmp/refilling = FALSE as num
 
 /// Every [recharge_time] steps, recharges some reagents from its cyborg while any is short.
 /obj/item/reagent_containers/borghypo/proc/refill_step(datum/act/A)
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 	op("record_recipe", ui_act("record_recipe"), then(PROC_REF(ui_act_record_recipe)))
 	op("cancel_recording", ui_act("cancel_recording"), then(PROC_REF(ui_act_cancel_recording)))
 	op("clear_recipes", ui_act("clear_recipes"), then(PROC_REF(ui_act_clear_recipes)))
-	op("save_recording", ui_act("save_recording"), asks(/datum/prompt/text, fields = list("question" = "What do you want to name this recipe?", "title" = "Recipe Name?", "default" = "Recipe Name", "max_len" = MAX_NAME_LEN, "timeout" = 0), step = "a1"), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(recipe_overwrite_question)), "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "a2", when = PROC_REF(recipe_name_taken)), then(PROC_REF(ui_act_save_recording)))
+	op("save_recording", ui_act("save_recording"), asks(/datum/prompt/text, fields = list("question" = "What do you want to name this recipe?", "title" = "Recipe Name?", "default" = "Recipe Name", "max_len" = MAX_NAME_LEN, "timeout" = 0), step = "a1"), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(recipe_overwrite_question)), "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "a2", when_proc = PROC_REF(recipe_name_taken)), then(PROC_REF(ui_act_save_recording)))
 	op("remove_recipe", ui_act("remove_recipe", arg("recipe", schema_text(4096))), then(PROC_REF(ui_act_remove_recipe)))
 	op("select_recipe", ui_act("select_recipe", arg("recipe", schema_text(4096))), then(PROC_REF(ui_act_select_recipe)))
 	op("set_chemical_search", ui_act("set_chemical_search", arg("uiChemicalSearch", schema_text(4096))), then(PROC_REF(ui_act_set_chemical_search)))

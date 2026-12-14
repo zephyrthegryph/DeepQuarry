@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'bun:test';
-import { Reconnector, reconnectDelay } from './reconnect-model';
+import {
+  MEDIA_PANEL_RECONNECT_OFFSET,
+  Reconnector,
+  reconnectDelay,
+} from './reconnect-model';
 
-function setup() {
+function setup(
+  firstDelayOffset?: number,
+  canReconnect?: () => Promise<boolean>,
+) {
   let clock = 0;
   const timers: { at: number; fn: () => void; id: number }[] = [];
   let nextId = 1;
@@ -21,6 +28,8 @@ function setup() {
     reconnect: () => calls.push('reconnect'),
     log: (m) => logs.push(m),
     onChange: () => {},
+    firstDelayOffset,
+    canReconnect,
   });
   function advance(ms: number) {
     const end = clock + ms;
@@ -88,6 +97,39 @@ describe('Reconnector', () => {
     expect(calls.length).toBe(2);
   });
 
+  it('waits for admission without queuing retries into a cold login', async () => {
+    let ready = false;
+    const { r, calls, advance } = setup(undefined, async () => ready);
+    r.setDown(true);
+    advance(2000);
+    await Promise.resolve();
+    for (let i = 0; i < 160; i++) {
+      advance(1000);
+      await Promise.resolve();
+    }
+    expect(calls).toHaveLength(0);
+    expect(r.getState().attempt).toBe(0);
+    ready = true;
+    advance(1000);
+    await Promise.resolve();
+    expect(calls).toHaveLength(1);
+    r.setDown(false);
+    advance(15000);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('discards a late readiness result after restoration or cancellation', async () => {
+    for (const cancel of [false, true]) {
+      const { r, calls, advance } = setup(undefined, async () => true);
+      r.setDown(true);
+      advance(2000);
+      if (cancel) r.cancel();
+      else r.setDown(false);
+      await Promise.resolve();
+      expect(calls).toHaveLength(0);
+    }
+  });
+
   it('logs every attempt', () => {
     const { r, logs, advance } = setup();
     r.setDown(true);
@@ -95,5 +137,25 @@ describe('Reconnector', () => {
     expect(logs.filter((l) => l.startsWith('reconnect attempt')).length).toBe(
       2,
     );
+  });
+
+  it('the media panel page fires 1 s after the chat page, attempt for attempt', () => {
+    const chat = setup();
+    const media = setup(MEDIA_PANEL_RECONNECT_OFFSET);
+    chat.r.setDown(true);
+    media.r.setDown(true);
+    const fired = (s: ReturnType<typeof setup>) => {
+      const at: number[] = [];
+      for (let t = 0; t < 40000; t += 100) {
+        const before = s.calls.length;
+        s.advance(100);
+        if (s.calls.length > before) at.push(t + 100);
+      }
+      return at;
+    };
+    const chatAt = fired(chat);
+    const mediaAt = fired(media);
+    expect(chatAt).toEqual([2000, 7000, 17000, 32000]);
+    expect(mediaAt).toEqual([3000, 8000, 18000, 33000]);
   });
 });

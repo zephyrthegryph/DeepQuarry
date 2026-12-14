@@ -6,13 +6,12 @@
 	desc = "For those documents you don't want seen."
 	icon = 'icons/obj/papershredder.dmi'
 	icon_state = "shredder-off"
-	var/shred_anim = "shredder-shredding"
+	var/shred_anim = "shredder-shredding" as text
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/papershredder)
-	var/max_paper = 10
-	var/paperamount = 0
+	var/max_paper = 10 as num
+	var/paperamount = 0 as num
 	var/static/list/shred_amounts = list(
 		/obj/item/photo = 1,
 		/obj/item/shreddedp = 1,
@@ -24,7 +23,7 @@
 
 
 CAPABILITIES(/obj/machinery/papershredder)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/papershredder), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(uses_power(idle = 10, active = 200, channel = EQUIP))
 	climb()
 	op("empty_into", item(/obj/item/storage), priority(OP_PRIORITY_DEFAULT - 1), label("Empty into"), then(PROC_REF(interaction_empty_into)))
@@ -101,7 +100,7 @@ MSG_DEF_SELF(papershredder/empty, "it is empty")
 	else
 		to_chat(user, span_notice("You empty \the [src]."))
 
-/obj/machinery/papershredder/proc/get_shredded_paper()
+/obj/machinery/papershredder/proc/get_shredded_paper() as /obj/item/shreddedp
 	if(!paperamount)
 		return
 	set_paperamount(paperamount - 1)

@@ -37,7 +37,8 @@ CAPABILITIES(/datum/ttv_bomb_review)
 /datum/ttv_bomb_review/proc/start_step()
 	open_request(src, /datum/prompt/number/ttv_bomb_review, PROC_REF(phoron_entered), answerer = actor, asker = actor, title = "Phoron", question = "Enter phoron amount (mol):", default = phoron)
 
-/datum/ttv_bomb_review/proc/run_step(step, datum/act/request/A)
+/datum/ttv_bomb_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	if(!A.answer || QDELETED(actor))
 		retire()
 		return
@@ -47,21 +48,21 @@ CAPABILITIES(/datum/ttv_bomb_review)
 		retire()
 
 /datum/ttv_bomb_review/proc/phoron_entered(datum/act/request/A)
-	run_step(PROC_REF(phoron_step), A)
+	run_review_step(PROC_REF(phoron_step), A)
 
 /datum/ttv_bomb_review/proc/phoron_step(datum/act/request/A)
 	phoron = A.answer.value
 	open_request(src, /datum/prompt/number/ttv_bomb_review, PROC_REF(oxygen_entered), answerer = actor, asker = actor, title = "Oxygen", question = "Enter oxygen amount (mol):", default = oxygen)
 
 /datum/ttv_bomb_review/proc/oxygen_entered(datum/act/request/A)
-	run_step(PROC_REF(oxygen_step), A)
+	run_review_step(PROC_REF(oxygen_step), A)
 
 /datum/ttv_bomb_review/proc/oxygen_step(datum/act/request/A)
 	oxygen = A.answer.value
 	open_request(src, /datum/prompt/number/ttv_bomb_review, PROC_REF(carbon_entered), answerer = actor, asker = actor, title = "Carbon Dioxide", question = "Enter carbon dioxide amount (mol):", default = carbon)
 
 /datum/ttv_bomb_review/proc/carbon_entered(datum/act/request/A)
-	run_step(PROC_REF(carbon_step), A)
+	run_review_step(PROC_REF(carbon_step), A)
 
 /datum/ttv_bomb_review/proc/carbon_step(datum/act/request/A)
 	spawn_ttv_bomb(get_turf(actor), /obj/effect/spawner/newbomb/radio/custom, phoron, oxygen, A.answer.value)
@@ -72,12 +73,12 @@ CAPABILITIES(/datum/ttv_bomb_review)
 	icon = 'icons/mob/screen1.dmi'
 	icon_state = "x"
 
-	var/assembly_type = /obj/item/assembly/signaler
+	var/assembly_type = /obj/item/assembly/signaler //: path
 
 	//Note that the maximum amount of gas you can put in a 70L air tank at 1013.25 kPa and 519K is 16.44 mol.
-	var/phoron_amt = 12
-	var/oxygen_amt = 18
-	var/carbon_amt = 0
+	var/phoron_amt = 12 as num
+	var/oxygen_amt = 18 as num
+	var/carbon_amt = 0 as num
 
 /obj/effect/spawner/newbomb/timer
 	name = "TTV bomb - timer"
@@ -97,7 +98,7 @@ CAPABILITIES(/datum/ttv_bomb_review)
 /obj/effect/spawner/newbomb/radio/custom
 
 CAPABILITIES(/obj/effect/spawner/newbomb)
-	map_resolver(GLOBAL_PROC_REF(resolve_newbomb), vars = list("carbon_amt", "oxygen_amt", "phoron_amt"))
+	map_resolver(GLOBAL_PROC_REF(resolve_newbomb), reads = list("carbon_amt", "oxygen_amt", "phoron_amt"))
 
 /// The map resolver of mapped TTV bombs. The bomb goes where the spawner was: a
 /// spawner created inside a container (the syndicate "screwed" kit box) fills
@@ -154,8 +155,8 @@ CAPABILITIES(/obj/effect/spawner/newbomb)
 
 
 	//Note that the maximum amount of gas you can put in a 70L air tank at 1013.25 kPa and 519K is 16.44 mol.
-	var/phoron_amt = 0
-	var/oxygen_amt = 0
+	var/phoron_amt = 0 as num
+	var/oxygen_amt = 0 as num
 
 CAPABILITIES(/obj/effect/spawner/onetankbomb)
 	map_resolver(GLOBAL_PROC_REF(resolve_loot))

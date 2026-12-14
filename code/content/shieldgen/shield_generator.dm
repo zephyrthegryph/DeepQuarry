@@ -6,37 +6,36 @@
 	desc = "A heavy-duty shield generator and capacitor, capable of generating energy shields at large distances."
 	icon = 'icons/obj/machines/shielding_vr.dmi'
 	icon_state = "generator0"
-	circuit = VARIANT(/obj/item/circuitboard/shield_generator)
 	density = TRUE
 	var/list/field_segments    // List of all shield segments owned by this generator.
 	var/list/damaged_segments  // List of shield segments that have failed and are currently regenerating (a relation view).
-	var/shield_modes = 0                // Enabled shield mode flags
-	var/mitigation_em = 0               // Current EM mitigation
-	var/mitigation_physical = 0         // Current Physical mitigation
-	var/mitigation_heat = 0             // Current Burn mitigation
-	var/mitigation_max = 0              // Maximal mitigation reachable with this generator. Set by RefreshParts()
-	var/max_energy = 0                  // Maximal stored energy. In joules. Depends on the type of used SMES coil when constructing this generator.
-	var/current_energy = 0              // Current stored energy.
-	var/field_radius = 1                // Current field radius.
-	var/target_radius = 1               // Desired field radius.
-	var/running = SHIELD_OFF            // Whether the generator is enabled or not.
-	var/input_cap = 1 MEGAWATTS         // Currently set input limit. Set to 0 to disable limits altogether. The shield will try to input this value per tick at most
-	var/upkeep_power_usage = 0          // Upkeep power usage last tick.
-	var/upkeep_multiplier = 1           // Multiplier of upkeep values.
-	var/power_coefficient = 1			// Multiplier of overall power usage (for mappers, subtypes, etc)
-	var/power_usage = 0                 // Total power usage last tick.
-	var/overloaded = 0                  // Whether the field has overloaded and shut down to regenerate.
-	var/hacked = 0                      // Whether the generator has been hacked by cutting the safety wire.
-	var/offline_for = 0                 // The generator will be inoperable for this duration in ticks.
-	var/mode_changes_locked = 0         // Whether the control wire is cut, locking out changes.
+	var/shield_modes = 0 as num                // Enabled shield mode flags
+	var/mitigation_em = 0 as num               // Current EM mitigation
+	var/mitigation_physical = 0 as num         // Current Physical mitigation
+	var/mitigation_heat = 0 as num             // Current Burn mitigation
+	var/mitigation_max = 0 as num              // Maximal mitigation reachable with this generator. Set by RefreshParts()
+	var/max_energy = 0 as num                  // Maximal stored energy. In joules. Depends on the type of used SMES coil when constructing this generator.
+	var/current_energy = 0 as num              // Current stored energy.
+	var/field_radius = 1 as num                // Current field radius.
+	var/target_radius = 1 as num               // Desired field radius.
+	var/running = SHIELD_OFF as num            // Whether the generator is enabled or not.
+	var/input_cap = 1 MEGAWATTS as num         // Currently set input limit. Set to 0 to disable limits altogether. The shield will try to input this value per tick at most
+	var/upkeep_power_usage = 0 as num          // Upkeep power usage last tick.
+	var/upkeep_multiplier = 1 as num           // Multiplier of upkeep values.
+	var/power_coefficient = 1 as num			// Multiplier of overall power usage (for mappers, subtypes, etc)
+	var/power_usage = 0 as num                 // Total power usage last tick.
+	var/overloaded = 0 as num                  // Whether the field has overloaded and shut down to regenerate.
+	var/hacked = 0 as num                      // Whether the generator has been hacked by cutting the safety wire.
+	var/offline_for = 0 as num                 // The generator will be inoperable for this duration in ticks.
+	var/mode_changes_locked = 0 as num         // Whether the control wire is cut, locking out changes.
 	var/list/mode_list = null           // A list of shield_mode datums.
-	var/full_shield_strength = 0        // The amount of power shields need to be at full operating strength.
-	var/initial_shield_modes = MODEFLAG_HYPERKINETIC|MODEFLAG_EM|MODEFLAG_ATMOSPHERIC|MODEFLAG_HUMANOIDS
+	var/full_shield_strength = 0 as num        // The amount of power shields need to be at full operating strength.
+	var/initial_shield_modes = MODEFLAG_HYPERKINETIC|MODEFLAG_EM|MODEFLAG_ATMOSPHERIC|MODEFLAG_HUMANOIDS as num
 
-	var/idle_multiplier   = 1           // Trades off cost vs. spin-up time from idle to running
+	var/idle_multiplier   = 1 as num           // Trades off cost vs. spin-up time from idle to running
 	var/idle_valid_values = list(1, 2, 5, 10)
-	var/spinup_delay      = 20
-	var/spinup_counter    = 0
+	var/spinup_delay      = 20 as num
+	var/spinup_counter    = 0 as num
 
 
 
@@ -48,7 +47,7 @@ STAT(/obj/machinery/power/shield_generator, ai_control_disabled, ANY)
 
 // Segments currently down and regenerating (they leave the list when they die).
 CAPABILITIES(/obj/machinery/power/shield_generator)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/shield_generator), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 4 SECONDS))
 	setup(PROC_REF(load_shield_modes))
 	default_parts()
@@ -65,18 +64,18 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 	interface("OvermapShieldGenerator")
 	ui_shape(running = int(), overloaded = bool(), mitigation_max = num(), field_radius = num(), target_radius = num(), hacked = bool(), idle_multiplier = num(), idle_valid_values = list_of(num()), spinup_counter = num(), modes = list_of(row(name = schema_text(), desc = schema_text(), flag = int(), status = bool(), hacked = bool(), multiplier = num())), mitigation_physical = num(), mitigation_em = num(), mitigation_heat = num(), field_integrity = num(), max_energy = num(), current_energy = num(), percentage_energy = num(), total_segments = int(), functional_segments = int(), input_cap_kw = num(), upkeep_power_usage = num(), power_usage = num(), offline_for = num())
 	op("begin_shutdown", ui_act("begin_shutdown"),
-		asks(/datum/prompt/choice, fields = list("question" = "Are you sure you wish to do this? It will drain the power inside the internal storage rapidly.", "title" = "Are you sure?", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k504", when = PROC_REF(is_running)),
+		asks(/datum/prompt/choice, fields = list("question" = "Are you sure you wish to do this? It will drain the power inside the internal storage rapidly.", "title" = "Are you sure?", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k504", when_proc = PROC_REF(is_running)),
 		then(PROC_REF(ui_act_begin_shutdown)))
 	op("start_generator", ui_act("start_generator"), then(PROC_REF(ui_act_start_generator)))
 	op("toggle_idle", ui_act("toggle_idle", arg("toggle_idle", num())), then(PROC_REF(ui_act_toggle_idle)))
 	op("emergency_shutdown", ui_act("emergency_shutdown"),
-		asks(/datum/prompt/choice, fields = list("question" = "Are you sure that you want to initiate an emergency shield shutdown? This will instantly drop the shield, and may result in unstable release of stored electromagnetic energy. Proceed at your own risk.", "title" = "Confirmation", "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "k531", when = PROC_REF(is_on)),
+		asks(/datum/prompt/choice, fields = list("question" = "Are you sure that you want to initiate an emergency shield shutdown? This will instantly drop the shield, and may result in unstable release of stored electromagnetic energy. Proceed at your own risk.", "title" = "Confirmation", "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "k531", when_proc = PROC_REF(is_on)),
 		then(PROC_REF(ui_act_emergency_shutdown)))
 	op("set_range", ui_act("set_range"),
-		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(range_question)), "title" = "Field Radius Control", "default" = nameof(field_radius), "max_value" = computed(PROC_REF(range_max)), "min_value" = 1, "timeout" = 0), step = "k550", when = PROC_REF(modes_unlocked)),
+		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(range_question)), "title" = "Field Radius Control", "default" = nameof(field_radius), "max_value" = computed(PROC_REF(range_max)), "min_value" = 1, "timeout" = 0), step = "k550", when_proc = PROC_REF(modes_unlocked)),
 		then(PROC_REF(ui_act_set_range)))
 	op("set_input_cap", ui_act("set_input_cap"),
-		asks(/datum/prompt/number, fields = list("question" = "Enter new input cap (in kW). Enter 0 or nothing to disable input cap.", "title" = "Generator Power Control", "default" = computed(PROC_REF(input_cap_kw)), "timeout" = 0), step = "k557", when = PROC_REF(modes_unlocked)),
+		asks(/datum/prompt/number, fields = list("question" = "Enter new input cap (in kW). Enter 0 or nothing to disable input cap.", "title" = "Generator Power Control", "default" = computed(PROC_REF(input_cap_kw)), "timeout" = 0), step = "k557", when_proc = PROC_REF(modes_unlocked)),
 		then(PROC_REF(ui_act_set_input_cap)))
 	op("toggle_mode", ui_act("toggle_mode", arg("toggle_mode", num())), then(PROC_REF(ui_act_toggle_mode)))
 	op("switch_idle", ui_act("switch_idle", arg("switch_idle", num())), then(PROC_REF(ui_act_switch_idle)))

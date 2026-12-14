@@ -5,11 +5,11 @@
 /datum/shuttle/autodock
 	/// Relation view: who holds the launch lock (the user or console that launched it). Tells the controller whether this shuttle needs processing, also attempts to prevent double-use
 	var/tmp/datum/in_use
-	var/last_dock_attempt_time = 0
+	var/last_dock_attempt_time = 0 as num
 	/// When the launch was queued (the wait for the docking port to undock is bounded by DOCK_ATTEMPT_TIMEOUT from it).
-	var/launch_queued_at = 0
+	var/launch_queued_at = 0 as num
 
-	var/docking_controller_tag = null // ID of the controller on the shuttle (If multiple, this is the default one)
+	var/docking_controller_tag = null as text|null // ID of the controller on the shuttle (If multiple, this is the default one)
 	var/datum/docking_port/shuttle_docking_controller // Controller on the shuttle (the one in use)
 	var/docking_codes
 
@@ -17,8 +17,8 @@
 	var/tmp/datum/docking_port/active_docking_controller	// Controller we are docked with (or trying to)
 
 	var/tmp/obj/effect/shuttle_landmark/landmark_transition	// the landmark (set the _tag var, New() resolves it)
-	var/landmark_transition_tag	// the tag it starts as; resolved into landmark_transition at init
-	var/move_time = 240		//the time spent in the transition area
+	var/landmark_transition_tag as text|null	// the tag it starts as; resolved into landmark_transition at init
+	var/move_time = 240 as num		//the time spent in the transition area
 
 	category = /datum/shuttle/autodock
 	shuttle_flags = SHUTTLE_FLAGS_PROCESS | SHUTTLE_FLAGS_ZERO_G
@@ -146,6 +146,8 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 				process_launch()
 
 		if (FORCE_LAUNCH)
+			// Complete the port handshake before synchronous grid detachment.
+			force_undock()
 			process_launch()
 
 		if (WAIT_ARRIVE)
@@ -155,6 +157,8 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 				set_process_state(WAIT_FINISH)
 
 		if (WAIT_FINISH)
+			if(after_pending(src, SHUTTLE_ROUTE_TIMER))
+				return
 			if (ELAPSED(src, last_dock_attempt_time, CLOCK_WORLD) > DOCK_ATTEMPT_TIMEOUT || check_docked())
 				//*** all done here
 				set_process_state(IDLE_STATE)
@@ -173,15 +177,19 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 	return move_time
 
 /datum/shuttle/autodock/proc/process_launch()
-	if(!next_location() || !next_location().is_valid(src) || current_location().cannot_depart(src))
-		set_process_state(IDLE_STATE)
-		rel_clear(src, nameof(in_use))
+	if(!current_location() || !next_location() || !next_location().is_valid(src) || current_location().cannot_depart(src))
+		recover_departure()
 		return
 	if (get_travel_time() && landmark_transition())
 		. = long_jump(next_location(), landmark_transition(), get_travel_time())
 	else
 		. = short_jump(next_location())
-	set_process_state(WAIT_ARRIVE)
+	// A synchronous departure failure has already queued source recovery.
+	if(process_state != WAIT_FINISH)
+		if(moving_status == SHUTTLE_IDLE && current_location() != next_location())
+			recover_departure()
+			return
+		set_process_state(WAIT_ARRIVE)
 
 /*
 	Guards - (These don't take docking status into account, just the state machine and move safety)
@@ -202,6 +210,7 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 /datum/shuttle/autodock/proc/launch(user, mob/actor)
 	if (!can_launch()) return
 
+	cancel_after(src, SHUTTLE_ROUTE_TIMER)
 	rel_set(src, nameof(in_use), user)	//obtain an exclusive lock on the shuttle
 
 	set_process_state(WAIT_LAUNCH)
@@ -219,14 +228,20 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 // Cancel queued launch.
 /datum/shuttle/autodock/cancel_launch(user, mob/actor)
 	if (!can_cancel()) return
+	recover_departure()
 
-	set_moving_status(SHUTTLE_IDLE)
+/datum/shuttle/autodock/recover_departure()
+	..()
 	set_process_state(WAIT_FINISH)
 	rel_clear(src, nameof(in_use))
 
 	//whatever we were doing with docking: stop it, then redock
 	force_undock()
-	after(src, 1 SECOND, PROC_REF(dock))
+	after(src, 1 SECOND, PROC_REF(redock_after_cancel), key = SHUTTLE_ROUTE_TIMER)
+
+/datum/shuttle/autodock/proc/redock_after_cancel()
+	if(process_state == WAIT_FINISH && moving_status == SHUTTLE_IDLE)
+		dock()
 
 //returns 1 if the shuttle is getting ready to move, but is not in transit yet
 /datum/shuttle/autodock/proc/is_launching()

@@ -3,9 +3,9 @@
 	announceWhen	= 45	// Adjusted by setup
 	endWhen			= 75	// Adjusted by setup
 	var/fish_type = /mob/living/simple_mob/animal/space/carp/event
-	var/fish_base_cap = 2
-	var/fish_cap_mult = 3
-	var/fish_cap	= 10
+	var/fish_base_cap = 2 as num
+	var/fish_cap_mult = 3 as num
+	var/fish_cap	= 10 as num
 	var/list/spawned_fish
 	// Possible fish types. First is the path, second is base cap, third is cap severity multiplier
 	var/static/list/possible_fish_types = list(
@@ -86,7 +86,7 @@ CAPABILITIES(/datum/event/spacefish_migration)
 		i++
 
 // Spawn a single fish at given location.
-/datum/event/spacefish_migration/proc/spawn_one_fish(loc)
+/datum/event/spacefish_migration/proc/spawn_one_fish(loc) as /mob/living/simple_mob/animal
 	var/mob/living/simple_mob/animal/M = new fish_type(loc)
 	observe(M, /datum/notice/qdeleting, src, then(PROC_REF(on_fish_destruction)))
 	rel_add(src, nameof(spawned_fish), M)

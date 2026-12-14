@@ -11,9 +11,9 @@
 	available_on_syndinet = TRUE
 
 	var/tmp/obj/machinery/ntnet_relay/target
-	var/dos_speed = 0
-	var/error = ""
-	var/executed = 0
+	var/dos_speed = 0 as num
+	var/error = "" as text
+	var/executed = 0 as num
 
 /datum/computer_file/program/ntnet_dos/process_tick()
 	set_dos_speed(0)

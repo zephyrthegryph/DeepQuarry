@@ -10,7 +10,7 @@ ADMIN_VERB(manage_event_triggers, R_FUN, "Manage Event Triggers", "Open dialogue
 	timeout = 0
 	var/owner_ckey
 	var/obj/effect/landmark/event_trigger/trigger
-	var/needs_trigger = FALSE
+	var/needs_trigger = FALSE as num
 	recheck_on_open = TRUE
 
 CAPABILITIES(/datum/prompt/choice/manage_event_triggers)
@@ -68,7 +68,7 @@ CAPABILITIES(/datum/prompt/choice/manage_event_triggers)
 	ask_event_trigger_choice(PROC_REF(event_trigger_picked), owner_ckey, null, "Manage Personal Triggers", "Select a landmark to choose between teleporting to it or deleting it, select delete all to clear them.", choices)
 
 /// The owner is logged in and was active in the last 30 minutes (someone else's triggers only).
-/mob/proc/event_trigger_owner_active(owner_ckey)
+/mob/proc/event_trigger_owner_active(owner_ckey) as /mob
 	if(owner_ckey == ckey)
 		return null
 	var/client/owner = GLOB.directory[owner_ckey]

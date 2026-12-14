@@ -5,13 +5,15 @@
 	ttone = "data"
 	detonate = FALSE
 	touch_silent = TRUE
-	programs = list(
+	special_handling = TRUE
+
+/obj/item/pda/ai/starting_programs()
+	return list(
 		new/datum/data/pda/app/main_menu,
 		new/datum/data/pda/app/notekeeper,
 		new/datum/data/pda/app/news,
 		new/datum/data/pda/app/messenger,
 		new/datum/data/pda/app/game_launcher)
-	special_handling = TRUE
 
 /obj/item/pda/ai/proc/set_name_and_job(newname as text, newjob as text, newrank as null|text)
 	set_owner(newname)

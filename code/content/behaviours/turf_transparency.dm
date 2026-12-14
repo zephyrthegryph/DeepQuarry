@@ -7,7 +7,7 @@
 
 /turf
 	/// Z_TRANSPARENCY_*: whether this turf shows the level below.
-	var/z_transparency = Z_TRANSPARENCY_OFF
+	var/z_transparency = Z_TRANSPARENCY_OFF as num
 
 ///Sets up viscontents of the turf below. Handle plane and layer here too so that they don't cover other obs/turfs in Dream Maker
 /turf/proc/make_z_transparent(show_bottom_level = TRUE)
@@ -54,7 +54,7 @@
 		return FALSE
 	var/turf/path = get_base_turf_by_area(our_turf) || /turf/space
 	if(!ispath(path))
-		path = text2path(path)
+		path = text2type(path)
 		if(!ispath(path))
 			WARNING("Z-level [our_turf] has invalid baseturf '[get_base_turf_by_area(our_turf)]' in area '[get_area(our_turf)]'")
 			path = /turf/space

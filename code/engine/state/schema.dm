@@ -46,9 +46,9 @@
  *   state_version                  the type's schema version (tmp var)
  *   state_codecs()                 list(var name = /datum/state_codec/... path); return ..() + yours
  *   state_exclude()                saved var names to skip for this instance; return ..() + yours
- *   state_migrate(list/vars, from) upgrade a delta written by an older version; call ..() first
+ *   state_migrate(list/saved, from) upgrade a delta written by an older version; call ..() first
  *   state_variant_baseline()       assoc of var -> value the variant sets, excluded from the delta
- *   state_pre_apply(list/vars, flags)   before vars are written (apply the variant here)
+ *   state_pre_apply(list/saved, flags)   before vars are written (apply the variant here)
  *   state_post_apply(list/blob, flags)  after vars, contents and components are in place
  *   state_refusal()                a reason text to refuse serialization, or null; call ..()
  *
@@ -65,7 +65,7 @@
 
 /datum
 	/// Schema version of this type's saved state. See STATE_VERSION_DEFAULT.
-	var/tmp/state_version = STATE_VERSION_DEFAULT
+	var/tmp/state_version = STATE_VERSION_DEFAULT as num
 
 
 /// Renamed or removed types: "/old/path" = /new/path, or "/old/path" = null to drop blobs of it.
@@ -98,9 +98,9 @@ GLOBAL_LIST_INIT(state_legacy_component_vars, list(
 /datum/proc/state_exclude()
 	return list()
 
-/// Upgrades `vars` (a decoded delta written at schema version `from_version`)
+/// Upgrades `saved` (a decoded delta written at schema version `from_version`)
 /// to the current state_version, in place. Call ..() first.
-/datum/proc/state_migrate(list/vars, from_version)
+/datum/proc/state_migrate(list/saved, from_version)
 	return
 
 /// Assoc list of var name -> value that this instance's variant sets. Vars equal
@@ -109,7 +109,7 @@ GLOBAL_LIST_INIT(state_legacy_component_vars, list(
 	return null
 
 /// Called on the target before the delta's vars are written.
-/datum/proc/state_pre_apply(list/vars, flags)
+/datum/proc/state_pre_apply(list/saved, flags)
 	return
 
 /// Called on the target after vars, contents and components are in place.
@@ -136,7 +136,7 @@ GLOBAL_LIST_INIT(state_legacy_component_vars, list(
 
 /// Serializes `D` (and, with STATE_CONTENTS, its contents) into a blob.
 /// Returns null if anything refuses; the reasons are appended to `errors` if given.
-/proc/state_serialize(datum/D, flags = NONE, list/errors)
+/proc/state_serialize(datum/D, flags = NONE as num, list/errors)
 	var/datum/state_context/ctx = new(flags)
 	. = ctx.serialize_root(D)
 	if(ctx.errors && errors)
@@ -200,8 +200,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_metadata_registry)
 
 GLOBAL_DATUM(type_metadata_registry, /datum/type_metadata_registry)
 
-/proc/type_metadata_registry()
-	RETURN_TYPE(/datum/type_metadata_registry)
+/proc/type_metadata_registry() as /datum/type_metadata_registry
 	if(!GLOB.type_metadata_registry)
 		GLOB.type_metadata_registry = new /datum/type_metadata_registry
 		GLOB.type_metadata_registry.register_defaults()

@@ -13,8 +13,8 @@
 /// One coherent, immutable TGUI publication. Windows retain this datum so a
 /// later live build cannot mix their shell runtime with another build's chunks.
 /datum/tgui_asset_generation
-	var/id
-	var/basehtml
+	var/id as text|null
+	var/basehtml as text|null
 	var/list/chunk_manifest
 	var/list/chunk_files
 	var/list/window_geometry_manifest
@@ -66,15 +66,15 @@ SYSTEM_DEF(tgui)
 		/datum/system/assets
 	)
 
-	/// The open windows that opted into periodic refreshes (autoupdate). The system's one recurring work item
-	/// exists only while this is non-empty. Everything else about a window is event-driven (see ui_status).
+	/// Each monitored window belongs to exactly one cadence. Empty passes park independently.
 	var/list/autoupdating = list()
+	var/list/fast_autoupdating = list()
 	/// A list of all open UIs
 	var/list/all_uis = list()
 	/// The current modal of each host datum, keyed by handle_of(host) (code/modules/tgui/modal.dm): owned here, a deleted modal leaves it.
 	var/alist/modals
 	/// The HTML base used for all UIs.
-	var/basehtml
+	var/basehtml as text|null
 	/// interface name -> list of code-split chunk files (`*.chunk.js`/`.css`) that
 	/// must be delivered to render it. Read from tgui-chunk-manifest.json at PreInit;
 	/// consumed by /datum/tgui/proc/send_assets(). Null/empty means the build didn't
@@ -90,19 +90,20 @@ SYSTEM_DEF(tgui)
 	/// Number of idle reusable browser shells kept warm per client. The reserve
 	/// is replenished as shells are acquired instead of opening the whole pool at
 	/// login, avoiding a Chromium startup burst while keeping normal opens warm.
-	var/prewarm_window_reserve = 2
+	var/prewarm_window_reserve = 2 as num
 	/// Currently published coherent TGUI generation. New or reinitialized shells
 	/// pin this object; older shells retain the generation they already loaded.
 	var/datum/tgui_asset_generation/current_asset_generation
 	/// All generations remain alive for the process lifetime so old content-addressed
 	/// URLs and browse_rsc resources cannot disappear beneath an open shell.
 	var/list/asset_generations = list()
-	var/asset_generation_sequence = 0
+	var/asset_generation_sequence = 0 as num
 
 CAPABILITIES(/datum/system/tgui)
 	ref_one(nameof(current_asset_generation))
 	owns_many(nameof(modals), /datum/tgui_modal)
 	ref_many(nameof(autoupdating), /datum/tgui)
+	ref_many(nameof(fast_autoupdating), /datum/tgui)
 	ref_many(nameof(all_uis), /datum/tgui)
 
 /datum/system/tgui/preinit()
@@ -129,7 +130,7 @@ CAPABILITIES(/datum/system/tgui)
 	load_chunk_manifest()
 	load_window_geometry_manifest()
 
-/datum/system/tgui/proc/load_chunk_manifest(manifest_path = "tgui/public/tgui-chunk-manifest.json")
+/datum/system/tgui/proc/load_chunk_manifest(manifest_path = "tgui/public/tgui-chunk-manifest.json" as text)
 	chunk_manifest = null
 	chunk_files = null
 	if(fexists(manifest_path))
@@ -147,7 +148,7 @@ CAPABILITIES(/datum/system/tgui)
 				seen_files[filename] = TRUE
 				chunk_files += filename
 
-/datum/system/tgui/proc/load_window_geometry_manifest(manifest_path = "tgui/public/tgui-window-manifest.json")
+/datum/system/tgui/proc/load_window_geometry_manifest(manifest_path = "tgui/public/tgui-window-manifest.json" as text)
 	if(fexists(manifest_path))
 		var/raw = file2text(manifest_path)
 		if(raw)
@@ -172,7 +173,7 @@ CAPABILITIES(/datum/system/tgui)
 
 /// Validates and atomically publishes a complete live TGUI generation. Nothing
 /// in the current generation is mutated; failure leaves every window untouched.
-/datum/system/tgui/proc/reload_development_chunks()
+/datum/system/tgui/proc/reload_development_chunks() as num
 	var/development_directory = "tgui/public/.tmp"
 	var/development_manifest = "[development_directory]/tgui-chunk-manifest.json"
 	var/development_geometry = "[development_directory]/tgui-window-manifest.json"
@@ -243,33 +244,52 @@ CAPABILITIES(/datum/system/tgui)
 	return ..()
 
 /// The autoupdate pass (phase K): the refresh of the windows that opted into one. A window's status, range and
-/// liveness are event-driven (status_watch(), the ping timer): this is the only recurring work, and it parks
+/// liveness are event-driven (status_watch(), the ping timer): each monitor pass parks
 /// when no window is autoupdating (set_autoupdate(TRUE) wakes it).
 /datum/system/tgui/reactions()
 	. = ..()
-	. += every(9, PROC_REF(refresh_autoupdating), phase = KERNEL_PHASE_K, when = PROC_REF(work_ready), lane = LANE_URGENT)
+	. += work_every(0.9 SECONDS, PROC_REF(refresh_autoupdating), phase = KERNEL_PHASE_K, when_proc = PROC_REF(work_ready), lane = LANE_URGENT)
+	. += work_every(0.2 SECONDS, PROC_REF(refresh_instruments), phase = KERNEL_PHASE_K, when_proc = PROC_REF(work_ready), lane = LANE_URGENT)
 
-/datum/system/tgui/proc/refresh_autoupdating(dt)
-	if(!length(autoupdating))
+/datum/system/tgui/proc/refresh_instruments(dt) as num
+	return refresh_monitors(fast_autoupdating, nameof(fast_autoupdating))
+
+/datum/system/tgui/proc/refresh_autoupdating(dt) as num
+	return refresh_monitors(autoupdating, nameof(autoupdating))
+
+/datum/system/tgui/proc/refresh_monitors(list/windows, group) as num
+	if(!length(windows))
 		return STEP_PARK
-	for(var/datum/tgui/ui as anything in autoupdating.Copy())
+	for(var/datum/tgui/ui as anything in windows.Copy())
 		if(QDELETED(ui) || ui.closing)
-			rel_remove(src, nameof(autoupdating), ui)
+			rel_remove(src, group, ui)
 			continue
-		ui.process()
+		if(ui in windows)
+			ui.process()
 	return STEP_DONE
 
 /// Registers or drops `ui` from the autoupdate pass to match its autoupdate flag (only while it is open).
 /datum/system/tgui/proc/sync_autoupdate(datum/tgui/ui)
 	if(!(ui in all_uis))
 		return
-	if(ui.autoupdate && !QDELETED(ui) && !ui.closing)
-		if(!(ui in autoupdating))
-			rel_add(src, nameof(autoupdating), ui)
-			log_tgui(ui.user, "autoupdate on", context = "SStgui/sync_autoupdate")
-		kernel_wake_work("[type]:refresh_autoupdating")
-	else
+	var/active = ui.autoupdate && !QDELETED(ui) && !ui.closing
+	if(!active || ui.fast_autoupdate)
 		rel_remove(src, nameof(autoupdating), ui)
+	if(!active || !ui.fast_autoupdate)
+		rel_remove(src, nameof(fast_autoupdating), ui)
+	if(!active)
+		return
+	if(ui.fast_autoupdate)
+		if(ui in fast_autoupdating)
+			return
+		rel_add(src, nameof(fast_autoupdating), ui)
+		kernel_wake_work("[type]:refresh_instruments")
+	else
+		if(ui in autoupdating)
+			return
+		rel_add(src, nameof(autoupdating), ui)
+		kernel_wake_work("[type]:refresh_autoupdating")
+	log_tgui(ui.user, "autoupdate on", context = "SStgui/sync_autoupdate")
 
 /**
  * public
@@ -280,36 +300,50 @@ CAPABILITIES(/datum/system/tgui)
  * required user mob
  * return datum/tgui
  */
-/datum/system/tgui/proc/request_pooled_window(mob/user)
+/datum/system/tgui/proc/request_pooled_window(mob/user, requested_interface) as /datum/tgui_window
 	if(!user.client)
 		return null
 	var/alist/windows = user.client.session?.tgui_windows || alist()
-	var/window_id
 	var/datum/tgui_window/window
-	var/window_found = FALSE
-	// Find a usable window
+	var/datum/tgui_window/warming
+	var/cold_index
+	var/datum/tgui_asset_generation/current_assets = get_current_asset_generation()
+	// Keep a pending local lobby frame and its authoritative publication on
+	// the same channel. In play all nine slots are general purpose again.
+	var/in_lobby = isnewplayer(user)
+	var/reserved = 0
+	if(in_lobby)
+		if(requested_interface == "PreferencesMenu")
+			reserved = TGUI_LOBBY_PREFERENCES
+		else if(requested_interface == "LateChoices")
+			reserved = TGUI_LOBBY_JOBS
 	for(var/i in 1 to TGUI_WINDOW_HARD_LIMIT)
-		window_id = TGUI_WINDOW_ID(i)
+		if(reserved ? i != reserved : (in_lobby && (i == TGUI_LOBBY_PREFERENCES || i == TGUI_LOBBY_JOBS)))
+			continue
+		// The browser reports readiness. Prefer a live matching document over
+		// a lower-numbered cold slot. Do not start two Browses for one lease.
+		var/datum/tgui_window/candidate = windows[TGUI_WINDOW_ID(i)]
+		if(candidate?.locked)
+			continue
+		if(!candidate || candidate.status == TGUI_WINDOW_CLOSED || candidate.asset_generation() != current_assets)
+			if(!cold_index)
+				cold_index = i
+			continue
+		if(candidate.is_ready())
+			window = candidate
+			break
+		if(!warming && candidate.prewarmed && candidate.status == TGUI_WINDOW_LOADING)
+			warming = candidate
+	if(!window)
+		window = warming
+	if(!window && cold_index)
+		var/window_id = TGUI_WINDOW_ID(cold_index)
 		window = windows[window_id]
-		// As we are looping, create missing window datums
 		if(!window)
 			window = new(user.client, window_id, pooled = TRUE)
-		// Skip windows with acquired locks
-		if(window.locked)
-			continue
-		// An idle shell from an older publication must not be reused with the new
-		// manifest. Mark it for a fresh browse() initialization on acquisition.
-		if(window.status == TGUI_WINDOW_READY && window.asset_generation() != get_current_asset_generation())
-			window.status = TGUI_WINDOW_CLOSED
-		if(window.status == TGUI_WINDOW_READY)
-			if(!after_pending(src, "prewarm:[REF(user.client)]"))
-				after(src, 1 SECOND, PROC_REF(maintain_client_prewarm), key = "prewarm:[REF(user.client)]", with = list(user.client))
-			return window
-		if(window.status == TGUI_WINDOW_CLOSED)
-			window.status = TGUI_WINDOW_LOADING
-			window_found = TRUE
-			break
-	if(!window_found)
+		window.prewarmed = FALSE
+		window.status = TGUI_WINDOW_LOADING
+	if(!window)
 		log_tgui(user, "Error: Pool exhausted",
 			context = "SStgui/request_pooled_window")
 		return null
@@ -373,26 +407,26 @@ CAPABILITIES(/datum/system/tgui)
 			reserve_count++
 		else if(!window.locked && window.status == TGUI_WINDOW_CLOSED && !closed_index)
 			closed_index = index
-	if(reserve_count < prewarm_window_reserve && closed_index)
+	// General-purpose idle windows cannot satisfy the two dedicated lobby routes.
+	if(closed_index && (reserve_count < prewarm_window_reserve || (isnewplayer(client.mob) && (closed_index == TGUI_LOBBY_PREFERENCES || closed_index == TGUI_LOBBY_JOBS))))
 		prewarm_client_window(client, closed_index)
 
 /datum/system/tgui/proc/schedule_client_prewarm(client/client)
 	if(!client)
 		return
-	for(var/index in 1 to prewarm_window_reserve)
-		after(src, (1 + ((index - 1) * 2)) SECONDS, PROC_REF(maintain_client_prewarm), clock = CLOCK_WORLD, with = list(client))
+	// Start the first page now, the second on the following tick. Waiting
+	// three seconds for a native target used to leave Join Game without a shell.
+	maintain_client_prewarm(client)
+	for(var/index in 2 to prewarm_window_reserve)
+		after(src, (index - 1) * world.tick_lag, PROC_REF(maintain_client_prewarm), clock = CLOCK_WORLD, with = list(client))
 
-/// dx_winexists() callback of the teardown paths: a window the client still has is made invisible (nothing waits for the answer).
-/datum/system/tgui/proc/hide_stale_window(exists, client/client, window_id)
-	if(!exists)
-		return
-	// The answer can arrive after the slot was handed out again: a shell a UI holds is that UI's to show.
-	var/datum/tgui_window/current = client?.tgui_window_of(window_id)
-	if(current?.locked)
+/// Fixed native controls are part of the skin. Teardown is ordered before the
+/// next Browse. A delayed existence reply must never hide the next document.
+/datum/system/tgui/proc/hide_stale_window(client/client, window_id)
+	if(!client || client.tgui_window_of(window_id)?.locked)
 		return
 	log_tgui(client, "Native alpha=0 sent: stale window [window_id].")
-	winset(client, window_id, "alpha=0")
-	winshow(client, window_id, FALSE)
+	winset(client, window_id, "alpha=0;is-visible=false")
 
 /**
  * public
@@ -419,10 +453,10 @@ CAPABILITIES(/datum/system/tgui)
 			window.status = TGUI_WINDOW_CLOSED
 			window.message_queue = null
 			client.tgui_window_drop(window_id)
-		dx_winexists(src, client, window_id, PROC_REF(hide_stale_window), client, window_id)
+		hide_stale_window(client, window_id)
 		client << browse(null, "window=[window_id]")
 
-/// DreamSeeker keeps cloned native windows across reconnects and server process
+/// DreamSeeker retains native controls across reconnects and server process
 /// restarts. Hide and close those shells before this client builds a fresh pool,
 /// otherwise an old page can surface without a matching server-side datum.
 /datum/system/tgui/proc/reconcile_client_windows(client/client)
@@ -436,7 +470,7 @@ CAPABILITIES(/datum/system/tgui)
 		var/datum/tgui_window/stale_window = client.tgui_window_of(window_id)
 		if(stale_window)
 			client.tgui_window_drop(window_id)
-		dx_winexists(src, client, window_id, PROC_REF(hide_stale_window), client, window_id)
+		hide_stale_window(client, window_id)
 		client << browse(null, "window=[window_id]")
 
 /**
@@ -454,7 +488,7 @@ CAPABILITIES(/datum/system/tgui)
 		if(ui.window() && ui.window().id == window_id)
 			ui.close(can_be_suspended = FALSE)
 	// Close window directly just to be sure.
-	dx_winexists(src, user.client, window_id, PROC_REF(hide_stale_window), user.client, window_id)
+	hide_stale_window(user.client, window_id)
 	user << browse(null, "window=[window_id]")
 
 /**
@@ -499,8 +533,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return datum/tgui The found UI.
  */
-/datum/system/tgui/proc/get_open_ui(mob/user, datum/src_object)
-	RETURN_TYPE(/datum/tgui)
+/datum/system/tgui/proc/get_open_ui(mob/user, datum/src_object) as /datum/tgui
 	// No UIs opened for this src_object
 	if(!LAZYLEN(src_object?.open_tguis))
 		return null
@@ -605,7 +638,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return int The number of UIs closed.
  */
-/datum/system/tgui/proc/close_user_uis(mob/user, datum/src_object, logout = FALSE)
+/datum/system/tgui/proc/close_user_uis(mob/user, datum/src_object, logout = FALSE as num)
 	var/count = 0
 	if(length(user?.tgui_open_uis) == 0)
 		return count
@@ -638,10 +671,11 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return bool If the UI was removed or not.
  */
-/datum/system/tgui/proc/on_close(datum/tgui/ui)
+/datum/system/tgui/proc/on_close(datum/tgui/ui) as num
 	// Remove it from the list of processing UIs.
 	rel_remove(src, nameof(all_uis), ui)
 	rel_remove(src, nameof(autoupdating), ui)
+	rel_remove(src, nameof(fast_autoupdating), ui)
 	// If the user exists, remove it from them too.
 	if(ui.user)
 		LAZYREMOVE(ui.user.tgui_open_uis, ui)
@@ -671,7 +705,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return bool If the UIs were transferred.
  */
-/datum/system/tgui/proc/on_transfer(mob/source, mob/target)
+/datum/system/tgui/proc/on_transfer(mob/source, mob/target) as num
 	// The old mob had no open UIs.
 	if(length(source?.tgui_open_uis) == 0 || QDELETED(target))
 		return FALSE
@@ -692,7 +726,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return bool If the UI was transferred.
  */
-/datum/system/tgui/proc/transfer_ui(datum/tgui/ui, mob/target)
+/datum/system/tgui/proc/transfer_ui(datum/tgui/ui, mob/target) as num
 	if(QDELETED(ui) || ui.closing || QDELETED(target))
 		return FALSE
 	var/mob/source = ui.user
@@ -714,8 +748,7 @@ CAPABILITIES(/datum/system/tgui)
 // ---- Modals of host datums (code/modules/tgui/modal.dm): the one place that touches `modals` ----
 
 /// The modal `host` shows now, or null.
-/proc/tgui_modal_current(datum/host)
-	RETURN_TYPE(/datum/tgui_modal)
+/proc/tgui_modal_current(datum/host) as /datum/tgui_modal
 	return ALAZYACCESS(SStgui.modals, entity_handle_of(host))
 
 /// Takes `host`'s modal out of SStgui without disposing of it.

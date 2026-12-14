@@ -78,6 +78,8 @@ SYSTEM_DEF(admin_verbs)
 
 /// Whether a holder with `rights` and `visibility_flags` may use the verb: the test get_valid_verbs_for_admin makes for each verb.
 /datum/system/admin_verbs/proc/verb_open_to(datum/admin_verb/verb_singleton, rights, list/visibility_flags)
+	if(istype(verb_singleton, /datum/admin_verb/startnow) && ticker_current_state() > GAME_STATE_PREGAME)
+		return FALSE
 	if(verb_singleton.visibility_flag && !(verb_singleton.visibility_flag in visibility_flags))
 		return FALSE
 	return verb_singleton.permissions == R_NONE || !!(verb_singleton.permissions & rights)
@@ -97,14 +99,14 @@ SYSTEM_DEF(admin_verbs)
 	return found
 
 /// The verb the browser runs for `id` when a holder with `rights` asks, or null (unknown id, no category, rights do not allow it).
-/datum/system/admin_verbs/proc/browser_resolve(id, rights, list/visibility_flags)
+/datum/system/admin_verbs/proc/browser_resolve(id, rights, list/visibility_flags) as /datum/admin_verb
 	var/datum/admin_verb/verb_singleton = admin_verbs_by_id[id]
 	if(!verb_singleton || !istext(verb_singleton.category) || !verb_open_to(verb_singleton, rights, visibility_flags))
 		return null
 	return verb_singleton
 
-/// Run a verb for an admin from the browser: the same command the verb panel sends, so the verb's own arguments prompt, and the verb's body checks the rights again.
-/datum/system/admin_verbs/proc/browser_run(client/admin, id)
+/// Run a permitted verb. DM pickers need no intermediate client command prompt.
+/datum/system/admin_verbs/proc/browser_run(client/admin, id, picker_only = FALSE) as num
 	if(IsAdminAdvancedProcCall())
 		return FALSE
 	if(!admin_holder_of(admin))
@@ -114,7 +116,18 @@ SYSTEM_DEF(admin_verbs)
 		admin_log_denial(admin, "verb-browser:[id]", NONE)
 		to_chat(admin, span_adminnotice("You lack the permissions to do this."))
 		return FALSE
-	log_admin("[key_name(admin)] ran the verb '[verb_singleton.name]' from the Admin Verbs browser.")
+	if(picker_only && !verb_singleton.button_picker() && !verb_singleton.target_picker())
+		return FALSE
+	log_admin("[key_name(admin)] ran the verb '[verb_singleton.name]' from the [picker_only ? "stat panel" : "Admin Verbs browser"].")
+	if(verb_singleton.target_picker())
+		return admin.admin_select_target(verb_singleton)
+	if(verb_singleton.button_picker())
+		// Keep the argument slots used by the deferred answer callbacks.
+		if(istype(verb_singleton, /datum/admin_verb/jumptocoord))
+			dynamic_invoke_verb(admin, verb_singleton.type, null, null, null)
+		else
+			dynamic_invoke_verb(admin, verb_singleton.type, null)
+		return TRUE
 	winset(admin, null, "command=\"[verb_singleton.command()]\"")
 	return TRUE
 
@@ -164,7 +177,7 @@ SYSTEM_DEF(admin_verbs)
 	METRICS_EVENT(METRICS_EVENT_ADMIN_VERB, verb_singleton.category, "[verb_type]", admin.ckey, verb_singleton.name, null)
 
 	// THE MACRO ENSURES THIS EXISTS. IF IT EVER DOESNT EXIST SOMEONE DIDNT USE THE DAMN MACRO!
-	with_actor(arglist(list(admin.mob, verb_singleton, "__avd_do_verb") + verb_args))
+	with_actor(admin.mob, verb_singleton, TYPE_PROC_REF(/datum/admin_verb, __avd_do_verb), verb_args)
 
 /**
  * Assosciates and/or resyncs an admin with their accessible admin verbs.

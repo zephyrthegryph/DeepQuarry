@@ -16,20 +16,19 @@
 	desc = "Made by Space Amish using traditional space techniques, this heater is guaranteed not to set the station on fire."
 
 	var/obj/item/cell/cell
-	var/cell_type = /obj/item/cell/high
-	var/state = 0
-	var/set_temperature = T0C + 20	//K
-	var/min_temperature = DEFAULT_MIN_TEMP
-	var/max_temperature = DEFAULT_MAX_TEMP
-	var/heating_power = 40000
-	var/power_efficiency = 1 //Inverse. The lower, the more power efficient we are.
+	var/cell_type = /obj/item/cell/high //: path
+	var/state = 0 as num
+	var/set_temperature = T0C + 20 as num	//K
+	var/min_temperature = DEFAULT_MIN_TEMP as num
+	var/max_temperature = DEFAULT_MAX_TEMP as num
+	var/heating_power = 40000 as num
+	var/power_efficiency = 1 as num //Inverse. The lower, the more power efficient we are.
 	/// Fraction of the Carnot COP its cooling side achieves (the heat pump's COP is Rust's, Carnot-bounded).
-	var/regulator_carnot_fraction = 0.4
+	var/regulator_carnot_fraction = 0.4 as num
 	/// Upper bound on the pump's COP.
-	var/regulator_max_cop = 25
+	var/regulator_max_cop = 25 as num
 	/// TRUE while it works the room's air: its heat pump exists exactly while this is set.
-	var/pumping = FALSE
-	circuit = VARIANT(/obj/item/circuitboard/space_heater)
+	var/pumping = FALSE as num
 
 // The cell comes from cell_type (null: none).
 
@@ -60,6 +59,7 @@ CAPABILITIES(/obj/machinery/space_heater)
 	op("temp", ui_act("temp", arg("newtemp", num())), needs(req(PROC_REF(ui_gate), silent = TRUE)), then(PROC_REF(ui_act_temp)))
 	op("cellremove", ui_act("cellremove"), needs(req(PROC_REF(ui_gate), silent = TRUE)), then(PROC_REF(ui_act_cellremove)))
 	op("cellinstall", ui_act("cellinstall"), needs(req(PROC_REF(ui_gate), silent = TRUE)), then(PROC_REF(ui_act_cellinstall)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/space_heater)))
 
 /obj/machinery/space_heater/RefreshParts(limited = 0)
 	set_min_temperature(DEFAULT_MIN_TEMP)

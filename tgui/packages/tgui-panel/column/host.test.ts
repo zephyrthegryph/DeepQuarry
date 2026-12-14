@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { waitFor } from '@testing-library/react';
-import { gameDataAtom } from 'tgui/events/store';
-import { canFloat } from './Column';
+import { activeEmbedded, setActiveEmbedded } from 'tgui/embedded';
+import { configAtom, gameDataAtom } from 'tgui/events/store';
+import './requireContext.testing';
 import { CHAT_PENDING, ColumnHost, dropIndex } from './host';
 import { DOCK_SAVE_MAX, serializeSaved } from './model';
+
+const { canFloat } = await import('./Column');
 
 const byond = (globalThis as any).Byond;
 const original = byond.sendMessage;
@@ -25,6 +28,118 @@ const forWindow = (wid: string) =>
   sent.filter((m) => m.type === 'col/msg' && m.payload.wid === wid);
 
 describe('the column page', () => {
+  it('places shells before data, dismisses locally and rejects retired documents', () => {
+    const host = new ColumnHost();
+    const frame = (name: string, enabled: number) => ({
+      opening: 1,
+      title: name,
+      interface: { name },
+      window: {
+        generation: 4,
+        floatable: enabled,
+        collapsible: enabled,
+        closable: enabled,
+      },
+    });
+    host.receive('col/open', {
+      kind: 'tgui',
+      wid: 'stat',
+      document: 'stat1',
+      generation: 4,
+      frame: frame('StatPanel', 0),
+    });
+    const offer = {
+      kind: 'tgui',
+      wid: 'tool',
+      document: 'tool1',
+      generation: 4,
+      frame: frame('Pda', 1),
+    };
+    host.receive('col/open', offer);
+    expect(host.windowOf('tool')?.iface).toBe('Pda');
+    expect(host.hasWindowButtons('stat')).toBeFalse();
+    expect(host.hasWindowButtons('tool')).toBeTrue();
+    const backend = host.backends.get('tool')!;
+    backend.send('act/read');
+    expect(
+      forWindow('tool').some((m) => m.payload.type === 'act/read'),
+    ).toBeFalse();
+    host.receive('col/close', { wid: 'tool' });
+    expect(host.backends.get('tool')).toBe(backend);
+    host.close('tool');
+    expect(host.backends.has('tool')).toBeFalse();
+    host.receive('col/open', offer);
+    expect(host.backends.has('tool')).toBeFalse();
+    host.receive('col/open', { ...offer, document: 'tool2' });
+    expect(host.backends.has('tool')).toBeTrue();
+    host.disconnect();
+    expect(host.state.groups).toHaveLength(0);
+  });
+  it('scopes actions to the published acquisition and clears private data on replacement or disconnect', () => {
+    const host = new ColumnHost();
+    const open = { wid: 'col-1', document: 'first', generation: 7 };
+    host.receive('col/open', open);
+    const first = host.backends.get(open.wid)!;
+    first.send('act/before');
+    expect(
+      forWindow(open.wid).some((msg) => msg.payload.type === 'act/before'),
+    ).toBeFalse();
+    host.receive('col/msg', {
+      ...open,
+      type: 'update',
+      payload: {
+        generation: 7,
+        revision: 1,
+        config: { window: { generation: 7 }, interface: { name: 'Pda' } },
+        data: { private: 1 },
+      },
+    });
+    first.send('act/select', { tab: 'app' });
+    expect(forWindow(open.wid).at(-1)?.payload.payload).toEqual({
+      __window_generation: 7,
+      __window_request: 1,
+      tab: 'app',
+    });
+    setActiveEmbedded(first);
+    host.receive('col/open', { ...open, document: 'second' });
+    expect(activeEmbedded()).toBeNull();
+    expect(Object.keys(first.store.get(configAtom))).toHaveLength(0);
+    expect(first.store.get(gameDataAtom)).toEqual({});
+    host.disconnect();
+    expect(host.backends.size).toBe(0);
+  });
+  it('reuses the queued open and suppresses actions and messages from retired documents', () => {
+    const host = new ColumnHost();
+    const wid = 'col-7';
+    const open = { wid, document: 'first' };
+    host.receive('col/open', open);
+    const old = host.backends.get(wid)!;
+    host.receive('col/init', { saved: '' });
+    host.receive('col/open', open);
+    expect(host.backends.get(wid)).toBe(old);
+    expect(
+      forWindow(wid)
+        .filter((m) => m.payload.type === 'ready')
+        .map((m) => m.payload.document),
+    ).toEqual(['first', 'first']);
+    host.receive('col/open', { wid, document: 'second' });
+    const fresh = host.backends.get(wid)!;
+    expect(fresh).not.toBe(old);
+    sent = [];
+    old.send('act/stale');
+    host.receive('col/msg', { ...open, type: 'ping' });
+    host.receive('col/close', open);
+    expect(sent).toHaveLength(0);
+    expect(host.backends.get(wid)).toBe(fresh);
+    fresh.send('act/live');
+    expect(forWindow(wid)[0].payload).toEqual({
+      wid,
+      type: 'act/live',
+      document: 'second',
+      payload: {},
+    });
+  });
+
   it('reports each column window it mounts and the ready it sends for it', () => {
     const crumbs: any[] = [];
     const before = byond.crumb;

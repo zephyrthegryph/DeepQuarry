@@ -7,9 +7,9 @@ MATERIAL_MIX(/obj/item/implanter, list(MAT_STEEL = 500, MAT_GLASS = 500))
 	item_state = "syringe_0"
 	w_class = ITEMSIZE_SMALL
 	var/obj/item/implant/imp = null
-	var/active = 1
+	var/active = 1 as num
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 CAPABILITIES(/obj/item/implanter)
 	configure(movable_motion(throw_range = 5, throw_speed = 1))

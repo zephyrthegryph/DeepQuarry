@@ -4,7 +4,7 @@
 	icon = 'icons/mob/dogborg_vr.dmi'
 	icon_state = "pounce"
 	desc = "Leap at your target to momentarily stun them."
-	var/bluespace = FALSE
+	var/bluespace = FALSE as num
 	flags = NOBLUDGEON
 
 CAPABILITIES(/obj/item/dogborg/pounce)

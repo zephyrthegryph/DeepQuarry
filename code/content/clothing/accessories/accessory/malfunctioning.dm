@@ -8,7 +8,7 @@
 	overlay_state = "collar_size"
 	target_size = 1
 	on = 1
-	var/currently_shrinking = 0
+	var/currently_shrinking = 0 as num
 
 CAPABILITIES(/obj/item/clothing/accessory/collar/shock/bluespace/malfunctioning)
 	op("malfunctioning_collar_signaler", item(/obj/item/assembly/signaler), priority(OP_PRIORITY_DEFAULT - 1), label("Wire signaler"), then(PROC_REF(malfunctioning_collar_signaler)))
@@ -49,7 +49,7 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/shock/bluespace/malfunctioning)
 		var/mob/living/carbon/human/H = M
 		if(!istype(H))
 			return
-		if(!H.vore_prefs.resizable)
+		if(!pref_allowed(H, H, PREF_RESIZE))
 			act_message(H, null, MSG_SELF(span_notice("The space around you distorts but nothing happens to you.")), \
 				MSG_OTHERS(span_warning("The space around %U% compresses for a moment but then nothing happens.")))
 			return

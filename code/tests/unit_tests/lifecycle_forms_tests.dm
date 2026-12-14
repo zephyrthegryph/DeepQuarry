@@ -49,9 +49,9 @@ REGISTRY_DECLARE_CONDITIONAL(forms_cond, REGISTRY_FORMS_COND)
 	var/volume = 40
 
 CAPABILITIES(/obj/item/fixture_forms_flask)
-	reagents(PROC_REF(flask_volume), starts = list(REAGENT_ID_WATER = 10))
+	reagents(volume_proc = PROC_REF(flask_volume), starts = list(REAGENT_ID_WATER = 10))
 
-/// The volume per instance: a holder proc (reagents(volume = PROC_REF(...))).
+/// The volume per instance: a holder proc (reagents(volume_proc = PROC_REF(...))).
 /obj/item/fixture_forms_flask/proc/flask_volume()
 	return volume
 
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/item/fixture_forms_flask/from_var)
 	return list("blood_type" = "O-")
 
 CAPABILITIES(/obj/item/fixture_forms_flask/computed)
-	configure(reagents(starts = list(REAGENT_ID_NUTRIMENT = nameof(units), REAGENT_ID_BLOOD = PROC_REF(blood_units)), data = list(REAGENT_ID_NUTRIMENT = nameof(taste), REAGENT_ID_BLOOD = PROC_REF(blood_data))))
+	configure(reagents(starts = list(REAGENT_ID_NUTRIMENT = nameof(units), REAGENT_ID_BLOOD = proc_value(PROC_REF(blood_units))), data = list(REAGENT_ID_NUTRIMENT = nameof(taste), REAGENT_ID_BLOOD = proc_value(PROC_REF(blood_data)))))
 
 /obj/item/fixture_forms_flask/computed/more
 

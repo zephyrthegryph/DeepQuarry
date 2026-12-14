@@ -7,11 +7,11 @@ SYSTEM_DEF(player_tips)
 	VAR_PRIVATE/static/datum/player_tips/player_tips = new
 	VAR_PRIVATE/list/current_run
 	/// TRUE while a pass that ran out of budget waits to resume.
-	VAR_PRIVATE/resuming = FALSE
+	VAR_PRIVATE/resuming = FALSE as num
 
 /datum/system/player_tips/reactions()
 	. = ..()
-	. += every(5 MINUTES, PROC_REF(send_tips), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(5 MINUTES, PROC_REF(send_tips), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/player_tips/proc/send_tips(dt)
 	if(!resuming)

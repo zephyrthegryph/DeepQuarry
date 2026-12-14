@@ -6,15 +6,15 @@
 	bitesize = 12
 	filling_color = "#ADAC7F"
 
-	var/wrapped = 0
-	var/monkey_type = "Monkey"
+	var/wrapped = 0 as num
+	var/monkey_type = "Monkey" as text
 	special_handling = TRUE
 
 // A wrapped cube is unwrapped by using it in hand.
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/monkeycube)
 	configure(item_handling(center_x = 16, center_y = 14))
 	configure(reagents(add = list(REAGENT_ID_PROTEIN = 10)))
-	op("unwrap_cube", in_hand(), priority(OP_PRIORITY_PART), when(PROC_REF(cube_is_wrapped)), label("Unwrap it"), then(PROC_REF(cube_unwrapped)))
+	op("unwrap_cube", in_hand(), priority(OP_PRIORITY_PART), when_proc(PROC_REF(cube_is_wrapped)), label("Unwrap it"), then(PROC_REF(cube_unwrapped)))
 
 /obj/item/reagent_containers/food/snacks/monkeycube/proc/cube_is_wrapped(datum/act/op/A)
 	return !!wrapped
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/monkeycube)
 		return
 
 	var/mob/living/Pred = M
-	if(Pred.vore_prefs.can_be_drop_pred && Pred.vore_prefs.food_vore && vore_selected_of(Pred))
+	if(pref_allowed(Pred, src, PREF_SPONT_PRED, PREF_ROLE_PRED) && pref_allowed(Pred, src, PREF_FOOD_VORE, PREF_ROLE_PRED) && vore_selected_of(Pred))
 		vore_selected_of(Pred).nom_atom(Prey)
 
 /obj/item/reagent_containers/food/snacks/monkeycube/on_reagent_change()

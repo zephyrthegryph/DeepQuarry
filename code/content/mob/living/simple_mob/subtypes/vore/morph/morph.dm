@@ -34,19 +34,19 @@
 	response_help = "touches"
 	response_disarm = "pushes"
 	response_harm = "hits"
-	attacktext = "glomped"
+	attacktext = list("glomped")
 	attack_sound = SFX_EFFECTS_BLOBATTACK
 
 
 	vore_active = 1
 	vore_default_mode = DM_HOLD
 
-	var/morphed = FALSE
-	var/tooltip = TRUE
-	var/melee_damage_disguised = 0
+	var/morphed = FALSE as num
+	var/tooltip = TRUE as num
+	var/melee_damage_disguised = 0 as num
 	var/atom/movable/form = null
-	var/morph_time = 0
-	var/our_size_multiplier = 1
+	var/morph_time = 0 as num
+	var/our_size_multiplier = 1 as num
 	/// The morph's own mind while it wears a prey's body.
 	var/datum/mind/original_mind
 	var/chosen_color
@@ -108,7 +108,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 
 /mob/living/simple_mob/vore/morph/proc/assume(atom/movable/target)
 	var/mob/living/carbon/human/humantarget = target
-	if(istype(humantarget) && !humantarget.vore_prefs.allow_mimicry)
+	if(istype(humantarget) && !pref_allowed(humantarget, src, PREF_MIMICRY))
 		to_chat(src, span_warning("[target] cannot be impersonated!"))
 		return
 	if(morphed)
@@ -214,7 +214,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 		else
 			set_plane(MOB_PLANE)
 			to_chat(src,span_notice("Your form quivers back to life, allowing you to move again!"))
-			if(vore_prefs.can_be_drop_pred) //Toggleable in vore panel
+			if(pref_allowed(src, src, PREF_SPONT_PRED)) //Toggleable in vore panel
 				var/list/potentials = living_mobs(0)
 				if(potentials.len)
 					var/mob/living/target = pick(potentials)
@@ -276,7 +276,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 
 /datum/control_transfer_review/morph_takeover
 	var/mob/living/prey
-	var/prey_selected = FALSE
+	var/prey_selected = FALSE as num
 	var/list/choices
 
 CAPABILITIES(/datum/control_transfer_review/morph_takeover)
@@ -299,7 +299,7 @@ CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 	if(!A.answer)
 		retire()
 		return
-	run_step(PROC_REF(target_step), A)
+	run_review_step(PROC_REF(target_step), A)
 
 /datum/control_transfer_review/morph_takeover/proc/target_step(datum/act/request/A)
 	var/mob/living/selected = A.answer.value
@@ -311,27 +311,27 @@ CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 	if(QDELETED(prey))
 		retire()
 		return
-	if(!prey.vore_prefs.allow_mimicry)
+	if(!pref_allowed(prey, actor, PREF_MIMICRY))
 		to_chat(actor, span_warning("\The [prey] cannot be impersonated!"))
 		retire()
 		return
 	ask(PROC_REF(sure_entered), "Take Over Prey", "You selected [prey] to attempt to take over. Are you sure?")
 
 /datum/control_transfer_review/morph_takeover/proc/sure_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(offer_step))
+	review_confirmed(A, PROC_REF(offer_step))
 
 /datum/control_transfer_review/morph_takeover/proc/offer_step(datum/act/request/A)
 	log_admin("[key_name_admin(actor)] offered [prey] to swap bodies as a morph.")
 	ask(PROC_REF(offer_entered), "Allow Morph To Take Over", "\The [actor] has elected to attempt to take over your body and control you. Is this something you will allow to happen?", prey, "declined your request for control.")
 
 /datum/control_transfer_review/morph_takeover/proc/offer_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(final_offer_step))
+	review_confirmed(A, PROC_REF(final_offer_step))
 
 /datum/control_transfer_review/morph_takeover/proc/final_offer_step(datum/act/request/A)
 	ask(PROC_REF(final_entered), "Allow Morph To Take Over", "Are you sure? The only way to undo this on your own is to OOC Escape.", prey, "declined your request for control.")
 
 /datum/control_transfer_review/morph_takeover/proc/final_entered(datum/act/request/A)
-	confirmed(A, PROC_REF(finish_step))
+	review_confirmed(A, PROC_REF(finish_step))
 
 /datum/control_transfer_review/morph_takeover/proc/finish_step(datum/act/request/A)
 	var/mob/living/simple_mob/vore/morph/operator = actor

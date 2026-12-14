@@ -10,8 +10,8 @@ import { Box, Button, Section } from 'tgui-core/components';
 import { type DollRegion, ZoneDoll } from '../shared/ZoneDoll';
 import { WidgetGrid } from './CategoryPage';
 import {
-  ColorStrip,
   ColorField,
+  ColorStrip,
   normalizeHex,
   PALETTE_SLOTS,
   PaletteSlots,
@@ -47,10 +47,10 @@ const zoneGroup = (zone: string) =>
     g.zones.includes(zone === 'eyes' || zone === 'mouth' ? 'head' : zone),
   ) ?? null;
 
-type CardId = 'parts' | 'markings' | 'organs' | 'chassis';
+type CardId = 'parts' | 'markings' | 'organs';
 
 export const REGION_CARDS: Record<Region, CardId[]> = {
-  body: ['chassis', 'parts', 'markings'],
+  body: ['parts', 'markings'],
   organs: ['organs'],
 };
 
@@ -88,7 +88,6 @@ const CARD_KEYS: Record<CardId, string[]> = {
   ],
   markings: ['body_markings'],
   organs: ['organs'],
-  chassis: ['robot_chassis'],
 };
 
 /// The body layout fits a page with body parts (human mode); robot and pAI pages, which have
@@ -101,9 +100,6 @@ export const looksHasBody = (page: PrefCategory) =>
       ),
     ),
   );
-
-/// Remembered across tab switches (the page remounts).
-let rememberedRegion: Region = 'body';
 
 const PREVIEW_KEYS = ['preview_loadout', 'preview_job', 'animations_toggle'];
 
@@ -122,11 +118,8 @@ type Props = {
 };
 
 export const LooksPage = ({ page, staticData, values, editorData }: Props) => {
-  const [region, setRegionState] = useState<Region>(rememberedRegion);
-  const setRegion = (r: Region) => {
-    rememberedRegion = r;
-    setRegionState(r);
-  };
+  // Activity keeps this mounted on tab changes. A character switch resets it.
+  const [region, setRegion] = useState<Region>('body');
 
   // Index what the server sent: widgets by key, editors by key, and the groups they came from.
   const widgets: Record<string, PrefWidgetItem> = {};
@@ -221,20 +214,6 @@ export const LooksPage = ({ page, staticData, values, editorData }: Props) => {
             </Section>
           </Box>
         );
-      case 'chassis': {
-        const key = 'robot_chassis';
-        return (
-          <Box key={card}>
-            <Section title="Chassis">
-              <PrefEditor
-                editorKey={key}
-                editorData={editorData}
-                staticData={staticData}
-              />
-            </Section>
-          </Box>
-        );
-      }
     }
   };
 
@@ -327,8 +306,7 @@ export const LooksPage = ({ page, staticData, values, editorData }: Props) => {
           .filter((card) => card !== 'markings')
           .map((card) => {
             const node = renderCard(card);
-            const wide =
-              card === 'parts' || card === 'organs' || card === 'chassis';
+            const wide = card === 'parts' || card === 'organs';
             return (
               <Box
                 key={card}
@@ -405,7 +383,7 @@ const channelsOf = (item: PrefWidgetItem | null, value: unknown) => {
   return thumb?.channels ?? 3;
 };
 
-type PartRow = {
+export type PartRow = {
   label: string;
   group: string;
   styleKey: string;
@@ -413,14 +391,25 @@ type PartRow = {
   alpha?: string;
   /// A blank style means none, and None offers to clear it.
   clearable?: boolean;
+  /// The style that stands for None where it is a style of its own (hair is "Bald", facial hair "Shaved").
+  noneStyle?: string;
 };
 
-const PART_ROWS: PartRow[] = [
+/// The part has no style, so it has no colour or opacity to show.
+export const partIsNone = (row: PartRow, value: unknown) =>
+  isNoStyle(value) ||
+  (!!row.noneStyle &&
+    String(value ?? '')
+      .trim()
+      .toLowerCase() === row.noneStyle);
+
+export const PART_ROWS: PartRow[] = [
   {
     label: 'Hair',
     group: 'hair',
     styleKey: 'hair_style_name',
     colors: ['hair_color'],
+    noneStyle: 'bald',
   },
   {
     label: 'Gradient',
@@ -433,6 +422,7 @@ const PART_ROWS: PartRow[] = [
     group: 'hair',
     styleKey: 'facial_style_name',
     colors: ['facial_color'],
+    noneStyle: 'shaved',
   },
   {
     label: 'Ears',
@@ -668,7 +658,7 @@ const BodyTable = ({
             const isTail = row.styleKey === 'tail_style';
             const value = values[row.styleKey];
             const item = withValue(row.styleKey);
-            const count = isNoStyle(value) ? 0 : channelsOf(item, value);
+            const count = partIsNone(row, value) ? 0 : channelsOf(item, value);
             // Under a taur body the Tail row greys out and shows the tail it keeps; the taur's removal brings it back.
             if (isTail && taurNow && item) {
               const kept = String(item.props?.under_taur ?? '');
@@ -721,9 +711,11 @@ const BodyTable = ({
                   ),
                 )}
                 <Box style={cellStyle}>
-                  {row.alpha && !isNoStyle(value) && widgets[row.alpha] && (
-                    <AlphaCell alpha={row.alpha} values={values} />
-                  )}
+                  {row.alpha &&
+                    !partIsNone(row, value) &&
+                    widgets[row.alpha] && (
+                      <AlphaCell alpha={row.alpha} values={values} />
+                    )}
                 </Box>
               </Box>
             );

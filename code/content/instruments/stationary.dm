@@ -2,9 +2,9 @@
 	name = "Not A Piano"
 	desc = "Something broke, contact coderbus."
 	/// IF FALSE music stops when the piano is unanchored.
-	var/can_play_unanchored = FALSE
-	/// Our allowed list of instrument ids. This is nulled on initialize.
-	var/list/allowed_instrument_ids
+	var/can_play_unanchored = FALSE as num
+	/// The instrument id it plays, or a list of the ids it may play. This is nulled on initialize.
+	var/allowed_instrument_ids = null //: text|list(text)|null
 	/// Our song datum.
 	var/datum/song/stationary/song
 

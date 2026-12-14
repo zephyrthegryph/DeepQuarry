@@ -20,11 +20,11 @@ CAPABILITIES(/datum/state_probe)
 /datum/state_probe/versioned
 	state_version = 2
 
-/datum/state_probe/versioned/state_migrate(list/vars, from_version)
+/datum/state_probe/versioned/state_migrate(list/saved, from_version)
 	..()
-	if(from_version < 2 && ("old_number" in vars))
-		vars["number"] = vars["old_number"]
-		vars -= "old_number"
+	if(from_version < 2 && ("old_number" in saved))
+		saved["number"] = saved["old_number"]
+		saved -= "old_number"
 
 /// Returns the canonical text of a full serialization, or null with the errors in `errors`.
 /proc/state_canonical_of(datum/D, list/errors)

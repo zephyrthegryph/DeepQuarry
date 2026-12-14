@@ -3,17 +3,16 @@
 	desc = "Copy all your important papers here!"
 	icon = 'icons/obj/library.dmi'
 	icon_state = "photocopier"
-	var/insert_anim = "photocopier_scan"
+	var/insert_anim = "photocopier_scan" as text
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/photocopier)
 	can_buckle = TRUE
 	var/obj/item/copyitem = null	//what's in the copier!
-	var/copies = 1	//how many copies to print!
-	var/toner = 30 //how much toner is left! woooooo~
-	var/maxcopies = 10	//how many copies can be copied at once- idea shamelessly stolen from bs12's copier!
-	var/copying = FALSE // Is the printer busy with something? Sanity check variable.
+	var/copies = 1 as num	//how many copies to print!
+	var/toner = 30 as num //how much toner is left! woooooo~
+	var/maxcopies = 10 as num	//how many copies can be copied at once- idea shamelessly stolen from bs12's copier!
+	var/copying = FALSE as num // Is the printer busy with something? Sanity check variable.
 
 /obj/machinery/photocopier/examine(mob/user as mob)
 	. = ..()
@@ -22,7 +21,7 @@
 
 // The copier's window. An AI's photo print asks which of its pictures (asks()), when it has one to print.
 CAPABILITIES(/obj/machinery/photocopier)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/photocopier), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(idle = 30, active = 200, channel = EQUIP))
 	interface("Photocopier")
 	ui_shape(current_toner = num(), num_copies = int(), has_item = bool(), isAI = bool(), can_AI_print = bool(), has_toner = bool(), max_toner = int())
@@ -30,7 +29,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 	op("make_copy", ui_act(), then(PROC_REF(ui_act_make_copy)))
 	op("remove", ui_act("remove"), then(PROC_REF(ui_act_remove)))
 	op("set_copies", ui_act("set_copies", arg("num_copies", num())), then(PROC_REF(ui_act_set_copies)))
-	op("ai_photo", ui_act("ai_photo"), asks(/datum/prompt/choice, fields = list("question" = "Select image (numbered in order taken)", "title" = "Picture Choice", "choices" = computed(PROC_REF(album_names)), "timeout" = 0), step = "picture", when = PROC_REF(album_ready)),
+	op("ai_photo", ui_act("ai_photo"), asks(/datum/prompt/choice, fields = list("question" = "Select image (numbered in order taken)", "title" = "Picture Choice", "choices" = computed(PROC_REF(album_names)), "timeout" = 0), step = "picture", when_proc = PROC_REF(album_ready)),
 		then(PROC_REF(ui_act_ai_photo)))
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(crowbar_used)))
 	anchor(sfx = SFX_ITEMS_RATCHET, attached = MSG(anchor/wrenched_self), detached = MSG(anchor/unwrenched_self))
@@ -258,7 +257,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 		visible_message(span_notice("A [span_red("red")] light on \the [src] flashes, indicating that it is out of toner."))
 	return c
 
-/obj/machinery/photocopier/proc/photocopy(obj/item/photo/photocopy, need_toner=1)
+/obj/machinery/photocopier/proc/photocopy(obj/item/photo/photocopy, need_toner=1) as /obj/item/photo
 	var/obj/item/photo/p = photocopy.copy()
 	p.forceMove(src.loc)
 
@@ -358,7 +357,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 // Stop
 
 //If need_toner is 0, the copies will still be lightened when low on toner, however it will not be prevented from printing. TODO: Implement print queues for fax machines and get rid of need_toner
-/obj/machinery/photocopier/proc/bundlecopy(obj/item/paper_bundle/bundle, need_toner=1)
+/obj/machinery/photocopier/proc/bundlecopy(obj/item/paper_bundle/bundle, need_toner=1) as /obj/item/paper_bundle
 	var/obj/item/paper_bundle/p = new /obj/item/paper_bundle (src)
 	for(var/obj/item/W in bundle.pages)
 		if(toner <= 0 && need_toner)
@@ -400,7 +399,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 	desc = "A toner cartridge for the photocopier. Insert it when the copier runs dry."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "tonercartridge"
-	var/toner_amount = 30
+	var/toner_amount = 30 as num
 
 CAPABILITIES(/obj/item/toner)
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))

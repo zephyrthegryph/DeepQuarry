@@ -23,31 +23,30 @@ GLOBAL_LIST_EMPTY(req_console_information)
 	icon = 'icons/obj/terminals_vr.dmi'
 	icon_state = "req_comp_0"
 	layer = ABOVE_WINDOW_LAYER
-	circuit = VARIANT(/obj/item/circuitboard/request)
 	vis_flags = VIS_HIDE // They have an emissive that looks bad in openspace due to their wall-mounted nature
 	flags = WALL_ITEM
-	var/department = "Unknown" //The list of all departments on the station (Determined from this variable on each unit) Set this to the same thing if you want several consoles in one department
+	var/department = "Unknown" as text //The list of all departments on the station (Determined from this variable on each unit) Set this to the same thing if you want several consoles in one department
 	var/list/message_log //List of all messages
-	var/departmentType = 0 		//Bitflag. Zero is reply-only. Map currently uses raw numbers instead of defines.
-	var/newmessagepriority = 0
+	var/departmentType = 0 as num 		//Bitflag. Zero is reply-only. Map currently uses raw numbers instead of defines.
+	var/newmessagepriority = 0 as num
 		// 0 = no new message
 		// 1 = normal priority
 		// 2 = high priority
-	var/screen = RCS_VIEWMSGS
-	var/silent = 0 // set to 1 for it not to beep all the time
+	var/screen = RCS_VIEWMSGS as num
+	var/silent = 0 as num // set to 1 for it not to beep all the time
 //	var/hackState = 0
 		// 0 = not hacked
 		// 1 = hacked
-	var/announcementConsole = 0
+	var/announcementConsole = 0 as num
 		// 0 = This console cannot be used to send department announcements
 		// 1 = This console can send department announcementsf
-	var/open = 0 // 1 if open
-	var/announceAuth = 0 //Will be set to 1 when you authenticate yourself for announcements
-	var/msgVerified = "" //Will contain the name of the person who varified it
-	var/msgStamped = "" //If a message is stamped, this will contain the stamp name
+	var/open = 0 as num // 1 if open
+	var/announceAuth = 0 as num //Will be set to 1 when you authenticate yourself for announcements
+	var/msgVerified = "" as text //Will contain the name of the person who varified it
+	var/msgStamped = "" as text //If a message is stamped, this will contain the stamp name
 	var/message = "";
 	var/recipient = ""; //the department which will be receiving the message
-	var/priority = -1 ; //Priority of the message being sent
+	var/priority = -1 as num //Priority of the message being sent
 	var/datum/announcement/announcement
 
 CAPABILITIES(/obj/machinery/requests_console)
@@ -58,7 +57,7 @@ CAPABILITIES(/obj/machinery/requests_console)
 	interface("RequestConsole")
 	ui_shape(message_log = list_of(list_of(schema_text())), assist_dept = list_of(schema_text()), supply_dept = list_of(schema_text()), info_dept = list_of(schema_text()), department = schema_text(), screen = int(0, 8), newmessagepriority = int(0, 2), silent = bool(), announcementConsole = bool(), message = schema_text(), recipient = schema_text(), priority = int(-1, 2), msgStamped = schema_text(), msgVerified = schema_text(), announceAuth = bool())
 	op("write", ui_act("write", arg("priority", num()), arg("write", schema_text(4096))),
-		asks(/datum/prompt/text, fields = list("title" = "Awaiting Input", "question" = "Write your message:", "default" = "", "timeout" = 0), when = PROC_REF(write_target_ok)),
+		asks(/datum/prompt/text, fields = list("title" = "Awaiting Input", "question" = "Write your message:", "default" = "", "timeout" = 0), when_proc = PROC_REF(write_target_ok)),
 		then(PROC_REF(ui_act_write)))
 	op("writeAnnouncement", ui_act("writeAnnouncement"),
 		asks(/datum/prompt/text, fields = list("title" = "Awaiting Input", "question" = "Write your message:", "default" = "", "timeout" = 0)),
@@ -73,6 +72,7 @@ CAPABILITIES(/obj/machinery/requests_console)
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), label("Set department"),
 		asks(/datum/prompt/text, fields = list("title" = "Multitool-Request Console Interface", "question" = "What Department ID would you like to give this request console?", "default" = nameof(department), "timeout" = 0)),
 		then(PROC_REF(department_entered)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/request)))
 
 /// Whoever presses a button leaves their prints on the console.
 /obj/machinery/requests_console/proc/ui_fingerprint(datum/act/op/A)

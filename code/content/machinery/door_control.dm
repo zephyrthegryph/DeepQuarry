@@ -5,10 +5,10 @@
 	icon_state = "doorctrl0"
 	layer = ABOVE_WINDOW_LAYER
 	flags = WALL_ITEM
-	var/desiredstate = 0
+	var/desiredstate = 0 as num
 	/// TRUE for a moment after a press: the button draws pressed.
-	var/shown_pressed = FALSE
-	var/wires_num = 3
+	var/shown_pressed = FALSE as num
+	var/wires_num = 3 as num
 	/*
 	Bitflag,	1=checkID
 				2=Network Access
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/machinery/button/remote)
 	extend("emag.subvert", needs(req(PROC_REF(has_access_lock))))
 	op("press_hand", hand(), label("Toggle"), wait(0),
 		needs(req(PROC_REF(hand_refusal)), req(PROC_REF(can_press)), req(PROC_REF(may_press))), then(PROC_REF(pressed)))
-	op("press_item", item(/obj/item), label("Toggle"), when(PROC_REF(item_presses)), priority(OP_PRIORITY_NORMAL + 1), wait(0),
+	op("press_item", item(/obj/item), label("Toggle"), when_proc(PROC_REF(item_presses)), priority(OP_PRIORITY_NORMAL + 1), wait(0),
 		needs(req(PROC_REF(button_works)), req(PROC_REF(can_press)), req(PROC_REF(may_press))), then(PROC_REF(pressed)))
 	op("press_silicon", ai(), wait(0),
 		needs(req(PROC_REF(has_network)), req(PROC_REF(hand_refusal)), req(PROC_REF(can_press)), req(PROC_REF(may_press))), then(PROC_REF(pressed)))
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/machinery/button/remote)
 	name = "remote door-control"
 	desc = "It controls doors, remotely."
 
-	var/specialfunctions = 1
+	var/specialfunctions = 1 as num
 	/*
 	Bitflag, 	1= open
 				2= idscan,
@@ -237,7 +237,6 @@ CAPABILITIES(/obj/machinery/button/remote/blast_door)
 	desc = "A remote control switch for a mass driver."
 	icon = 'icons/obj/objects.dmi'
 	icon_state = "launcherbtt"
-	circuit = VARIANT(/obj/item/circuitboard/mass_driver_button)
 
 /// Blast doors and mass drivers whose id matches ours (keyed).
 /obj/machinery/button/remote/driver/var/list/obj/machinery/door/blast/controlled_doors
@@ -246,6 +245,7 @@ CAPABILITIES(/obj/machinery/button/remote/driver)
 	ref_many(nameof(controlled_doors), /obj/machinery/door/blast, by = nameof(id))
 	ref_many(nameof(controlled_drivers), /obj/machinery/mass_driver, by = nameof(id))
 	op("set_id", tool(TOOL_MULTITOOL), label("Set the id"), wait(0), asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(id_question)))), then(PROC_REF(id_entered)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/mass_driver_button)))
 
 /obj/machinery/button/remote/driver/trigger(mob/user)
 	if(active)
@@ -332,7 +332,7 @@ CAPABILITIES(/obj/machinery/button/remote/airlock/release)
 
 /obj/machinery/button/remote/blast_door/single_use
 	name = "single use button"
-	var/has_been_pressed = FALSE
+	var/has_been_pressed = FALSE as num
 
 
 /obj/machinery/button/remote/blast_door/single_use/can_press(datum/act/A)
@@ -349,7 +349,7 @@ CAPABILITIES(/obj/machinery/button/remote/airlock/release)
 	icon_state = "slab1-off"
 	use_power = USE_POWER_OFF
 	/// The sprite once pressed.
-	var/pressed_state = "slab1"
+	var/pressed_state = "slab1" as text
 
 /obj/machinery/button/remote/blast_door/single_use/slab/pressed(datum/act/op/A)
 	. = ..()

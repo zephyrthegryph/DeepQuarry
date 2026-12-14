@@ -45,15 +45,16 @@
 	/// AUTH_*: the permission it is exercised under.
 	var/authority
 	/// FALSE when the op's chance() failed (section 9); otherwise TRUE.
-	var/rolled = TRUE
+	var/rolled = TRUE as num
 	/// ACT_*: how the action ended. Null while an op waits. Set when it ends, and read by the notice and by tests.
 	var/outcome
 	/// The refusal reason (a /datum/msg type) when the action ended refused.
-	var/reason
+	var/reason //: msg
 	/// What the hook that took the action over answered: the value its then() handler returned (HOOK_DECLINE leaves the action to the next taker).
 	/// The caller reads it with ACT_REPLY(R) when ACT_ATTEMPT answered a takeover; it is the payload of a veto (the name a disguise shows, the
 	/// ITEM_INTERACT_* result of an item the holder took over).
-	var/reply
+	/// What the taking hook answered: its handler's return value, whatever it is (a veto payload, an ITEM_INTERACT_* result, a name).
+	var/reply //: any
 	/// Validated UI or topic args (they also arrive as typed proc params), or an after(with =) payload.
 	var/list/args
 
@@ -81,11 +82,11 @@
 	/// Read through A.captured(nameof(v)), never off the live holder.
 	var/list/captured_values
 	/// wait(repeats =): the laps of the repeating wait finished so far. Read it with A.laps().
-	var/laps_done = 0
+	var/laps_done = 0 as num
 	/// Snapshot names, taken when the op starts: later feedback reads these, never a deleted object.
-	var/held_name
-	var/target_name
-	var/actor_name
+	var/held_name as text|null
+	var/target_name as text|null
+	var/actor_name as text|null
 
 /// Conditions, contributions, look_layer(when =), outputs, and a requirement asked outside an op (a menu, an early cancel).
 /// Reused by the kernel and allocated by nobody. Fields set: holder, cap, activation, and dt for outputs. No actor, held
@@ -96,7 +97,7 @@
 	/// The viewer, for the outputs a person reads (ui_data, examine): set there and nowhere else.
 	var/mob/actor
 	/// ui_data: TRUE when the viewer is a ghost looking at the window read-only (every ui_act it sends is refused; the window renders its buttons disabled).
-	var/observer = FALSE
+	var/observer = FALSE as num
 	/// ui_data: AUTH_* the viewer's inputs carry (its click_authority()): a window shows a silicon what its link may change.
 	var/authority
 
@@ -113,7 +114,7 @@
 /datum/act/timer
 	var/dt
 	/// after_init(): TRUE when it runs for an instance the map loaded (code/engine/actions/after_init.dm).
-	var/mapload = FALSE
+	var/mapload = FALSE as num
 	var/list/args
 	var/datum/target
 	var/held_name
@@ -136,16 +137,18 @@
 /// same record carries the outcome once test_answer(), test_phase(KERNEL_PHASE_D), test_time() or wait_ticks() advance it.
 /// It holds no reference to an entity, so a caller may keep it freely.
 /datum/op_result
+	/// Only for a window command waiting on a question or timer. Scalars only.
+	var/list/window_receipt
 	/// The op key chain.
 	var/key
 	/// ACT_COMMITTED, ACT_REFUSED or ACT_REPLACED; null while the op still waits.
 	var/outcome
 	/// The refusal reason: a /datum/msg type, null unless refused.
-	var/reason
+	var/reason //: msg
 	/// FALSE when the op's chance() failed; otherwise TRUE.
-	var/rolled = TRUE
+	var/rolled = TRUE as num
 	/// TRUE when the op committed and said the input is not used up (an effect answered OP_PASS): the click went on to the next candidate.
-	var/passed = FALSE
+	var/passed = FALSE as num
 	/// ORIGIN_*: where the input arrived.
 	var/origin
 
@@ -155,10 +158,3 @@ CAPABILITIES(/datum/act/timer)
 /// Borrow the current member only for this trigger; deletion clears the link before a later part reads it.
 /datum/act/timer/proc/set_member_target(datum/member)
 	rel_set(src, nameof(target), member)
-
-SCHEMA(/datum/act/action, reason, schema_msg())
-
-// What the taking hook answered: its handler's return value, whatever it is (a veto payload, an ITEM_INTERACT_* result, a name).
-SCHEMA(/datum/act/action, reply, schema_any())
-
-SCHEMA(/datum/op_result, reason, schema_msg())

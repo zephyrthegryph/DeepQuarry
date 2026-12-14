@@ -1,5 +1,5 @@
 /obj/item/reagent_containers/food/snacks/grown/sif
-	var/seeds = 0
+	var/seeds = 0 as num
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown/sif)
 	rolls(nameof(seeds), range_of(1, 2))

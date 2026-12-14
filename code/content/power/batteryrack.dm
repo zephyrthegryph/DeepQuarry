@@ -30,19 +30,18 @@ MSG_DEF_SELF(batteryrack/full, "It has no empty slot for that.")
 	input_attempt = FALSE
 
 	/// Maximal input/output rate. Determined by used capacitors when building the device.
-	var/max_transfer_rate = 0
+	var/max_transfer_rate = 0 as num
 	mode = PSU_OFFLINE // Current inputting/outputting mode
 	/// Cells stored in this PSU (owned: they go when the rack does).
 	var/list/internal_cells
 	/// Maximal amount of stored cells at once. Capped at 9.
-	var/max_cells = 3
+	var/max_cells = 3 as num
 	/// If true try to equalise charge between cells.
-	var/equalise = FALSE
+	var/equalise = FALSE as num
 	/// Flips every frame: the window's blink.
-	var/ui_tick = FALSE
+	var/ui_tick = FALSE as num
 	/// The overlays the rack shows (comma separated icon states), refreshed when its cells or its charge change.
-	var/shown_overlays = ""
-	circuit = VARIANT(/obj/item/circuitboard/batteryrack)
+	var/shown_overlays = "" as text
 
 
 CAPABILITIES(/obj/machinery/power/smes/batteryrack)
@@ -66,6 +65,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 	op("equaliseoff", ui_act(), sets(nameof(equalise), FALSE))
 	op("ejectcell", ui_act(arg("ejectcell", num())), then(PROC_REF(ui_eject_cell)))
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(power_frame)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/batteryrack)))
 
 /obj/machinery/power/smes/batteryrack/RefreshParts()
 	var/capacitor_efficiency = get_part_rating(/obj/item/stock_parts/capacitor)
@@ -233,7 +233,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 			return
 
 // Helper procs to get most/least charged cells.
-/obj/machinery/power/smes/batteryrack/proc/get_most_charged_cell()
+/obj/machinery/power/smes/batteryrack/proc/get_most_charged_cell() as /obj/item/cell
 	var/obj/item/cell/CL = null
 	for(var/obj/item/cell/C in internal_cells)
 		if(CL == null)
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 		else if(CL.percent() < C.percent())
 			CL = C
 	return CL
-/obj/machinery/power/smes/batteryrack/proc/get_least_charged_cell()
+/obj/machinery/power/smes/batteryrack/proc/get_least_charged_cell() as /obj/item/cell
 	var/obj/item/cell/CL = null
 	for(var/obj/item/cell/C in internal_cells)
 		if(CL == null)
@@ -330,8 +330,8 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 #undef PSU_MAXCELLS
 
 /obj/machinery/power/smes/batteryrack/mapped
-	var/cell_type = /obj/item/cell/apc
-	var/cell_number = 3
+	var/cell_type = /obj/item/cell/apc //: path
+	var/cell_number = 3 as num
 
 /// Declared setup: fill mapped cell rack, after the complete parent chain.
 /obj/machinery/power/smes/batteryrack/mapped/proc/fill_mapped_cell_rack()

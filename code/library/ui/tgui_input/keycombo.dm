@@ -6,7 +6,7 @@
  */
 /datum/tgui_input_keycombo
 	/// Boolean field describing if the tgui_input_number was closed by the user.
-	var/closed
+	var/closed as num|null
 	/// The default (or current) value, shown as a default. Users can press reset with this.
 	var/default
 	/// The entry that the user has return_typed in.
@@ -14,7 +14,7 @@
 	/// The prompt's body, if any, of the TGUI window.
 	var/message
 	/// The time at which the number input was created, for displaying timeout progress.
-	var/start_time = 0
+	var/start_time = 0 as num
 	/// The lifespan of the number input, after which the window will close and delete itself.
 	var/timeout
 	/// The title of the TGUI window
@@ -22,7 +22,7 @@
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 
-/datum/tgui_input_keycombo/New(mob/user, message, title, default, timeout, ui_state)
+/datum/tgui_input_keycombo/New(mob/user, message, title, default, timeout, datum/tgui_state/ui_state)
 	src.default = default
 	src.message = message
 	src.title = title

@@ -1,6 +1,5 @@
 /// Machine uid numbers (and the supermatter's, which shares the sequence).
 SERIAL_DEF(machinery, 1, FALSE)
-SCHEMA(/obj/machinery, uid, num())
 
 /*
 Overview:
@@ -95,7 +94,7 @@ Class Procs:
 	w_class = ITEMSIZE_NO_CONTAINER
 	layer = UNDER_JUNK_LAYER
 
-	var/use_power = USE_POWER_IDLE
+	var/use_power = USE_POWER_IDLE as num
 		//0 = dont run the auto
 		//1 = run auto, use idle
 		//2 = run auto, use active
@@ -104,11 +103,12 @@ Class Procs:
 	/// handling (rel_set() in Initialize and area_changed()).
 	var/tmp/area/power_area // ALLOW(base_vars): the machine-to-area relation (links() in this block) that area_gives_equip() and its siblings and the three demand contributions read; every powered machine has one, set by machinery_power.dm on move, so no subset of types could hold it
 	/// The has_power reading power_change() last acted on: a flip is a difference from it (power_change()'s result).
-	var/tmp/power_seen = TRUE // ALLOW(base_vars): the has_power reading power_change() last acted on; about 144 hand calls of power_change() across types reach it besides the on_change hook, so it dedups on every machine type, not one capability
+	var/tmp/power_seen = TRUE as num // ALLOW(base_vars): the has_power reading power_change() last acted on; about 144 hand calls of power_change() across types reach it besides the on_change hook, so it dedups on every machine type, not one capability
 	/// The part objects adopt_parts() found in CONTAINER_SLOT_INTERNALS:
 	/// null until then. The circuit board is not in this list; see `circuit`.
 	var/list/component_parts = null
-	var/tmp/uid
+	var/tmp/uid //: num
+	/// The board itself, made from machine_rules_of(src).circuit_type (a mapped machine makes it on first use: board()).
 	var/obj/item/circuitboard/circuit = null
 
 
@@ -136,9 +136,9 @@ CAPABILITIES(/obj/machinery)
 	// delays its loss, drops this entry by its key and says its own.
 	// One contribution per channel, active while the machine draws on that channel and reading only that channel's var: a flip of one channel
 	// marks and re-evaluates the machines on it, not every machine in the area (an APC stepping a channel down is a common event).
-	when(TYPE_PROC_REF(/obj/machinery, draws_equip), contributes(STAT_HAS_POWER, TYPE_PROC_REF(/obj/machinery, area_gives_equip), key = "area_power_equip", reason = MSG(power/unpowered), reads = list(USES_POWER_KEY, "power_area.requires_power", "power_area.power_equip")), reads = list(USES_POWER_KEY))
-	when(TYPE_PROC_REF(/obj/machinery, draws_light), contributes(STAT_HAS_POWER, TYPE_PROC_REF(/obj/machinery, area_gives_light), key = "area_power_light", reason = MSG(power/unpowered), reads = list(USES_POWER_KEY, "power_area.requires_power", "power_area.power_light")), reads = list(USES_POWER_KEY))
-	when(TYPE_PROC_REF(/obj/machinery, draws_environ), contributes(STAT_HAS_POWER, TYPE_PROC_REF(/obj/machinery, area_gives_environ), key = "area_power_environ", reason = MSG(power/unpowered), reads = list(USES_POWER_KEY, "power_area.requires_power", "power_area.power_environ")), reads = list(USES_POWER_KEY))
+	when_proc(TYPE_PROC_REF(/obj/machinery, draws_equip), contributes(STAT_HAS_POWER, TYPE_PROC_REF(/obj/machinery, area_gives_equip), key = "area_power_equip", reason = MSG(power/unpowered), reads = list(USES_POWER_KEY, "power_area.requires_power", "power_area.power_equip")), reads = list(USES_POWER_KEY))
+	when_proc(TYPE_PROC_REF(/obj/machinery, draws_light), contributes(STAT_HAS_POWER, TYPE_PROC_REF(/obj/machinery, area_gives_light), key = "area_power_light", reason = MSG(power/unpowered), reads = list(USES_POWER_KEY, "power_area.requires_power", "power_area.power_light")), reads = list(USES_POWER_KEY))
+	when_proc(TYPE_PROC_REF(/obj/machinery, draws_environ), contributes(STAT_HAS_POWER, TYPE_PROC_REF(/obj/machinery, area_gives_environ), key = "area_power_environ", reason = MSG(power/unpowered), reads = list(USES_POWER_KEY, "power_area.requires_power", "power_area.power_environ")), reads = list(USES_POWER_KEY))
 	contributes(STAT_OPERABLE, STAT_HAS_POWER, key = "power_operable")
 	// A flip of has_power, whatever wrote it (the area's channel, an override's contribution, a hold): the machine acts on it. The stat reads the
 	// area's tracked channel vars, so a channel write reaches every machine on it through this hook at the next drain; nothing walks the area.
@@ -146,9 +146,9 @@ CAPABILITIES(/obj/machinery)
 	// The machine's draw is a contribution to its area's demand on the channel it is on (doc/rewrite/power_grid.md): no tally to keep.
 	links(/obj/machinery::power_area, /area::power_machines, b_many = TRUE)
 	// Keyed so that a machine that never draws (unpowered_machine(), a pipe) drops them and never joins its area's power at all.
-	when(TYPE_PROC_REF(/obj/machinery, draws_equip), contributes_to(nameof(power_area), STAT_DEMAND_EQUIP, TYPE_PROC_REF(/obj/machinery, power_demand), key = MACHINE_DEMAND_EQUIP_KEY, reads = list("use_power", USES_POWER_KEY)), reads = list(USES_POWER_KEY))
-	when(TYPE_PROC_REF(/obj/machinery, draws_light), contributes_to(nameof(power_area), STAT_DEMAND_LIGHT, TYPE_PROC_REF(/obj/machinery, power_demand), key = MACHINE_DEMAND_LIGHT_KEY, reads = list("use_power", USES_POWER_KEY)), reads = list(USES_POWER_KEY))
-	when(TYPE_PROC_REF(/obj/machinery, draws_environ), contributes_to(nameof(power_area), STAT_DEMAND_ENVIRON, TYPE_PROC_REF(/obj/machinery, power_demand), key = MACHINE_DEMAND_ENVIRON_KEY, reads = list("use_power", USES_POWER_KEY)), reads = list(USES_POWER_KEY))
+	when_proc(TYPE_PROC_REF(/obj/machinery, draws_equip), contributes_to(nameof(power_area), STAT_DEMAND_EQUIP, TYPE_PROC_REF(/obj/machinery, power_demand), key = MACHINE_DEMAND_EQUIP_KEY, reads = list("use_power", USES_POWER_KEY)), reads = list(USES_POWER_KEY))
+	when_proc(TYPE_PROC_REF(/obj/machinery, draws_light), contributes_to(nameof(power_area), STAT_DEMAND_LIGHT, TYPE_PROC_REF(/obj/machinery, power_demand), key = MACHINE_DEMAND_LIGHT_KEY, reads = list("use_power", USES_POWER_KEY)), reads = list(USES_POWER_KEY))
+	when_proc(TYPE_PROC_REF(/obj/machinery, draws_environ), contributes_to(nameof(power_area), STAT_DEMAND_ENVIRON, TYPE_PROC_REF(/obj/machinery, power_demand), key = MACHINE_DEMAND_ENVIRON_KEY, reads = list("use_power", USES_POWER_KEY)), reads = list(USES_POWER_KEY))
 	owns_one(nameof(circuit), /obj/item/circuitboard, starts = PROC_REF(start_circuit))
 	owns_many(nameof(component_parts))
 	param(nameof(dir_at_make), pos = 1, keep = FALSE)
@@ -156,30 +156,33 @@ CAPABILITIES(/obj/machinery)
 	setup(PROC_REF(machine_power_start))
 	section(maintenance, "The panel, deconstruct, secure and weld repair that the type's maintenance_flags offer (machinery_maintenance.dm)")
 	op("machine_panel", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Open maintenance panel"),
-		when(PROC_REF(maint_offers_panel)), when(not(nameof(panel_open))), says(MSG(interaction/maintenance_panel/open)), then(PROC_REF(toggle_maintenance_panel)))
+		when_proc(PROC_REF(maint_offers_panel)), when(not(nameof(panel_open))), says(MSG(interaction/maintenance_panel/open)), then(PROC_REF(toggle_maintenance_panel)))
 	op("machine_panel_close", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Close maintenance panel"),
 		// ALLOW(door_gates): tried as at(SPACE_PANEL): it fails the declare check op_clash against machine_panel (one screwdriver, one hand), and a space(SPACE_PANEL) on every machine regates the vendors' wires, wrench and refill on their own panels (p2_vending tests); panel_open stays the door
-		when(PROC_REF(maint_offers_panel)), when(nameof(panel_open)), says(MSG(interaction/maintenance_panel/close)), then(PROC_REF(toggle_maintenance_panel)))
-	op("machine_deconstruct", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Deconstruct"), when(PROC_REF(maint_offers_frame)),
+		when_proc(PROC_REF(maint_offers_panel)), when(nameof(panel_open)), says(MSG(interaction/maintenance_panel/close)), then(PROC_REF(toggle_maintenance_panel)))
+	op("machine_deconstruct", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Deconstruct"), when_proc(PROC_REF(maint_offers_frame)),
 		needs(req(PROC_REF(maintenance_panel_open), because = MSG(interaction/maintenance_panel/closed))), then(PROC_REF(maintenance_deconstruct)))
 	op("machine_anchor", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT - 1), wait(PROC_REF(maintenance_wrench_wait)), label("Secure"),
-		when(PROC_REF(maint_offers_wrench)), when(not(nameof(anchored))), needs(req(PROC_REF(maintenance_panel_shut))),
+		when_proc(PROC_REF(maint_offers_wrench)), when(not(nameof(anchored))), needs(req(PROC_REF(maintenance_panel_shut))),
 		begins(MSG(start/interaction/machine_anchor/secure)), says(MSG(interaction/machine_anchor/secure)), then(PROC_REF(toggle_maintenance_anchor)))
 	op("machine_unanchor", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT - 1), wait(PROC_REF(maintenance_wrench_wait)), label("Unsecure"),
-		when(PROC_REF(maint_offers_wrench)), when(nameof(anchored)), needs(req(PROC_REF(maintenance_panel_shut))),
+		when_proc(PROC_REF(maint_offers_wrench)), when(nameof(anchored)), needs(req(PROC_REF(maintenance_panel_shut))),
 		begins(MSG(start/interaction/machine_anchor/unsecure)), says(MSG(interaction/machine_anchor/unsecure)), then(PROC_REF(toggle_maintenance_anchor)))
-	op("machine_repair", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT - 1), wait(PROC_REF(maintenance_weld_wait)), label("Repair"), when(PROC_REF(maint_offers_repair)),
+	op("machine_repair", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT - 1), wait(PROC_REF(maintenance_weld_wait)), label("Repair"), when_proc(PROC_REF(maint_offers_repair)),
 		needs(req(PROC_REF(maintenance_is_damaged))), says(MSG(interaction/machine_repair)), then(PROC_REF(maintenance_repair)))
 	owns_one(nameof(paicard), on_destroy = ON_DESTROY_CONTAINED)
 
 REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 
-/// A machine's board and default parts are made with it (owns_one(circuit, starts =)): `current` is the board the type names (a path or a VARIANT()
-/// reference; an instance a map put there is kept). The board is made inside the machine, then the parts default_parts() lists.
+/// A machine's board and default parts are made with it (owns_one(circuit, starts =)): the board is the one machine_rules(circuit_type =) names (a path or a
+/// VARIANT() reference; an instance a map put in `circuit` is kept). The board is made inside the machine, then the parts default_parts() lists.
 /// A machine the map makes keeps its board as data (the machinery_misc stock_circuit field) until board() is asked for it; its default parts are still made.
 /obj/machinery/proc/start_circuit(current, mapload)
-	if(isnull(current) || isdatum(current))
+	if(isdatum(current))
 		return current
+	current = machine_rules_of(src).circuit_type
+	if(isnull(current))
+		return null
 	if(mapload)
 		STATE_SET(src, machinery_misc, stock_circuit, current)
 		create_spawn_contents(default_parts(current))
@@ -245,7 +248,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 /// One-off power draw from the machine's area. The library's machine capabilities (fabricators) pay through these; the draw channel
 /// is the machine's own (`power_of`, code/content/machinery/machinery_power.dm).
 // DEPRECATED! - USE use_power_oneoff() instead!
-/obj/machinery/proc/use_power(amount, chan = -1) // defaults to power_channel
+/obj/machinery/proc/use_power(amount, chan = -1 as num) // defaults to power_channel
 	return src.use_power_oneoff(amount, chan);
 
 // This will have this machine have its area eat this much power next tick, and not afterwards. Do not use for continued power draw.
@@ -345,7 +348,7 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 		path = saved_type_path(path)
 	if(!ispath(path))
 		var/atom/instance = path
-		return instance?.vars[var_name]
+		return instance?.get_var_by_name(var_name)
 	var/static/list/cache = list() // ALLOW(cache): type-var probe; values can be shared type-default lists handed to callers that may mutate
 	var/cache_key = "[path]#[var_name]"
 	if(cache_key in cache)
@@ -358,13 +361,13 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 	// Destroy() cleanup that clears that list in place and corrupt it for
 	// every real instance of the type, not just this throwaway one.
 	var/atom/instance = proto_of(path)
-	var/value = instance.vars[var_name]
+	var/value = instance.get_var_by_name(var_name)
 	cache[cache_key] = value
 	return value
 
 /// Returns the sum of the rating values of all installed parts that are
 /// subtypes of part_type (roadmap C6): the parts in CONTAINER_SLOT_INTERNALS.
-/obj/machinery/proc/total_component_rating_of_type(part_type)
+/obj/machinery/proc/total_component_rating_of_type(part_type) as num
 	. = 0
 	for(var/obj/item/stock_parts/P in slot_contents(CONTAINER_SLOT_INTERNALS))
 		if(istype(P, part_type))
@@ -376,7 +379,7 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 
 /// Returns how many installed parts are subtypes of part_type, in
 /// CONTAINER_SLOT_INTERNALS (roadmap C6).
-/obj/machinery/proc/get_part_count(part_type)
+/obj/machinery/proc/get_part_count(part_type) as num
 	. = 0
 	for(var/obj/item/stock_parts/P in slot_contents(CONTAINER_SLOT_INTERNALS))
 		if(istype(P, part_type))
@@ -404,7 +407,7 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 		if(owner_of(I)) // already held by a var (an APC's cell, a camera's assembly): not a loose part
 			continue
 		if(istype(I, /obj/item/circuitboard))
-			if(!circuit || ispath(circuit))
+			if(!circuit)
 				rel_set(src, nameof(circuit), I)
 		else
 			rel_add(src, nameof(component_parts), I)
@@ -483,7 +486,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 /// Finalize the physical machine from its real installed parts. Individual
 /// machines still calculate functional ratings in RefreshParts(); this common
 /// pass retains their materials and supplies chassis/EMP behavior.
-/obj/machinery/proc/finalize_material_assembly()
+/obj/machinery/proc/finalize_material_assembly() as num
 	var/list/manifest = list()
 	var/total_integrity = 0
 	var/total_dielectric = 0
@@ -550,7 +553,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 	adopt_internals() // the default parts are the machine's from the start, so loose_contents() never counts them as things put in
 	RefreshParts()
 
-/obj/machinery/proc/default_use_hicell()
+/obj/machinery/proc/default_use_hicell() as /obj/item/cell
 	adopt_parts()
 	var/obj/item/cell/C = locate_in_list(component_parts, /obj/item/cell)
 	if(C)
@@ -563,7 +566,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 		RefreshParts()
 		return C
 
-/obj/machinery/proc/default_part_replacement(mob/user, obj/item/storage/part_replacer/R)
+/obj/machinery/proc/default_part_replacement(mob/user, obj/item/storage/part_replacer/R) as num
 	var/parts_replaced = FALSE
 	if(!istype(R))
 		return 0
@@ -719,7 +722,7 @@ ACTION(obj_deconstruct, disassembled, FIXED, notice = /datum/notice/obj_deconstr
 	return flipped ? TRUE : FALSE
 
 /// The maintenance panel is open. Written only by the panel's ops (set_panel_open() from each machine's screwdriver op).
-/obj/machinery/var/panel_open = FALSE // ALLOW(base_vars): the machine maintenance panel's tracked state, read by the panel ops and the maintenance requirements
+/obj/machinery/var/panel_open = FALSE as num // ALLOW(base_vars): the machine maintenance panel's tracked state, read by the panel ops and the maintenance requirements
 
 /// Who is in the machine's sealed occupant slot `slot_id` (a /datum/relation_definition/slot/occupant), or null. The accessor requirements read: the slot
 /// publishes OCCUPANT_KEY when someone gets in or out (code/datums/containment/occupant_slot.dm), so a cached menu follows it.

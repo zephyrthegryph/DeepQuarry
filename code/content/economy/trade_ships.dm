@@ -6,28 +6,28 @@
 /// counterparty's. The fixed counterparties keep their own listings and bids.
 /datum/trade_ship_profile
 	abstract_type = /datum/trade_ship_profile
-	var/id
-	var/name
-	var/description
+	var/id as text|null
+	var/name as text|null
+	var/description as text|null
 	/// The fixed counterparty (its `id`) the ship trades for.
-	var/counterparty_id
+	var/counterparty_id as text|null
 	/// How long the ship stays docked.
-	var/stay_time = 15 MINUTES
+	var/stay_time = 15 MINUTES as num
 	/// Its cargo sells at this fraction of the catalog price (before standing).
-	var/sell_rate = 0.8
+	var/sell_rate = 0.8 as num
 	/// What it wants, it pays this multiple of the spot price for (before standing).
-	var/buy_rate = 1.6
+	var/buy_rate = 1.6 as num
 	/// A specific pack shipped in on request costs this multiple of the catalog price.
-	var/special_markup = 1.5
-	var/listing_count = 5
-	var/bid_count = 2
+	var/special_markup = 1.5 as num
+	var/listing_count = 5 as num
+	var/bid_count = 2 as num
 	/// Relative chance of being the next ship to call.
-	var/weight = 10
+	var/weight = 10 as num
 	/// A black-market ship: not announced, seen and dealt with only through an unlocked console or the faction's own
 	/// agents (its counterparty's covert access).
-	var/covert = FALSE
+	var/covert = FALSE as num
 	/// Its cargo and special orders include contraband packs from any group.
-	var/deals_contraband = FALSE
+	var/deals_contraband = FALSE as num
 
 /// Supply pack groups the ship's cargo is drawn from.
 TYPE_TABLE_DECLARE(/datum/trade_ship_profile, ship_cargo_groups, list())
@@ -144,11 +144,11 @@ TYPE_TABLE(/datum/trade_ship_profile/pharma_runner, ship_cover_names, list("Merc
 /// One ship's stay at the station. Its listings and bids are ordinary market
 /// listings and bids (they carry its id) that expire when it departs.
 /datum/trade_ship_visit
-	var/id
+	var/id as text|null
 	var/datum/trade_ship_profile/profile
 	var/name
-	var/counterparty_id
-	var/arrived_at = 0
+	var/counterparty_id as text|null
+	var/arrived_at = 0 as num
 	COOLDOWN_DECLARE(departs_at)
 	/// Market listing and bid ids the ship opened.
 	var/list/listing_ids
@@ -160,11 +160,11 @@ CAPABILITIES(/datum/trade_ship_visit)
 
 /datum/cargo_market_listing
 	/// The visiting ship (its visit id) selling this, or null for a fixed counterparty.
-	var/visit_id
+	var/visit_id as text|null
 
 /datum/cargo_market_bid
 	/// The visiting ship (its visit id) buying against this, or null for a fixed counterparty.
-	var/visit_id
+	var/visit_id as text|null
 
 /datum/system/supply
 	/// Docked trade ships, keyed by visit id.
@@ -217,7 +217,7 @@ CAPABILITIES(/datum/trade_ship_visit)
 	return trade_standing_effect(market_counterparties?[visit?.counterparty_id], department)
 
 /// The price a docked ship asks for `pack`: its sell rate, better with standing.
-/datum/system/supply/proc/trade_ship_sell_price(datum/trade_ship_visit/visit, datum/supply_pack/pack)
+/datum/system/supply/proc/trade_ship_sell_price(datum/trade_ship_visit/visit, datum/supply_pack/pack) as num
 	return max(1, round(pack_price(pack) * visit.profile.sell_rate * (1 - trade_ship_standing_factor(visit))))
 
 /// What a ship charges to ship `pack` in on request.

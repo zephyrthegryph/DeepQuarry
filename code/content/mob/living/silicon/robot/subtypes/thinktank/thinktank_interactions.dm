@@ -8,10 +8,10 @@ CAPABILITIES(/mob/living/silicon/robot/platform)
 	op("platform_hand", hand(), ungated(), priority(OP_PRIORITY_PART + 1), then(PROC_REF(platform_interaction_hand)))
 	op("platform_take_control", observer(), label("Take control"), when(req(PROC_REF(ghost_control_possible))), asks(/datum/prompt/yes_no, fields = list("title" = "Platform Control", "question" = computed(PROC_REF(ghost_control_question)), "timeout" = 0), step = "take", keeps = TARGET_PRESENT), then(PROC_REF(ghost_control_answered)))
 	// a drop that is refused falls through to the cyborg's drag block
-	op("platform_drag", item(/atom/movable), gesture(GESTURE_DRAG), label("Load into cargo"), when(PROC_REF(cargo_loadable)), begins(PROC_REF(cargo_loading_text)), wait(3 SECONDS), then(PROC_REF(platform_loaded)))
+	op("platform_drag", item(/atom/movable), gesture(GESTURE_DRAG), label("Load into cargo"), when_proc(PROC_REF(cargo_loadable)), begins(PROC_REF(cargo_loading_text)), wait(3 SECONDS), then(PROC_REF(platform_loaded)))
 	// an empty hand on a closed platform that has no cell in its port takes the last stored thing out
-	op("platform_unload", hand(), label("Unload cargo"), priority(OP_PRIORITY_ATTACK), when(PROC_REF(cargo_unloadable)), begins(PROC_REF(cargo_unloading_text)), wait(3 SECONDS), then(PROC_REF(platform_unloaded)))
-	op("platform_silicon_unload", remote(), label("Unload cargo"), when(req_actor_kind(/mob/living/silicon/robot)), when(req_adjacent()), when(PROC_REF(cargo_unloadable_by_silicon)), begins(PROC_REF(cargo_unloading_text)), wait(3 SECONDS), then(PROC_REF(platform_unloaded)))
+	op("platform_unload", hand(), label("Unload cargo"), priority(OP_PRIORITY_ATTACK), when_proc(PROC_REF(cargo_unloadable)), begins(PROC_REF(cargo_unloading_text)), wait(3 SECONDS), then(PROC_REF(platform_unloaded)))
+	op("platform_silicon_unload", remote(), label("Unload cargo"), when(req_actor_kind(/mob/living/silicon/robot)), when(req_adjacent()), when_proc(PROC_REF(cargo_unloadable_by_silicon)), begins(PROC_REF(cargo_unloading_text)), wait(3 SECONDS), then(PROC_REF(platform_unloaded)))
 	owns_one(nameof(mmi), starts = /obj/item/mmi/digital/robot, on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_ghost: an unoccupied platform offers itself to the ghost; otherwise the default. The question is the op's asks() step; the requirement is read

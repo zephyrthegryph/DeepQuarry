@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
   StatStore,
+  searchAll,
   searchVerbs,
   verbCommand,
   verbGroupsOf,
@@ -25,6 +26,36 @@ const verblist = [
 ];
 
 describe('stat panel store', () => {
+  it('counts authorized open tickets independently of summary and disconnected rows', () => {
+    const { store } = setup();
+    const rows = Array.from({ length: 8 }, () => ['summary', '0']);
+    store.receive('update_tickets', { rows, open: 0 });
+    expect(store.state.openTickets).toBe(0);
+    expect(store.state.tickets).toHaveLength(8);
+    store.receive('update_tickets', {
+      rows: [...rows, ['Disconnected:', '3']],
+      open: 3,
+    });
+    expect(store.state.openTickets).toBe(3);
+    store.receive('remove_admin_tabs', null);
+    expect(store.state.openTickets).toBe(0);
+  });
+
+  it('opens DM pickers from pinned buttons and unpinned search results', () => {
+    const { store, sent } = setup();
+    store.receive('init_verbs', {
+      verblist: [['Admin', 'Spawn']],
+      searchable: [['Admin.Game', 'Jump to Area']],
+      pickers: { Spawn: 'spawn_atom', 'Jump to Area': 'Jump' },
+    });
+    store.runVerb('Spawn');
+    store.activate(searchAll(store.state, 'Jump to Area', [])[0]);
+    expect(sent.slice(-2)).toEqual([
+      ['Admin-Picker', { id: 'spawn_atom' }],
+      ['Admin-Picker', { id: 'Jump' }],
+    ]);
+  });
+
   it('derives pinned-then-sorted tabs from verbs', () => {
     const { store } = setup();
     store.receive('init_verbs', { verblist });

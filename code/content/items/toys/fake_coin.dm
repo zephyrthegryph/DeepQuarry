@@ -8,7 +8,7 @@
 	desc = "A simple coin you can flip. The weight doesn't seem quite right..."
 	icon_state = "coin"
 	w_class = ITEMSIZE_TINY
-	var/sides = 2
+	var/sides = 2 as num
 
 /obj/item/fake_coin/gold
 	name = MAT_GOLD + " coin"

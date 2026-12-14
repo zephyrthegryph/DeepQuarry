@@ -18,7 +18,7 @@
 	desc = "You will glow with a radiance similar to that of Supermatter."
 	icon_state = "radiance"
 	aspect = ASPECT_LIGHT
-	var/power = 250
+	var/power = 250 as num
 	toggled = 1
 
 CAPABILITIES(/obj/item/spell/radiance)

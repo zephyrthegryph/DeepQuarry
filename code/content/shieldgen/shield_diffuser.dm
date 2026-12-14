@@ -3,15 +3,14 @@
 	desc = "A small underfloor device specifically designed to disrupt energy barriers."
 	icon = 'icons/obj/machines/shielding.dmi'
 	icon_state = "fdiffuser_on"
-	circuit = VARIANT(/obj/item/circuitboard/shield_diffuser)
 	use_power = USE_POWER_ACTIVE
 	anchored = TRUE
 	density = FALSE
 	level = 1
 
 /// Proximity alarm countdown in steps (meteor_alarm()); while it runs the diffuser is silenced.
-/obj/machinery/shield_diffuser/var/alarm = 0
-/obj/machinery/shield_diffuser/var/enabled = TRUE
+/obj/machinery/shield_diffuser/var/alarm = 0 as num
+/obj/machinery/shield_diffuser/var/enabled = TRUE as num
 /// It has a step to take: an alarm to count down, or a diffuse pass while enabled.
 /obj/machinery/shield_diffuser/proc/diffuser_has_work()
 	return enabled || alarm
@@ -25,7 +24,7 @@
 
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
 CAPABILITIES(/obj/machinery/shield_diffuser)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/shield_diffuser), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(hide_under_initial_floor))
 	configure(uses_power(idle = 25, active = 500))
 	default_parts()

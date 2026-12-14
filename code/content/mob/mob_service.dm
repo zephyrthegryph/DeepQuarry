@@ -15,18 +15,18 @@ SYSTEM_DEF(mobs)
 	var/list/last_counts = list(0, 0, 0)
 	/// The profile lines worked out by dump_profile() and not written yet (it writes within the tick's budget and resumes), and when it began and what it spent.
 	var/list/profile_lines
-	var/profile_dump_started = 0
-	var/profile_dump_ms = 0
+	var/profile_dump_started = 0 as num
+	var/profile_dump_ms = 0 as num
 
 CAPABILITIES(/datum/system/mobs)
 	owns_many(nameof(respawn_timers), /datum/respawn_timer)
 
 /// How long a player must wait to respawn, counted from when it was set.
 /datum/respawn_timer
-	var/duration = 0
+	var/duration = 0 as num
 	/// This player may never respawn, whatever the duration says (an admin clears the record to allow it).
-	var/forbidden = FALSE
-	var/started_at = 0
+	var/forbidden = FALSE as num
+	var/started_at = 0 as num
 
 /// Starts (or restarts) the respawn wait of `ckey`; `forbidden` means they may never respawn. A forbidden record is kept until an admin clears it.
 /datum/system/mobs/proc/set_respawn_wait(ckey, duration, forbidden = FALSE)
@@ -59,8 +59,8 @@ CAPABILITIES(/datum/system/mobs)
 
 /datum/system/mobs/reactions()
 	. = ..()
-	. += every(2 SECONDS, PROC_REF(report_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
-	. += every(2 MINUTES, PROC_REF(dump_profile), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(2 SECONDS, PROC_REF(report_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(2 MINUTES, PROC_REF(dump_profile), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /datum/system/mobs/proc/report_step(dt)
 	if(length(death_list)) // Don't contact DB if this list is empty

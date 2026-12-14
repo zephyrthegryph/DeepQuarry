@@ -38,7 +38,7 @@ GLOBAL_VAR_INIT(pool_poison, FALSE)
 /datum
 	/// Pool bookkeeping: null for anything not pooled, else POOL_STATE_*.
 	/// Unset on almost every datum, so it costs no per-instance memory.
-	var/tmp/pool_state
+	var/tmp/pool_state as num|null
 
 /// TRUE for a /datum/pooled type.
 /datum/proc/is_pooled()
@@ -50,7 +50,7 @@ GLOBAL_VAR_INIT(pool_poison, FALSE)
  */
 /datum/pooled
 	/// How many released objects the type keeps free; a release past it destroys the object.
-	var/pool_max_free = POOL_DEFAULT_MAX_FREE
+	var/pool_max_free = POOL_DEFAULT_MAX_FREE as num
 
 /datum/pooled/is_pooled()
 	return TRUE
@@ -77,7 +77,7 @@ GLOBAL_VAR_INIT(pool_poison, FALSE)
 	. = list()
 	var/list/plan = pool_reset_plan(src)
 	for(var/name in plan)
-		var/value = vars[name]
+		var/value = get_var_by_name(name)
 		.[name] = islist(value) ? json_encode(value) : value
 
 /// The fields of a pooled datum a release resets: var name -> POOL_RESET_VALUE / POOL_RESET_LIST
@@ -100,13 +100,13 @@ GLOBAL_VAR_INIT(pool_poison, FALSE)
 	for(var/name in D.vars)
 		if(base_vars[name])
 			continue
-		var/current = D.vars[name]
+		var/current = D.get_var_by_name(name)
 		if(islist(current))
 			plan[name] = POOL_RESET_LIST
 			GLOB.pool_list_templates["[D.type]:[name]"] = pool_deep_copy(current)
 		else
 			plan[name] = POOL_RESET_VALUE
-			initials[name] = initial(D.vars[name])
+			initials[name] = D.initial_var_by_name(name)
 	GLOB.pool_initial_values[D.type] = initials
 	plans[D.type] = plan
 	return plan
@@ -152,18 +152,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/object_pool)
 	/// The POOL_RESET_LIST vars of `plan`.
 	var/list/list_names
 	/// Releases whose compiled reset (pool_reset_direct()) was checked against the generic one (test builds).
-	var/direct_checked = 0
-	var/max_free = POOL_DEFAULT_MAX_FREE
-	var/dropped = 0
-	var/created = 0
-	var/taken = 0
-	var/released = 0
-	var/out = 0
-	var/peak_out = 0
-	var/double_releases = 0
-	var/poisoned = 0
-	var/use_after_release = 0
-	var/refused_qdels = 0
+	var/direct_checked = 0 as num
+	var/max_free = POOL_DEFAULT_MAX_FREE as num
+	var/dropped = 0 as num
+	var/created = 0 as num
+	var/taken = 0 as num
+	var/released = 0 as num
+	var/out = 0 as num
+	var/peak_out = 0 as num
+	var/double_releases = 0 as num
+	var/poisoned = 0 as num
+	var/use_after_release = 0 as num
+	var/refused_qdels = 0 as num
 
 
 /datum/object_pool/New(pool_type)
@@ -238,17 +238,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/object_pool)
 		#endif
 		direct.reset()
 	else if(pool.plan)
-		// One vars list for the whole release: D.vars builds a fresh list object per evaluation.
-		var/list/fields = D.vars
 		var/list/names = pool.value_names
 		var/list/values = pool.value_initials
 		for(var/i in 1 to length(names))
 			var/name = names[i]
 			var/value = values[i]
-			if(fields[name] != value) // most fields of a context are never written: a read is cheaper than a write, and the write would store the default
-				fields[name] = value
+			if(D.get_var_by_name(name) != value) // most fields of a context are never written: a read is cheaper than a write, and the write would store the default
+				D.set_var_by_name(name, value)
 		for(var/name in pool.list_names)
-			var/list/kept = fields[name]
+			var/list/kept = D.get_var_by_name(name)
 			if(kept)
 				var/list/template = pool.templates[name]
 				if(length(kept) || length(template)) // an empty list that should be empty is already reset
@@ -320,12 +318,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/object_pool)
 
 /// Test builds: after a compiled reset, every field of the reset plan holds what the generic reset would have written. CRASH names the first that does not.
 /proc/pool_direct_reset_check(datum/D, datum/object_pool/pool)
-	var/list/fields = D.vars
 	for(var/i in 1 to length(pool.value_names))
 		var/name = pool.value_names[i]
-		if(fields[name] != pool.value_initials[i])
-			CRASH("pool_reset_direct() of [D.type] left [name] = [fields[name]]: the compiled reset misses a field")
+		if(D.get_var_by_name(name) != pool.value_initials[i])
+			CRASH("pool_reset_direct() of [D.type] left [name] = [D.get_var_by_name(name)]: the compiled reset misses a field")
 	for(var/name in pool.list_names)
-		var/list/kept = fields[name]
+		var/list/kept = D.get_var_by_name(name)
 		if(length(kept) != length(pool.templates[name]))
 			CRASH("pool_reset_direct() of [D.type] left list [name] with [length(kept)] entries")

@@ -4,9 +4,9 @@
 /obj/item/reagent_containers/food
 	max_transfer_amount = null
 	volume = 50 //Sets the default container amount for all food items.
-	var/filling_color = "#FFFFFF" //Used by sandwiches and custom food.
+	var/filling_color = "#FFFFFF" as text //Used by sandwiches and custom food.
 
-	var/food_can_insert_micro = FALSE
+	var/food_can_insert_micro = FALSE as num
 	var/list/food_inserted_micros
 	resistance_flags = FLAMMABLE
 
@@ -88,7 +88,7 @@ MSG_DEF_SELF(food/closed_to_micros, "You cannot stuff anything into it without o
 /// A tiny person who drags themselves onto the food.
 /obj/item/reagent_containers/food/proc/small_self_drag(datum/act/op/A)
 	var/mob/living/user = A.actor
-	return (istype(user) && A.held == user && food_can_insert_micro && user.get_effective_size(TRUE) <= 0.50) ? null : /datum/msg/req_failed
+	return (istype(user) && A.dragged == user && food_can_insert_micro && user.get_effective_size(TRUE) <= 0.50) ? null : /datum/msg/req_failed
 
 /// They climb in.
 /obj/item/reagent_containers/food/proc/climbed_in(datum/act/op/A)

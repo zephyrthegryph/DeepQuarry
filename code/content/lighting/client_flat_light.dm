@@ -20,8 +20,10 @@
 // light's reduced strength, so a character lit by it looked dimmer or glowier than the floor under it.
 //
 // A character gets its flat light when it is made (setup) or when lighting starts (client_flat_lights_boot()) and keeps it while it stands
-// on a turf: inside a locker, a mech, a holder or a belly it has none, and the moved notice brings it back when it steps out. It is
-// registered in REGISTRY_CLIENT_FLAT_LIT, redrawn only when the character changes size, moves (the moved notice) or a light near it changes
+// on a turf: inside a locker, a mech, a holder or a belly it has none, and its move out brings it back. A move is followed by the living
+// movement path itself (/mob/living/Moved() calls client_flat_light_update()), not by a moved listener on every character: a plain mob
+// hears nothing of its own steps (the step-cost test). It is
+// registered in REGISTRY_CLIENT_FLAT_LIT, redrawn only when the character changes size, moves (its Moved()) or a light near it changes
 // (client_flat_lights_refresh() from client_glow_apply()/client_glow_clear()/reach refresh) or the sun on its turf does (client_sun_changed()),
 // and the colour is only rewritten when the quantised colour changes. Nothing polls. Every change is logged (log_world) while lighting
 // tracing is on (client_glow_trace_line()).
@@ -52,7 +54,7 @@ REGISTRY_MEMBERSHIP(/atom/movable, REGISTRY_CLIENT_FLAT_LIT)
 	// parent's colour must not tint the silhouette. The parent's alpha is kept, so a cloaked or fading atom fades its flat light too.
 	appearance_flags = RESET_TRANSFORM | RESET_COLOR
 	/// The quantised colour it shows, one channel per 6 bits (red, green, blue, each 0..CLIENT_FLAT_LIGHT_STEPS), see client_flat_light_key(); -1 before the first.
-	var/lit_key = -1
+	var/lit_key = -1 as num
 
 CAPABILITIES(/atom/movable/client_flat_light)
 	param(nameof(render_source), pos = 1)
@@ -70,15 +72,12 @@ CAPABILITIES(/atom/movable/client_flat_light)
 	if(harderforce)
 		return ..(destination, direction, movetime)
 
-/// A character takes its flat light when it is made, and follows its turf's light as it moves (into a container and out again included).
+/// A character takes its flat light when it is made; it follows its turf's light as it moves (into a container and out again included)
+/// through /mob/living/Moved().
 CAPABILITIES_PART(/mob/living, client_flat_light)
 	setup(PROC_REF(client_flat_light_made))
-	on_notice(/datum/notice/moved, then(PROC_REF(client_flat_light_moved)))
 
 /mob/living/proc/client_flat_light_made()
-	client_flat_light_update(src)
-
-/mob/living/proc/client_flat_light_moved(datum/act/A)
 	client_flat_light_update(src)
 
 /// Lighting has just started: every character made before it (the map's, at boot) takes its flat light now.

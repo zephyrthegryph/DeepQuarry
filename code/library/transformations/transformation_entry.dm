@@ -2,7 +2,7 @@
 //
 // A rule is a type under /transformation with a transformation(...) entry in its CAPABILITIES block, and nobody makes the type but the compile (which
 // makes one instance per rule, the owner of its `then`, `data` and condition procs). The entry is a static kind like loot(): read without an instance,
-// compiled once at world setup (static_entries), looked up with xform_of().
+// compiled the first time a rule is asked for (xform_ensure()), looked up with xform_of().
 //
 //   CAPABILITIES(/transformation/chem/instant/carthatoline)
 //       transformation(takes = list(reagent(REAGENT_ID_ANTITOXIN, 1), reagent(REAGENT_ID_CARBON, 2), reagent(REAGENT_ID_PHORON, 0.1)),
@@ -87,6 +87,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xform)
 	kind = ENTRY_TRANSFORMATION
 	static_kind = TRUE
 	singleton = TRUE
+	static_root = /transformation // read as a whole (every rule): xform_build() compiles the declaring types under it
 
 /datum/entry_engine/transformation/merge(datum/entry/old, datum/entry/changes)
 	var/list/merged = old.args ? old.args.Copy() : list()
@@ -100,7 +101,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xform)
 			merged[name] = value
 	return entry_make(ENTRY_TRANSFORMATION, null, merged)
 
-/// type => its /datum/xform, for every rule. Built at world setup (xform_build()), never after.
+/// The transformation table, compiled the first time a rule is asked for (xform_ensure()): one key, XFORM_TABLE_ALL, TRUE once GLOB.xforms and its
+/// indexes are filled.
+/// Never invalidated: the rules are code.
+DECLARE_SHARED_CACHE(xform_table, GLOBAL_PROC_REF(xform_build), SC_NEVER)
+/// type => its /datum/xform, for every rule. Built the first time a rule is asked for (xform_build()), never after.
 GLOBAL_LIST_EMPTY(xforms)
 /// rule type => the one instance that owns its procs (then, data, PROC_REF conditions).
 GLOBAL_LIST_EMPTY(xform_owners)
@@ -128,7 +133,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	var/id
 	var/desc
 	var/medium
-	var/regime = REGIME_INSTANT
+	var/regime = REGIME_INSTANT as text
 	/// Rows of list(currency, key, amount, into).
 	var/list/takes
 	var/list/catalysts
@@ -139,46 +144,46 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	var/list/reagent_catalysts
 	var/list/reagent_blocked
 	/// The id of the generated route this rule is (code/domains/world_model/reagents/blocks/routes.dm), or null for a declared rule.
-	var/route_id
+	var/route_id as text|null
 	/// The gas terms of a gas rule as gas type => minimum moles (the shape the dispatcher reads the mixture's readings in), or null.
 	var/list/gas_takes
 	/// A gas rule's temperature window (null: open), read from its temperature_in() condition.
 	var/min_temp
 	var/max_temp
 	/// A gas rule that makes fires bigger (hotspot = TRUE).
-	var/expands_hotspot = FALSE
+	var/expands_hotspot = FALSE as num
 	/// A kitchen rule's ingredients: the item types in order (one entry per term, duplicates kept) and the grown items by kitchen tag.
 	var/list/cook_items
 	var/list/fruit_takes
-	var/cooks_in = 0
-	var/cook_time = 0
-	var/mix = 0
+	var/cooks_in = 0 as num
+	var/cook_time = 0 as num
+	var/mix = 0 as num
 	/// The coating the items must carry: null for none, -1 for any, or a type.
 	var/coating
 	/// A fusion rule: its two reactants (the first two reagent terms of `takes`), the energy it consumes and releases, the radiation and instability it adds per pair,
 	/// the field energy and temperature it needs, and what it makes (reagent id => amount per pair).
 	var/reactant_a
 	var/reactant_b
-	var/energy_in = 0
-	var/energy_out = 0
-	var/radiation = 0
-	var/instability = 0
-	var/min_level = 0
-	var/min_heat = 0
+	var/energy_in = 0 as num
+	var/energy_out = 0 as num
+	var/radiation = 0 as num
+	var/instability = 0 as num
+	var/min_level = 0 as num
+	var/min_heat = 0 as num
 	var/list/field_products
 	/// A stack recipe (chosen mode, code/library/transformations/stack_recipes.dm): its title, who it is for, what it costs and makes, and how it is built.
 	var/title
 	var/subject
-	var/cost = 1
-	var/max_made = 1
-	var/build_time = 0
-	var/one_per_turf = 0
-	var/on_floor = 0
+	var/cost = 1 as num
+	var/max_made = 1 as num
+	var/build_time = 0 as num
+	var/one_per_turf = 0 as num
+	var/on_floor = 0 as num
 	var/use_material
 	var/pass_color
 	var/matter_material
 	var/group
-	var/replaces = FALSE
+	var/replaces = FALSE as num
 	var/list/drops
 	/// A crafting recipe (code/library/transformations/crafting_recipes.dm): what the crafting window and steps read.
 	var/list/reqs
@@ -190,60 +195,59 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	var/list/machinery
 	var/category
 	var/subcategory
-	var/always_available = TRUE
+	var/always_available = TRUE as num
 	var/additional_req_text
-	var/material_template
-	var/material_total = 0
+	var/material_template //: path /datum/material_template
+	var/material_total = 0 as num
 	/// Gas taken from the air around the subject once per step, gas => moles, or null.
 	var/list/takes_ambient
 	var/holds
-	var/rate = RATE_INSTANT
-	var/yield = 1
-	var/floor = 2
-	var/data_proc
+	var/rate = RATE_INSTANT as num
+	var/yield = 1 as num
+	var/floor = 2 as num
+	var/data_proc as text|null
 	/// The constant data of the product (a paint's colour), or null: `with_data =`. Wins nothing over data_proc; a rule declares one of the two.
 	var/data_const
 	/// list(reagent id, key, default) from `data_from = data_from_reagent(...)`: the product's data is that key of the settled holder's reagent data, else the default.
 	var/list/data_from
-	var/energy = 0
-	var/heat_to = XFORM_HEAT_AIR
-	var/priority = PRIORITY_DEFAULT
+	var/energy = 0 as num
+	var/heat_to = XFORM_HEAT_AIR as text
+	var/priority = PRIORITY_DEFAULT as num
 	/// The declaration order of the type (its place in subtypesof(/transformation)), stamped at compile: what decides between rules of one priority.
-	var/order = 0
-	var/capacity = CAPACITY_TRUNCATE
+	var/order = 0 as num
+	var/capacity = CAPACITY_TRUNCATE as text
 	var/says
 	var/plays
-	var/wiki = 0
+	var/wiki = 0 as num
 	var/notice_type = /datum/notice/transformed
-	var/then_proc
+	var/then_proc as text|null
 	/// The subject var whose uses a step spends (`spends`), or null; spends_all spends them all.
 	var/spends
-	var/spends_all = FALSE
+	var/spends_all = FALSE as num
 	/// The compiled spawns() rows of the rule (xform_spawn_rows()), or null.
 	var/list/spawn_rows
 	/// The compiled sets_off() rows of the rule (xform_effect_rows()), or null.
 	var/list/effect_rows
-	var/important = FALSE
+	var/important = FALSE as num
 	// ---- derived at compile ----
 	/// The first take's key: the index key.
 	var/anchor
 	/// The reagent a reagent rule makes and how much per reaction unit.
 	var/result
-	var/result_amount = 0
+	var/result_amount = 0 as num
 	/// The reagent terms a reagent rule makes after its product, as rows of list(reagent id, units per reaction unit), or null.
 	var/list/byproducts
 	/// The number of terms taken: the specificity of the rule.
-	var/specificity = 0
+	var/specificity = 0 as num
 	/// The type a subject_is() condition pins, or null.
-	var/subject_type
+	var/subject_type //: path|null
 	/// Rows of list(lo, hi): the temperature bounds of the rule's conditions, registered as watch bands.
 	var/list/bands
 	/// TRUE when nothing but data decides the rule: no `then`, no `data`, no PROC_REF condition.
-	var/plain = TRUE
+	var/plain = TRUE as num
 
 /// The instance that owns the rule's procs.
-/datum/xform/proc/owner_of()
-	RETURN_TYPE(/transformation)
+/datum/xform/proc/owner_of() as /transformation
 	return GLOB.xform_owners[rule_type]
 
 /// How far one step of the rule goes in `holder`, in reaction units, given its stoichiometric `reaction_limit` (react still caps it at the limit).
@@ -258,44 +262,49 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	return vg_chem_reaction_progress(reaction_limit, rate, multiplier, yield, result_amount, result ? holder.get_reagent_amount(result) : 0, floor, reactants)
 
 /// The rule of this type, or null when it is not one (a base, or not a transformation).
-/proc/xform_of(rule_type)
-	RETURN_TYPE(/datum/xform)
-	static_entries_ensure("xform_of([rule_type])")
+/proc/xform_of(rule_type) as /datum/xform
+	xform_ensure()
 	return GLOB.xforms[rule_type]
 
 /// The rules that are candidates for subjects holding `key` (its anchor bucket), sorted, or null.
 /proc/xform_candidates(medium, regime, key)
-	static_entries_ensure("xform_candidates([key])")
+	xform_ensure()
 	var/list/by_regime = GLOB.xform_index[medium]
 	var/list/by_key = by_regime?[regime]
 	return by_key?[key]
 
 /// The whole anchor table of a medium and regime: key => rules. The settle reads one entry per reagent of the subject.
 /proc/xform_bucket_table(medium, regime)
-	static_entries_ensure("xform_bucket_table([medium])")
+	xform_ensure()
 	var/list/by_regime = GLOB.xform_index[medium]
 	return by_regime?[regime] || GLOB.xform_empty_table
 
 /// Every rule of a medium and regime, sorted. The list is shared: read it, never write it.
-/proc/xform_rules_in(medium, regime)
-	RETURN_TYPE(/list)
-	static_entries_ensure("xform_rules_in([medium])")
+/proc/xform_rules_in(medium, regime) as /list
+	xform_ensure()
 	var/list/by_regime = GLOB.xform_by_regime[medium]
 	return by_regime?[regime] || GLOB.xform_empty_table
 
 /// The rules that make `key`, in order (the reverse index).
 /proc/xform_makers_of(medium, regime, key)
-	static_entries_ensure("xform_makers_of([key])")
+	xform_ensure()
 	var/list/by_regime = GLOB.xform_by_product[medium]
 	var/list/by_key = by_regime?[regime]
 	return by_key?[key]
 
-/datum/entry_engine/transformation/static_built(list/by_type)
-	xform_build(by_type)
+/// Compiles the rules the first time one is asked for.
+/proc/xform_ensure()
+	return CACHED(xform_table, XFORM_TABLE_ALL)
 
-/// Compiles every rule: one /datum/xform per type that declares a transformation() with takes, its owner instance, the index and the product index.
-/// Reports a rule that cannot compile (an unknown medium, a capacity not built, takes with no key) and leaves it out.
-/proc/xform_build(list/by_type)
+/// Every rule, sorted by (priority, order), compiled on first use. The list is shared: read it, never write it.
+/proc/xform_all_rules() as /list
+	xform_ensure()
+	return GLOB.xform_rules
+
+/// Compiles every rule: one /datum/xform per type under /transformation that declares a transformation() with takes (its static table, compiled
+/// here), its owner instance, the index and the product index. Reports a rule that cannot compile (an unknown medium, a capacity not built, takes
+/// with no key) and leaves it out. Once, the first time a rule is asked for (xform_ensure()).
+/proc/xform_build(key)
 	var/started = REALTIMEOFDAY
 	GLOB.xforms = list()
 	GLOB.xform_owners = list()
@@ -308,13 +317,13 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	for(var/type in typesof(/transformation))
 		order_of[type] = ++place
 	var/list/declaring = list()
-	for(var/type in by_type)
-		var/datum/type_table/T = by_type[type]
-		if(T.owner_type == type)
+	var/list/blocks = declared_static_block_procs()
+	for(var/type in typesof(/transformation)) // static_root: a transformation() outside /transformation is a declaration error
+		if(blocks[type])
 			declaring += type
 	sortTim(declaring, GLOBAL_PROC_REF(cmp_type_text_asc))
 	for(var/type in declaring)
-		var/datum/type_table/T = by_type[type]
+		var/datum/type_table/T = static_table_of(type)
 		var/datum/centry/C = static_find(T, ENTRY_TRANSFORMATION)
 		var/datum/entry/E = C?.item
 		if(!E || (!length(E.args?["takes"]) && !E.args?["chosen"] && !E.args?["crafted"]))
@@ -330,6 +339,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 		xform_index_rule(X)
 	chem_routes_install() // the generated chemistry routes join the table when the reagents are known
 	log_world("Transformations compiled: [length(GLOB.xform_rules)] rule(s) in [(REALTIMEOFDAY - started) / 10] s")
+	return TRUE // the table is GLOB.xforms and its indexes; chem_routes_install() adds the routes' rules to them later
 
 /// Files one compiled rule in the indexes (by anchor, by regime, by product). `touched` collects the lists it added to, for a caller that sorts them afterwards.
 /proc/xform_index_rule(datum/xform/X, list/touched = null)
@@ -365,8 +375,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 		touched?.Add(list(by_product[X.result]))
 
 /// One rule's flyweight from its merged entry, or null (and a report) when it cannot compile.
-/proc/xform_compile(type, datum/entry/E, order, origin)
-	RETURN_TYPE(/datum/xform)
+/proc/xform_compile(type, datum/entry/E, order as num, origin) as /datum/xform
 	var/list/arguments = E.args
 	var/datum/xform/X = new
 	X.rule_type = type
@@ -490,7 +499,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	if(X.medium == MEDIUM_GAS && length(X.bands))
 		X.min_temp = X.bands[1][1]
 		X.max_temp = X.bands[1][2]
-	X.subject_type = text2path("[xform_cond_subject_type(X.holds)]") // a type path, or null
+	X.subject_type = text2type("[xform_cond_subject_type(X.holds)]") // a type path, or null
 	X.plain = !X.then_proc && !X.data_proc && isnull(X.data_const) && !X.data_from && !xform_cond_calls_proc(X.holds)
 	return X
 
@@ -506,5 +515,3 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 		if(XCUR_ORE)
 			return MEDIUM_ORE_STOCK
 	return null
-
-SCHEMA(/datum/xform, material_template, schema_path(/datum/material_template))

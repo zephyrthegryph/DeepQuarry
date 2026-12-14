@@ -8,17 +8,13 @@ import {
 import { activeAt, toggleLanguage, toggleMarker } from './shortcuts';
 
 const language = (): LanguageInfo => ({
-  verbs: ['says', 'asks', 'exclaims'],
-  whisperVerb: '',
   spoken: true,
   whole: false,
   innate: false,
-  noHiss: false,
 });
 
 const rules: LanguageRules = {
   mode: 'Default',
-  name: 'Tester',
   defaultLanguage: 'gal',
   gibberish: 'gib',
   noise: 'noise',
@@ -27,9 +23,6 @@ const rules: LanguageRules = {
   order: ['gal', 'sol', 'siik'],
   markers: { '|': 'i', '+': 'b', _: 'u' },
   radioKeys: [':s'],
-  autopunctuation: false,
-  customVerbs: { say: '', ask: '', exclaim: '', whisper: '' },
-  hiss: null,
 };
 
 const pieces = (value: string) =>

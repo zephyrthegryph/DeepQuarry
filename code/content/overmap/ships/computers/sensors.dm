@@ -2,7 +2,6 @@
 	name = "sensors console"
 	icon_keyboard = "teleport_key"
 	icon_screen = "teleport"
-	circuit = VARIANT(/obj/item/circuitboard/sensors)
 	extra_view = 4
 	var/tmp/obj/machinery/shipsensors/sensors
 
@@ -53,6 +52,7 @@ CAPABILITIES(/obj/machinery/computer/ship/sensors)
 		then(PROC_REF(ui_act_range)))
 	op("toggle_sensor", ui_act("toggle_sensor"), then(PROC_REF(ui_act_toggle_sensor)))
 	ref_one(nameof(sensors))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/sensors)))
 
 /obj/machinery/computer/ship/sensors/ui_prepare(mob/user, datum/tgui/ui)
 	if(!linked())
@@ -174,10 +174,10 @@ CAPABILITIES(/obj/machinery/computer/ship/sensors)
 	icon_state = "sensors"
 	anchored = TRUE
 	max_integrity = 200
-	var/critical_heat = 50 // sparks and takes damage when active & above this heat
-	var/heat_reduction = 1.5 // mitigates this much heat per tick
-	var/heat = 0
-	var/range = 1
+	var/critical_heat = 50 as num // sparks and takes damage when active & above this heat
+	var/heat_reduction = 1.5 as num // mitigates this much heat per tick
+	var/heat = 0 as num
+	var/range = 1 as num
 
 // sensor consoles lose it.
 /obj/machinery/shipsensors/lifecycle_dematerialize()
@@ -245,7 +245,7 @@ CAPABILITIES(/obj/machinery/shipsensors)
 	configure(atom_rules(emp_integrity_factor = 0.2))
 	configure(uses_power(idle = 5000))
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))
-	op("use_welder", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT), when(PROC_REF(damaged)), begins(MSG(shipsensors/repairing)), plays(SFX_ITEMS_WELDER, at_start = TRUE), wait(PROC_REF(weld_time)), then(PROC_REF(weld_repair_done)))
+	op("use_welder", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT), when_proc(PROC_REF(damaged)), begins(MSG(shipsensors/repairing)), plays(SFX_ITEMS_WELDER, at_start = TRUE), wait(PROC_REF(weld_time)), then(PROC_REF(weld_repair_done)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(sensors_emp_shutdown)))
 
 /obj/machinery/shipsensors/proc/work_step(datum/act/timer/A)

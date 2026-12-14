@@ -61,7 +61,7 @@
 	end_on_death = TRUE // the generator stops protecting you but keeps running
 
 	/// Cell charge used per point of injury the shield absorbs when the generator doesn't say.
-	var/damage_cost = 50
+	var/damage_cost = 50 as num
 	/// Injury multipliers at FULL charge: INJURY_CATEGORY_* -> multiplier
 	/// (SHIELD_RESIST_ALL for every injury). 0 = immune, 1 = full injury.
 	var/alist/resist_full
@@ -82,7 +82,7 @@
 	unobserve(L, /datum/notice/living_shield_injury, src)
 
 /// The generator worn on the back, belt or suit storage (only humans wear them), or null.
-/datum/body_effect/shield_projection/proc/find_generator(mob/living/L)
+/datum/body_effect/shield_projection/proc/find_generator(mob/living/L) as /obj/item/personal_shield_generator
 	if(!ishuman(L))
 		return null
 	var/mob/living/carbon/human/H = L

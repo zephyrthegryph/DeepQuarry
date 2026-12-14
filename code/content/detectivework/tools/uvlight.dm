@@ -13,10 +13,10 @@
 	var/list/stored_alpha
 	var/list/reset_objects
 
-	var/range = 3
-	var/step_alpha = 50
+	var/range = 3 as num
+	var/step_alpha = 50 as num
 
-/obj/item/uv_light/var/on = FALSE
+/obj/item/uv_light/var/on = FALSE as num
 
 CAPABILITIES(/obj/item/uv_light)
 	configure(item_rules(actions_types = list(/datum/action/item_action/toggle_uv_light)))

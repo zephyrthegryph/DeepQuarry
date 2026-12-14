@@ -4,17 +4,17 @@
 	name = "changeling"
 	desc = "Changeling modifier."
 
-	var/required_chems = 1	// Default is to require at least 1 chem unit. This does not consume it.
+	var/required_chems = 1 as num	// Default is to require at least 1 chem unit. This does not consume it.
 
-	var/chem_maintenance = 1	// How many chems are expended per cycle, if we are consuming chems.
+	var/chem_maintenance = 1 as num	// How many chems are expended per cycle, if we are consuming chems.
 
-	var/max_genetic_damage = 100
+	var/max_genetic_damage = 100 as num
 
-	var/max_stat = 0
+	var/max_stat = 0 as num
 
-	var/use_chems = FALSE	// Do we have an upkeep cost on chems?
+	var/use_chems = FALSE as num	// Do we have an upkeep cost on chems?
 
-	var/exterior_modifier = FALSE	// Should we be checking the origin mob for chems?
+	var/exterior_modifier = FALSE as num	// Should we be checking the origin mob for chems?
 
 /// The changeling paying for the effect: the mob itself, or whoever applied it (exterior_modifier).
 /datum/body_effect/changeling/proc/changeling_of(mob/living/L) as /mob/living

@@ -96,7 +96,6 @@ export const BodyMarkingsEditor = ({
   const { act } = useBackend();
   const rawStyles = staticData?.available_styles;
   const styles = useMemo(() => normalizeStyles(rawStyles ?? {}), [rawStyles]);
-  const [expanded, setExpanded] = useState<string | null>(null);
 
   const touches = (key: string) =>
     !zones || (styles[key]?.body_parts ?? []).some((z) => zones.includes(z));
@@ -124,8 +123,6 @@ export const BodyMarkingsEditor = ({
             meta={styles[key]}
             index={layers.findIndex(([k]) => k === key)}
             count={layers.length}
-            expanded={expanded === key}
-            onExpand={() => setExpanded(expanded === key ? null : key)}
           />
         ))}
       </Box>
@@ -151,8 +148,6 @@ const MarkingLayer = ({
   meta,
   index,
   count,
-  expanded,
-  onExpand,
 }: {
   markingKey: string;
   state: MarkingState;
@@ -161,8 +156,6 @@ const MarkingLayer = ({
   meta?: MarkingStyleMeta;
   index: number;
   count: number;
-  expanded: boolean;
-  onExpand: () => void;
 }) => {
   const { act } = useBackend();
   const zones = zonesOf(state);
@@ -215,24 +208,47 @@ const MarkingLayer = ({
           </Box>
           <Box
             style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '0.2em',
+              display: 'grid',
+              gridTemplateColumns:
+                'repeat(auto-fill, minmax(min(100%, 9em), 1fr))',
+              gap: '0.2em 0.5em',
               marginTop: '0.2em',
             }}
           >
             {zones.map(([zone, z]) => (
-              <Button
+              <Box
                 key={zone}
-                compact
-                selected={!!z.on}
-                tooltip={`${z.on ? 'Hide' : 'Show'} on ${ZONE_LABELS[zone] ?? zone}`}
-                onClick={() =>
-                  send(act, 'toggle_zone', { marking: markingKey, zone })
-                }
+                style={{ display: 'flex', alignItems: 'center', gap: '0.3em' }}
               >
-                {ZONE_LABELS[zone] ?? zone}
-              </Button>
+                <Button
+                  compact
+                  selected={!!z.on}
+                  tooltip={`${z.on ? 'Hide' : 'Show'} on ${ZONE_LABELS[zone] ?? zone}`}
+                  onClick={() =>
+                    send(act, 'toggle_zone', { marking: markingKey, zone })
+                  }
+                >
+                  {ZONE_LABELS[zone] ?? zone}
+                </Button>
+                <ColorField
+                  color={z.color}
+                  linked={slotOf(links?.[zone])}
+                  onLink={(slot) =>
+                    send(act, 'set_color_value', {
+                      marking: markingKey,
+                      zone,
+                      color: slot,
+                    })
+                  }
+                  onPick={(hex) =>
+                    send(act, 'set_color_value', {
+                      marking: markingKey,
+                      zone,
+                      color: hex,
+                    })
+                  }
+                />
+              </Box>
             ))}
           </Box>
         </Box>
@@ -277,12 +293,6 @@ const MarkingLayer = ({
             tooltip="Draw later (over the layers above)"
             onClick={() => send(act, 'move_down', { marking: markingKey })}
           />
-          <Button
-            icon="sliders"
-            selected={expanded}
-            tooltip="Colour per body part"
-            onClick={onExpand}
-          />
           <Button.Confirm
             icon="trash"
             color="bad"
@@ -291,44 +301,6 @@ const MarkingLayer = ({
           />
         </Box>
       </Box>
-      {expanded && (
-        <Box
-          mt={0.4}
-          style={{
-            display: 'grid',
-            gridTemplateColumns:
-              'repeat(auto-fill, minmax(min(100%, 9em), 1fr))',
-            gap: '0.3em',
-          }}
-        >
-          {zones.map(([zone, z]) => (
-            <Box
-              key={zone}
-              style={{ display: 'flex', alignItems: 'center', gap: '0.3em' }}
-            >
-              <ColorField
-                color={z.color}
-                linked={slotOf(links?.[zone])}
-                label={ZONE_LABELS[zone] ?? zone}
-                onLink={(slot) =>
-                  send(act, 'set_color_value', {
-                    marking: markingKey,
-                    zone,
-                    color: slot,
-                  })
-                }
-                onPick={(hex) =>
-                  send(act, 'set_color_value', {
-                    marking: markingKey,
-                    zone,
-                    color: hex,
-                  })
-                }
-              />
-            </Box>
-          ))}
-        </Box>
-      )}
     </Box>
   );
 };

@@ -95,8 +95,8 @@
 	resistance = 10
 	icon_scale_x = 2
 	icon_scale_y = 2
-	var/energy = 0
-	var/max_energy = 1000
+	var/energy = 0 as num
+	var/max_energy = 1000 as num
 	construct_spells = list(/datum/spell/aoe_turf/conjure/forcewall/lesser,
 							/datum/spell/targeted/fortify,
 							/datum/spell/targeted/construct_advanced/slam

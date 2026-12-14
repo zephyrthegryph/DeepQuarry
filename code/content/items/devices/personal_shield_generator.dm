@@ -21,15 +21,17 @@
 	w_class = ITEMSIZE_HUGE //It's a giant shield generator!!!
 	var/obj/item/gun/energy/gun/generator/active_weapon
 	var/obj/item/cell/device/bcell = null
-	var/upgraded = FALSE 									// If the PSG has been upgraded by some method or not. Only used for the mining belt ATM.
+	/// The type bcell starts as (owns_one(starts = nameof(bcell_type))).
+	var/bcell_type = null //: path /obj/item/cell/device|null
+	var/upgraded = FALSE as num 									// If the PSG has been upgraded by some method or not. Only used for the mining belt ATM.
 
-	var/generator_hit_cost = 100							// Power used when a special effect (such as a bullet being blocked) is performed! Could also be expanded to other things.
-	var/generator_active_cost = 10							// Power used when turned on.
-	var/damage_cost = 25									// 40 damage absorbed per 1000 charge.
+	var/generator_hit_cost = 100 as num							// Power used when a special effect (such as a bullet being blocked) is performed! Could also be expanded to other things.
+	var/generator_active_cost = 10 as num							// Power used when turned on.
+	var/damage_cost = 25 as num									// 40 damage absorbed per 1000 charge.
 	var/modifier_type = /datum/body_effect/shield_projection	// What type of modifier will it add? Used for variant modifiers!
 
-	var/has_weapon = 1										// Backpack units generally have weapons.
-	var/effect_color = "#99FFFF"							// Allows for changing shield colors. Default cyan.
+	var/has_weapon = 1 as num										// Backpack units generally have weapons.
+	var/effect_color = "#99FFFF" as text							// Allows for changing shield colors. Default cyan.
 
 CAPABILITIES(/obj/item/personal_shield_generator)
 	cell_grid(w = 1, h = 2, holds = nameof(bcell), access = needs(req(PROC_REF(cell_reachable))))
@@ -47,7 +49,7 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 	configure(item_thrown(force = 6))
 	configure(item_combat(force = 5))
 	owns_one(nameof(active_weapon), /obj/item/gun/energy/gun/generator)
-	owns_one(nameof(bcell), /obj/item/cell/device, starts = nameof(bcell))
+	owns_one(nameof(bcell), /obj/item/cell/device, starts = nameof(bcell_type))
 	every(2 SECONDS, then(PROC_REF(personal_shield_generator_step)), when = nameof(shield_active))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(shield_generator_emp)))
 	drag_onto(PROC_REF(drop_input))
@@ -78,10 +80,10 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 			rel_set(active_weapon, nameof(active_weapon.power_supply), bcell)
 
 /// If the shield gen is active; it drains power while it is.
-/obj/item/personal_shield_generator/var/shield_active = 0
+/obj/item/personal_shield_generator/var/shield_active = 0 as num
 
 /obj/item/personal_shield_generator/loaded //starts with a cell
-	bcell = /obj/item/cell/device/shield_generator/backpack
+	bcell_type = /obj/item/cell/device/shield_generator/backpack
 
 /// The look (the draw sweep: from its template).
 /obj/item/personal_shield_generator/draw(datum/look/look)
@@ -395,8 +397,8 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 
 	/// Relation view: the generator we are linked to!
 	var/obj/item/personal_shield_generator/linked_generator
-	var/wielded = 0
-	var/cooldown = 0
+	var/wielded = 0 as num
+	var/cooldown = 0 as num
 
 /obj/item/gun/energy/gun/generator/proc/link_generator_cell()
 	rel_set(src, nameof(power_supply), shield_generator()?.bcell)
@@ -446,7 +448,7 @@ CAPABILITIES(/obj/item/personal_shield_generator/belt)
 	modifier_type = /datum/body_effect/shield_projection/mining
 
 /obj/item/personal_shield_generator/belt/mining/loaded
-	bcell = /obj/item/cell/device/shield_generator
+	bcell_type = /obj/item/cell/device/shield_generator
 
 /obj/item/personal_shield_generator/belt/mining/upgraded
 	upgraded = TRUE
@@ -490,7 +492,7 @@ CAPABILITIES(/obj/item/personal_shield_generator/belt/mining)
 	modifier_type = /datum/body_effect/shield_projection/security/weak
 
 /obj/item/personal_shield_generator/belt/security/loaded
-	bcell = /obj/item/cell/device/shield_generator
+	bcell_type = /obj/item/cell/device/shield_generator
 
 /// The look (the draw sweep: from its template).
 /obj/item/personal_shield_generator/belt/security/draw(datum/look/look)
@@ -509,7 +511,7 @@ CAPABILITIES(/obj/item/personal_shield_generator/belt/mining)
 	modifier_type = /datum/body_effect/shield_projection/melee_focus
 
 /obj/item/personal_shield_generator/belt/melee/loaded
-	bcell = /obj/item/cell/device/shield_generator
+	bcell_type = /obj/item/cell/device/shield_generator
 
 //Misc belts.
 
@@ -521,7 +523,7 @@ CAPABILITIES(/obj/item/personal_shield_generator/belt/mining)
 	modifier_type = /datum/body_effect/shield_projection/biohazard
 
 /obj/item/personal_shield_generator/belt/medical/loaded
-	bcell = /obj/item/cell/device/shield_generator
+	bcell_type = /obj/item/cell/device/shield_generator
 
 /obj/item/personal_shield_generator/belt/parry 	//The 'provides one second of pure immunity to brute/burn/halloss' belt.
 	name = "PSG Variant-P" 		//Not meant to be used in any serious capacity.
@@ -532,7 +534,7 @@ CAPABILITIES(/obj/item/personal_shield_generator/belt/mining)
 	damage_cost = 0//No cost for blocking effects.
 	generator_active_cost = 100 //However, it disables the tick immediately after being turned on.
 	shield_active = 0
-	bcell = /obj/item/cell/device/shield_generator/parry
+	bcell_type = /obj/item/cell/device/shield_generator/parry
 
 //Badmin belt
 /obj/item/personal_shield_generator/belt/adminbus
@@ -542,7 +544,7 @@ CAPABILITIES(/obj/item/personal_shield_generator/belt/mining)
 	generator_active_cost = 0
 	shield_active = 0
 	damage_cost = 0
-	bcell = /obj/item/cell/device/shield_generator
+	bcell_type = /obj/item/cell/device/shield_generator
 
 // Backpacks. These are meant to be MUCH stronger in exchange for the fact that you are giving up a backpack slot.
 // HOWEVER, be careful with these. They come loaded with a gun in them, so they shouldn't be handed out willy-nilly.
@@ -553,13 +555,13 @@ CAPABILITIES(/obj/item/personal_shield_generator/belt/mining)
 	modifier_type = /datum/body_effect/shield_projection/security
 
 /obj/item/personal_shield_generator/security/loaded
-	bcell = /obj/item/cell/device/shield_generator/backpack
+	bcell_type = /obj/item/cell/device/shield_generator/backpack
 
 /obj/item/personal_shield_generator/security/strong
 	modifier_type = /datum/body_effect/shield_projection/security/strong
 
 /obj/item/personal_shield_generator/security/strong/loaded
-	bcell = /obj/item/cell/device/shield_generator/backpack
+	bcell_type = /obj/item/cell/device/shield_generator/backpack
 
 /// The look (the draw sweep: from its template).
 /obj/item/personal_shield_generator/security/draw(datum/look/look)

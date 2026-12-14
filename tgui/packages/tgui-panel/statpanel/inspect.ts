@@ -37,6 +37,8 @@ export type InspectData = {
   primary?: { id: string; name: string } | null;
   ops?: OpRow[];
   body_ops?: OpRow[];
+  staff?: { id: string; name: string }[];
+  staff_target?: number | string;
   hidden?: HiddenRow[] | null;
 };
 

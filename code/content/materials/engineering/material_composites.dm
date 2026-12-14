@@ -33,8 +33,8 @@ ACTION(material_facts_changed, FIXED, notice = /datum/notice/material_facts_chan
 /// is deliberately composition-based: no infrastructure class owns its own
 /// private list of "bad gases" anymore.
 /datum/gas_mixture
-	var/material_corrosion_revision = -1
-	var/material_corrosion_cache = 0
+	var/material_corrosion_revision = -1 as num
+	var/material_corrosion_cache = 0 as num
 
 /proc/material_gas_corrosion_load(datum/gas_mixture/mixture)
 	if(!mixture)
@@ -159,7 +159,7 @@ ACTION(material_facts_changed, FIXED, notice = /datum/notice/material_facts_chan
 	wear.last_process = now
 	return process_material_environment(internal, external, elapsed_seconds, base_pressure, radius_mm, wall_thickness_mm, allow_pressure)
 
-/obj/proc/process_material_exterior(datum/gas_mixture/environment, elapsed_seconds)
+/obj/proc/process_material_exterior(datum/gas_mixture/environment, elapsed_seconds) as num
 	if(!environment || elapsed_seconds <= 0)
 		return FALSE
 	var/datum/material/exterior = material_for_role(MATERIAL_ROLE_JACKET) || material_for_role(MATERIAL_ROLE_INSULATION) || material_for_role(MATERIAL_ROLE_STRUCTURE) || primary_construction_material()

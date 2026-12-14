@@ -13,7 +13,7 @@ CAPABILITY_TYPE(subversion_reset, CAP_SUBVERSION_RESET, /datum/capability/lib/su
 /datum/capability/lib/subversion_reset
 
 /datum/capability/lib/subversion_reset/entries()
-	return list(op("use", parts, label("Reset"), when(TYPE_PROC_REF(/atom, subversion_to_reset)), \
+	return list(op("use", parts, label("Reset"), when_proc(TYPE_PROC_REF(/atom, subversion_to_reset)), \
 		then(TYPE_PROC_REF(/atom, reset_subversion)), says(done || MSG(subversion/reset)), logs(LOG_GAME)))
 
 /// The holder is subverted now.

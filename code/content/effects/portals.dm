@@ -6,13 +6,13 @@ REGISTRY_MEMBERSHIP(/obj/effect/portal, REGISTRY_PORTALS)
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "portal"
 	density = TRUE
-	var/failchance = 5
+	var/failchance = 5 as num
 	/// Where it leads: a turf, a landmark, a beacon or a belly, not only an item.
 	var/atom/target
 	/// The hand teleporter that opened it (a portal opened any other way has none).
 	var/obj/item/hand_tele/creator = null
 	anchored = TRUE
-	var/event = FALSE
+	var/event = FALSE as num
 
 CAPABILITIES(/obj/effect/portal)
 	configure(movable_motion(lifecycle_lifetime = 30 SECONDS, unacidable = TRUE))
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/effect/portal)
 				return
 			if(istype(M, /mob/living))
 				var/mob/living/L = M
-				if(L.vore_prefs.can_be_drop_prey && L.vore_prefs.devourable)
+				if(pref_allowed(L, src, PREF_SPONT_PREY, PREF_ROLE_PREY) && pref_allowed(L, src, PREF_DEVOUR, PREF_ROLE_PREY))
 					do_teleport(M, target_ref())
 					return
 		if(prob(failchance)) //oh dear a problem, put em in deep space

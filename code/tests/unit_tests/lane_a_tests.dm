@@ -25,7 +25,7 @@ ACTION(lanea_boom, notice = /datum/notice/lanea_boomed)
 
 CAPABILITIES(/obj/lanea_fixture)
 	extend(/datum/act/lanea_boom, instead(then(PROC_REF(boom))))
-	every(5 SECONDS, then(PROC_REF(tick)), when = PROC_REF(gate))
+	every(5 SECONDS, then(PROC_REF(tick)), when_proc = PROC_REF(gate))
 	every(PROC_REF(next_gap), then(PROC_REF(gap_tick)))
 	on_change(nameof(armed), ANY, then(PROC_REF(armed_changed)))
 	on_notice(/datum/notice/lanea_boomed, then(PROC_REF(heard_boom)))
@@ -90,9 +90,17 @@ CAPABILITIES(/obj/lanea_fixture)
 /datum/unit_test/lane_a/runtimes_in_hooks_do_not_leak_depth/run_lane_a()
 	var/obj/lanea_fixture/F = allocate(/obj/lanea_fixture)
 	var/too_deep_before = GLOB.act_too_deep
+	// Since 49a006e582d act_resolve() isolates a throwing instead hook: it is unwound, reported (report_caught_exception(), captured here by
+	// lane_a/Run()) and skipped, and the action carries on for its caller. Each attempt must leave exactly one report naming that hook.
 	for(var/i in 1 to ACT_MAX_DEPTH + 3)
+		var/list/caught = GLOB.caught_capture
+		var/reports_before = length(caught)
 		var/datum/result/R = safe_call(GLOBAL_PROC_REF(lanea_try_boom), F)
-		TEST_ASSERT(!R.ok, "the hook's runtime reaches the caller (attempt [i])")
+		TEST_ASSERT(R.ok, "the action carried on past the hook's runtime for its caller (attempt [i]): [R.error]")
+		caught = GLOB.caught_capture
+		TEST_ASSERT_EQUAL(length(caught) - reports_before, 1, "the hook's runtime was reported once (attempt [i]): [json_encode(caught)]")
+		var/report = length(caught) ? caught[length(caught)] : ""
+		TEST_ASSERT(findtext(report, "instead hook of /datum/act/lanea_boom"), "the report names the instead hook (attempt [i]): [report]")
 	TEST_ASSERT_EQUAL(F.booms, ACT_MAX_DEPTH + 3, "every attempt reached the hook: none was refused as too deeply nested")
 	TEST_ASSERT_EQUAL(GLOB.act_too_deep, too_deep_before, "no action was refused for depth")
 	TEST_ASSERT_EQUAL(GLOB.act_depth, 0, "the depth is back to zero")
@@ -346,21 +354,26 @@ CAPABILITIES(/obj/lanea_owner/bare)
 
 // ---------------------------------------------------------------- E3, E4: services
 
-/datum/lanea_runechat_probe
+/// A chat message that only records the order its finish runs in (the queue delivers a message's finish_image_generation()).
+/datum/chatmessage/fixture_runechat_probe
 	var/list/order = list()
 
-/datum/lanea_runechat_probe/proc/finish(n)
+/// No image, target or owner: the probe stands in for a queued message only.
+/datum/chatmessage/fixture_runechat_probe/New()
+	return
+
+/datum/chatmessage/fixture_runechat_probe/finish_image_generation(n)
 	order += n
 
 /datum/unit_test/lane_a_runechat_oldest_first
 
 /datum/unit_test/lane_a_runechat_oldest_first/Run()
-	var/datum/lanea_runechat_probe/probe = new
-	SSrunechat.enqueue(probe, TYPE_PROC_REF(/datum/lanea_runechat_probe, finish), list(1))
-	var/list/second = SSrunechat.enqueue(probe, TYPE_PROC_REF(/datum/lanea_runechat_probe, finish), list(2))
-	SSrunechat.enqueue(probe, TYPE_PROC_REF(/datum/lanea_runechat_probe, finish), list(3))
+	var/datum/chatmessage/fixture_runechat_probe/probe = new
+	SSrunechat.enqueue(probe, list(1))
+	var/list/second = SSrunechat.enqueue(probe, list(2))
+	SSrunechat.enqueue(probe, list(3))
 	SSrunechat.dequeue(second)
-	SSrunechat.enqueue(second[1], second[2], second[3])
+	SSrunechat.enqueue(second[1], second[2])
 	var/result = SSrunechat.deliver_messages(0)
 	for(var/i in 1 to 20)
 		if(result != STEP_YIELD)

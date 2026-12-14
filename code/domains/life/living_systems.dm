@@ -49,7 +49,7 @@
 // --- Trait systems ------------------------------------------------------------------------------
 
 // Per-trait Life work is contributed: a trait state (code/modules/mob/living/carbon/human/species/station/traits/states/_trait_state.dm) declares its
-// step in its own life_steps() and joins the mob's Life table while attached (seq_extra_add()).
+// step in its own seq_steps() and joins the mob's Life table while attached (seq_extra_add()).
 
 // --- Upkeep ---------------------------------------------------------------------------------------
 
@@ -178,6 +178,15 @@
 		to_chat(src, span_notice("You have been automatically un-marked as AFK."))
 		STATE_SET(src, connection, away_from_keyboard, FALSE)
 
+/// Any input from the player (a click, speech, a step) ends AFK at once, however it was set: the verb, or the idle timer.
+/mob/living/input_activity()
+	if(!STATE_GET(src, connection, away_from_keyboard))
+		return
+	remove_status_indicator("afk")
+	to_chat(src, span_notice("You are no longer marked as AFK."))
+	STATE_SET(src, connection, away_from_keyboard, FALSE)
+	STATE_SET(src, connection, manual_afk, FALSE)
+
 /// Lazy: a client's idle time is checked on a timer, not every cycle.
 
 /mob/living/proc/life_afk_rewake()
@@ -238,7 +247,7 @@
 
 /// Lazy: sleeps until the next replay is due.
 
-/mob/living/proc/life_ambience_rewake()
+/mob/living/proc/life_ambience_rewake() as num
 	if(!src.client)
 		return 0
 	var/pref = 5
@@ -592,24 +601,24 @@ GLOBAL_TABLE(global_hud_overlays, GLOBAL_PROC_REF(build_global_hud_overlays))
 // the generated set_<name>() setters, and the stages that read them wake on them.
 
 /// Technomancer instability.
-/mob/living/var/instability = 0
+/mob/living/var/instability = 0 as num
 /// Gross boolean for keeping VR mobs in VR.
-/mob/living/var/virtual_reality_mob = FALSE
+/mob/living/var/virtual_reality_mob = FALSE as num
 /// If they're glowing!
-/mob/living/var/glow_toggle = FALSE
+/mob/living/var/glow_toggle = FALSE as num
 /// Ignore the manual toggle.
-/mob/living/var/glow_override = FALSE
-/mob/living/var/glow_range = 2
+/mob/living/var/glow_override = FALSE as num
+/mob/living/var/glow_range = 2 as num
 /mob/living/var/glow_intensity = null
 /// The color they're glowing!
-/mob/living/var/glow_color = "#FFFFFF"
+/mob/living/var/glow_color = "#FFFFFF" as text
 /// The mob this one was transformed from (vore/mob_tf.dm).
 /mob/living/var/mob/living/tf_mob_holder = null
 /// sdisabilities and ear_damage are /mob vars (every mob type writes them); Life reads them.
-/mob/var/sdisabilities = 0
-/mob/var/ear_damage = 0
+/mob/var/sdisabilities = 0 as num
+/mob/var/ear_damage = 0 as num
 /// Cult stuff.
-/mob/living/simple_mob/var/purge = 0
+/mob/living/simple_mob/var/purge = 0 as num
 
 // ---------------------------------------------------------------- identity
 

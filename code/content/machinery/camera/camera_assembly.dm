@@ -12,8 +12,8 @@ MATERIAL_MIX(/obj/item/camera_assembly, list(MAT_STEEL = 700,MAT_GLASS = 300))
 	var/static/list/possible_upgrades = list(/obj/item/assembly/prox_sensor, /obj/item/stack/material/osmium, /obj/item/stock_parts/scanning_module)
 	var/list/upgrades // Lazy: installed upgrade items.
 	var/camera_name
-	var/camera_network
-	var/state = 0
+	var/camera_network //: text
+	var/state = 0 as num
 	/*
 				0 = Nothing done to it
 				1 = Wrenched in place
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/item/camera_assembly)
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), label("Configure"), wait(0), when(req_stage(nameof(state), 3)), starts(PROC_REF(configure_started)),
 		asks(/datum/prompt/text, fields = list("title" = "Set Network", "question" = computed(PROC_REF(networks_question)), "default" = computed(PROC_REF(networks_default)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "networks"),
-		asks(/datum/prompt/text, fields = list("title" = "Set Camera Name", "question" = "How would you like to name the camera?", "default" = computed(PROC_REF(name_default)), "max_len" = MAX_NAME_LEN, "encode" = FALSE, "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "name", when = PROC_REF(networks_given)),
+		asks(/datum/prompt/text, fields = list("title" = "Set Camera Name", "question" = "How would you like to name the camera?", "default" = computed(PROC_REF(name_default)), "max_len" = MAX_NAME_LEN, "encode" = FALSE, "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "name", when_proc = PROC_REF(networks_given)),
 		then(PROC_REF(camera_configured)))
 
 
@@ -166,7 +166,7 @@ CAPABILITIES(/obj/item/camera_assembly)
 
 /datum/prompt/choice/camera_direction
 	var/obj/machinery/camera/camera
-	var/chances = 0
+	var/chances = 0 as num
 
 CAPABILITIES(/datum/prompt/choice/camera_direction)
 	ref_one(nameof(camera), /obj/machinery/camera)
@@ -183,7 +183,7 @@ CAPABILITIES(/datum/prompt/choice/camera_direction)
 
 /datum/prompt/yes_no/camera_direction_ok
 	var/obj/machinery/camera/camera
-	var/chances = 0
+	var/chances = 0 as num
 
 CAPABILITIES(/datum/prompt/yes_no/camera_direction_ok)
 	ref_one(nameof(camera), /obj/machinery/camera)
@@ -208,4 +208,3 @@ CAPABILITIES(/datum/prompt/yes_no/camera_direction_ok)
 	if(!anchored)
 		return OP_DECLINE
 	return TRUE
-SCHEMA(/obj/item/camera_assembly, camera_network, schema_text())

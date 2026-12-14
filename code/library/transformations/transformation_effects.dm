@@ -17,13 +17,13 @@
 /// A compiled sets_off() row.
 /datum/xform_effect
 	var/kind
-	var/clears = FALSE
+	var/clears = FALSE as num
 	var/tell
 	var/sfx
-	var/variant = 0
-	var/divisor = 1
+	var/variant = 0 as num
+	var/divisor = 1 as num
 	var/list/divisors
-	var/skip_in_tests = FALSE
+	var/skip_in_tests = FALSE as num
 	/// A fixed size for smoke or foam, in place of what the step made; null for the latter.
 	var/amount
 	/// XFORM_FX_AREA: the radius, the body effect path(s) and how long they last (null: until removed).
@@ -40,13 +40,13 @@
 	var/list/ranges
 	var/direction
 	var/pulses
-	var/empties = FALSE
+	var/empties = FALSE as num
 	var/list/gases
-	var/scale_by_made = FALSE
+	var/scale_by_made = FALSE as num
 	var/temperature
 	var/list/hotspot
-	var/line_of_sight = FALSE
-	var/floors_only = FALSE
+	var/line_of_sight = FALSE as num
+	var/floors_only = FALSE as num
 	var/consumes
 	var/mood
 	var/edit
@@ -60,7 +60,7 @@
 	/// list(per cycle, duration) of lingering poison; a line told to each mob reached; sparks at the subject.
 	var/mob_type
 	var/list/statuses
-	var/flash = FALSE
+	var/flash = FALSE as num
 	var/list/mends
 	var/mend_amount
 	var/list/poison
@@ -72,7 +72,7 @@
 	/// XFORM_FX_SCATTER: how far the mobs are thrown (a random turf within it).
 	var/distance
 	/// XFORM_FX_SLICK: the floors are frozen as well as wet.
-	var/freeze = FALSE
+	var/freeze = FALSE as num
 
 /// The rows of a rule's `effects` argument (one sets_off() or a list of them), or null (reported) when one is wrong.
 /proc/xform_effect_rows(type, origin, effects_argument)
@@ -264,7 +264,7 @@
 					subject.visible_message(span_danger("\The [subject] begins to vibrate violently!"), chat_type = MESSAGE_TYPE_WARNING)
 				if(row.sfx)
 					xform_play_sfx(subject, row.sfx, row.sfx_volume)
-				after(subject, row.delay, row.handler, with = list(subject))
+				after(subject, row.delay, GLOBAL_PROC_REF(xform_later_fire), with = list(subject, row.handler))
 			if(XFORM_FX_AREA)
 				for(var/mob/living/L in range(row.range, subject))
 					for(var/effect_path in row.body_effects)
@@ -293,7 +293,7 @@
 				xform_effect_slick(subject, row)
 
 /// The kinds that need no vessel (a fixed EMP, a lightning strike, a radiation pulse): the audit line, message and sound now, then the effect now or `delay` later.
-/proc/xform_effect_timed(atom/subject, datum/xform_effect/row, made = 0, datum/reagents/holder = null)
+/proc/xform_effect_timed(atom/subject, datum/xform_effect/row, made = 0 as num, datum/reagents/holder = null)
 	if(row.audit)
 		log_and_message_admins("[row.audit] has been activated in [get_area(subject)].  Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
 	if(row.tell)
@@ -306,7 +306,7 @@
 		xform_effect_fire(subject, row, made, holder)
 
 /// Does the effect of a timed row on `subject`: the EMP, the strike or the pulse.
-/proc/xform_effect_fire(atom/subject, datum/xform_effect/row, made = 0, datum/reagents/holder = null)
+/proc/xform_effect_fire(atom/subject, datum/xform_effect/row, made = 0 as num, datum/reagents/holder = null)
 	if(!subject || QDELETED(subject))
 		return
 	var/turf/location = get_turf(subject)
@@ -412,6 +412,13 @@
 			D.Neuter()
 		if(CONTAGION_FALTER)
 			D.Falter()
+
+/// An XFORM_FX_LATER effect's delay is over: its handler (a GLOBAL_PROC_REF carried as a sets_off() part argument, so read at
+/// run time and called through the guard) runs on the subject.
+/proc/xform_later_fire(atom/subject, handler)
+	if(QDELETED(subject))
+		return
+	call_global_named(handler, list(subject))
 
 /// Plays a sound at `volume_mult` times its usual volume (null: the usual volume).
 /proc/xform_play_sfx(atom/subject, sfx, volume_mult = null)

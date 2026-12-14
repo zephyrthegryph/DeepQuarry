@@ -16,9 +16,9 @@
 	/// The holder var that owns the mixture.
 	var/var_name
 	/// Litres, or the name of a holder var.
-	var/volume = CELL_VOLUME
+	var/volume = CELL_VOLUME //: num|text
 	/// Kelvin, or the name of a holder var.
-	var/temp = T20C
+	var/temp = T20C //: num|text
 	/// list(GAS_X = kPa), or null for an empty mixture. Shared: never written after construction.
 	var/list/gases
 	/// null: the gases are kPa. Else kPa (or a holder var name) the gases are fractions of.
@@ -28,7 +28,7 @@
  * A gas mixture in the holder's var `var_name` (nameof()), made at init: `volume` litres at `temp` kelvin of `gases`
  * (list(GAS_X = kPa)). volume and temp may be nameof() a holder var.
  */
-/proc/gas_store(var_name, volume = CELL_VOLUME, temp = T20C, list/gases = null, pressure = null)
+/proc/gas_store(var_name, volume = CELL_VOLUME as num, temp = T20C as num, list/gases = null, pressure = null)
 	var/datum/capability/gas_store/C = new
 	C.var_name = var_name
 	C.volume = volume
@@ -46,13 +46,13 @@
 	if(!(var_name in holder.vars))
 		stack_trace("gas_store([var_name]) on [holder.type], which has no such var")
 		return
-	if(isdatum(holder.vars[var_name]))
+	if(isdatum(holder.get_var_by_name(var_name)))
 		return
-	var/litres = istext(volume) ? holder.vars[volume] : volume
-	var/kelvin = (istext(temp) ? holder.vars[temp] : temp) || T20C
+	var/litres = istext(volume) ? holder.get_var_by_name(volume) : volume
+	var/kelvin = (istext(temp) ? holder.get_var_by_name(temp) : temp) || T20C
 	var/datum/gas_mixture/mix = new /datum/gas_mixture(litres)
 	heat_set(mix, kelvin)
-	var/scale = isnull(pressure) ? 1 : (istext(pressure) ? holder.vars[pressure] : pressure)
+	var/scale = isnull(pressure) ? 1 : (istext(pressure) ? holder.get_var_by_name(pressure) : pressure)
 	for(var/gas_id in gases)
 		mix.adjust_gas(gas_id, gases[gas_id] * scale * litres / (R_IDEAL_GAS_EQUATION * kelvin))
 	rel_set(holder, var_name, mix)

@@ -13,7 +13,7 @@
 //   slots       most mobs buckled at once
 //   delay       how long buckling someone else takes (themselves, none)
 //   restrained  the mob must be restrained (handcuffed) to be buckled
-//   smallest    the smallest mob_size the seat takes (a number, or the name of a var of the holder: a wheelchair's min_mob_buckle_size)
+//   smallest    the smallest effective mob_size (body class at scale) the seat takes (a number, or the name of a var of the holder: a wheelchair's min_mob_buckle_size)
 //   largest     the largest mob_size it takes (the same)
 //
 // A seat that is full still takes a predator who sits down on it when the one on it can be eaten by them (can_stumble_vore): the occupant is freed and the
@@ -55,23 +55,23 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 		click_order(BIND_ITEM, "buckle.buckle_drag", "buckle.buckle_self"),
 		slot(SLOT_BUCKLE, accepts = list(/mob/living), capacity = slots),
 		examine_line(CAP_PROC(seated_line), when = req(CAP_PROC(has_occupants))),
-		op("buckle_self", item(/mob/living), gesture(GESTURE_DRAG), by(0), when(CAP_PROC(is_self_drag)), label("Buckle"), \
+		op("buckle_self", item(/mob/living), gesture(GESTURE_DRAG), by(0), when_proc(CAP_PROC(is_self_drag)), label("Buckle"), \
 			needs(who), then(CAP_PROC(buckle_victim)), says(MSG(buckle/self)), plays(SFX_EFFECTS_SEATBELT), logs(LOG_GAME)),
-		op("buckle_drag", item(/mob/living), gesture(GESTURE_DRAG), when(CAP_PROC(is_other_drag)), label("Buckle"), \
+		op("buckle_drag", item(/mob/living), gesture(GESTURE_DRAG), when_proc(CAP_PROC(is_other_drag)), label("Buckle"), \
 			needs(who), wait(delay), then(CAP_PROC(buckle_victim)), says(MSG(buckle/other)), plays(SFX_EFFECTS_SEATBELT), logs(LOG_GAME)),
-		op("buckle_grab", item(/obj/item/grab), when(CAP_PROC(holds_someone)), label("Buckle"), \
+		op("buckle_grab", item(/obj/item/grab), when_proc(CAP_PROC(holds_someone)), label("Buckle"), \
 			needs(who), wait(delay), then(CAP_PROC(buckle_victim)), says(MSG(buckle/grabbed)), plays(SFX_EFFECTS_SEATBELT), logs(LOG_GAME)),
 		op("unbuckle", hand(), when(req(CAP_PROC(has_occupants))), label("Unbuckle"), \
-			asks(/datum/prompt/choice, fields = list("question" = "Who do you wish to unbuckle?", "choices" = computed(CAP_PROC(occupant_names))), when = CAP_PROC(has_several)), \
+			asks(/datum/prompt/choice, fields = list("question" = "Who do you wish to unbuckle?", "choices" = computed(CAP_PROC(occupant_names))), when_proc = CAP_PROC(has_several)), \
 			needs(req(CAP_PROC(has_occupants)), req(CAP_PROC(occupant_ready))), then(CAP_PROC(unbuckle_chosen)), plays(SFX_EFFECTS_SEATBELT), logs(LOG_GAME)))
 
 // ---- who is being buckled ----
 
 /// The mob an op buckles: the dragged mob, or the one a held grab holds. Null when it is neither.
 /datum/capability/lib/buckle/proc/victim_of(datum/act/op/A)
+	if(isliving(A.dragged))
+		return A.dragged
 	var/obj/item/held = A.held
-	if(isliving(held))
-		return held
 	var/obj/item/grab/G = held
 	if(istype(G))
 		return G.grab_target()
@@ -79,11 +79,11 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 
 /// The mob dragged is the actor.
 /datum/capability/lib/buckle/proc/is_self_drag(datum/act/op/A)
-	return isliving(A.held) && A.held == A.actor && A.held != A.holder
+	return isliving(A.dragged) && A.dragged == A.actor && A.dragged != A.holder
 
 /// The mob dragged is someone else (never the structure itself).
 /datum/capability/lib/buckle/proc/is_other_drag(datum/act/op/A)
-	return isliving(A.held) && A.held != A.actor && A.held != A.holder
+	return isliving(A.dragged) && A.dragged != A.actor && A.dragged != A.holder
 
 /// A grab is in hand: the click is a buckle whether or not anyone is in it (the refusal says so).
 /datum/capability/lib/buckle/proc/holds_someone(datum/act/op/A)
@@ -109,10 +109,10 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 		if(grip.grab_assailant() != actor)
 			return /datum/msg/buckle/held_by_others
 	var/small = setting(holder, smallest)
-	if(!isnull(small) && victim.mob_size < small)
+	if(!isnull(small) && MOB_EFFECTIVE_CLASS(victim) < small)
 		return /datum/msg/buckle/too_small
 	var/large = setting(holder, largest)
-	if(!isnull(large) && victim.mob_size > large)
+	if(!isnull(large) && MOB_EFFECTIVE_CLASS(victim) > large)
 		return /datum/msg/buckle/too_large
 	if(length(holder.buckled_mob_list()) >= slots && !length(swallowed_by(holder, victim)))
 		return /datum/msg/buckle/full
@@ -123,7 +123,7 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 /// A setting: the value written in the declaration, or what the holder's var of that name says now.
 /datum/capability/lib/buckle/proc/setting(atom/holder, value)
 	if(istext(value))
-		value = holder.vars[value]
+		value = holder.get_var_by_name(value)
 	return value
 
 /// The occupants a predator sitting down on a full seat would eat (none when the seat has room or the sitter is no predator).
@@ -142,7 +142,7 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 // ---- buckle ----
 
 /// Buckles the victim: the world action first (a hook may veto it), then the relation, then the notice. A victim not on the structure's tile is put there.
-/datum/capability/lib/buckle/proc/buckle_victim(datum/act/op/A)
+/datum/capability/lib/buckle/proc/buckle_victim(datum/act/op/A) as num
 	var/atom/movable/holder = A.holder
 	var/mob/living/victim = victim_of(A)
 	if(!istype(victim) || QDELETED(holder))

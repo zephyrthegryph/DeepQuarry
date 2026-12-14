@@ -12,11 +12,11 @@
 	var/obj/machinery/atmospherics/portables_connector/connected_port
 	var/obj/item/tank/holding
 
-	var/volume = 0
-	var/destroyed = 0
+	var/volume = 0 as num
+	var/destroyed = 0 as num
 
-	var/start_pressure = ONE_ATMOSPHERE
-	var/maximum_pressure = 90 * ONE_ATMOSPHERE
+	var/start_pressure = ONE_ATMOSPHERE as num
+	var/maximum_pressure = 90 * ONE_ATMOSPHERE as num
 
 
 MSG_DEF_SELF(portable/no_port, "Nothing happens.")
@@ -33,7 +33,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics)
 	owns_one(nameof(holding), /obj/item/tank)
 	ref_one(nameof(connected_port), /obj/machinery/atmospherics/portables_connector)
 	tank_bay(nameof(holding), when = req(PROC_REF(not_destroyed)))
-	op("port", tool(TOOL_WRENCH), label("Connect to the port"), wait(0), when(PROC_REF(port_wrench_offered)),
+	op("port", tool(TOOL_WRENCH), label("Connect to the port"), wait(0), when_proc(PROC_REF(port_wrench_offered)),
 		needs(req(PROC_REF(not_destroyed), because = MSG(portable/wrecked)), req(PROC_REF(port_reachable), because = MSG(portable/no_port)), req(PROC_REF(port_free), because = MSG(portable/port_taken))),
 		says(PROC_REF(port_message)), then(PROC_REF(port_wrenched)))
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(blob_bursts))))
@@ -171,12 +171,12 @@ CAPABILITIES(/obj/machinery/portable_atmospherics)
 /obj/machinery/portable_atmospherics/powered
 	material_template = /datum/material_template/pump
 	material_total = 5 * SHEET_MATERIAL_AMOUNT
-	var/power_rating
-	var/power_losses
-	var/last_power_draw = 0
+	var/power_rating as num|null
+	var/power_losses as num|null
+	var/last_power_draw = 0 as num
 	var/obj/item/cell/cell
-	var/use_cell = TRUE
-	var/removeable_cell = TRUE
+	var/use_cell = TRUE as num
+	var/removeable_cell = TRUE as num
 
 MSG_DEF(portable/cell_in, "You open the panel on %T% and insert %I%.", "%U% opens the panel on %T% and inserts %I%.")
 MSG_DEF(portable/cell_out, "You open the panel on %T% and remove the power cell.", "%U% opens the panel on %T% and removes the power cell.")

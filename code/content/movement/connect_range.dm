@@ -2,15 +2,18 @@
  * Tells a listener what happens on every turf in range of a tracked atom (like a loc hook, but for every turf in range).
  * A plain datum owned by whoever creates it (hold it in a declared var); it deletes itself when the tracked atom is deleted.
  *
- * It is one entry in the range watcher's grid (code/datums/range_watch.dm), not a hook per turf: the listener's procs named in `connections`
- * are called as x(turf, thing, other) for RANGE_ENTERED, RANGE_EXITED and RANGE_INITIALIZED on any turf within `range` (a square) of the tracked
+ * It is one entry in the range watcher's grid (code/datums/range_watch.dm), not a hook per turf: the listener's procs `on_entered`, `on_exited`
+ * and `on_initialized` are called as x(turf, thing, other) for RANGE_ENTERED, RANGE_EXITED and RANGE_INITIALIZED on any turf within `range` (a square) of the tracked
  * atom's turf. The atom's own movement, and the movement of every container it is nested in, moves the watcher.
  */
 /datum/connect_range
 	/// Who the connection is made for (their procs are called).
 	var/datum/listener
-	/// An assoc list of RANGE_* kind -> proc ref (on listener) called for it on each turf in range.
-	var/list/connections
+	/// The listener's procs called for RANGE_ENTERED, RANGE_EXITED and RANGE_INITIALIZED on each turf in range (null: none). Proc-ref slot
+	/// fields: New()'s slots fill them.
+	var/on_entered
+	var/on_exited
+	var/on_initialized
 	/**
 	 * The atom being tracked. The datum deletes itself if the tracked is deleted.
 	 * The watcher is also moved whenever it moves (if it's a movable).
@@ -34,13 +37,18 @@ CAPABILITIES(/datum/connect_range)
 	ref_one(nameof(listener))
 	ref_one(nameof(tracked))
 
-/datum/connect_range/New(datum/listener, atom/tracked, list/connections, range, works_in_containers = TRUE)
+/datum/connect_range/New(datum/listener, atom/tracked, on_entered, on_exited, on_initialized, range, works_in_containers = TRUE)
+	PROC_SLOT(on_entered)
+	PROC_SLOT(on_exited)
+	PROC_SLOT(on_initialized)
 	..()
 	if(!isatom(tracked) || isarea(tracked) || range < 0)
 		log_runtime("CONNECT_RANGE: [listener?.type] passed an invalid target [tracked] ([tracked?.type]) or range [range]")
 		return
 	rel_set(src, nameof(listener), listener)
-	src.connections = connections
+	src.on_entered = on_entered
+	src.on_exited = on_exited
+	src.on_initialized = on_initialized
 	src.range = range
 	src.works_in_containers = works_in_containers
 	set_tracked(tracked)
@@ -54,11 +62,7 @@ CAPABILITIES(/datum/connect_range)
 	range_unwatch()
 
 /// Was re-adding the component: update the target, range and container setting in place.
-/datum/connect_range/proc/update(atom/tracked, list/new_connections, new_range, new_works_in_containers = TRUE)
-	// Not equivalent. Checks if they are not the same list via shallow comparison.
-	if(!compare_list(connections, new_connections))
-		stack_trace("connect_range for [listener?.type] tried to update with different connections")
-		return
+/datum/connect_range/proc/update(atom/tracked, new_range, new_works_in_containers = TRUE)
 	if(src.tracked() != tracked)
 		set_tracked(tracked)
 	if(range == new_range && works_in_containers == new_works_in_containers)
@@ -164,10 +168,18 @@ CAPABILITIES(/datum/connect_range)
 /datum/connect_range/proc/notify(turf/location, kind, atom/movable/thing, other)
 	if(location.z != cz || abs(location.x - cx) > range || abs(location.y - cy) > range)
 		return
-	var/handler = connections?[kind]
-	if(!handler || QDELETED(listener))
+	if(QDELETED(listener))
 		return
-	call(listener, handler)(location, thing, other)
+	switch(kind)
+		if(RANGE_ENTERED)
+			if(on_entered)
+				PLANNED_CALL(listener, on_entered)(location, thing, other)
+		if(RANGE_EXITED)
+			if(on_exited)
+				PLANNED_CALL(listener, on_exited)(location, thing, other)
+		if(RANGE_INITIALIZED)
+			if(on_initialized)
+				PLANNED_CALL(listener, on_initialized)(location, thing, other)
 
 /datum/connect_range/proc/on_moved(datum/act/notice/A)
 	SHOULD_NOT_SLEEP(TRUE)

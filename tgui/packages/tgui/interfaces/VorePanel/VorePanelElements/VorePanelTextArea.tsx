@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
 import {
   Box,
@@ -18,6 +17,7 @@ import {
 } from 'tgui-core/components';
 import { SYNTAX_COLOR, SYNTAX_REGEX } from '../constants';
 import { calcLineHeight } from '../functions';
+import { useVoreAct } from './voreAct';
 
 const DescriptionSyntaxHighlighting = (props: { desc: string }) => {
   const { desc } = props;
@@ -178,7 +178,7 @@ export const VorePanelEditTextArea = (
     minLength: number;
   }>,
 ) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     entry,

@@ -99,47 +99,46 @@ export const FormattingTextArea = ({
     setCaret([edit.start, edit.end]);
   };
   return (
-    <div
-      {...expand.handlers}
-      style={{ position: 'relative', height: expand.height }}
-    >
-      <div
-        ref={backdrop}
-        aria-hidden
-        className="formatting-backdrop"
-        style={{
-          ...BOX_STYLE,
-          position: 'absolute',
-          inset: 0,
-          overflow: 'hidden',
-          background: 'rgba(0,0,0,0.25)',
-          color: 'inherit',
-        }}
-      >
-        <FormattedBackdrop text={value} markers={markers} />
-        {/* a trailing line break would collapse without this */}
-        {'\u200b'}
+    <div {...expand.handlers}>
+      <div style={{ position: 'relative', height: expand.height }}>
+        <div
+          ref={backdrop}
+          aria-hidden
+          className="formatting-backdrop"
+          style={{
+            ...BOX_STYLE,
+            position: 'absolute',
+            inset: 0,
+            overflow: 'hidden',
+            background: 'rgba(0,0,0,0.25)',
+            color: 'inherit',
+          }}
+        >
+          <FormattedBackdrop text={value} markers={markers} />
+          {/* a trailing line break would collapse without this */}
+          {'\u200b'}
+        </div>
+        <textarea
+          ref={area}
+          className="formatting-input"
+          value={value}
+          maxLength={maxLength}
+          spellCheck={false}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={onBlur}
+          onKeyDown={onKeyDown}
+          onScroll={syncScroll}
+          style={{
+            ...BOX_STYLE,
+            position: 'relative',
+            resize: 'none',
+            overflow: 'auto',
+            background: 'transparent',
+            color: 'transparent',
+            caretColor: '#fff',
+          }}
+        />
       </div>
-      <textarea
-        ref={area}
-        className="formatting-input"
-        value={value}
-        maxLength={maxLength}
-        spellCheck={false}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={onBlur}
-        onKeyDown={onKeyDown}
-        onScroll={syncScroll}
-        style={{
-          ...BOX_STYLE,
-          position: 'relative',
-          resize: 'none',
-          overflow: 'auto',
-          background: 'transparent',
-          color: 'transparent',
-          caretColor: '#fff',
-        }}
-      />
     </div>
   );
 };

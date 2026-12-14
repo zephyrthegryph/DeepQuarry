@@ -3,23 +3,29 @@ use super::procedure_plan::{PreparedMetadata, ProcedureMetadata};
 use super::*;
 use crate::symbolic::FrozenUnit;
 use std::sync::Arc;
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Frontier {
-    variables: usize,
-}
-impl Frontier {
-    fn current(dmb: &Dmb) -> Self {
-        Self {
-            variables: dmb.variables.len(),
-        }
-    }
+/// The index of each of a frame's variable records (locals, then arguments): the link's index of
+/// `local_variable_key(owner, slot)` (lane 11, N1), or, for a record the link did not number (or without link tables), the
+/// next append position, which is where `put_variable` will write it.
+fn variable_ids(dmb: &Dmb, tables: Option<&dm_link::LinkTables>, owner: Key, count: usize) -> Vec<u32> {
+    let mut next = dmb.variables.len() as u32;
+    (0..count)
+        .map(|slot| {
+            tables
+                .and_then(|tables| tables.index(crate::symbolic::local_variable_key(owner, slot as u32)))
+                .unwrap_or_else(|| {
+                    next += 1;
+                    next - 1
+                })
+        })
+        .collect()
 }
 struct StringAssignment {
     bytes: Arc<[u8]>,
     index: u32,
 }
 pub(super) struct FrameContribution {
-    start: Frontier,
+    /// The index of each variable record the frame wrote (`variable_ids`); a hit needs the same indexes now.
+    variable_ids: Vec<u32>,
     declared: bool,
     identity: crate::lowering::UnitIdentity,
     frame: Arc<crate::symbolic::FrozenFrame>,
@@ -37,6 +43,7 @@ impl FrameContribution {
         let owner = "procedure_metadata.frame";
         census.frozen_frame(owner, &self.frame);
         census.vec_payload(owner, &self.variables);
+        census.vec_payload(owner, &self.variable_ids);
         census.vec_payload(owner, &self.strings);
         for request in &self.strings {
             census.slice(owner, &request.bytes, true);
@@ -110,10 +117,10 @@ impl FrameContribution {
                 .collect(),
         }
     }
-    fn output_matches(&self, dmb: &Dmb, index: &StringIndex) -> bool {
+    fn output_matches(&self, dmb: &Dmb, index: &StringIndex, ids: &[u32]) -> bool {
         // Procedure/list IDs are rebound during emission. Only local/argument
-        // rows embed append-position VarIDs; string bindings are checked below.
-        if !self.variables.is_empty() && self.start.variables != dmb.variables.len() {
+        // rows embed VarIDs (the link's indexes); string bindings are checked below.
+        if self.variable_ids != ids {
             return false;
         }
         let mut next = dmb.strings.len();
@@ -152,6 +159,7 @@ impl FrameContribution {
         unit: &FrozenUnit,
         metadata: &ProcedureMetadata,
         index: &StringIndex,
+        ids: &[u32],
     ) -> bool {
         let frame = &unit.lowered.frame;
         if metadata.declared != Some(self.declared)
@@ -177,7 +185,36 @@ impl FrameContribution {
         {
             return false;
         }
-        self.output_matches(dmb, index)
+        self.output_matches(dmb, index, ids)
+    }
+}
+/// The strings `emit` asks for, in its order: local names, argument names, the path, the display name, the description and
+/// the category text. They are the procedure's link rows (`UnitLinkSource`), so the link numbers them
+/// (`tools/dmb/doc/incremental_core.md` section 11, E1). `path` is `None` when the declaration provenance is missing (the
+/// frame fails then and asks for no path).
+pub(crate) fn string_demands(
+    frame: &crate::symbolic::FrozenFrame,
+    layout: Option<&dm_codegen_byond::procedure_abi::ProcLayout>,
+    path: Option<&str>,
+    default_display: &str,
+    out: &mut Vec<Arc<[u8]>>,
+) {
+    for name in frame.local_names.iter().chain(&frame.argument_names) {
+        out.push(Arc::from(name.as_bytes()));
+    }
+    let Some(path) = path else {
+        return;
+    };
+    out.push(Arc::from(path.as_bytes()));
+    let Some(layout) = layout else {
+        return;
+    };
+    out.push(Arc::from(layout.display_name.as_deref().unwrap_or(default_display.as_bytes())));
+    if let Some(value) = &layout.description {
+        out.push(Arc::from(value.as_slice()));
+    }
+    if let Category::Text(value) = &layout.category {
+        out.push(Arc::from(value.as_slice()));
     }
 }
 fn record_string(
@@ -203,14 +240,36 @@ pub(super) fn emit(
     metadata: impl Into<PreparedMetadata>,
     retain_frames: bool,
 ) -> Result<(), CompositionError> {
+    emit_numbered(dmb, string_index, unit, linked_words, metadata, retain_frames, None)
+}
+/// `tables`: the link tables that number the frame's variable records (lane 11, N1); `None` appends them (the
+/// retained-output patchers and fixtures).
+pub(super) fn emit_numbered(
+    dmb: &mut Dmb,
+    string_index: &mut StringIndex,
+    unit: &FrozenUnit,
+    linked_words: Arc<Vec<u32>>,
+    metadata: impl Into<PreparedMetadata>,
+    retain_frames: bool,
+    tables: Option<&dm_link::LinkTables>,
+) -> Result<(), CompositionError> {
     let abi = unit
         .lowered
         .abi
         .as_ref()
         .ok_or_else(|| unsupported("procedure ABI was not authoritative"))?;
+    let owner = crate::symbolic::unit_key(unit.lowered.identity);
+    // The link's index of each of the frame's three list rows (lane 11, N2); `None` appends.
+    let list_index = |slot: u32| tables.and_then(|tables| tables.index(crate::symbolic::procedure_list_key(owner, slot)));
     // Current code binding precedes frame admission and deferred metadata errors.
-    let code_id = append_list(dmb, linked_words)?;
-    let start = Frontier::current(dmb);
+    let code_id = put_list(dmb, list_index(crate::symbolic::CODE_LIST), linked_words)?;
+    let frame = &unit.lowered.frame;
+    let ids = variable_ids(
+        dmb,
+        tables,
+        owner,
+        frame.local_names.len() + frame.argument_names.len(),
+    );
     let (hit, metadata) = match metadata.into() {
         PreparedMetadata::Retained(hit) => (Some(Arc::clone(&hit)), None),
         PreparedMetadata::Fresh(metadata) => (None, Some(metadata)),
@@ -228,17 +287,19 @@ pub(super) fn emit(
     });
     if let Some(hit) = hit.as_ref().filter(|hit| {
         metadata.as_ref().map_or_else(
-            || hit.output_matches(dmb, string_index),
-            |metadata| hit.admits(dmb, unit, metadata, string_index),
+            || hit.output_matches(dmb, string_index, &ids),
+            |metadata| hit.admits(dmb, unit, metadata, string_index, &ids),
         )
     }) {
         for request in &hit.strings {
             let id = string_index.intern(dmb, &request.bytes)?;
             debug_assert_eq!(id, request.index);
         }
-        dmb.variables.extend(hit.variables.iter().cloned());
-        let locals = append_list(dmb, Arc::clone(&hit.locals))?;
-        let arguments = append_list(dmb, Arc::clone(&hit.arguments))?;
+        for (&id, row) in ids.iter().zip(&hit.variables) {
+            put_variable(dmb, Some(id), row.clone())?;
+        }
+        let locals = put_list(dmb, list_index(crate::symbolic::LOCALS_LIST), Arc::clone(&hit.locals))?;
+        let arguments = put_list(dmb, list_index(crate::symbolic::ARGUMENTS_LIST), Arc::clone(&hit.arguments))?;
         let mut procedure = hit.procedure.clone();
         procedure.code_locals_args = [code_id, locals, arguments];
         dmb.procs.push(procedure);
@@ -256,50 +317,42 @@ pub(super) fn emit(
 
     let proc = &unit.lowered.frame;
 
-    let mut first_local = 0;
+    let mut rows = Vec::with_capacity(ids.len());
     for (local, name) in proc.local_names.iter().enumerate() {
         let name_id = record_string(&mut strings, string_index, dmb, name.as_bytes())?;
-        let variable_id = u32::try_from(dmb.variables.len())
-            .map_err(|_| unsupported("variable record overflow"))?;
-        dmb.variables.push(Variable {
+        let row = Variable {
             kind: 0,
             value: 0,
             name: name_id,
-        });
-        if local == 0 {
-            first_local = variable_id;
-        }
+        };
+        put_variable(dmb, Some(ids[local]), row.clone())?;
+        rows.push(row);
     }
-    let locals = unit
-        .metadata_recipe
-        .local_list(first_local, proc.local_names.len());
-    let locals_id = append_list(dmb, Arc::clone(&locals))?;
-    let mut first_argument = 0;
+    let local_count = proc.local_names.len();
+    let locals = unit.metadata_recipe.local_list(&ids[..local_count]);
+    let locals_id = put_list(dmb, list_index(crate::symbolic::LOCALS_LIST), Arc::clone(&locals))?;
     let mut resolved_sources = Vec::with_capacity(proc.argument_names.len());
     let mut value_sources = metadata.value_sources.into_iter();
     for (argument, name) in proc.argument_names.iter().enumerate() {
         let name_id = record_string(&mut strings, string_index, dmb, name.as_bytes())?;
-        let variable_id = u32::try_from(dmb.variables.len())
-            .map_err(|_| unsupported("argument record overflow"))?;
-        dmb.variables.push(Variable {
+        let row = Variable {
             kind: 0,
             value: 0,
             name: name_id,
-        });
+        };
+        put_variable(dmb, Some(ids[local_count + argument]), row.clone())?;
+        rows.push(row);
         let value_source = value_sources
             .next()
             .expect("prepared argument count checked")?;
-        if argument == 0 {
-            first_argument = variable_id;
-        }
         resolved_sources.push(value_source);
     }
     let args = unit.metadata_recipe.argument_list(
-        first_argument,
+        &ids[local_count..],
         &proc.argument_type_flags,
         resolved_sources,
     );
-    let args_id = append_list(dmb, Arc::clone(&args))?;
+    let args_id = put_list(dmb, list_index(crate::symbolic::ARGUMENTS_LIST), Arc::clone(&args))?;
     let path = metadata.path?;
     let path_id = record_string(&mut strings, string_index, dmb, path.as_bytes())?;
     let default_display = metadata.default_display?;
@@ -332,7 +385,7 @@ pub(super) fn emit(
     }
     dmb.procs.push(procedure.clone());
     let retained = Arc::new(FrameContribution {
-        start,
+        variable_ids: ids,
         declared: declared.expect("successful declaration admission"),
         identity: unit.lowered.identity,
         frame: Arc::clone(&unit.lowered.frame),
@@ -340,7 +393,7 @@ pub(super) fn emit(
         path: admitted_path.expect("successful path"),
         display: admitted_display.expect("successful display"),
         strings: strings.expect("retained string recorder"),
-        variables: dmb.variables[start.variables..].to_vec(),
+        variables: rows,
         locals,
         arguments: args,
         procedure,

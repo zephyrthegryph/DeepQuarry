@@ -232,7 +232,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/marshmellowserpent)
 
 	if(isliving(A) && stance == I_HURT)
 		var/mob/living/L = A
-		if(L.mob_size <= MOB_MEDIUM)
+		if(MOB_EFFECTIVE_CLASS(L) <= MOB_MEDIUM)
 			act_message(src, L, null, MSG_OTHERS(span_danger("%U% sends %T% flying with the impact!")))
 			play_sfx(src, SFX_PUNCH)
 			L.status_at_least(STAT_WEAKENED, 1)
@@ -429,8 +429,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/marshmellowserpent)
 
 	melee_damage_lower = 25
 	melee_damage_upper = 35
-	var/grenade_type = /obj/item/grenade/concussion
-	var/grenade_timer = 1
+	var/grenade_type = /obj/item/grenade/concussion //: path
+	var/grenade_timer = 1 as num
 
 	special_attack_min_range = 1
 	special_attack_max_range = 15

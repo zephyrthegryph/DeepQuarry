@@ -6,6 +6,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
+use crate::cow_map::{CowMap, CowSet};
+
+/// `DMB_INPUTS_VERIFY=1`: the input stages that pass unchanged sources by identity also do the whole walk and compare
+/// (the query database's source revision rehashes every held source).
+pub fn inputs_verify() -> bool {
+    static VERIFY: OnceLock<bool> = OnceLock::new();
+    *VERIFY.get_or_init(|| std::env::var_os("DMB_INPUTS_VERIFY").is_some_and(|value| value == "1"))
+}
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Stamp {
@@ -231,6 +239,58 @@ pub struct RecordingInputs<P = FileSystemInputs> {
     /// Where an owner miss looks before it reads the file (`prepared::PreparedSourceDisk`).
     prepared_disk: Option<std::sync::Arc<prepared::PreparedSourceDisk>>,
     prepared_keys: Mutex<Vec<std::sync::Arc<[u8]>>>,
+    /// One-file proofs of reused prepared inputs, merged into `snapshot` in one sorted pass the next time anything takes the
+    /// snapshot lock (`locked`). Every prepared input of a request (8.4k on FluffStation) merged its proof under the snapshot
+    /// lock, an ordered `PathBuf` insert each, and the workers queued for it (`prepared.merge` 0.52 CPU-s on a body edit). A
+    /// deferred proof changes nothing another validation reads: it was validated at the capture's own `scanned_ns`, so it
+    /// cannot lower it (`PendingProofs::lowered` counts any that would, and `DMB_INPUTS_VERIFY=1` compares the batched merge
+    /// with the per-proof one).
+    pending: Mutex<PendingProofs>,
+}
+/// Counts of the deferred prepared merges since the last report (`take_merge_report`).
+#[derive(Default)]
+struct MergeReport {
+    flushes: std::sync::atomic::AtomicU64,
+    proofs: std::sync::atomic::AtomicU64,
+    lowered: std::sync::atomic::AtomicU64,
+    verified: std::sync::atomic::AtomicU64,
+    differed: std::sync::atomic::AtomicU64,
+}
+static MERGE_REPORT: MergeReport = MergeReport {
+    flushes: std::sync::atomic::AtomicU64::new(0),
+    proofs: std::sync::atomic::AtomicU64::new(0),
+    lowered: std::sync::atomic::AtomicU64::new(0),
+    verified: std::sync::atomic::AtomicU64::new(0),
+    differed: std::sync::atomic::AtomicU64::new(0),
+};
+/// `prepared merge: flushes=<n> proofs=<n> lowered=<n>` since the last call, with the verification counts under
+/// `DMB_INPUTS_VERIFY=1` (`differed` > 0 names a batched merge that differs from the per-proof one).
+pub fn take_merge_report() -> String {
+    let n = |c: &std::sync::atomic::AtomicU64| c.swap(0, std::sync::atomic::Ordering::Relaxed);
+    let mut line = format!(
+        "prepared merge: flushes={} proofs={} lowered={}",
+        n(&MERGE_REPORT.flushes),
+        n(&MERGE_REPORT.proofs),
+        n(&MERGE_REPORT.lowered)
+    );
+    if inputs_verify() {
+        let (verified, differed) = (n(&MERGE_REPORT.verified), n(&MERGE_REPORT.differed));
+        line.push_str(&format!(
+            " verify: checked={verified} differed={differed}{}",
+            if differed == 0 { "" } else { " DIFFERS" }
+        ));
+    }
+    line
+}
+/// Deferred one-file proofs (`RecordingInputs::pending`): their file facts and the fold of their `scanned_ns` and watch marks.
+#[derive(Default)]
+struct PendingProofs {
+    files: Vec<(PathBuf, FileInput)>,
+    scanned: Option<u128>,
+    /// `Some(mark)` once a proof was deferred: the earlier of every deferred proof's mark, `None` inside when one lacked one.
+    watch: Option<Option<crate::fs_watch::WatchToken>>,
+    /// Deferred proofs whose `scanned_ns` was below the capture's when they were deferred (always 0: see `pending`).
+    lowered: usize,
 }
 impl<P: SnapshotProvider> RecordingInputs<P> {
     pub fn new(provider: P, scanned_ns: u128) -> Self {
@@ -248,6 +308,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
             prepared: None,
             prepared_disk: None,
             prepared_keys: Mutex::new(Vec::new()),
+            pending: Mutex::new(PendingProofs::default()),
         }
     }
     /// The capture's `scanned_ns`, without taking the snapshot lock.
@@ -256,32 +317,87 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
     }
     /// Merge a refreshed part into the capture (`InputSnapshot::merge`), keeping `scanned_ns` readable without the lock.
     pub(crate) fn merge_snapshot(&self, other: &InputSnapshot) -> io::Result<()> {
-        let mut snapshot = self.snapshot.lock().map_err(|_| invalid("input capture mutex poisoned"))?;
+        let mut snapshot = self.locked()?;
         snapshot.merge(other)?;
         self.scanned.store(u64::try_from(snapshot.scanned_ns).unwrap_or(u64::MAX), std::sync::atomic::Ordering::Release);
         Ok(())
+    }
+    /// Merge a reused prepared input's one-file proof: deferred to the next `locked` (see `pending`) when it holds only file
+    /// facts, else merged at once. The caller has checked its structure.
+    pub(crate) fn defer_merge(&self, other: &InputSnapshot) -> io::Result<()> {
+        if !other.folders.is_empty() || !other.negative_files.is_empty() {
+            return self.merge_snapshot(other);
+        }
+        let current = self.scanned_ns();
+        let mut pending = self.pending.lock().map_err(|_| invalid("input capture mutex poisoned"))?;
+        pending.files.extend(other.files.iter().map(|(path, file)| (path.clone(), file.clone())));
+        pending.lowered += usize::from(other.scanned_ns < current);
+        pending.scanned = Some(pending.scanned.map_or(other.scanned_ns, |held| held.min(other.scanned_ns)));
+        let mark = other.watch.get();
+        pending.watch = Some(match pending.watch {
+            None => mark,
+            Some(held) => match (held, mark) {
+                (Some(held), Some(mark)) => crate::fs_watch::earlier(held, mark),
+                _ => None,
+            },
+        });
+        Ok(())
+    }
+    /// The snapshot lock, with every deferred proof merged first: every reader and writer of the capture goes through it.
+    fn locked(&self) -> io::Result<std::sync::MutexGuard<'_, InputSnapshot>> {
+        let mut snapshot = self.snapshot.lock().map_err(|_| invalid("input capture mutex poisoned"))?;
+        self.flush_pending(&mut snapshot)?;
+        Ok(snapshot)
+    }
+    fn flush_pending(&self, snapshot: &mut InputSnapshot) -> io::Result<()> {
+        let pending = std::mem::take(&mut *self.pending.lock().map_err(|_| invalid("input capture mutex poisoned"))?);
+        let Some(watch) = pending.watch else {
+            return Ok(());
+        };
+        static FLUSH: dm_profile::Accumulator = dm_profile::Accumulator::new("prepared.merge_flush");
+        let _timer = FLUSH.time();
+        // Counted, and reported on the request thread (`take_merge_report`): a flush may run on a preparation worker.
+        MERGE_REPORT.lowered.fetch_add(pending.lowered as u64, std::sync::atomic::Ordering::Relaxed);
+        let verify = inputs_verify().then(|| {
+            // The per-proof merge in deferral order, for comparison.
+            let mut expected = snapshot.clone();
+            let result = pending.files.iter().try_for_each(|(path, file)| {
+                let mut proof = InputSnapshot::new(pending.scanned.unwrap_or(snapshot.scanned_ns));
+                proof.files.insert(path.clone(), file.clone());
+                proof.watch.replace(watch);
+                expected.merge(&proof)
+            });
+            (expected, result.is_ok())
+        });
+        let count = pending.files.len();
+        let result = snapshot.merge_files(pending.files, pending.scanned, watch);
+        if let Some((expected, expected_ok)) = verify {
+            let same = result.is_ok() == expected_ok
+                && (!expected_ok
+                    || (expected.same_recorded_facts(snapshot)
+                        && expected.scanned_ns == snapshot.scanned_ns
+                        && expected.watch.get() == snapshot.watch.get()));
+            MERGE_REPORT.verified.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            MERGE_REPORT.differed.fetch_add(u64::from(!same), std::sync::atomic::Ordering::Relaxed);
+        }
+        MERGE_REPORT.flushes.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        MERGE_REPORT.proofs.fetch_add(count as u64, std::sync::atomic::Ordering::Relaxed);
+        result
     }
     pub fn with_exact_reuse(mut self, exact: bool) -> Self {
         self.exact_reuse = exact;
         self
     }
     pub(crate) fn shape(&self) -> io::Result<(usize, usize, usize)> {
-        Ok(self
-            .snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?
-            .shape())
+        Ok(self.locked()?.shape())
     }
     pub fn snapshot(&self) -> io::Result<InputSnapshot> {
-        let snapshot = self
-            .snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?
-            .clone();
+        let snapshot = self.locked()?.clone();
         self.mark(&snapshot);
         Ok(snapshot)
     }
     pub fn into_snapshot(self) -> io::Result<InputSnapshot> {
+        drop(self.locked()?);
         let snapshot = self
             .snapshot
             .into_inner()
@@ -315,10 +431,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         let (stamp, bytes, content) = self.provider.read_verified(path)?.into_parts();
         // The provider's immutable envelope already authenticates the exact bytes.
         // Only fact admission needs the shared ledger lock.
-        let mut snapshot = self
-            .snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?;
+        let mut snapshot = self.locked()?;
         // Preserve the original lock/size/conflict error precedence.
         if stamp.size != bytes.len() as u64 {
             return Err(invalid("captured stamp size differs from compiled bytes"));
@@ -328,9 +441,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
     }
     pub fn record_search_folder(&self, path: &Path) -> io::Result<()> {
         if self
-            .snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?
+            .locked()?
             .folders
             .contains_key(path)
         {
@@ -338,19 +449,14 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         }
         let path = canonical_path(path);
         if self
-            .snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?
+            .locked()?
             .folders
             .contains_key(&path)
         {
             return Ok(());
         }
         let listing = self.provider.list(&path)?;
-        self.snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?
-            .record_folder(&path, listing)
+        self.locked()?.record_folder(&path, listing)
     }
 }
 
@@ -402,10 +508,7 @@ impl<P: SnapshotProvider> dm_resources::capture::CaptureProvider for RecordingIn
         match self.read_recorded(path) {
             Ok(bytes) => Ok(Some(dm_resources::SharedBytes::from(bytes))),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                self.snapshot
-                    .lock()
-                    .map_err(|_| invalid("input capture mutex poisoned"))?
-                    .record_negative(path)?;
+                self.locked()?.record_negative(path)?;
                 Ok(None)
             }
             Err(error) => Err(error),
@@ -456,9 +559,11 @@ impl Eq for WatchMark {}
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct InputSnapshot {
     pub scanned_ns: u128,
-    files: BTreeMap<PathBuf, FileInput>,
-    folders: BTreeMap<PathBuf, FolderListing>,
-    negative_files: BTreeSet<PathBuf>,
+    /// Shared copy-on-write in chunks (`cow_map.rs`): a snapshot made from another (validation, a selection) shares every
+    /// chunk no changed entry falls in. Encoded, ordered and compared as the `BTreeMap`/`BTreeSet` they replace.
+    files: CowMap<PathBuf, FileInput>,
+    folders: CowMap<PathBuf, FolderListing>,
+    negative_files: CowSet<PathBuf>,
     generated_outputs: BTreeSet<PathBuf>,
     #[serde(skip)]
     structure_proof: StructureProof,
@@ -499,9 +604,9 @@ impl InputSnapshot {
     pub(crate) fn visit_recorded_storage(
         &self,
         visitor: impl FnOnce(
-            &BTreeMap<PathBuf, FileInput>,
-            &BTreeMap<PathBuf, FolderListing>,
-            &BTreeSet<PathBuf>,
+            &CowMap<PathBuf, FileInput>,
+            &CowMap<PathBuf, FolderListing>,
+            &CowSet<PathBuf>,
             &BTreeSet<PathBuf>,
         ),
     ) {
@@ -580,9 +685,9 @@ impl InputSnapshot {
     pub fn new(scanned_ns: u128) -> Self {
         Self {
             scanned_ns,
-            files: BTreeMap::new(),
-            folders: BTreeMap::new(),
-            negative_files: BTreeSet::new(),
+            files: CowMap::new(),
+            folders: CowMap::new(),
+            negative_files: CowSet::new(),
             generated_outputs: BTreeSet::new(),
             // All later insertion methods validate their individual facts.
             structure_proof: StructureProof(OnceLock::from(())),
@@ -659,11 +764,18 @@ impl InputSnapshot {
             paths.map(|path| relative(root, path)).collect()
         };
         if listings && self.folders != other.folders {
-            // The first folder whose listing differs, named in the decline (relative to the project when the roots differ).
-            let map = |root: Option<&Path>, folders: &BTreeMap<PathBuf, FolderListing>| -> BTreeMap<PathBuf, FolderListing> {
-                folders.iter().map(|(path, listing)| (relative(root, path), listing.clone())).collect()
+            // A folder's listing matters through the candidates looked up in it: a lookup answers from the entries that
+            // equal its name ignoring case. Compare each folder's listing reduced to those entries (a folder no candidate
+            // names keeps its whole listing), so files another checkout keeps beside the looked-up ones (`tgui/public`
+            // holds a different set of build chunks in every worktree) are not a difference.
+            let map = |root: Option<&Path>, snapshot: &Self| -> BTreeMap<PathBuf, FolderListing> {
+                snapshot
+                    .folders
+                    .iter()
+                    .map(|(path, listing)| (relative(root, path), snapshot.looked_up_listing(path, listing)))
+                    .collect()
             };
-            let (left, right) = (map(mine, &self.folders), map(theirs, &other.folders));
+            let (left, right) = (map(mine, self), map(theirs, other));
             if left != right {
                 let differing = left
                     .iter()
@@ -693,6 +805,21 @@ impl InputSnapshot {
         }
         Ok(changed)
     }
+    /// `listing` of `folder` reduced to the entries equal, ignoring ASCII case, to the leaf name of a file candidate this snapshot
+    /// looked up in the folder (found or not). A folder no recorded candidate names keeps its whole listing.
+    fn looked_up_listing(&self, folder: &Path, listing: &FolderListing) -> FolderListing {
+        let FolderListing::Present(names) = listing else {
+            return listing.clone();
+        };
+        let leaf = |path: &PathBuf| -> Option<String> {
+            (path.parent() == Some(folder)).then(|| path.file_name()?.to_str().map(str::to_ascii_lowercase)).flatten()
+        };
+        let asked: BTreeSet<String> = self.files.keys().chain(&self.negative_files).filter_map(leaf).collect();
+        if asked.is_empty() {
+            return listing.clone();
+        }
+        FolderListing::Present(names.iter().filter(|name| asked.contains(&name.to_ascii_lowercase())).cloned().collect())
+    }
     /// The directory of the snapshot's manifest, the project the other paths are relative to: the directory of its shallowest
     /// `.dme` input (a project may include other `.dme` files below it, `code/genesis_call.dme`), when that is one directory.
     fn project_directory(&self) -> Option<&Path> {
@@ -716,14 +843,17 @@ impl InputSnapshot {
     /// candidates are retained because they qualify source-path shadowing.
     pub fn select_files(&self, selected: &BTreeSet<PathBuf>) -> io::Result<Self> {
         let mut next = Self::new(self.scanned_ns);
+        let mut files = Vec::with_capacity(selected.len());
         for path in selected {
             let path = canonical_path(path);
             let fact = self
                 .files
                 .get(&path)
                 .ok_or_else(|| invalid("selected input was not captured"))?;
-            next.files.insert(path, fact.clone());
+            files.push((path, fact.clone()));
         }
+        // Collected in one sorted build; folders and negatives are this snapshot's chunks, shared.
+        next.files = files.into_iter().collect();
         next.folders = self.folders.clone();
         next.generated_outputs = self.generated_outputs.clone();
         next.negative_files = self.negative_files.clone();
@@ -740,7 +870,26 @@ impl InputSnapshot {
         if !other.folders.is_empty() && other.generated_outputs != self.generated_outputs {
             return Err(invalid("retained generated-output proof policy differs"));
         }
-        for (path, file) in &other.files {
+        // The first part merged into an empty capture (a session record's 12k files) is taken by sharing its chunks, not
+        // copied entry by entry; its own negatives are checked against these files below.
+        let taken = self.files.is_empty() && self.negative_files.is_empty();
+        if taken {
+            self.files = other.files.clone();
+            if inputs_verify() {
+                // The entry-by-entry merge this replaces.
+                let mut expected = CowMap::new();
+                for (path, file) in other.files.iter() {
+                    expected.insert(path.clone(), file.clone());
+                }
+                crate::daemon_eprintln!(
+                    "native inputs verify: merge took {} files by sharing {} chunks{}",
+                    self.files.len(),
+                    self.files.chunk_count(),
+                    if expected == self.files { "" } else { " MISMATCH" }
+                );
+            }
+        }
+        for (path, file) in other.files.iter().filter(|_| !taken) {
             if self.negative_files.contains(path) {
                 return Err(invalid("retained input conflicts with absence"));
             }
@@ -786,7 +935,11 @@ impl InputSnapshot {
         drop(_timer);
         let _timer = dm_profile::detail_timer("snapshot.merge.folders");
         let same_policy = other.generated_outputs == self.generated_outputs;
-        for (path, listing) in &other.folders {
+        let taken = same_policy && self.folders.is_empty();
+        if taken {
+            self.folders = other.folders.clone();
+        }
+        for (path, listing) in other.folders.iter().filter(|_| !taken) {
             if !same_policy {
                 self.record_folder(path, listing.clone())?;
                 continue;
@@ -810,6 +963,63 @@ impl InputSnapshot {
         self.watch.replace(merged);
         Ok(())
     }
+    /// Merge many one-file facts at once (`RecordingInputs::defer_merge`): the same checks and result as merging each as its
+    /// own proof (`merge`), in one sorted pass instead of an ordered insert per fact. `scanned` and `watch` are the fold of
+    /// the proofs' own (`None` scan time: none deferred).
+    pub(crate) fn merge_files(
+        &mut self,
+        mut files: Vec<(PathBuf, FileInput)>,
+        scanned: Option<u128>,
+        watch: Option<crate::fs_watch::WatchToken>,
+    ) -> io::Result<()> {
+        files.sort_by(|a, b| a.0.cmp(&b.0));
+        // Repeated facts of one path must agree (each would have met the other in the map).
+        if files.windows(2).any(|pair| pair[0].0 == pair[1].0 && pair[0].1 != pair[1].1) {
+            return Err(invalid("retained input differs from current capture"));
+        }
+        files.dedup_by(|a, b| a.0 == b.0);
+        {
+            // Both ordered: one walk finds a fact recorded absent.
+            let mut negatives = self.negative_files.iter().peekable();
+            for (path, _) in &files {
+                while let Some(negative) = negatives.peek() {
+                    match (*negative).cmp(path) {
+                        std::cmp::Ordering::Less => {
+                            negatives.next();
+                        }
+                        std::cmp::Ordering::Equal => return Err(invalid("retained input conflicts with absence")),
+                        std::cmp::Ordering::Greater => break,
+                    }
+                }
+            }
+        }
+        if self.files.is_empty() {
+            self.files = files.into_iter().collect();
+        } else {
+            // Each fact is compared with the held one or inserted; an insert copies only its chunk.
+            let mut failed = false;
+            for (path, file) in files {
+                match self.files.get(&path) {
+                    Some(current) => failed |= current != &file,
+                    None => {
+                        self.files.insert(path, file);
+                    }
+                }
+            }
+            if failed {
+                return Err(invalid("retained input differs from current capture"));
+            }
+        }
+        if let Some(scanned) = scanned {
+            self.scanned_ns = self.scanned_ns.min(scanned);
+        }
+        let merged = match (self.watch.get(), watch) {
+            (Some(own), Some(other)) => crate::fs_watch::earlier(own, other),
+            _ => None,
+        };
+        self.watch.replace(merged);
+        Ok(())
+    }
     /// Paths of every recorded file input, in path order.
     pub fn file_paths(&self) -> impl Iterator<Item = &Path> {
         self.files.keys().map(PathBuf::as_path)
@@ -817,7 +1027,7 @@ impl InputSnapshot {
     pub fn contains_file(&self, path: &Path) -> bool {
         self.files.contains_key(path) || self.files.contains_key(&canonical_path(path))
     }
-    pub fn folders(&self) -> &BTreeMap<PathBuf, FolderListing> {
+    pub(crate) fn folders(&self) -> &CowMap<PathBuf, FolderListing> {
         &self.folders
     }
 
@@ -966,6 +1176,216 @@ impl InputSnapshot {
         self.files.get(path).map(|file| file.content)
     }
     fn validate_impl(
+        &self,
+        provider: &impl SnapshotProvider,
+        exact: bool,
+        now_ns: u128,
+        stop_on_change: bool,
+    ) -> io::Result<(Validation, Self)> {
+        let result = self.validate_shared(provider, exact, now_ns, stop_on_change)?;
+        if inputs_verify() {
+            self.verify_validation(provider, exact, now_ns, stop_on_change, &result)?;
+        }
+        Ok(result)
+    }
+    /// `DMB_INPUTS_VERIFY=1`: the snapshot built the old way, entry by entry, must hold every entry and the scan time the
+    /// shared one holds (a validation that stopped at a change returns a partial snapshot either way; only its report is
+    /// compared). The watch mark is not compared: the reference sets it again on this snapshot.
+    fn verify_validation(
+        &self,
+        provider: &impl SnapshotProvider,
+        exact: bool,
+        now_ns: u128,
+        stop_on_change: bool,
+        (report, next): &(Validation, Self),
+    ) -> io::Result<()> {
+        let mark = self.watch.get();
+        let (expected_report, expected) = self.validate_reference(provider, exact, now_ns, stop_on_change)?;
+        self.watch.replace(mark);
+        let complete = !stop_on_change || report.unchanged();
+        // A stopped validation's snapshot is read only for what it re-read of a changed file (`session.rs`).
+        let same_report = expected_report.changed == report.changed
+            && expected_report.rehashed == report.rehashed
+            && report
+                .changed
+                .iter()
+                .all(|path| expected.recorded_content(path) == next.recorded_content(path));
+        let same = !complete
+            || (expected.scanned_ns == next.scanned_ns
+                && expected.files == next.files
+                && expected.folders == next.folders
+                && expected.negative_files == next.negative_files
+                && expected.generated_outputs == next.generated_outputs);
+        crate::daemon_eprintln!(
+            "native inputs verify: shared snapshot {} files ({} of {} chunks shared), {} folders, {} negatives{}{}",
+            next.files.len(),
+            next.files.shared_chunks(&self.files),
+            next.files.chunk_count(),
+            next.folders.len(),
+            next.negative_files.len(),
+            if complete { "" } else { " (stopped at a change: report only)" },
+            if same && same_report { "" } else { " MISMATCH" }
+        );
+        Ok(())
+    }
+    /// The validation over shared maps: the new snapshot starts as this one's maps (every chunk shared) and only the
+    /// entries the provider shows differently are replaced or removed, instead of copying every carried entry into a new
+    /// map (12k files, 1.7k folders, 14k negatives on FluffStation).
+    fn validate_shared(
+        &self,
+        provider: &impl SnapshotProvider,
+        exact: bool,
+        now_ns: u128,
+        stop_on_change: bool,
+    ) -> io::Result<(Validation, Self)> {
+        self.check_structure()?;
+        let token = provider.watch_token();
+        let mut report = Validation::default();
+        let mut next = Self::new(now_ns);
+        next.generated_outputs = self.generated_outputs.clone();
+        if !self.generated_policy_matches(provider) {
+            report.changed.extend(self.folders.keys().cloned());
+            return Ok((report, next));
+        }
+        let changes = match (exact, self.watch.get(), token) {
+            (false, Some(since), Some(now)) => crate::fs_watch::changes_since(since, now),
+            _ => None,
+        };
+        let mut clean_memo: Option<(PathBuf, bool)> = None;
+        let mut clean = |path: &Path| -> bool {
+            let (Some(changes), Some(dir)) = (changes.as_ref(), path.parent()) else {
+                return false;
+            };
+            if let Some((last, answer)) = &clean_memo {
+                if last.as_path() == dir {
+                    return *answer;
+                }
+            }
+            let answer = changes.clean(dir);
+            clean_memo = Some((dir.to_owned(), answer));
+            answer
+        };
+        let mut identical = true;
+        let mut carried = 0usize;
+        // Every entry starts shared; an entry the provider no longer has is removed, a re-read one replaced if it differs.
+        next.files = self.files.clone();
+        next.folders = self.folders.clone();
+        next.negative_files = self.negative_files.clone();
+        let mut to_hash: Vec<(&PathBuf, &FileInput)> = Vec::new();
+        for (path, old) in self.files.iter() {
+            let racy = old.stamp.modified_ns.abs_diff(self.scanned_ns) <= 2_000_000_000;
+            if !racy && old.stamp.file_id.is_some() && clean(path) {
+                carried += 1;
+                continue;
+            }
+            let stamp = match provider.stamp(path) {
+                Ok(stamp) => stamp,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    report.changed.push(path.clone());
+                    next.files.remove(path);
+                    if stop_on_change {
+                        return Ok((report, next));
+                    }
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+            report.restamped += usize::from(stamp != old.stamp);
+            if exact || old.stamp.file_id.is_none() || stamp != old.stamp || racy {
+                to_hash.push((path, old));
+            }
+        }
+        if self.files.len() > 1000 && std::env::var_os("DMB_TIMINGS_DETAIL").is_some() {
+            crate::daemon_eprintln!(
+                "detail inputs.validate counts: files={} to_hash={} folders={} negatives={} exact={exact} watched_changes={} carried={carried} shared",
+                self.files.len(),
+                to_hash.len(),
+                self.folders.len(),
+                self.negative_files.len(),
+                changes.as_ref().map_or_else(|| "none".to_string(), |changes| changes.len().to_string()),
+            );
+        }
+        let mut digests = Vec::with_capacity(to_hash.len());
+        if stop_on_change && !to_hash.is_empty() {
+            let first = provider.digest(to_hash[0].0);
+            let changed_first = match &first {
+                Ok((_, content)) => *content != to_hash[0].1.content,
+                Err(_) => true,
+            };
+            digests.push(first);
+            if !changed_first && to_hash.len() > 1 {
+                digests.extend(provider.digest_many(&to_hash[1..].iter().map(|(path, _)| *path).collect::<Vec<_>>()));
+            }
+        } else {
+            digests = provider.digest_many(&to_hash.iter().map(|(path, _)| *path).collect::<Vec<_>>());
+        }
+        for ((path, old), digest) in to_hash.into_iter().zip(digests) {
+            let (read_stamp, content) = digest?;
+            report.rehashed += 1;
+            identical &= read_stamp == old.stamp;
+            if read_stamp != old.stamp || content != old.content {
+                next.files.insert(
+                    path.clone(),
+                    FileInput {
+                        path: path.clone(),
+                        stamp: read_stamp,
+                        content,
+                    },
+                );
+            }
+            if content != old.content {
+                report.changed.push(path.clone());
+                if stop_on_change {
+                    return Ok((report, next));
+                }
+            }
+        }
+        identical &= report.changed.is_empty();
+        for (path, old) in self.folders.iter() {
+            if changes.as_ref().is_some_and(|changes| changes.clean(path)) {
+                continue;
+            }
+            let listing = self.filter_generated(path, provider.list(path)?);
+            check_listing(&listing)?;
+            if &listing != old {
+                identical = false;
+                report.changed.push(path.clone());
+                let listing = next.filter_generated(path, listing);
+                next.folders.insert(path.clone(), listing);
+                if stop_on_change {
+                    return Ok((report, next));
+                }
+            }
+        }
+        let negatives: Vec<&PathBuf> = self.negative_files.iter().filter(|path| !clean(path)).collect();
+        if stop_on_change {
+            for path in negatives {
+                match provider.stamp(path) {
+                    Ok(_) => {
+                        report.changed.push(path.clone());
+                        return Ok((report, next));
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error),
+                }
+            }
+        } else {
+            let before = report.changed.len();
+            Self::validate_negative_paths(negatives.into_iter(), provider, &mut report)?;
+            identical &= report.changed.len() == before;
+        }
+        if let Some(token) = token {
+            next.watch.set(token);
+            if identical {
+                self.watch.set(token);
+            }
+        }
+        Ok((report, next))
+    }
+
+    /// The validation as it was before the maps were shared (`DMB_INPUTS_VERIFY=1` runs it beside `validate_impl` and
+    /// compares): a new snapshot built entry by entry.
+    fn validate_reference(
         &self,
         provider: &impl SnapshotProvider,
         exact: bool,

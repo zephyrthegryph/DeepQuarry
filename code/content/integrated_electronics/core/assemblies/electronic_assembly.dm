@@ -2,7 +2,7 @@
 	name = "electronic device"
 	desc = "It's a case for building electronics with. It can be attached to other small devices."
 	icon_state = "setup_device"
-	var/opened = 0
+	var/opened = 0 as num
 
 	var/obj/item/electronic_assembly/device/EA
 

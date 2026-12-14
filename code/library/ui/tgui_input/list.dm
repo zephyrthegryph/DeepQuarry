@@ -10,7 +10,7 @@
  * * default - If an option is already preselected on the UI. Current values, etc.
  * * timeout - The timeout of the input box, after which the menu will close and qdel itself. Set to zero for no timeout.
  */
-/proc/tgui_input_list(mob/user, message, title = "Select", list/items, default, timeout = 0, ui_state = GLOB.tgui_always_state)
+/proc/tgui_input_list(mob/user, message, title = "Select" as text, list/items, default, timeout = 0 as num, ui_state = GLOB.tgui_always_state)
 	if(!length(items))
 		return null
 	if (!istype(user))
@@ -53,17 +53,17 @@
 	/// The default button to be selected
 	var/default
 	/// The time at which the tgui_list_input was created, for displaying timeout progress.
-	var/start_time = 0
+	var/start_time = 0 as num
 	/// The lifespan of the tgui_list_input, after which the window will close and delete itself.
 	var/timeout
 	/// Boolean field describing if the tgui_list_input was closed by the user.
-	var/closed
+	var/closed as num|null
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 	/// Whether the tgui list input is invalid or not (i.e. due to all list entries being null)
-	var/invalid = FALSE
+	var/invalid = FALSE as num
 
-/datum/tgui_list_input/New(mob/user, message, title, list/items, default, timeout, ui_state)
+/datum/tgui_list_input/New(mob/user, message, title, list/items, default, timeout, datum/tgui_state/ui_state)
 	src.title = title
 	src.message = message
 	src.items = list()

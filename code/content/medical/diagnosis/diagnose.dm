@@ -112,7 +112,7 @@
 	var/eyes = P.senses & PRESENT_VISIBLE
 	var/list/masks = D.finding_masks
 	for(var/datum/affliction/A as anything in afflictions)
-		var/where = (P.localize && A.location) ? "[A.location.name]" : ""
+		var/where = (P.localize && A.location) ? "[A.location_name()]" : ""
 		var/band = qualitative_damage_band(A.diagnostic_severity(), 100)
 		if(masks && affliction_masked(A, band, masks))
 			continue // masked on this instrument: neither the condition nor the signs it presents
@@ -284,8 +284,9 @@
 		if(H.has_mutation(HUSK))
 			D.add_finding(new /datum/diagnosis_finding("anatomical structure lost", DIAG_FINDING_CONDITION, DIAG_BAND_CRITICAL))
 	if((P.vitals & VITALS_BP) || instrument)
-		if(H.vessel && H.species?.blood_volume && H.should_have_organ(O_HEART))
-			D.blood_percent = round(H.vessel.get_reagent_amount(REAGENT_ID_BLOOD) / H.species.blood_volume * 100)
+		var/blood_max = H.blood_capacity()
+		if(H.vessel && blood_max && H.should_have_organ(O_HEART))
+			D.blood_percent = round(H.vessel.get_reagent_amount(REAGENT_ID_BLOOD) / blood_max * 100)
 
 /datum/body/humanoid/diagnose_parts(datum/diagnosis/D, datum/diagnostic_profile/P)
 	var/mob/living/carbon/human/H = owner

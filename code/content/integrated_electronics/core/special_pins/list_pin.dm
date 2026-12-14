@@ -67,9 +67,9 @@
 /datum/pin_value_review/list_edit
 	var/entry_scalar
 	var/datum/entry_entity
-	var/entry_entity_selected = FALSE
+	var/entry_entity_selected = FALSE as num
 	var/entry_client_ckey
-	var/entry_client_selected = FALSE
+	var/entry_client_selected = FALSE as num
 	var/position
 
 CAPABILITIES(/datum/pin_value_review/list_edit)
@@ -167,7 +167,7 @@ CAPABILITIES(/datum/pin_value_review/list_edit)
 /datum/pin_value_review/list_edit/selection
 	var/action
 	var/original_client_ckey
-	var/selecting_second = FALSE
+	var/selecting_second = FALSE as num
 
 /datum/prompt/choice/pin_list_selection
 	timeout = 0
@@ -243,7 +243,7 @@ CAPABILITIES(/datum/pin_value_review/list_edit)
 /datum/pin_value_review/list_edit/selection/proc/selection_entered(datum/act/request/A)
 	var/datum/integrated_io/refreshed_pin = pin
 	var/refresh = A.answer && !why_not()
-	run_step(PROC_REF(selection_step), A)
+	run_review_step(PROC_REF(selection_step), A)
 	if(refresh && !QDELETED(refreshed_pin))
 		SStgui.update_uis(refreshed_pin)
 

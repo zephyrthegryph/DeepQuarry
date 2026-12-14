@@ -116,7 +116,7 @@
 
 /// Runs the capability's lifecycle hook for holder with a reused evaluation context (A.holder and A.cap set, A.mapload while the
 /// map loads).
-/datum/capability/proc/run_holder_hook(datum/holder, mapload, which)
+/datum/capability/proc/run_holder_hook(datum/holder, mapload as num, which)
 	var/datum/act/eval/A = take(/datum/act/eval)
 	A.holder = holder // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 	A.cap = src
@@ -132,11 +132,11 @@
 
 /datum/act/eval
 	/// TRUE while the map loads (capability init hooks).
-	var/mapload = FALSE
+	var/mapload = FALSE as num
 
 /datum/capability
 	/// HOLDER_HOOK_* bits: which of the lifecycle hooks below this definition overrides (the lifecycle skips the capability otherwise).
-	var/holder_hooks = 0
+	var/holder_hooks = 0 as num
 
 /// The hooks of a capability with code of its own, all x(datum/act/A) with A.holder and A.cap set: `on_holder_preinit` runs before the
 /// parent type's init code reads the holder, `on_holder_init` after the capability is initialized, `on_holder_destroy` first in the
@@ -162,7 +162,7 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
  * value and scoped to the relation. A species change is therefore a relation write, and everything the old species gave goes in the
  * same step.
  */
-/proc/activations_relation_changed(datum/holder, var_name, init = FALSE)
+/proc/activations_relation_changed(datum/holder, var_name, init = FALSE as num)
 	if(!holder || (QDELETED(holder) && !init))
 		return
 	var/datum/type_table/T = type_table_store?[holder.type]
@@ -177,7 +177,7 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 	for(var/datum/activation/A as anything in rx.activations?.Copy())
 		if(A.scope == SCOPE_RELATION && A.scope_data == var_name)
 			activation_end(A)
-	var/datum/value = holder.vars[var_name]
+	var/datum/value = holder.get_var_by_name(var_name)
 	if(!isdatum(value) || QDELETED(value))
 		return
 	for(var/datum/capability/def as anything in relation_scope_capabilities(value))

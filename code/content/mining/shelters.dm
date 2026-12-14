@@ -1,6 +1,6 @@
 /datum/map_template/shelter
-	var/superpose = FALSE
-	var/shuttle = FALSE
+	var/superpose = FALSE as num
+	var/shuttle = FALSE as num
 
 // Subtype to mark maps for use with the superpose capsule. This is mostly to prevent automatic additions from upstream changes.
 /datum/map_template/shelter/superpose
@@ -356,7 +356,7 @@
 /datum/map_template/shelter/superpose/GrandLibrary
 	shelter_id = "GrandLibrary"
 	mappath = "maps/submaps/shelters/GrandLibrary-31x24.dmm"
-	name = "Pizza Parlor"
+	name = "Grand Library"
 	description = "A grand ornate library, more books than you can count."
 
 /datum/map_template/shelter/superpose/logcabin
@@ -391,8 +391,8 @@
 
 
 /datum/map_template/shelter
-	var/shelter_id
-	var/description
+	var/shelter_id as text|null
+	var/description as text|null
 	var/list/blacklisted_turfs
 	var/list/banned_areas
 	var/banned_objects

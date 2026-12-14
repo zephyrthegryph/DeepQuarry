@@ -2,6 +2,46 @@
 /obj/item/pda/interim_removal_probe
 	var/id_actor_ref
 	var/pen_actor_ref
+	var/open_count = 0
+
+/obj/item/pda/interim_removal_probe/pda_self(datum/act/op/A)
+	open_count++
+	return OP_OK
+
+/obj/item/pda/interim_removal_probe/can_use(mob/user)
+	return loc == user
+
+/// Submit real inventory clicks. Driven op tests bypass the carried-item Alt shortcut.
+/datum/unit_test/pda_inventory_clicks/Run()
+	var/turf/T = test_floor()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
+	var/obj/item/clothing/under/color/grey/U = allocate(/obj/item/clothing/under/color/grey, T)
+	var/obj/item/pda/interim_removal_probe/P = allocate(/obj/item/pda/interim_removal_probe, T)
+	var/obj/item/card/id/card = allocate(/obj/item/card/id, T)
+	card.set_registered_name("PDA tester")
+	P.set_owner(card.registered_name)
+	TEST_ASSERT(H.equip_to_slot_if_possible(U, SLOT_ID_UNIFORM, quiet = TRUE), "waist supports the PDA")
+	TEST_ASSERT(H.equip_to_slot_if_possible(P, SLOT_ID_BELT, quiet = TRUE), "PDA on belt")
+	TEST_ASSERT(H.put_in_active_hand(card), "ID in active hand")
+	STATE_SET(H, cooldowns, next_click, 0)
+	input_submit(new /datum/input_event/click(H, P, null, null, "left=1"))
+	TEST_ASSERT_EQUAL(P.id, card, "a swipe inserts the card into a worn PDA")
+	TEST_ASSERT_EQUAL(card.loc, P, "the ID moved into the device")
+	TEST_ASSERT_NULL(H.get_active_hand(), "the hand released the ID")
+	STATE_SET(H, cooldowns, next_click, 0)
+	input_submit(new /datum/input_event/click(H, P, null, null, "left=1"))
+	TEST_ASSERT_EQUAL(H.get_active_hand(), P, "an empty hand takes the PDA off the belt")
+	STATE_SET(H, cooldowns, next_click, 0)
+	input_submit(new /datum/input_event/click(H, P, null, null, "left=1"))
+	TEST_ASSERT_EQUAL(P.open_count, 1, "a held PDA opens once")
+	TEST_ASSERT_EQUAL(P.id, card, "neither ordinary click ejects")
+	STATE_SET(H, cooldowns, next_click, 0)
+	input_submit(new /datum/input_event/click(H, P, null, null, "alt=1;left=1"))
+	TEST_ASSERT_NULL(P.id, "an explicit Alt-click ejects the ID")
+	TEST_ASSERT(H.is_in_hands(card), "the ID returns to a free hand")
+	H.swap_hand()
+	TEST_ASSERT(P.id_check(H, 1), "the PDA menu reinserts the held ID")
+	TEST_ASSERT_EQUAL(P.id, card, "the menu insertion retained ownership")
 
 /obj/item/pda/interim_removal_probe/remove_id(mob/user)
 	id_actor_ref = user ? REF(user) : null
@@ -70,3 +110,21 @@
 	own(floor_pen)
 	floor_pda.remove_pen(actor)
 	TEST_ASSERT_EQUAL(floor_pen.loc, T, "Removing from a floor PDA must leave its pen on that floor")
+
+/// A shell can replace its integrated PDA during startup. Each installed app belongs to that PDA alone.
+/datum/unit_test/pda_installed_program_lifetime/Run()
+	var/turf/T = test_floor()
+	var/obj/item/pda/ai/first = allocate(/obj/item/pda/ai, T)
+	var/obj/item/pda/ai/second = allocate(/obj/item/pda/ai/shell, T)
+	var/list/handles = list()
+	TEST_ASSERT_EQUAL(length(first.programs), 5, "The silicon PDA should install only its own programs")
+	TEST_ASSERT_EQUAL(length(second.programs), length(first.programs), "The shell must inherit the silicon program set")
+	for(var/datum/data/pda/program as anything in first.programs)
+		TEST_ASSERT_EQUAL(program.pda(), first, "An installed program must point at its PDA")
+		TEST_ASSERT(!(program in second.programs), "Two PDAs must never share an installed program")
+		handles += handle_of(program)
+	qdel(first)
+	for(var/handle in handles)
+		TEST_ASSERT_NULL(handle_get(handle), "Deleting the PDA must release every installed program slot")
+	for(var/datum/data/pda/program as anything in second.programs)
+		TEST_ASSERT(!QDELETED(program) && program.pda() == second, "Deleting another PDA must preserve the shell's programs")

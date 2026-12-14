@@ -7,11 +7,12 @@
 /datum/native_watch/world
 	delivery_source = NATIVE_SRC_WORLD_WATCH
 	/// lane the owner's proc runs on.
-	var/lane = LANE_SIMULATION
+	var/lane = LANE_SIMULATION as num
 	/// The Rust subscription token (a watch or rate watch).
 	var/token
 
-/datum/native_watch/world/New(datum/owner, callback, lane = LANE_SIMULATION)
+/datum/native_watch/world/New(datum/owner, callback, lane = LANE_SIMULATION as num)
+	PROC_SLOT(callback)
 	..(owner, callback)
 	src.lane = lane
 
@@ -34,27 +35,27 @@
 
 /datum/time_scheduler
 	/// Normal plus background world wakes taken per tick (urgent wakes are never limited).
-	var/world_budget = 2000
+	var/world_budget = 2000 as num
 	/// The wheel tick of the last world step, and of the one before it (tests check precision).
-	var/world_step_tick = -1
-	var/world_previous_step_tick = -1
+	var/world_step_tick = -1 as num
+	var/world_previous_step_tick = -1 as num
 	/// lane -> flat list of (watch, reason, source, source_kind) waiting for that lane.
 	var/list/world_q
 	/// lane -> world wakes delivered this pass (run_pass() zeroes it). The NATIVE_WAKE_MIN_PER_PASS
 	/// floor counts against this, so run_pass()'s leftover round doesn't grant a second floor.
 	var/list/world_pass_delivered
 	/// Counters: wakes delivered, dropped (watch or owner gone), last step's wakes and ms.
-	var/world_wakes = 0
-	var/world_dropped = 0
-	var/world_last_wakes = 0
-	var/world_last_ms = 0
+	var/world_wakes = 0 as num
+	var/world_dropped = 0 as num
+	var/world_last_wakes = 0 as num
+	var/world_last_ms = 0 as num
 	/// Wakes by owner type, bounded at SCHED_MAX_STAT_TYPES types (the rest under "other").
 	var/list/world_wakes_by_type = list() // ALLOW(instance_list): d: one live scheduler (plus test ones); counted on every world wake
 
 /// Opens the world side of the native frame for wheel tick `tick`: the lane queues, the step ticks tests read
 /// and the wake count. FALSE when this tick already had its frame (exactly one frame per tick) or the scheduler
 /// runs on injected time.
-/datum/time_scheduler/proc/world_frame_begin(tick)
+/datum/time_scheduler/proc/world_frame_begin(tick as num) as num
 	if(!isnull(manual_time) || tick <= world_step_tick)
 		return FALSE
 	world_previous_step_tick = world_step_tick
@@ -83,7 +84,7 @@
 		sched.world_dropped++
 
 /// Runs `lane`'s queued world wakes. FALSE when the budget ran out (resumed next run).
-/datum/time_scheduler/proc/run_world_wakes(lane)
+/datum/time_scheduler/proc/run_world_wakes(lane) as num
 	var/list/Q = world_q?[lane]
 	if(!length(Q))
 		return TRUE

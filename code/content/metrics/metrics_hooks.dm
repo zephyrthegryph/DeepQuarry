@@ -19,7 +19,7 @@
 
 /// Whether this ticket's "opened" event has been recorded (so a later return to the active
 /// list is a reopen).
-/datum/ticket/var/tmp/metrics_opened = FALSE
+/datum/ticket/var/tmp/metrics_opened = FALSE as num
 
 /// Records the ticket's state change: opened/reopened/closed/resolved from the ticket list,
 /// "handled" when staff take it. Age is seconds since it was opened.

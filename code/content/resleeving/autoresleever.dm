@@ -6,12 +6,12 @@
 	icon_state = "autoresleever"
 	density = TRUE
 	anchored = TRUE
-	var/equip_body = FALSE				//If true, this will spawn the person with equipment
-	var/default_job = JOB_ALT_VISITOR		//The job that will be assigned if equip_body is true and the ghost doesn't have a job
-	var/ghost_spawns = FALSE			//If true, allows ghosts who haven't been spawned yet to spawn
-	var/vore_respawn = 5 MINUTES		//The time to wait if you died from vore
-	var/respawn = 30 MINUTES			//The time to wait if you didn't die from vore
-	var/spawn_slots = -1				//How many people can be spawned from this? If -1 it's unlimited
+	var/equip_body = FALSE as num				//If true, this will spawn the person with equipment
+	var/default_job = JOB_ALT_VISITOR as text		//The job that will be assigned if equip_body is true and the ghost doesn't have a job
+	var/ghost_spawns = FALSE as num			//If true, allows ghosts who haven't been spawned yet to spawn
+	var/vore_respawn = 5 MINUTES as num		//The time to wait if you died from vore
+	var/respawn = 30 MINUTES as num			//The time to wait if you didn't die from vore
+	var/spawn_slots = -1 as num				//How many people can be spawned from this? If -1 it's unlimited
 	var/spawntype						//The kind of mob that will be spawned, if set.
 
 REGISTRY_MEMBERSHIP(/obj/machinery/transhuman/autoresleever, REGISTRY_AUTORESLEEVERS)
@@ -26,8 +26,8 @@ REGISTRY_MEMBERSHIP(/obj/machinery/transhuman/autoresleever, REGISTRY_AUTORESLEE
 
 CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 	op("autoresleever_interaction_ghost", observer(), label("Respawn"),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(special_question)), "title" = "Creachur", "choices" = list("No","Yes"), "buttons" = TRUE, "timeout" = 0), step = "k54", when = PROC_REF(asks_special)),
-		asks(/datum/prompt/choice, fields = list("question" = "Would you like to be spawned here as your presently loaded character?", "title" = "Spawn here", "choices" = list("No","Yes"), "buttons" = TRUE, "timeout" = 0), step = "k57", when = PROC_REF(asks_spawn_here)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(special_question)), "title" = "Creachur", "choices" = list("No","Yes"), "buttons" = TRUE, "timeout" = 0), step = "k54", when_proc = PROC_REF(asks_special)),
+		asks(/datum/prompt/choice, fields = list("question" = "Would you like to be spawned here as your presently loaded character?", "title" = "Spawn here", "choices" = list("No","Yes"), "buttons" = TRUE, "timeout" = 0), step = "k57", when_proc = PROC_REF(asks_spawn_here)),
 		then(PROC_REF(autoresleever_interaction_ghost)))
 	op("autoresleever_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(autoresleever_interaction_item)))
 
@@ -234,7 +234,7 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 		set_spawn_slots(spawn_slots - 1)
 
 /// Build the ghost's loaded character at `spawnloc`, move their mind in and restore antag roles.
-/obj/machinery/transhuman/autoresleever/proc/build_autoresleeved_character(mob/observer/dead/ghost, client/ghost_client, turf/spawnloc, player_key, picked_ckey, picked_slot)
+/obj/machinery/transhuman/autoresleever/proc/build_autoresleeved_character(mob/observer/dead/ghost, client/ghost_client, turf/spawnloc, player_key, picked_ckey, picked_slot) as /mob/living/carbon/human
 	var/mob/living/carbon/human/new_character = new(spawnloc)
 
 	//We were able to spawn them, right?

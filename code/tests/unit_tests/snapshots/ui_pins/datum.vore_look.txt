@@ -11,6 +11,7 @@ belly tab | persist_edit_mode: 0
 belly tab | presets: ""
 belly tab | prey_abilities: null
 belly tab | selected: {"belly_name":"Stomach","display_name":"","belly_mode_data":{"mode":"Hold","item_mode":"Digest (Food Only)","addons":[{"label":"Numbing","selection":0},{"label":"Stripping","selection":0},{"label":"Leave Remains","selection":0},{"label":"Muffles","selection":0},{"label":"Affect Worn Items","selection":0},{"label":"Jams Sensors","selection":0},{"label":"Complete Absorb","selection":0},{"label":"Spare Prosthetics","selection":0},{"label":"Slow Body Digestion","selection":0},{"label":"Muffle Items","selection":0},{"label":"TURBO MODE","selection":0},{"label":"Absorbed Prey Can Devour","selection":0},{"label":"Makes Prey Wet","selection":0}],"name_length":40,"name_min":2,"mode_options":["Hold","Digest","Absorb","Drain","Selective","Unabsorb","Heal","Shrink","Grow","Size Steal","Encase In Egg"],"item_mode_options":["Hold","Digest (Food Only)","Digest","Digest (Dispersed Damage)"]},"content_length":0}
+belly tab | setup: 0
 belly tab | show_pictures: 1
 belly tab | soulcatcher: null
 belly tab | unsaved_changes: 0
@@ -27,6 +28,7 @@ pictures off | persist_edit_mode: 0
 pictures off | presets: ""
 pictures off | prey_abilities: null
 pictures off | selected: {"belly_name":"Stomach","display_name":"","belly_mode_data":{"mode":"Hold","item_mode":"Digest (Food Only)","addons":[{"label":"Numbing","selection":0},{"label":"Stripping","selection":0},{"label":"Leave Remains","selection":0},{"label":"Muffles","selection":0},{"label":"Affect Worn Items","selection":0},{"label":"Jams Sensors","selection":0},{"label":"Complete Absorb","selection":0},{"label":"Spare Prosthetics","selection":0},{"label":"Slow Body Digestion","selection":0},{"label":"Muffle Items","selection":0},{"label":"TURBO MODE","selection":0},{"label":"Absorbed Prey Can Devour","selection":0},{"label":"Makes Prey Wet","selection":0}],"name_length":40,"name_min":2,"mode_options":["Hold","Digest","Absorb","Drain","Selective","Unabsorb","Heal","Shrink","Grow","Size Steal","Encase In Egg"],"item_mode_options":["Hold","Digest (Food Only)","Digest","Digest (Dispersed Damage)"]},"content_length":0}
+pictures off | setup: 0
 pictures off | show_pictures: 0
 pictures off | soulcatcher: null
 pictures off | unsaved_changes: 0
@@ -43,6 +45,7 @@ belly renamed | persist_edit_mode: 0
 belly renamed | presets: ""
 belly renamed | prey_abilities: null
 belly renamed | selected: {"belly_name":"Gullet","display_name":"","belly_mode_data":{"mode":"Hold","item_mode":"Digest (Food Only)","addons":[{"label":"Numbing","selection":0},{"label":"Stripping","selection":0},{"label":"Leave Remains","selection":0},{"label":"Muffles","selection":0},{"label":"Affect Worn Items","selection":0},{"label":"Jams Sensors","selection":0},{"label":"Complete Absorb","selection":0},{"label":"Spare Prosthetics","selection":0},{"label":"Slow Body Digestion","selection":0},{"label":"Muffle Items","selection":0},{"label":"TURBO MODE","selection":0},{"label":"Absorbed Prey Can Devour","selection":0},{"label":"Makes Prey Wet","selection":0}],"name_length":40,"name_min":2,"mode_options":["Hold","Digest","Absorb","Drain","Selective","Unabsorb","Heal","Shrink","Grow","Size Steal","Encase In Egg"],"item_mode_options":["Hold","Digest (Food Only)","Digest","Digest (Dispersed Damage)"]},"content_length":0}
+belly renamed | setup: 0
 belly renamed | show_pictures: 0
 belly renamed | soulcatcher: null
 belly renamed | unsaved_changes: 1
@@ -59,6 +62,7 @@ belly sub tab | persist_edit_mode: 0
 belly sub tab | presets: ""
 belly sub tab | prey_abilities: null
 belly sub tab | selected: {"belly_name":"Gullet","display_name":"","belly_option_data":{"can_taste":0,"is_feedable":1,"nutrition_percent":100,"digest_brute":0.5,"digest_burn":0.5,"digest_oxy":0,"digest_tox":0,"digest_clone":0,"digest_max":36,"digest_free":35,"bellytemperature":293.15,"temperature_damage":0,"bulge_size":0.25,"shrink_grow_size":1,"contaminates":1,"egg_type":"Egg","egg_types":["Unathi","Tajara","Akula","Skrell","Sergal","Nevrean","Human","Slime","Egg","Xenochimera","Xenomorph","Chocolate","Boney","Slime Glob","Chicken","Synthetic","Bluespace Floppy","Bluespace Compressed File","Bluespace CD","Escape Pod","Cooking Error","Web Cocoon","Honeycomb","Bug Cocoon","Rock","Yellow","Blue","Green","Orange","Purple","Red","Rainbow","Spotted Pink"],"egg_name":null,"egg_name_length":40,"egg_size":0,"recycling":0,"storing_nutrition":0,"selective_preference":"Digest","save_digest_mode":1,"eating_privacy_local":"default","vorespawn_blacklist":0,"vorespawn_whitelist":[],"vorespawn_absorbed":0,"private_struggle":0,"absorbedrename_enabled":0,"absorbedrename_name":"%pred's %belly","absorbedrename_name_max":40,"absorbedrename_name_min":2,"drainmode":"Normal","drainmode_options":["Normal","Sleep","False Sleep","Weight Drain"],"contaminate_flavor":"Generic","contaminate_options":{"Generic":null,"Acrid":null,"Dirty":null,"Musky":null,"Smelly":null,"Slimy":null,"Wet":null},"contaminate_color":"green","contaminate_colors":["green","white","black","grey","yellow","red","blue","orange","purple","lime","brown","darkred","cyan","beige","pink"]},"content_length":0}
+belly sub tab | setup: 0
 belly sub tab | show_pictures: 0
 belly sub tab | soulcatcher: null
 belly sub tab | unsaved_changes: 1
@@ -74,6 +78,7 @@ inside tab | persist_edit_mode: 0
 inside tab | presets: ""
 inside tab | prey_abilities: null
 inside tab | selected: null
+inside tab | setup: 0
 inside tab | show_pictures: 0
 inside tab | soulcatcher: null
 inside tab | unsaved_changes: 1
@@ -89,6 +94,7 @@ soulcatcher tab | persist_edit_mode: 0
 soulcatcher tab | presets: ""
 soulcatcher tab | prey_abilities: null
 soulcatcher tab | selected: null
+soulcatcher tab | setup: 0
 soulcatcher tab | show_pictures: null
 soulcatcher tab | soulcatcher: null
 soulcatcher tab | unsaved_changes: 1
@@ -104,6 +110,7 @@ general tab | persist_edit_mode: 0
 general tab | presets: ""
 general tab | prey_abilities: null
 general tab | selected: null
+general tab | setup: 0
 general tab | show_pictures: null
 general tab | soulcatcher: null
 general tab | unsaved_changes: 1
@@ -120,6 +127,7 @@ back to belly tab | persist_edit_mode: 0
 back to belly tab | presets: ""
 back to belly tab | prey_abilities: null
 back to belly tab | selected: {"belly_name":"Gullet","display_name":"","belly_option_data":{"can_taste":0,"is_feedable":1,"nutrition_percent":100,"digest_brute":0.5,"digest_burn":0.5,"digest_oxy":0,"digest_tox":0,"digest_clone":0,"digest_max":36,"digest_free":35,"bellytemperature":293.15,"temperature_damage":0,"bulge_size":0.25,"shrink_grow_size":1,"contaminates":1,"egg_type":"Egg","egg_types":["Unathi","Tajara","Akula","Skrell","Sergal","Nevrean","Human","Slime","Egg","Xenochimera","Xenomorph","Chocolate","Boney","Slime Glob","Chicken","Synthetic","Bluespace Floppy","Bluespace Compressed File","Bluespace CD","Escape Pod","Cooking Error","Web Cocoon","Honeycomb","Bug Cocoon","Rock","Yellow","Blue","Green","Orange","Purple","Red","Rainbow","Spotted Pink"],"egg_name":null,"egg_name_length":40,"egg_size":0,"recycling":0,"storing_nutrition":0,"selective_preference":"Digest","save_digest_mode":1,"eating_privacy_local":"default","vorespawn_blacklist":0,"vorespawn_whitelist":[],"vorespawn_absorbed":0,"private_struggle":0,"absorbedrename_enabled":0,"absorbedrename_name":"%pred's %belly","absorbedrename_name_max":40,"absorbedrename_name_min":2,"drainmode":"Normal","drainmode_options":["Normal","Sleep","False Sleep","Weight Drain"],"contaminate_flavor":"Generic","contaminate_options":{"Generic":null,"Acrid":null,"Dirty":null,"Musky":null,"Smelly":null,"Slimy":null,"Wet":null},"contaminate_color":"green","contaminate_colors":["green","white","black","grey","yellow","red","blue","orange","purple","lime","brown","darkred","cyan","beige","pink"]},"content_length":0}
+back to belly tab | setup: 0
 back to belly tab | show_pictures: 0
 back to belly tab | soulcatcher: null
 back to belly tab | unsaved_changes: 1

@@ -11,7 +11,7 @@ REGISTRY_MEMBERSHIP(/mob/new_player, REGISTRY_NEW_PLAYERS)
 	if(!mind)
 		rel_set(src, nameof(mind), new /datum/mind(key))
 		mind.active = 1
-		rel_set(mind, nameof(mind.current), src)
+		// A lobby has no living body. transfer_to() binds mind.current at spawn.
 
 	moveToNullspace()
 	sight |= SEE_TURFS

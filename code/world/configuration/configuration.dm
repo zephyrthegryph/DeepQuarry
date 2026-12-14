@@ -1,10 +1,10 @@
 /datum/controller/configuration
 	name = "Configuration"
 
-	var/directory = "config"
+	var/directory = "config" as text
 
-	var/warned_deprecated_configs = FALSE
-	var/hiding_entries_by_type = TRUE //Set for readability, admins can set this to FALSE if they want to debug it
+	var/warned_deprecated_configs = FALSE as num
+	var/hiding_entries_by_type = TRUE as num //Set for readability, admins can set this to FALSE if they want to debug it
 	var/list/entries
 	var/list/entries_by_type
 
@@ -18,10 +18,10 @@
 	var/list/policy
 
 	/// If the configuration is loaded
-	var/loaded = FALSE
+	var/loaded = FALSE as num
 
 	/// If a reload is in progress
-	var/reload_in_progress = FALSE
+	var/reload_in_progress = FALSE as num
 
 	/// A regex that matches words blocked IC
 	var/static/regex/ic_filter_regex
@@ -71,7 +71,7 @@
 	full_wipe()
 	Load(world.params[OVERRIDE_CONFIG_DIRECTORY_PARAMETER])
 
-/datum/controller/configuration/proc/PreConfigReload(mob/user)
+/datum/controller/configuration/proc/PreConfigReload(mob/user) as num
 	if(reload_in_progress)
 		to_chat(user, span_warning("Another user is already reloading the config!"))
 		return FALSE
@@ -81,7 +81,7 @@
 	reload_in_progress = FALSE
 	return TRUE
 
-/datum/controller/configuration/proc/Load(_directory)
+/datum/controller/configuration/proc/Load(_directory as text)
 	if(IsAdminAdvancedProcCall()) //If admin proccall is detected down the line it will horribly break everything.
 		return
 	if(_directory)

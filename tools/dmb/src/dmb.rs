@@ -27,6 +27,9 @@ mod word_lists;
 mod remap;
 #[path = "dmb_renumber.rs"]
 mod renumber;
+#[path = "dmb_class_order.rs"]
+mod class_order;
+pub use class_order::ClassOrder;
 #[path = "dmb_resource_remap.rs"]
 mod resource_remap;
 #[path = "dmb_list_rows.rs"]
@@ -55,6 +58,8 @@ pub struct Dmb {
     pub map_objects: Vec<MapObject>,
     pub world: World,
     pub resources: Vec<ResourceRef>,
+    /// Where each class slot is written (`ClassOrder`): the identity for a decoded image and a cold composition.
+    pub class_order: ClassOrder,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -584,7 +589,11 @@ impl Dmb {
         if list_id == NONE {
             return None;
         }
-        let words = self.lists.get(list_id as usize)?;
+        Self::builtin_overrides_of(self.lists.get(list_id as usize)?)
+    }
+
+    /// Decode the words of a builtin overrides list (`class_builtin_overrides` reads a class's own row through it).
+    pub fn builtin_overrides_of(words: &[u32]) -> Option<Vec<ClassBuiltinOverride>> {
         let mut result = Vec::new();
         let mut at = 0usize;
         while at < words.len() {
@@ -807,6 +816,7 @@ impl Dmb {
                 map_objects,
                 world,
                 resources,
+                class_order: ClassOrder::default(),
             },
             list_spans,
         ))
@@ -835,14 +845,103 @@ impl Dmb {
         executor: Option<&dm_exec::BuildExecutor>,
     ) -> io::Result<(EncodedDmb, EncodedListRows)> {
         let previous = previous.and_then(WordLists::encoding);
-        let (image, ranges) = writing::write_reusing_lists(self, executor, previous.as_deref())?;
+        let (image, ranges, sites) = writing::write_reusing_lists(self, executor, previous.as_deref())?;
         let width = if self.header.flags & 0x4000_0000 != 0 {
             4
         } else {
             2
         };
-        let certificate = self.lists.issue_encoding(&image, ranges, width)?;
+        let certificate = self.lists.issue_encoding(&image, ranges, width, self.class_order.clone(), sites)?;
         Ok((image, certificate))
+    }
+    /// `encode_reusing_list_rows` with the certificate of an earlier encoding of rows this model may have edited since
+    /// (`WordLists::encoded_rows`, taken before the edit): a row reuses its bytes when it is still the certified row.
+    pub fn encode_reusing_rows(
+        &self,
+        previous: Option<&EncodedListRows>,
+        executor: Option<&dm_exec::BuildExecutor>,
+    ) -> io::Result<(EncodedDmb, EncodedListRows)> {
+        let previous = previous.map(EncodedListRows::encoding);
+        let (image, ranges, sites) = writing::write_reusing_lists(self, executor, previous)?;
+        let width = if self.header.flags & 0x4000_0000 != 0 {
+            4
+        } else {
+            2
+        };
+        let _timer = dm_profile::detail_timer("dmb.write.certificate");
+        let certificate = self.lists.issue_encoding(&image, ranges, width, self.class_order.clone(), sites)?;
+        Ok((image, certificate))
+    }
+    /// Encode this model row by row on `base`, the certificate of the canonical
+    /// image of a model that differs from this one only in `changed` (same header
+    /// and every other table): list rows are spliced, procedure and variable rows
+    /// overwritten in place, a string or variable table whose tail changed has
+    /// the tail encoded again (its count, total and checksum fields rewritten).
+    /// The bytes equal `encode()` of this model when that precondition holds. Any
+    /// shape it cannot splice is an error: encode in full.
+    pub fn encode_changed_rows(
+        &self,
+        base: &EncodedListRows,
+        changed: &ChangedRows,
+    ) -> io::Result<(EncodedDmb, EncodedListRows)> {
+        let width = if self.header.flags & 0x4000_0000 != 0 {
+            4
+        } else {
+            2
+        };
+        let encoding = base.encoding();
+        if encoding.width() != width || encoding.rows() != self.lists.len() || self.lists.is_empty() {
+            return Err(io::Error::other("certified list rows differ in width or count"));
+        }
+        if !encoding.order().same(&self.class_order) {
+            return Err(io::Error::other("the class order changed"));
+        }
+        let mut indices = changed.lists.clone();
+        indices.sort_unstable();
+        indices.dedup();
+        let replacements = indices
+            .into_iter()
+            .map(|index| {
+                self.lists
+                    .shared(index)
+                    .map(|words| (index, std::sync::Arc::clone(words)))
+                    .ok_or_else(|| io::Error::other("list row out of range"))
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        // Under a class order a replaced row that holds class ids is written translated (its sites found by a walk).
+        let mut written = HashMap::new();
+        if !self.class_order.is_identity() {
+            let roles = class_order::class_rows(self)?;
+            for (index, words) in &replacements {
+                if let Some(role) = roles.get(*index).copied().flatten() {
+                    let sites = class_order::class_sites(role, words)?;
+                    written.insert(*index, (class_order::translate(words, &sites, &self.class_order)?, sites));
+                }
+            }
+        }
+        let head = match &changed.strings {
+            Some((keep, old_tail)) => Some(writing::string_tail_head(
+                self,
+                encoding.image_bytes(),
+                encoding.first_row_start().ok_or_else(|| io::Error::other("no list rows"))?,
+                *keep,
+                old_tail,
+            )?),
+            None => None,
+        };
+        let head = head.as_ref().map(|(bytes, cut)| (bytes.as_slice(), *cut));
+        let (image, next) = encoding.splice_with(head, &replacements, &written, |bytes, ranges| {
+            let lists_end = ranges.last().map_or(0, |range| range.end);
+            writing::overwrite_rows(
+                self,
+                bytes,
+                lists_end,
+                &changed.procs,
+                &changed.variables,
+                changed.variable_tail,
+            )
+        })?;
+        Ok((image, EncodedListRows::new(next)))
     }
     /// Replace whole list rows (procedure code, for example) of a model whose
     /// certified list encoding is retained, splicing the certified image instead
@@ -884,6 +983,19 @@ impl Dmb {
     ) -> io::Result<(Vec<u8>, Vec<std::ops::Range<usize>>)> {
         writing::write(self, Some(executor)).map(|(owner, spans)| (owner.into_bytes(), spans))
     }
+}
+
+/// The rows a model changed since the canonical image `Dmb::encode_changed_rows` encodes it on.
+#[derive(Clone, Debug, Default)]
+pub struct ChangedRows {
+    pub lists: Vec<usize>,
+    pub procs: Vec<usize>,
+    /// Variable rows rewritten in place (rows of a changed tail are encoded with it).
+    pub variables: Vec<usize>,
+    /// The string table changed only from row `.0` on; `.1` are the rows it had from there.
+    pub strings: Option<(usize, Vec<DmString>)>,
+    /// The variable table changed only from row `.0` on; it had `.1` rows.
+    pub variable_tail: Option<(usize, usize)>,
 }
 
 #[cfg(test)]

@@ -3,14 +3,14 @@
 	name = "turbolift map placeholder"
 	icon = 'icons/obj/turbolift_preview_3x3.dmi'
 	dir = SOUTH			// Direction of the holder determines the placement of the lift control panel and doors.
-	var/depth = 1		// Number of floors to generate, including the initial floor.
-	var/lift_size_x = 2 // Number of turfs on each axis to generate in addition to the first
-	var/lift_size_y = 2 // ie. a 3x3 lift would have a value of 2 in each of these variables.
+	var/depth = 1 as num		// Number of floors to generate, including the initial floor.
+	var/lift_size_x = 2 as num // Number of turfs on each axis to generate in addition to the first
+	var/lift_size_y = 2 as num // ie. a 3x3 lift would have a value of 2 in each of these variables.
 
 	// Various turf and door types used when generating the turbolift floors.
-	var/wall_type = /turf/simulated/wall/elevator
-	var/floor_type = /turf/simulated/floor/tiled/dark
-	var/door_type =  /obj/machinery/door/airlock/lift
+	var/wall_type = /turf/simulated/wall/elevator //: path|null
+	var/floor_type = /turf/simulated/floor/tiled/dark //: path
+	var/door_type =  /obj/machinery/door/airlock/lift //: path
 	var/firedoor_type = /obj/machinery/door/firedoor/glass //for adding a firedoor to the exterior door
 
 	var/list/areas_to_use
@@ -19,7 +19,7 @@
 CAPABILITIES(/obj/turbolift_map_holder)
 	map_resolver(
 		GLOBAL_PROC_REF(resolve_turbolift_holder),
-		vars = list("depth", "door_type", "firedoor_type", "floor_type", "lift_size_x", "lift_size_y", "wall_type", "areas_to_use"))
+		reads = list("depth", "door_type", "firedoor_type", "floor_type", "lift_size_x", "lift_size_y", "wall_type", "areas_to_use"))
 
 /// The map resolver of turbolift holders. The per-type area list is a list var, which only an
 /// instance carries: placed by the map reader (no instance yet) the holder is made and resolved
@@ -250,9 +250,10 @@ CAPABILITIES(/obj/turbolift_map_holder)
 			return
 
 		var/area_path = LAZYACCESS(areas_to_use, az)
-		for(var/thing in floor_turfs)
-			new area_path(thing)
-		var/area/A = locate(area_path)
+		// Each floor exchanges its whole shaft as one area. Exterior doors stay in the surrounding area.
+		var/area/A = new area_path
+		for(var/turf/floor_turf as anything in floor_turfs)
+			ChangeArea(floor_turf, A)
 		cfloor.set_area_ref(handle_of(A))
 		az++
 

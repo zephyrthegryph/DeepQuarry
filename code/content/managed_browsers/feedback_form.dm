@@ -19,7 +19,7 @@ GENERAL_PROTECT_DATUM(/datum/managed_browser/feedback_form)
 	display_when_created = FALSE
 	var/feedback_topic = null
 	var/feedback_body = null
-	var/feedback_hide_author = FALSE
+	var/feedback_hide_author = FALSE as num
 
 /datum/managed_browser/feedback_form/New(client/new_client)
 	feedback_topic = CONFIG_GET(str_list/sqlite_feedback_topics)[1]
@@ -46,7 +46,7 @@ CAPABILITIES(/datum/managed_browser/feedback_form)
 	op("edit_body", ui_act("edit_body"), asks(/datum/prompt/text/feedback_body, fields = list("default" = computed(PROC_REF(body_default))), step = "body"), then(PROC_REF(ui_act_edit_body)))
 	op("set_hide_author", ui_act("set_hide_author", arg("hide", bool())), then(PROC_REF(ui_act_set_hide_author)))
 	op("choose_topic", ui_act("choose_topic"), asks(/datum/prompt/choice/feedback_topic, fields = list("choices" = computed(PROC_REF(topic_choices))), step = "topic"), then(PROC_REF(ui_act_choose_topic)))
-	op("submit", ui_act("submit"), asks(/datum/prompt/choice/feedback_submit, step = "confirm", when = PROC_REF(feedback_submittable)), then(PROC_REF(ui_act_submit)))
+	op("submit", ui_act("submit"), asks(/datum/prompt/choice/feedback_submit, step = "confirm", when_proc = PROC_REF(feedback_submittable)), then(PROC_REF(ui_act_submit)))
 
 /datum/managed_browser/feedback_form/ui_title(mob/user)
 	return title

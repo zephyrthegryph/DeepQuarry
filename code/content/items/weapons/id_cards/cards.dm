@@ -14,7 +14,7 @@
 	desc = "A tiny plaque of plastic. Does card things."
 	icon = 'icons/obj/card_new.dmi'
 	w_class = ITEMSIZE_TINY
-	var/associated_account_number = 0
+	var/associated_account_number = 0 as num
 
 	var/list/initial_sprite_stack
 	var/base_icon = 'icons/obj/card_new.dmi'
@@ -60,8 +60,8 @@ CAPABILITIES(/obj/item/card)
 	name = "data card"
 	desc = "A solid-state storage card, used to back up or transfer information. What knowledge could it contain?"
 	icon_state = "data"
-	var/function = "storage"
-	var/data = "null"
+	var/function = "storage" as text
+	var/data = "null" as text
 	var/special = null
 	item_state = "card-id"
 
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/item/card)
 	name = "cryptographic sequencer"
 	icon_state = "emag"
 	item_state = "card-id"
-	var/uses = 10
+	var/uses = 10 as num
 
 /// Whether the card can still emag anything.
 /obj/item/card/emag/proc/can_emag(mob/user)
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/item/card/emag)
 
 /obj/item/card/emag/borg
 	uses = 12
-	var/burnt_out = FALSE
+	var/burnt_out = FALSE as num
 
 /obj/item/card/emag/borg/can_emag(mob/user)
 	return !burnt_out && ..()
@@ -191,8 +191,8 @@ CAPABILITIES(/obj/item/card_fluff)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_CARD, pickup = SFX_ITEMS_PICKUP_CARD))
 	op("customize", in_hand(), label("Customize card"), needs(carried(), req_capable()),
 		asks(/datum/prompt/choice, keeps = 0, step = "element", fields = list("title" = "Customize Card", "question" = "What element would you like to customize?", "choices" = list("Band", "Stamp", "Reset"), "timeout" = 0)),
-		asks(/datum/prompt/choice, keeps = 0, step = "band", when = PROC_REF(customizing_band), fields = list("title" = "Band colour", "question" = "Select colour", "choices" = list("red", "orange", "green", "dark green", "medical blue", "dark blue", "purple", "tan", "pink", "gold", "white", "black"), "timeout" = 0)),
-		asks(/datum/prompt/choice, keeps = 0, step = "stamp", when = PROC_REF(customizing_stamp), fields = list("title" = "Stamp image", "question" = "Select image", "choices" = list("ship", "cross", "big ears", "shield", "circle-cross", "target", "smile", "frown", "peace", "exclamation"), "timeout" = 0)),
+		asks(/datum/prompt/choice, keeps = 0, step = "band", when_proc = PROC_REF(customizing_band), fields = list("title" = "Band colour", "question" = "Select colour", "choices" = list("red", "orange", "green", "dark green", "medical blue", "dark blue", "purple", "tan", "pink", "gold", "white", "black"), "timeout" = 0)),
+		asks(/datum/prompt/choice, keeps = 0, step = "stamp", when_proc = PROC_REF(customizing_stamp), fields = list("title" = "Stamp image", "question" = "Select image", "choices" = list("ship", "cross", "big ears", "shield", "circle-cross", "target", "smile", "frown", "peace", "exclamation"), "timeout" = 0)),
 		then(PROC_REF(customize_chosen)))
 
 /obj/item/card_fluff/proc/customizing_band(datum/act/op/A)

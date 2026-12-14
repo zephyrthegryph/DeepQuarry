@@ -13,15 +13,14 @@
 	icon_keyboard = "med_key"
 	icon_screen = "medcomp"
 	req_one_access = list(ACCESS_MEDICAL, ACCESS_FORENSICS_LOCKERS, ACCESS_ROBOTICS)
-	circuit = /obj/item/circuitboard/med_data
 	var/obj/item/card/id/scan = null
 	var/authenticated = null
 	var/rank = null
-	var/screen = null
+	var/screen = null as num|null
 	var/datum/data/record/active1
 	var/datum/data/record/active2
 	var/list/temp = null
-	var/printing = null
+	var/printing = null as num|null
 	// The below are used to make modal generation more convenient
 	var/list/field_edit_questions
 	var/list/field_edit_choices
@@ -56,7 +55,7 @@ CAPABILITIES(/obj/machinery/computer/med_data)
 	op("del_r", ui_act("del_r"), then(PROC_REF(ui_act_del_r)))
 	op("d_rec", ui_act("d_rec", arg("d_rec")), then(PROC_REF(ui_act_d_rec)))
 	op("sync_r", ui_act("sync_r"), then(PROC_REF(ui_act_sync_r)))
-	op("edit_notes", ui_act("edit_notes"), needs(req_adjacent(), req(PROC_REF(records_authenticated))), asks(/datum/prompt/text, fields = list("title" = "Character Preference", "question" = "Enter new information here.", "max_len" = MAX_RECORD_LENGTH, "multiline" = TRUE, "default" = computed(PROC_REF(notes_default))), step = "notes"), asks(/datum/prompt/yes_no/record_notes_delete, fields = list("record" = computed(PROC_REF(notes_record)), "timeout" = 0), step = "delete_notes", when = PROC_REF(notes_empty)), then(PROC_REF(ui_act_edit_notes)))
+	op("edit_notes", ui_act("edit_notes"), needs(req_adjacent(), req(PROC_REF(records_authenticated))), asks(/datum/prompt/text, fields = list("title" = "Character Preference", "question" = "Enter new information here.", "max_len" = MAX_RECORD_LENGTH, "multiline" = TRUE, "default" = computed(PROC_REF(notes_default))), step = "notes"), asks(/datum/prompt/yes_no/record_notes_delete, fields = list("record" = computed(PROC_REF(notes_record)), "timeout" = 0), step = "delete_notes", when_proc = PROC_REF(notes_empty)), then(PROC_REF(ui_act_edit_notes)))
 	op("new", ui_act("new"), then(PROC_REF(ui_act_new)))
 	op("del_c", ui_act("del_c", arg("del_c", num())), then(PROC_REF(ui_act_del_c)))
 	op("search", ui_act("search", arg("t1", schema_text(4096))), then(PROC_REF(ui_act_search)))
@@ -64,12 +63,13 @@ CAPABILITIES(/obj/machinery/computer/med_data)
 	extend(TAG_UI, then(PROC_REF(ui_records_fresh), early = TRUE))
 	// The record modals (the old ui_modal_opened()/ui_modal_answered()): a field is edited by a pick or by typing, as the field's kind says.
 	op("edit", ui_act("modal:edit", arg("arguments")), needs(req(PROC_REF(edit_field_known), silent = TRUE)),
-		asks(/datum/prompt/choice/medical_record_edit, fields = list("arguments" = arg_of("arguments"), "inline" = TRUE, "timeout" = 0), step = "edit_choice", when = PROC_REF(edit_by_choice)),
-		asks(/datum/prompt/text/medical_record_edit, fields = list("arguments" = arg_of("arguments"), "inline" = TRUE, "timeout" = 0), step = "edit_text", when = PROC_REF(edit_by_text)),
+		asks(/datum/prompt/choice/medical_record_edit, fields = list("arguments" = arg_of("arguments"), "inline" = TRUE, "timeout" = 0), step = "edit_choice", when_proc = PROC_REF(edit_by_choice)),
+		asks(/datum/prompt/text/medical_record_edit, fields = list("arguments" = arg_of("arguments"), "inline" = TRUE, "timeout" = 0), step = "edit_text", when_proc = PROC_REF(edit_by_text)),
 		then(PROC_REF(modal_edit)))
 	op("add_c", ui_act("modal:add_c", arg("arguments")), asks(/datum/prompt/text, fields = list("question" = "Please enter your message:", "inline" = TRUE, "timeout" = 0), step = "comment"), then(PROC_REF(modal_add_comment)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(med_data_emp)))
 	ref_one(nameof(active1), /datum/data/record)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/med_data))
 
 TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_questions, list(
 	// General
@@ -332,7 +332,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 	var/datum/data/record/v = ui_member(vir, viruses, /datum/data/record)
 	if(!istype(v))
 		return FALSE
-	tgui_modal_message(src, "virus", "", null, v.fields["tgui_description"])
+	tgui_modal_message(src, "virus", "", v.fields["tgui_description"])
 
 /obj/machinery/computer/med_data/proc/ui_act_del_all(datum/act/op/A)
 	. = TRUE
@@ -656,11 +656,11 @@ MSG_DEF_SELF(records/not_authenticated, "You must log in first.")
 	icon_screen = "pcu_generic"
 	icon_state = "pcu_med"
 	icon_keyboard = "pcu_key"
-	circuit = /obj/item/circuitboard/med_data/pcu
 	density = FALSE
 
 CAPABILITIES(/obj/machinery/computer/med_data/laptop)
 	configure(light_glow(color = "#5284e7"))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/med_data/pcu))
 
 #undef MED_DATA_R_LIST
 #undef MED_DATA_MAINT

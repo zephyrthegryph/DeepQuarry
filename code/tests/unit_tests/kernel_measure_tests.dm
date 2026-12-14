@@ -441,6 +441,7 @@
 
 /datum/unit_test/km_attr_names_the_timer_callback/Run()
 	var/datum/time_scheduler/sched = scheduler_test_begin()
+	var/datum/tick_meter/test_meter = sched.meter
 	var/datum/km_attr/attr = sched.meter.attr
 	var/datum/engine_test_entity/E = new
 	var/datum/engine_test_entity/F = new
@@ -463,6 +464,8 @@
 	qdel(E)
 	qdel(F)
 	scheduler_test_end()
+	TEST_ASSERT(QDELETED(test_meter), "ending the test scheduler releases its private meter")
+	TEST_ASSERT(!QDELETED(time_scheduler().meter), "the live scheduler keeps its meter")
 	return
 
 /datum/unit_test/km_attr_names_the_after_init_entry

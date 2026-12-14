@@ -21,18 +21,18 @@
 	min_force = 20 //minimum amount of force needed to damage the door with a melee weapon
 	var/datum/material/implicit_material
 	// Icon states for different shutter types: draw() shows the open or closed one.
-	var/icon_state_open = null
-	var/icon_state_opening = null
-	var/icon_state_closed = null
-	var/icon_state_closing = null
-	var/open_sound = SFX_MACHINES_DOOR_BLASTDOOROPEN
-	var/close_sound = SFX_MACHINES_DOOR_BLASTDOORCLOSE
-	var/damage = BLAST_DOOR_CRUSH_DAMAGE
-	var/multiplier = 1 // The multiplier for how powerful our YEET is.
-	var/istransparent = 0
+	var/icon_state_open = null as text|null
+	var/icon_state_opening = null as text|null
+	var/icon_state_closed = null as text|null
+	var/icon_state_closing = null as text|null
+	var/open_sound = SFX_MACHINES_DOOR_BLASTDOOROPEN as text
+	var/close_sound = SFX_MACHINES_DOOR_BLASTDOORCLOSE as text
+	var/damage = BLAST_DOOR_CRUSH_DAMAGE as num
+	var/multiplier = 1 as num // The multiplier for how powerful our YEET is.
+	var/istransparent = 0 as num
 
 	closed_layer = ON_WINDOW_LAYER // Above airlocks when closed
-	var/id = 1.0
+	var/id = 1 //: num|text
 	dir = 1
 
 	//Most blast doors are infrequently toggled and sometimes used with regular doors anyways,
@@ -82,12 +82,12 @@ CAPABILITIES(/obj/machinery/door/blast)
 	without("weld_plasteel")
 	without("unreinforce")
 	emag(then(PROC_REF(blast_emag)), say = MSG(blast_door/emagged))
-	op("force_xeno", hand(), label("Force"), when(PROC_REF(claws_force)), priority(OP_PRIORITY_TAKE_OUT), wait(PROC_REF(claws_wait)),
+	op("force_xeno", hand(), label("Force"), when_proc(PROC_REF(claws_force)), priority(OP_PRIORITY_TAKE_OUT), wait(PROC_REF(claws_wait)),
 		needs(req(PROC_REF(hand_refusal))), then(PROC_REF(claws_forced)))
 	op("force_generic", ai(), wait(PROC_REF(generic_wait)), then(PROC_REF(generic_forced)))
-	op("pry", item(/obj/item), stance(I_HELP, I_DISARM, I_GRAB), when(PROC_REF(prying_item)), priority(OP_PRIORITY_PART), wait(0),
+	op("pry", item(/obj/item), stance(I_HELP, I_DISARM, I_GRAB), when_proc(PROC_REF(prying_item)), priority(OP_PRIORITY_PART), wait(0),
 		needs(req(PROC_REF(wielded_if_axe), because = MSG(blast_door/need_wield)), req(PROC_REF(pry_free), because = MSG(blast_door/motors_resist))), then(PROC_REF(pry_forced)))
-	op("pry_broken", item(/obj/item), stance(I_HURT), when(PROC_REF(prying_item)), when(PROC_REF(wrecked)), priority(OP_PRIORITY_CLAW), wait(0),
+	op("pry_broken", item(/obj/item), stance(I_HURT), when_proc(PROC_REF(prying_item)), when_proc(PROC_REF(wrecked)), priority(OP_PRIORITY_CLAW), wait(0),
 		needs(req(PROC_REF(wielded_if_axe), because = MSG(blast_door/need_wield)), req(PROC_REF(pry_free), because = MSG(blast_door/motors_resist))), then(PROC_REF(pry_forced)))
 	op("mend", item(/obj/item/stack/material/plasteel), label("Repair"), priority(OP_PRIORITY_PART), wait(3 SECONDS),
 		needs(req(PROC_REF(needs_mending)), req(PROC_REF(has_mending_sheets))),

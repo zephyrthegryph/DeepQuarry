@@ -256,7 +256,7 @@ CAPABILITIES(/obj/structure/largecrate/animal/guardmutant)
 	icon = 'icons/obj/storage_vr.dmi'
 	icon_state = "otiecrate2"
 	starts_with = null // rolled (rolls())
-	var/taped = 1
+	var/taped = 1 as num
 
 CAPABILITIES(/obj/structure/largecrate/animal/otie)
 	rolls(nameof(starts_with), PROC_REF(roll_starts_with))

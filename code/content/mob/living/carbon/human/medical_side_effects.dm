@@ -1,12 +1,12 @@
 // MEDICAL SIDE EFFECT BASE
 // ========================
 /datum/medical_effect
-	var/name = "None"
-	var/strength = 0
-	var/start = 0
+	var/name = "None" as text
+	var/strength = 0 as num
+	var/start = 0 as num
 	var/list/triggers
 	var/list/cures
-	var/cure_message
+	var/cure_message as text|null
 
 /datum/medical_effect/proc/manifest(mob/living/carbon/human/H)
 	for(var/R in cures)

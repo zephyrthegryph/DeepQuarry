@@ -2,9 +2,9 @@
 	name = "transforming tool"
 	desc = "You should never see this..."
 	var/list/possible_tooltypes
-	var/current_tooltype = 1
+	var/current_tooltype = 1 as num
 	var/obj/item/weldingtool/welder // owned: the internal welder the tool transforms into, kept in its contents
-	var/weldertype = /obj/item/weldingtool/dummy
+	var/weldertype = /obj/item/weldingtool/dummy //: path
 
 
 CAPABILITIES(/obj/item/tool/transforming)

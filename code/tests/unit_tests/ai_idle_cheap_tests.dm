@@ -2,6 +2,18 @@
 
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
+/// These assertions describe a brain admitted to run. Fixture construction can
+/// already have exhausted the live tick. ai_wake_cost separately checks deferral.
+/datum/unit_test/proc/idle_test_tick(datum/ai_brain/B)
+	var/previous_limit = Kernel.current_ticklimit
+	Kernel.current_ticklimit = 1e9
+	try
+		B.tactical_tick()
+	catch(var/exception/e)
+		Kernel.current_ticklimit = previous_limit
+		throw e
+	Kernel.current_ticklimit = previous_limit
+
 /// A calm unseen mouse's run takes the cheap path: the idle wander is an instant behaviour (no start, tick and stop across two runs), the behaviour list is
 /// not rebuilt for an unchanged brain, the footstep work of an unheard step is skipped, and the mouse still wanders.
 /datum/unit_test/ai_idle_cheap_path
@@ -22,7 +34,7 @@
 	for(var/i in 1 to runs)
 		B.strategic_wait = 0
 		var/turf/was = get_turf(M)
-		B.tactical_tick()
+		idle_test_tick(B)
 		TEST_ASSERT_NULL(B.active_behavior_type, "an idle wander became the active behaviour (run [i])")
 		if(get_turf(M) != was)
 			moves++
@@ -48,19 +60,19 @@
 	var/datum/observer = allocate(/datum)
 	hold(M, STAT_RELEVANCE, RELEVANCE_NEAR, observer)
 	B.strategic_wait = 0
-	B.tactical_tick()
+	idle_test_tick(B)
 	var/instants = B.instants_run
 	TEST_ASSERT(instants > 0, "a calm run did not run the wander")
 	B.give_target(H, TRUE)
 	for(var/i in 1 to 6)
 		B.strategic_wait = 0
-		B.tactical_tick()
+		idle_test_tick(B)
 	TEST_ASSERT_EQUAL(B.primary_threat, H, "the threat was dropped")
 	TEST_ASSERT_EQUAL(B.instants_run, instants, "an engaged brain ran an idle instant")
 	B.lose_target()
 	for(var/i in 1 to 6)
 		B.strategic_wait = 0
-		B.tactical_tick()
+		idle_test_tick(B)
 	TEST_ASSERT(B.instants_run > instants, "the wander did not come back after the threat was gone")
 	TEST_ASSERT(!(/datum/ai_behavior/return_home in B.effective_behaviors), "a mouse that does not return home had return_home")
 	var/done = B.rebuilds_done

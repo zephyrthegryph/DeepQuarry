@@ -7,20 +7,20 @@
 	plane = DECAL_PLANE
 	layer = DECAL_LAYER
 
-	var/randomize_size = FALSE
-	var/max_x_scale = 1.25
-	var/max_y_scale = 1.25
-	var/min_x_scale = 0.9
-	var/min_y_scale = 0.9
+	var/randomize_size = FALSE as num
+	var/max_x_scale = 1.25 as num
+	var/max_y_scale = 1.25 as num
+	var/min_x_scale = 0.9 as num
+	var/min_y_scale = 0.9 as num
 
-	var/removal_tool = /obj/item/shovel
+	var/removal_tool = /obj/item/shovel //: path
 	var/harvest_tool = null // The type of item used to harvest the plant.
-	var/harvest_count = 0
-	var/destroy_on_harvest = FALSE
+	var/harvest_count = 0 as num
+	var/destroy_on_harvest = FALSE as num
 
-	var/randomize_harvest_count = TRUE
-	var/max_harvests = 0
-	var/min_harvests = -1
+	var/randomize_harvest_count = TRUE as num
+	var/max_harvests = 0 as num
+	var/min_harvests = -1 as num
 	var/list/harvest_loot = null	// Should be an associative list for things to spawn, and their weights. An example would be a branch from a tree.
 
 TYPE_TABLE_DECLARE(/obj/structure/flora, initial_icon_variant_count, null)
@@ -67,7 +67,7 @@ TYPE_TABLE_DECLARE(/obj/structure/flora, initial_icon_variant_count, null)
 CAPABILITIES(/obj/structure/flora)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
-	op("uproot", item(/obj/item/shovel), label("Uproot"), when(PROC_REF(removable)), priority(OP_PRIORITY_PART), begins(MSG(flora/uprooting)), wait(3 SECONDS), then(PROC_REF(uprooted)))
+	op("uproot", item(/obj/item/shovel), label("Uproot"), when_proc(PROC_REF(removable)), priority(OP_PRIORITY_PART), begins(MSG(flora/uprooting)), wait(3 SECONDS), then(PROC_REF(uprooted)))
 	rolls(nameof(icon_scale_x), PROC_REF(roll_scale_x))
 	rolls(nameof(icon_scale_y), PROC_REF(roll_scale_y))
 	rolls(nameof(max_harvests), PROC_REF(roll_harvests), when = nameof(randomize_harvest_count))
@@ -187,7 +187,7 @@ CAPABILITIES(/obj/structure/flora/ausbushes)
 	param(nameof(bush_icon), pos = 1)
 
 /// The look it is planted with (its constructor param).
-/obj/structure/flora/ausbushes/var/bush_icon
+/obj/structure/flora/ausbushes/var/bush_icon as text|null
 
 /// Rolled before init: one of the type's looks, else the one it was planted with (its param), else a first bush.
 /obj/structure/flora/ausbushes/roll_icon_state(datum/roller/R)

@@ -21,10 +21,10 @@
 	anchored = TRUE
 
 	var/id_tag
-	var/frequency = PUMPS_FREQ
+	var/frequency = PUMPS_FREQ as num
 
 	on = 1
-	var/output = 3
+	var/output = 3 as num
 	//Flags:
 	// 1 for pressure
 	// 2 for temperature
@@ -85,7 +85,7 @@ CAPABILITIES(/obj/machinery/air_sensor)
 	op("unfasten", tool(TOOL_WRENCH), wait(0), label("Unfasten"), then(PROC_REF(unfastened)))
 	op("configure", tool(TOOL_MULTITOOL), wait(0), label("Configure"),
 		asks(/datum/prompt/choice, fields = list("title" = "Options!", "question" = computed(PROC_REF(options_question)), "choices" = computed(PROC_REF(option_names)), "timeout" = 0), step = "option"),
-		asks(/datum/prompt/text, fields = list("title" = "Set ID Tag", "question" = computed(PROC_REF(tag_question)), "default" = computed(PROC_REF(tag_default)), "max_len" = MAX_NAME_LEN, "timeout" = 0), step = "tag", when = PROC_REF(saving_to_buffer)),
+		asks(/datum/prompt/text, fields = list("title" = "Set ID Tag", "question" = computed(PROC_REF(tag_question)), "default" = computed(PROC_REF(tag_default)), "max_len" = MAX_NAME_LEN, "timeout" = 0), step = "tag", when_proc = PROC_REF(saving_to_buffer)),
 		then(PROC_REF(option_chosen)))
 	ref_one(nameof(radio_connection), /datum/radio_frequency)
 
@@ -197,11 +197,10 @@ CAPABILITIES(/obj/machinery/air_sensor)
 	icon_screen = "tank"
 	name = "Computer"
 	desc = "Control atmospheric systems, remotely."
-	var/frequency = PUMPS_FREQ
+	var/frequency = PUMPS_FREQ as num
 	var/list/sensors
 	var/list/sensor_information
 	var/datum/radio_frequency/radio_connection
-	circuit = /obj/item/circuitboard/air_management
 
 /obj/machinery/computer/general_air_control/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
 	return proximity_flag
@@ -219,15 +218,16 @@ CAPABILITIES(/obj/machinery/computer/general_air_control)
 	interface("GeneralAtmoControl")
 	op("configure", tool(TOOL_MULTITOOL), wait(0), label("Configure"),
 		asks(/datum/prompt/choice, fields = list("title" = "Configuration", "question" = computed(PROC_REF(control_question)), "choices" = computed(PROC_REF(control_options)), "timeout" = 0), step = "option"),
-		asks(/datum/prompt/choice/air_control_port, fields = list("title" = "Configuration", "question" = computed(PROC_REF(port_question)), "choices" = list("Set", "Clear", "Cancel"), "buttons" = TRUE, "tool" = computed(PROC_REF(control_tool)), "subject" = computed(PROC_REF(control_holder)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "port", keeps = ADJACENT | ALIVE, when = PROC_REF(port_requested)),
-		asks(/datum/prompt/choice/air_control_sensors, fields = list("title" = "Configuration", "question" = "Would you like to add or remove a sensor/meter?", "choices" = list("Add", "Remove", "Cancel"), "subject" = computed(PROC_REF(control_holder)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "sensor_action", keeps = ADJACENT | ALIVE, when = PROC_REF(sensors_requested)),
-		asks(/datum/prompt/text/air_control_sensor_name, fields = list("title" = "Name", "question" = "Enter a name for the Sensor/Meter.", "name_text" = TRUE, "device" = computed(PROC_REF(sensor_device)), "subject" = computed(PROC_REF(control_holder)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "sensor_name", keeps = ADJACENT | ALIVE, when = PROC_REF(sensor_add_requested)),
-		asks(/datum/prompt/choice, fields = list("title" = "Sensor/Meter Removal", "question" = "Select a sensor/meter to remove", "choices" = computed(PROC_REF(sensor_names)), "subject" = computed(PROC_REF(control_holder)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "sensor_remove", keeps = ADJACENT | ALIVE, when = PROC_REF(sensor_remove_requested)),
-		asks(/datum/prompt/yes_no/air_control_sensor_remove, fields = list("title" = "Warning", "question" = computed(PROC_REF(sensor_remove_question)), "sensor_names" = computed(PROC_REF(selected_sensor_names)), "to_remove" = computed(PROC_REF(selected_sensor_name)), "subject" = computed(PROC_REF(control_holder)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "sensor_confirm", keeps = ADJACENT | ALIVE, when = PROC_REF(sensor_remove_requested)),
-		asks(/datum/prompt/number, fields = list("title" = computed(PROC_REF(frequency_title)), "question" = computed(PROC_REF(frequency_question)), "default" = computed(PROC_REF(frequency_default)), "max_value" = RADIO_HIGH_FREQ, "min_value" = RADIO_LOW_FREQ, "subject" = computed(PROC_REF(control_holder)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "frequency", keeps = ADJACENT | ALIVE, when = PROC_REF(frequency_requested)),
+		asks(/datum/prompt/choice/air_control_port, fields = list("title" = "Configuration", "question" = computed(PROC_REF(port_question)), "choices" = list("Set", "Clear", "Cancel"), "buttons" = TRUE, "tool" = computed(PROC_REF(control_tool)), "subject" = computed(PROC_REF(control_holder)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "port", keeps = ADJACENT | ALIVE, when_proc = PROC_REF(port_requested)),
+		asks(/datum/prompt/choice/air_control_sensors, fields = list("title" = "Configuration", "question" = "Would you like to add or remove a sensor/meter?", "choices" = list("Add", "Remove", "Cancel"), "subject" = computed(PROC_REF(control_holder)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "sensor_action", keeps = ADJACENT | ALIVE, when_proc = PROC_REF(sensors_requested)),
+		asks(/datum/prompt/text/air_control_sensor_name, fields = list("title" = "Name", "question" = "Enter a name for the Sensor/Meter.", "name_text" = TRUE, "device" = computed(PROC_REF(sensor_device)), "subject" = computed(PROC_REF(control_holder)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "sensor_name", keeps = ADJACENT | ALIVE, when_proc = PROC_REF(sensor_add_requested)),
+		asks(/datum/prompt/choice, fields = list("title" = "Sensor/Meter Removal", "question" = "Select a sensor/meter to remove", "choices" = computed(PROC_REF(sensor_names)), "subject" = computed(PROC_REF(control_holder)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "sensor_remove", keeps = ADJACENT | ALIVE, when_proc = PROC_REF(sensor_remove_requested)),
+		asks(/datum/prompt/yes_no/air_control_sensor_remove, fields = list("title" = "Warning", "question" = computed(PROC_REF(sensor_remove_question)), "sensor_names" = computed(PROC_REF(selected_sensor_names)), "to_remove" = computed(PROC_REF(selected_sensor_name)), "subject" = computed(PROC_REF(control_holder)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "sensor_confirm", keeps = ADJACENT | ALIVE, when_proc = PROC_REF(sensor_remove_requested)),
+		asks(/datum/prompt/number, fields = list("title" = computed(PROC_REF(frequency_title)), "question" = computed(PROC_REF(frequency_question)), "default" = computed(PROC_REF(frequency_default)), "max_value" = RADIO_HIGH_FREQ, "min_value" = RADIO_LOW_FREQ, "subject" = computed(PROC_REF(control_holder)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "frequency", keeps = ADJACENT | ALIVE, when_proc = PROC_REF(frequency_requested)),
 		then(PROC_REF(control_option_op)))
 	ui_shape(sensors = list_of(row()))
 	ref_one(nameof(radio_connection), /datum/radio_frequency)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/air_management))
 
 /obj/machinery/computer/general_air_control/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -390,13 +390,12 @@ CAPABILITIES(/datum/prompt/text/air_control_sensor_name)
 	frequency = PUBLIC_LOW_FREQ
 	name = "Large Tank Computer"
 	desc = "Controls various devices for managing a gas tank."
-	var/input_tag
-	var/output_tag
+	var/input_tag as text|null
+	var/output_tag as text|null
 	var/list/input_info
 	var/list/output_info
-	var/input_flow_setting = 200
-	var/pressure_setting = ONE_ATMOSPHERE * 45
-	circuit = /obj/item/circuitboard/air_management/tank_control
+	var/input_flow_setting = 200 as num
+	var/pressure_setting = ONE_ATMOSPHERE * 45 as num
 
 CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 	op("adj_pressure", ui_act("adj_pressure", arg("adj_pressure", num(0, 50*ONE_ATMOSPHERE))), then(PROC_REF(ui_act_adj_pressure)))
@@ -407,6 +406,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 	op("out_refresh_status", ui_act("out_refresh_status"), then(PROC_REF(ui_act_tank_command)))
 	op("out_toggle_power", ui_act("out_toggle_power"), then(PROC_REF(ui_act_tank_command)))
 	op("out_set_pressure", ui_act("out_set_pressure"), then(PROC_REF(ui_act_tank_command)))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/air_management/tank_control))
 
 /obj/machinery/computer/general_air_control/large_tank_control/ui_data(datum/act/eval/A)
 	var/list/data = ..()
@@ -531,13 +531,12 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 /obj/machinery/computer/general_air_control/supermatter_core
 	icon = 'icons/obj/computer.dmi'
 	frequency = ENGINE_FREQ
-	var/input_tag
-	var/output_tag
+	var/input_tag as text|null
+	var/output_tag as text|null
 	var/list/input_info
 	var/list/output_info
-	var/input_flow_setting = 700
-	var/pressure_setting = 100
-	circuit = /obj/item/circuitboard/air_management/supermatter_core
+	var/input_flow_setting = 700 as num
+	var/pressure_setting = 100 as num
 
 CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 	op("adj_pressure", ui_act("adj_pressure", arg("adj_pressure", num(0, 10*ONE_ATMOSPHERE))), then(PROC_REF(ui_act_adj_pressure)))
@@ -548,6 +547,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 	op("out_refresh_status", ui_act("out_refresh_status"), then(PROC_REF(ui_act_tank_command)))
 	op("out_toggle_power", ui_act("out_toggle_power"), then(PROC_REF(ui_act_tank_command)))
 	op("out_set_pressure", ui_act("out_set_pressure"), then(PROC_REF(ui_act_tank_command)))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/air_management/supermatter_core))
 
 /obj/machinery/computer/general_air_control/supermatter_core/ui_data(datum/act/eval/A)
 	var/list/data = ..()
@@ -676,12 +676,11 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 	icon_screen = "alert:0"
 	var/device_tag
 	var/list/device_info
-	var/cutoff_temperature = 2000
-	var/on_temperature = 1200
-	circuit = /obj/item/circuitboard/air_management/injector_control
+	var/cutoff_temperature = 2000 as num
+	var/on_temperature = 1200 as num
 
 /// Automation: each step re-reads the latest sensor broadcasts and commands the injectors.
-/obj/machinery/computer/general_air_control/fuel_injection/var/automation = 0
+/obj/machinery/computer/general_air_control/fuel_injection/var/automation = 0 as num
 
 /// While its automation is on, every machine service interval; without a radio the work stops until automation is switched again.
 /obj/machinery/computer/general_air_control/fuel_injection/proc/work_step(datum/act/timer/A)
@@ -717,6 +716,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/fuel_injection)
 	op("toggle_automation", ui_act("toggle_automation"), then(PROC_REF(ui_act_toggle_automation)))
 	op("toggle_injector", ui_act("toggle_injector"), then(PROC_REF(ui_act_toggle_injector)))
 	op("injection", ui_act("injection"), then(PROC_REF(ui_act_injection)))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/air_management/injector_control))
 
 /obj/machinery/computer/general_air_control/fuel_injection/ui_data(datum/act/eval/A)
 	var/list/data = ..()

@@ -5,7 +5,7 @@
 	icon = 'icons/obj/ghost_trap.dmi'
 	icon_state = "item"
 	w_class = ITEMSIZE_NORMAL
-	var/deployed = FALSE
+	var/deployed = FALSE as num
 	var/obj/item/radio/intercom/science/ghost_reporter
 
 
@@ -36,8 +36,8 @@ CAPABILITIES(/obj/item/ghost_trap)
 /obj/item/ghost_trap/proc/prepare_capture_experiment()
 
 	var/static/list/ghost_events = list(
-		/datum/notice/world_ghost_captured = TYPE_PROC_REF(/datum/experiment_handler, try_run_spectral_experiment),
-		/datum/notice/world_wight_captured = TYPE_PROC_REF(/datum/experiment_handler, try_run_spectral_experiment),
+		/datum/notice/world_ghost_captured = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_spectral_experiment)),
+		/datum/notice/world_wight_captured = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_spectral_experiment)),
 	)
 
 	new /datum/experiment_handler(src, \
@@ -256,7 +256,7 @@ ACTION(world_wight_captured, atom/movable/shadow_wight, FIXED, notice = /datum/n
 
 	if(captured_entity)
 		var/mob/our_entity = captured_entity
-		if(our_entity && (our_entity.loc == src) && our_entity.vore_prefs.devourable)
+		if(our_entity && (our_entity.loc == src) && pref_allowed(our_entity, user, PREF_DEVOUR, PREF_ROLE_PREY))
 			remove_trait(our_entity, TRAIT_NO_TRANSFORM, src)
 			rel_clear(src, nameof(captured_entity))
 			user.begin_instant_nom(user, our_entity, user, vore_selected_of(user))

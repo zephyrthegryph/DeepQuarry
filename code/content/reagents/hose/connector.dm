@@ -1,16 +1,16 @@
 /// A reagent hose socket on an atom. Plain datum owned by its carrier's `hose_connectors` list
 /// (several per carrier). Create with carrier.add_hose_connector(type, name).
 /datum/hose_connector
-	var/name = ""
-	VAR_PROTECTED/force_name = FALSE // If it gets doesn't do automatic naming
+	var/name = "" as text
+	VAR_PROTECTED/force_name = FALSE as num // If it gets doesn't do automatic naming
 	VAR_PROTECTED/atom/movable/carrier = null
-	VAR_PROTECTED/flow_direction = HOSE_NEUTRAL
+	VAR_PROTECTED/flow_direction = HOSE_NEUTRAL as text
 	VAR_PROTECTED/datum/hose/my_hose = null
-	VAR_PROTECTED/connector_number = 0
+	VAR_PROTECTED/connector_number = 0 as num
 	// Atom reagent code piggyback
-	var/flags = NOREACT // Prevent reagent explosions runtiming because no turf or by deleting the hose datum
+	var/flags = NOREACT as num // Prevent reagent explosions runtiming because no turf or by deleting the hose datum
 	var/datum/reagents/reagents = null
-	var/makes_gurgles = TRUE
+	var/makes_gurgles = TRUE as num
 
 /// The hose plugged into this socket (a relation view). It pumps every 2 s while one is: the gate is the relation var, so the every() polls.
 CAPABILITIES(/datum/hose_connector)
@@ -24,8 +24,7 @@ CAPABILITIES(/datum/hose_connector)
 /atom/movable/var/list/hose_connectors
 
 /// Adds a hose connector of `connector_type` to src. Returns it, or null when src can't carry that type.
-/atom/movable/proc/add_hose_connector(connector_type, set_unique_name = null)
-	RETURN_TYPE(/datum/hose_connector)
+/atom/movable/proc/add_hose_connector(connector_type, set_unique_name = null) as /datum/hose_connector
 	var/datum/hose_connector/HC = new connector_type()
 	if(!HC.attach(src, set_unique_name))
 		log_world("hose_connector: [connector_type] refused carrier [src] ([type])")
@@ -43,7 +42,7 @@ CAPABILITIES(/datum/hose_connector)
 /// Binds to `new_carrier`. FALSE when the carrier is incompatible.
 /datum/hose_connector/proc/attach(atom/movable/new_carrier, set_unique_name = null)
 	rel_set(src, nameof(carrier), new_carrier)
-	rel_set(src, nameof(reagents), new /datum/reagents(60, src))
+	rel_set(src, nameof(reagents), new /datum/reagents(60)) // the socket's buffer: no atom holds it (my_atom is an /atom; the socket is a datum)
 	// Handle uniquely named connectors
 	if(set_unique_name)
 		name = set_unique_name
@@ -71,12 +70,10 @@ CAPABILITIES(/datum/hose_connector)
 		spent(my_hose)
 	// carrier.hose_connectors owns us: a dying connector leaves it in phase 2.
 
-/datum/hose_connector/proc/get_carrier()
-	RETURN_TYPE(/atom)
+/datum/hose_connector/proc/get_carrier() as /atom
 	return carrier
 
-/datum/hose_connector/proc/get_hose()
-	RETURN_TYPE(/datum/hose)
+/datum/hose_connector/proc/get_hose() as /datum/hose
 	return my_hose
 
 /datum/hose_connector/proc/get_flow_direction()
@@ -177,12 +174,10 @@ CAPABILITIES(/datum/hose_connector)
 	return TRUE
 
 /// The hose on this connector, if one is attached: a look that draws it watches it.
-/datum/hose_connector/proc/hose()
-	RETURN_TYPE(/datum/hose)
+/datum/hose_connector/proc/hose() as /datum/hose
 	return my_hose
 
-/datum/hose_connector/proc/get_pairing()
-	RETURN_TYPE(/datum/hose_connector)
+/datum/hose_connector/proc/get_pairing() as /datum/hose_connector
 	if(my_hose)
 		return my_hose.get_pairing(src)
 	return null
@@ -296,7 +291,7 @@ CAPABILITIES(/datum/hose_connector)
 	name = "source connector"
 	force_name = TRUE
 	flow_direction = HOSE_OUTPUT
-	var/reagent_id = null
+	var/reagent_id = null as text|null
 
 /datum/hose_connector/endless_source/connected_reagents()
 	if(!carrier)

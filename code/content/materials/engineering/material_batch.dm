@@ -31,30 +31,30 @@
 		MATERIAL_COST_WASTE = 0,
 	)
 	/// Sheets of bulk material.
-	var/amount = 0
-	var/phase = MATERIAL_PHASE_SOLID
+	var/amount = 0 as num
+	var/phase = MATERIAL_PHASE_SOLID as text
 	/// The batch's temperature while it holds no heat store (at rest, at its surroundings), K.
-	var/rest_temperature = T20C
+	var/rest_temperature = T20C as num //: num
 	/// The Rust heat store (code/domains/heat/heat_store.dm) holding the batch's heat while it differs from its surroundings, or null.
 	var/heat_store
 	/// The heat links its store makes to where it cools (edge ids), and the "x,y,z" of the turf they were made for.
 	var/list/heat_links
-	var/heat_linked_at
+	var/heat_linked_at as text|null
 	/// 0 soft to 100 hard. Hard stock is stronger and less tough; annealing softens it again.
-	var/temper = MATERIAL_TEMPER_DEFAULT
+	var/temper = MATERIAL_TEMPER_DEFAULT as num
 	/// 0 flawless to 100 ruined: the one number for porosity, locked-in stress, defects and poor mixing.
-	var/flaws = MATERIAL_FLAWS_DEFAULT
+	var/flaws = MATERIAL_FLAWS_DEFAULT as num
 	/// Held at solution-treatment heat and not yet quenched; left to cool, it anneals instead.
-	var/solution_treated = FALSE
-	var/energy_spent = 0
-	var/cost_basis = 0
+	var/solution_treated = FALSE as num
+	var/energy_spent = 0 as num
+	var/cost_basis = 0 as num
 	// The card, computed by recalculate().
-	var/strength = 0
-	var/toughness = 0
-	var/conductivity = 0
-	var/heat_resistance = 0
-	var/corrosion_resistance = 0
-	var/weight = 0
+	var/strength = 0 as num
+	var/toughness = 0 as num
+	var/conductivity = 0 as num
+	var/heat_resistance = 0 as num
+	var/corrosion_resistance = 0 as num
+	var/weight = 0 as num
 	/// Trait id -> strength, computed by recalculate().
 	var/list/traits
 	/// Card stat or trait id -> list of list(label, delta) behind the number, starting with "base" (computed by recalculate()).
@@ -606,7 +606,7 @@
 		"flaws" = flaws,
 	)
 
-/datum/material_batch/proc/copy_batch()
+/datum/material_batch/proc/copy_batch() as /datum/material_batch
 	var/datum/material_batch/copy = new
 	copy.composition = LAZYCOPY(composition)
 	copy.process_history = LAZYCOPY(process_history)
@@ -630,7 +630,7 @@
 
 /// Preserve intensive properties while dividing quantity, provenance, energy,
 /// reagents, and expense with a physical piece of stock.
-/datum/material_batch/proc/copy_for_amount(new_amount)
+/datum/material_batch/proc/copy_for_amount(new_amount) as /datum/material_batch
 	var/datum/material_batch/copy = copy_batch()
 	var/ratio = max(0, new_amount / max(amount, 0.01))
 	copy.amount = new_amount
@@ -728,4 +728,3 @@
 		heat_store_drop(heat_store)
 		heat_store = null
 	return ..()
-SCHEMA(/datum/material_batch, rest_temperature, num())

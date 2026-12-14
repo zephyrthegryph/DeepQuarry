@@ -46,9 +46,30 @@ pub(crate) fn materialize_members_with_mob_bindings(
     value_types: &dyn TypeValuePolicy,
     pool: &mut crate::composition::StringIndex,
 ) -> Result<(), ProjectionError> {
-    materialize_members_with_roster(dmb, projection, domains, symbols, value_types, pool, None)
-        .map(|_| ())
+    let tables = domains.0;
+    let mut lists = super::class_lists::ClassLists::default();
+    materialize_members_with_roster(dmb, projection, domains, symbols, value_types, pool, None, &mut lists)?;
+    lists.flush(dmb, Some(tables)).map(|_| ())
 }
+/// The Variables record `(kind, value)` of a null, number or text scalar; `None` for any other value (a type, a
+/// resource, a procedure, a list: those need the link tables or the whole program).
+pub(crate) fn plain_scalar_record(
+    dmb: &mut byond_dmb::dmb::Dmb,
+    pool: &mut crate::composition::StringIndex,
+    value: &SemanticValue,
+) -> Result<Option<(u8, u32)>, ProjectionError> {
+    Ok(Some(match value {
+        SemanticValue::Null => (0, 0),
+        SemanticValue::NumberBits(bits) => (42, *bits),
+        SemanticValue::Text(bytes) => (
+            6,
+            pool.intern(dmb, bytes)
+                .map_err(|e| ProjectionError::Unsupported(format!("string literal {e:?}")))?,
+        ),
+        _ => return Ok(None),
+    }))
+}
+
 /// Variables-table record of each declared field, `(owner, name) -> record`,
 /// retained so a numeric default edit can patch the record in place.
 #[derive(Clone, Debug, Default)]
@@ -62,7 +83,27 @@ pub(crate) fn materialize_members_with_roster(
     value_types: &dyn TypeValuePolicy,
     pool: &mut crate::composition::StringIndex,
     roster: Option<&MaterializedClassRoster>,
+    lists: &mut super::class_lists::ClassLists,
 ) -> Result<FieldRecords, ProjectionError> {
+    materialize_members_scoped(dmb, projection, domains, symbols, value_types, pool, roster, lists, None)
+}
+/// `materialize_members_with_roster` over a class set (`ClassScope`, composition from the delta): only the set's
+/// declarations, assignments and procedure lists are written; the world, client and savefile records are not (no set
+/// holds their owners); every other class's declaration records are the retained ones.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn materialize_members_scoped(
+    dmb: &mut byond_dmb::dmb::Dmb,
+    projection: &ClassProjection,
+    domains: (&dm_link::LinkTables, dm_link::MobBindings),
+    symbols: &dm_ir::SymbolTable,
+    value_types: &dyn TypeValuePolicy,
+    pool: &mut crate::composition::StringIndex,
+    roster: Option<&MaterializedClassRoster>,
+    lists: &mut super::class_lists::ClassLists,
+    scope: Option<&ClassScope<'_>>,
+) -> Result<FieldRecords, ProjectionError> {
+    let in_scope = |owner: SymbolId| scope.is_none_or(|scope| scope.owners.contains(&owner));
+    use crate::symbolic::{ClassListOwner, DECLARATIONS_LIST, FOOTER_LIST, INITIAL_VALUES_LIST, OVERRIDES_LIST};
     let (tables, mobs) = domains;
     let mut mm_lap = std::time::Instant::now();
     let mut mm_mark = |label: &str| {
@@ -118,135 +159,143 @@ pub(crate) fn materialize_members_with_roster(
     };
     let world = SymbolId::of("/world");
     let savefile = SymbolId::of("/savefile");
-    let savefile_values = projection
-        .fields
-        .iter()
-        .filter(|field| {
-            field.owner == savefile
-                && field.intrinsic
-                && field.name == SymbolId::of("byond_version")
-        })
-        .map(|field| match &field.value {
-            DefaultValue::Scalar(value) => {
-                crate::savefile_projection::project(value).map_err(ProjectionError::Unsupported)
-            }
-            _ => Err(ProjectionError::Unsupported(
-                "savefile header requires scalar default".into(),
-            )),
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    crate::savefile_projection::apply(dmb, &savefile_values)
-        .map_err(ProjectionError::Unsupported)?;
-    let world_values = projection
-        .fields
-        .iter()
-        .filter(|field| field.owner == world && field.intrinsic)
-        .map(|field| match &field.value {
-            DefaultValue::Scalar(value) => Ok((text(field.name)?, value)),
-            _ => Err(ProjectionError::Unsupported(
-                "world intrinsic constructor default unsupported".into(),
-            )),
-        })
-        .collect::<Result<Vec<_>, ProjectionError>>()?;
-    let mut directives = crate::world_projection::project(world_values)
-        .map_err(|error| ProjectionError::Unsupported(format!("world policy {error:?}")))?;
-    if !directives.iter().any(|directive| {
-        matches!(
-            directive,
-            crate::world_projection::Directive::Text {
-                field: crate::world_projection::TextField::Name,
-                ..
-            }
-        )
-    }) {
-        if let Some(name) = value_types.world_name_default() {
-            directives.insert(
-                0,
-                crate::world_projection::Directive::Text {
-                    field: crate::world_projection::TextField::Name,
-                    bytes: Some(name),
-                },
-            );
-        }
-    }
     let client_order = routing::client_configuration_order(projection, tables)?;
     let client_owners: HashSet<_> = client_order.iter().copied().collect();
-    let client_directives = client_header_directives(&projection.fields, &client_order, symbols)?;
-    crate::client_projection::apply(dmb, &client_directives);
-    struct Defaults<'a> {
-        tables: &'a dm_link::LinkTables,
-        values: &'a dyn TypeValuePolicy,
-    }
-    impl crate::world_writer::DefaultBindings for Defaults<'_> {
-        fn index(
-            &self,
-            kind: crate::world_projection::DefaultKind,
-            path: SymbolId,
-        ) -> Result<u32, String> {
-            match kind {
-                crate::world_projection::DefaultKind::Mob => {
-                    self.values.mob_index(path).map_err(|e| format!("{e:?}"))
+    if scope.is_none() {
+        let savefile_values = projection
+            .fields
+            .iter()
+            .filter(|field| {
+                field.owner == savefile
+                    && field.intrinsic
+                    && field.name == SymbolId::of("byond_version")
+            })
+            .map(|field| match &field.value {
+                DefaultValue::Scalar(value) => {
+                    crate::savefile_projection::project(value).map_err(ProjectionError::Unsupported)
                 }
-                _ => self
-                    .tables
-                    .index(Key::Type(path))
-                    .ok_or_else(|| "world default class missing".into()),
+                _ => Err(ProjectionError::Unsupported(
+                    "savefile header requires scalar default".into(),
+                )),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        crate::savefile_projection::apply(dmb, &savefile_values)
+            .map_err(ProjectionError::Unsupported)?;
+        let world_values = projection
+            .fields
+            .iter()
+            .filter(|field| field.owner == world && field.intrinsic)
+            .map(|field| match &field.value {
+                DefaultValue::Scalar(value) => Ok((text(field.name)?, value)),
+                _ => Err(ProjectionError::Unsupported(
+                    "world intrinsic constructor default unsupported".into(),
+                )),
+            })
+            .collect::<Result<Vec<_>, ProjectionError>>()?;
+        let mut directives = crate::world_projection::project(world_values)
+            .map_err(|error| ProjectionError::Unsupported(format!("world policy {error:?}")))?;
+        if !directives.iter().any(|directive| {
+            matches!(
+                directive,
+                crate::world_projection::Directive::Text {
+                    field: crate::world_projection::TextField::Name,
+                    ..
+                }
+            )
+        }) {
+            if let Some(name) = value_types.world_name_default() {
+                directives.insert(
+                    0,
+                    crate::world_projection::Directive::Text {
+                        field: crate::world_projection::TextField::Name,
+                        bytes: Some(name),
+                    },
+                );
             }
         }
-    }
-
-    crate::world_writer::apply(
-        dmb,
-        &directives,
-        pool,
-        &Defaults {
-            tables,
-            values: value_types,
-        },
-    )
-    .map_err(ProjectionError::Unsupported)?;
-    if let Some(script) = client_directives
-        .iter()
-        .rev()
-        .find_map(|directive| match directive {
-            crate::client_projection::Directive::Script(script) => Some(script),
-            _ => None,
-        })
-    {
-        struct ScriptBindings<'a> {
-            strings: &'a mut crate::composition::StringIndex,
-            resources: &'a dyn TypeValuePolicy,
+        let client_directives = client_header_directives(&projection.fields, &client_order, symbols)?;
+        crate::client_projection::apply(dmb, &client_directives);
+        struct Defaults<'a> {
+            tables: &'a dm_link::LinkTables,
+            values: &'a dyn TypeValuePolicy,
         }
-        impl crate::client_script::Bindings for ScriptBindings<'_> {
-            fn string(
-                &mut self,
-                dmb: &mut byond_dmb::dmb::Dmb,
-                bytes: &[u8],
+        impl crate::world_writer::DefaultBindings for Defaults<'_> {
+            fn index(
+                &self,
+                kind: crate::world_projection::DefaultKind,
+                path: SymbolId,
             ) -> Result<u32, String> {
-                self.strings
-                    .intern(dmb, bytes)
-                    .map_err(|error| format!("{error:?}"))
-            }
-            fn resource(&self, symbol: SymbolId) -> Result<u32, String> {
-                self.resources
-                    .resource_index(symbol)
-                    .map_err(|error| format!("{error:?}"))
+                match kind {
+                    crate::world_projection::DefaultKind::Mob => {
+                        self.values.mob_index(path).map_err(|e| format!("{e:?}"))
+                    }
+                    _ => self
+                        .tables
+                        .index(Key::Type(path))
+                        .ok_or_else(|| "world default class missing".into()),
+                }
             }
         }
-        crate::client_script::apply(
+
+        crate::world_writer::apply(
             dmb,
-            script,
-            &mut ScriptBindings {
-                strings: pool,
-                resources: value_types,
+            &directives,
+            pool,
+            &Defaults {
+                tables,
+                values: value_types,
             },
         )
         .map_err(ProjectionError::Unsupported)?;
+        if let Some(script) = client_directives
+            .iter()
+            .rev()
+            .find_map(|directive| match directive {
+                crate::client_projection::Directive::Script(script) => Some(script),
+                _ => None,
+            })
+        {
+            struct ScriptBindings<'a> {
+                strings: &'a mut crate::composition::StringIndex,
+                resources: &'a dyn TypeValuePolicy,
+            }
+            impl crate::client_script::Bindings for ScriptBindings<'_> {
+                fn string(
+                    &mut self,
+                    dmb: &mut byond_dmb::dmb::Dmb,
+                    bytes: &[u8],
+                ) -> Result<u32, String> {
+                    self.strings
+                        .intern(dmb, bytes)
+                        .map_err(|error| format!("{error:?}"))
+                }
+                fn resource(&self, symbol: SymbolId) -> Result<u32, String> {
+                    self.resources
+                        .resource_index(symbol)
+                        .map_err(|error| format!("{error:?}"))
+                }
+            }
+            crate::client_script::apply(
+                dmb,
+                script,
+                &mut ScriptBindings {
+                    strings: pool,
+                    resources: value_types,
+                },
+            )
+            .map_err(ProjectionError::Unsupported)?;
+        }
     }
     mm_mark("mm.headers_done");
     let mut legacy_classes = HashMap::new();
     let mut declarations = HashMap::new();
-    for (index, class) in dmb.classes.iter().enumerate() {
+    if let Some(scope) = scope {
+        // The retained records of every class outside the set; the set's are written below.
+        declarations.extend(
+            scope.declarations.0.iter().filter(|((owner, _), _)| !scope.owners.contains(owner)).map(|(k, v)| (*k, *v)),
+        );
+    }
+    for (index, class) in dmb.classes.iter().enumerate().filter(|_| scope.is_none()) {
         let owner = if let Some(roster) = roster {
             roster.owner(index).ok_or(ProjectionError::MissingMember)?
         } else {
@@ -284,25 +333,6 @@ pub(crate) fn materialize_members_with_roster(
 
     let classes = roster.map(|roster| &roster.ids).unwrap_or(&legacy_classes);
 
-    fn list(dmb: &mut byond_dmb::dmb::Dmb, words: Vec<u32>) -> Result<u32, ProjectionError> {
-        crate::composition::append_list(dmb, words)
-            .map_err(|error| ProjectionError::Unsupported(format!("list writer {error:?}")))
-    }
-    fn extend(
-        dmb: &mut byond_dmb::dmb::Dmb,
-        id: u32,
-        words: Vec<u32>,
-    ) -> Result<u32, ProjectionError> {
-        if id == NONE {
-            list(dmb, words)
-        } else {
-            dmb.lists
-                .get_mut(id as usize)
-                .ok_or(ProjectionError::MissingMember)?
-                .extend(words);
-            Ok(id)
-        }
-    }
     fn scalar(
         dmb: &mut byond_dmb::dmb::Dmb,
         pool: &mut crate::composition::StringIndex,
@@ -319,14 +349,13 @@ pub(crate) fn materialize_members_with_roster(
             DefaultValue::Scalar(value) => value,
             DefaultValue::InitializerExpression { token, .. } => return Ok((62, *token)),
         };
+        if let Some(record) = plain_scalar_record(dmb, pool, value)? {
+            return Ok(record);
+        }
         match value {
-            SemanticValue::Null => Ok((0, 0)),
-            SemanticValue::NumberBits(bits) => Ok((42, *bits)),
-            SemanticValue::Text(bytes) => Ok((
-                6,
-                pool.intern(dmb, bytes)
-                    .map_err(|e| ProjectionError::Unsupported(format!("string literal {e:?}")))?,
-            )),
+            SemanticValue::Null | SemanticValue::NumberBits(_) | SemanticValue::Text(_) => {
+                unreachable!("plain scalars are handled by plain_scalar_record")
+            }
             SemanticValue::Type(path) => {
                 let tag = types.tag(*path)?;
                 if let Some(primitive) = dm_codegen_byond::NativePrimitiveType::from_symbol(*path) {
@@ -392,6 +421,8 @@ pub(crate) fn materialize_members_with_roster(
     mm_mark("mm.declarations_index");
     for record in record_roster.iter() {
         match record {
+            VariableRecord::Field(index) if !in_scope(projection.fields[index].owner) => {}
+            VariableRecord::ProcedureStatic(index) if scope.is_some_and(|scope| !scope.statics.contains(&index)) => {}
             VariableRecord::Field(index) => {
                 let field = &projection.fields[index];
                 let flags = field.wire_flags.ok_or_else(|| {
@@ -406,15 +437,20 @@ pub(crate) fn materialize_members_with_roster(
                     .intern(dmb, text(field.name)?.as_bytes())
                     .map_err(|e| ProjectionError::Unsupported(format!("field name {e:?}")))?;
                 let (kind, value) = scalar(dmb, pool, &field.value, tables, value_types)?;
-                let variable = u32::try_from(dmb.variables.len())
-                    .map_err(|_| ProjectionError::Unsupported("variable record overflow".into()))?;
-                dmb.variables.push(Variable { kind, value, name });
+                // Every field record is a link row `Key::Variable { owner, name }` (lane 11, N1): written at its index.
+                let record_key = Key::Variable {
+                    owner: field.owner,
+                    name: field.name,
+                };
+                let variable = crate::composition::put_variable(
+                    dmb,
+                    tables.index(record_key),
+                    Variable { kind, value, name },
+                )
+                .map_err(|error| ProjectionError::Unsupported(format!("field record {error:?}")))?;
                 declarations.insert((field.owner, field.name), variable);
                 if field.shared {
-                    let key = Key::Variable {
-                        owner: field.owner,
-                        name: field.name,
-                    };
+                    let key = record_key;
                     let index = tables.index(key).ok_or_else(|| {
                         ProjectionError::Unsupported("shared slot binding missing".into())
                     })?;
@@ -433,9 +469,13 @@ pub(crate) fn materialize_members_with_roster(
                     let class = *classes
                         .get(&field.owner)
                         .ok_or(ProjectionError::MissingMember)?;
-                    let old = dmb.classes[class as usize].lists_and_procs[4];
-                    let id = extend(dmb, old, vec![variable, flags])?;
-                    dmb.classes[class as usize].lists_and_procs[4] = id;
+                    lists.extend(
+                        dmb,
+                        ClassListOwner::Class(field.owner),
+                        Some(class),
+                        DECLARATIONS_LIST,
+                        [variable, flags],
+                    )?;
                 }
             }
             VariableRecord::ProcedureStatic(index) => {
@@ -451,14 +491,16 @@ pub(crate) fn materialize_members_with_roster(
                         ProjectionError::Unsupported(format!("procedure static name {error:?}"))
                     })?;
                 let (kind, value) = scalar(dmb, pool, &local.value, tables, value_types)?;
-                let variable = u32::try_from(dmb.variables.len()).map_err(|_| {
-                    ProjectionError::Unsupported("procedure static record overflow".into())
-                })?;
-                dmb.variables.push(Variable { kind, value, name });
+                let variable = crate::composition::put_variable(dmb, Some(index), Variable { kind, value, name })
+                    .map_err(|error| ProjectionError::Unsupported(format!("procedure static record {error:?}")))?;
                 if index != variable {
                     return Err(ProjectionError::Unsupported(
                         "procedure static VarID disagrees with record allocation".into(),
                     ));
+                }
+                // Over a class set the footer is laid out below from the link's rows; the record alone is written.
+                if scope.is_some() {
+                    continue;
                 }
                 if shared_records
                     .insert(
@@ -474,15 +516,70 @@ pub(crate) fn materialize_members_with_roster(
             }
         }
     }
-    if !shared_records.is_empty() {
-        let mut footer = if dmb.variable_footer == NONE {
-            Vec::new()
-        } else {
-            dmb.lists
-                .get(dmb.variable_footer as usize)
-                .ok_or(ProjectionError::MissingMember)?
-                .clone()
+    if scope.is_some() {
+        // A class set holds no shared field (`scope_refusal`), but a class added or removed can move where the link's
+        // ledger places the shared records among themselves: the footer is laid out again in the current order from
+        // the retained records (a shared field's record is its link row, a static's its own), and written only when it
+        // differs. The engine's own words before the shared records stay.
+        let mut entries = Vec::new();
+        let flags: HashMap<(SymbolId, SymbolId), u32> = projection
+            .fields
+            .iter()
+            .filter(|field| field.role == FieldRole::Declaration && field.shared)
+            .filter_map(|field| field.wire_flags.map(|flags| ((field.owner, field.name), flags)))
+            .collect();
+        let statics: HashMap<_, u32> =
+            projection.procedure_statics.iter().map(|local| (local.identity, local.wire_flags)).collect();
+        for key in projection.shared_slot_order.iter() {
+            let (record, flag) = match key {
+                Key::Variable { owner, name } => (
+                    *declarations.get(&(*owner, *name)).ok_or_else(|| {
+                        ProjectionError::Unsupported("shared record outside the class set not retained".into())
+                    })?,
+                    *flags.get(&(*owner, *name)).ok_or_else(|| {
+                        ProjectionError::Unsupported("shared declaration wire flags unavailable".into())
+                    })?,
+                ),
+                Key::ProcedureStatic(identity) => {
+                    if text(identity.name)? == "vars" {
+                        continue;
+                    }
+                    (
+                        tables.index(*key).ok_or_else(|| {
+                            ProjectionError::Unsupported("procedure static slot binding missing".into())
+                        })?,
+                        *statics.get(identity).ok_or_else(|| {
+                            ProjectionError::Unsupported("procedure static projection missing".into())
+                        })?,
+                    )
+                }
+                _ => return Err(ProjectionError::Unsupported("shared slot order names another key".into())),
+            };
+            entries.extend([record, flag & !4]);
+        }
+        let current = lists.current(dmb, ClassListOwner::Footer, None, FOOTER_LIST)?;
+        let Some(prefix) = current.len().checked_sub(entries.len()) else {
+            return Err(ProjectionError::Unsupported("variable footer shorter than its shared records".into()));
         };
+        let (engine, tail) = current.split_at(prefix);
+        if tail != entries.as_slice() {
+            let pairs = |words: &[u32]| {
+                let mut pairs: Vec<(u32, u32)> = words.chunks(2).map(|pair| (pair[0], pair[1])).collect();
+                pairs.sort_unstable();
+                pairs
+            };
+            if prefix % 2 != 0 || pairs(tail) != pairs(&entries) {
+                return Err(ProjectionError::Unsupported(
+                    "variable footer holds other shared records than the class set's composition".into(),
+                ));
+            }
+            let mut footer = engine.to_vec();
+            footer.extend(entries);
+            lists.set(ClassListOwner::Footer, None, FOOTER_LIST, footer)?;
+        }
+    }
+    if !shared_records.is_empty() {
+        let mut footer = lists.current(dmb, ClassListOwner::Footer, None, FOOTER_LIST)?.to_vec();
         if footer.len() % 2 != 0 {
             return Err(ProjectionError::Unsupported(
                 "invalid variable footer".into(),
@@ -506,7 +603,7 @@ pub(crate) fn materialize_members_with_roster(
                 "shared declaration order incomplete".into(),
             ));
         }
-        dmb.variable_footer = list(dmb, footer)?;
+        lists.set(ClassListOwner::Footer, None, FOOTER_LIST, footer)?;
     }
     let mut mob_settings = BTreeMap::<u32, Vec<(u8, u32)>>::new();
     mm_mark("mm.records");
@@ -514,7 +611,7 @@ pub(crate) fn materialize_members_with_roster(
         .fields
         .iter()
         .enumerate()
-        .filter(|(_, field)| field.role == FieldRole::Assignment)
+        .filter(|(_, field)| field.role == FieldRole::Assignment && in_scope(field.owner))
     {
         if routing::separate_intrinsic_field(field, &client_owners, symbols)? {
             continue;
@@ -713,8 +810,7 @@ pub(crate) fn materialize_members_with_roster(
                     })?;
                     let mut words = vec![selector];
                     words.extend(encoded_constant(kind, value)?);
-                    let old = dmb.classes[class as usize].overrides;
-                    dmb.classes[class as usize].overrides = extend(dmb, old, words)?;
+                    lists.extend(dmb, ClassListOwner::Class(field.owner), Some(class), OVERRIDES_LIST, words)?;
                 }
                 "appearance_flags" => {
                     dmb.classes[class as usize]
@@ -726,9 +822,7 @@ pub(crate) fn materialize_members_with_roster(
                     })?;
                     let mut words = vec![selector];
                     words.extend(encoded_constant(kind, value)?);
-                    let old = dmb.classes[class as usize].overrides;
-                    let id = extend(dmb, old, words)?;
-                    dmb.classes[class as usize].overrides = id;
+                    lists.extend(dmb, ClassListOwner::Class(field.owner), Some(class), OVERRIDES_LIST, words)?;
                 }
             }
             continue;
@@ -739,45 +833,28 @@ pub(crate) fn materialize_members_with_roster(
         let (kind, value) = scalar(dmb, pool, &field.value, tables, value_types)?;
         let mut words = vec![variable];
         words.extend(encoded_constant(kind, value)?);
-        let old = dmb.classes[class as usize].lists_and_procs[3];
-        let id = extend(dmb, old, words)?;
-        dmb.classes[class as usize].lists_and_procs[3] = id;
+        lists.extend(dmb, ClassListOwner::Class(field.owner), Some(class), INITIAL_VALUES_LIST, words)?;
     }
     crate::mob_writer::apply_settings(dmb, &mob_settings).map_err(ProjectionError::Unsupported)?;
     let proc_lists = methods::procedure_membership(projection, tables)?;
     mm_mark("mm.fields");
     for ((owner, verb), mut entries) in proc_lists {
+        if !in_scope(owner) {
+            continue;
+        }
         if owner == SymbolId::of("/world") {
             if verb {
                 return Err(ProjectionError::Unsupported(
                     "world verb ABI not supported".into(),
                 ));
             }
-            let old = dmb.world.ids[3];
-            if old != NONE {
-                entries.extend(
-                    dmb.lists
-                        .get(old as usize)
-                        .ok_or(ProjectionError::MissingMember)?
-                        .iter()
-                        .copied(),
-                );
-            }
-            dmb.world.ids[3] = list(dmb, entries)?;
+            entries.extend_from_slice(lists.current(dmb, ClassListOwner::World, None, crate::symbolic::PROC_LIST)?);
+            lists.set(ClassListOwner::World, None, crate::symbolic::PROC_LIST, entries)?;
         } else {
             let class = *classes.get(&owner).ok_or(ProjectionError::MissingMember)?;
-            let slot = usize::from(!verb);
-            let old = dmb.classes[class as usize].lists_and_procs[slot];
-            if old != NONE {
-                entries.extend(
-                    dmb.lists
-                        .get(old as usize)
-                        .ok_or(ProjectionError::MissingMember)?
-                        .iter()
-                        .copied(),
-                );
-            }
-            dmb.classes[class as usize].lists_and_procs[slot] = list(dmb, entries)?;
+            let slot = if verb { crate::symbolic::VERB_LIST } else { crate::symbolic::PROC_LIST };
+            entries.extend_from_slice(lists.current(dmb, ClassListOwner::Class(owner), Some(class), slot)?);
+            lists.set(ClassListOwner::Class(owner), Some(class), slot, entries)?;
         }
     }
     mm_mark("mm.proc_lists");

@@ -7,15 +7,15 @@
 	density = TRUE
 	w_class = ITEMSIZE_NORMAL
 
-	var/volume_rate = 800
+	var/volume_rate = 800 as num
 
 	volume = 750
 
 	power_rating = 7500 //7500 W ~ 10 HP
 	power_losses = 150
 
-	var/minrate = 0
-	var/maxrate = 10 * ONE_ATMOSPHERE
+	var/minrate = 0 as num
+	var/maxrate = 10 * ONE_ATMOSPHERE as num
 
 	var/list/scrubbing_gas
 
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/scrubber)
 	param(nameof(skip_cell), pos = 1, overrides = TRUE)
 
 /// Made without its cell (its constructor param).
-/obj/machinery/portable_atmospherics/powered/scrubber/var/skip_cell = FALSE
+/obj/machinery/portable_atmospherics/powered/scrubber/var/skip_cell = FALSE as num
 
 /// A portable machine comes with its cell unless made without one.
 /obj/machinery/portable_atmospherics/powered/scrubber/starting_cell(datum/act/A)
@@ -148,8 +148,8 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/scrubber)
 	use_power = USE_POWER_IDLE
 	power_rating = 100000 // //100 kW ~ 135 HP
 
-	var/global/gid = 1
-	var/id = 0
+	var/global/gid = 1 as num
+	var/id = 0 as num
 
 
 /// Switching it keeps the power draw in step.

@@ -5,7 +5,7 @@
 #define SHRINK_MULTIPLIER 0.3
 
 /datum/trait_state/nutrition_size_change
-	var/grow_mode = 0 // Don't use base state
+	var/grow_mode = 0 as num // Don't use base state
 
 /datum/trait_state/nutrition_size_change/growing
 	grow_mode = GROWMODE_GROW
@@ -41,5 +41,7 @@
 
 /// Trait system: size change from nutrition.
 /// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
-/datum/trait_state/nutrition_size_change/life_steps()
+/datum/trait_state/nutrition_size_change/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_nutrition_size_change", when = list("!in_stasis", "alive")))

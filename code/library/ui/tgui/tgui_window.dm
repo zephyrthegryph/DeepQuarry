@@ -7,42 +7,44 @@
 	var/id
 	var/tmp/client/client
 	var/pooled
-	var/pool_index
-	var/is_browser = FALSE
-	var/status = TGUI_WINDOW_CLOSED
-	var/locked = FALSE
-	var/visible = FALSE
+	var/pool_index as num|null
+	var/status = TGUI_WINDOW_CLOSED as num
+	var/locked = FALSE as num
+	var/visible = FALSE as num
 	/// TRUE when the shared browser shell was initialized before a UI acquired it.
-	var/prewarmed = FALSE
+	var/prewarmed = FALSE as num
 	/// Monotonic token identifying the current use of this reusable shell.
-	var/generation = 0
+	var/generation = 0 as num
+	/// Number only delivered snapshots within this acquisition, after duplicate suppression.
+	var/tmp/snapshot_revision = 0 as num
+	/// This document's recent command numbers. A chunked request can finish
+	/// after a smaller request, so accept reordered arrivals once.
+	var/tmp/latest_command = 0 as num
+	var/tmp/command_bits = 0 as num
+	/// Status uses independent whole replacements, never a base for UI deltas.
+	var/tmp/station_revision = 0 as num
 	/// Immutable shell/manifest/chunk publication loaded by this browser window.
 	var/tmp/datum/tgui_asset_generation/asset_generation
-	/// TRUE when this pooled shell was cloned from the hidden native skin template.
-	var/native_shell = FALSE
-	/// TRUE when acquire_lock applied a generated or previously observed size while hidden.
-	var/geometry_preapplied = FALSE
-	/// Exact native geometry applied by acquire_lock, included in the initial
-	/// browser payload so React does not repeat an asynchronous storage lookup.
-	var/list/preapplied_geometry
+	/// This channel uses a predeclared MAIN control with a browser child.
+	var/native_shell = FALSE as num
 	/// Rate limit for automatic local-development browser telemetry.
 	COOLDOWN_DECLARE(perf_log_cooldown)
 	/// Opaque token for the page most recently browse()'d into this window. Every
 	/// message the page sends carries it, so a late message from a superseded page
 	/// (e.g. its `ready` arriving after a reinitialize) cannot be mistaken for the
 	/// current page's.
-	var/document_id
+	var/document_id as text|null
 	/// world.time at which a prewarm initialize() was issued, so an idle shell that
 	/// never reports `ready` can be timed out and replaced.
-	var/prewarm_started_at = 0
+	var/prewarm_started_at = 0 as num
 	/// Ends the current one-second payload chunk budget window.
 	COOLDOWN_DECLARE(payload_chunk_window_cooldown)
 	/// payloadChunk topics accepted during the current accounting window.
-	var/payload_chunks_this_window = 0
+	var/payload_chunks_this_window = 0 as num
 	var/tmp/datum/tgui/locked_by
 	var/tmp/datum/subscriber_object
 	var/subscriber_delegate
-	var/fatally_errored = FALSE
+	var/fatally_errored = FALSE as num
 	var/message_queue
 	var/sent_assets
 	// Vars passed to initialize proc (and saved for later)
@@ -52,21 +54,16 @@
 	var/initial_inline_html
 	var/initial_inline_js
 	var/initial_inline_css
-	/// Times the ready watch opened this window's page again because it said nothing (ready_watch()).
-	var/ready_watch_rounds = 0
-	/// A superseded page's `ready` arrived while this document's open was still probing: the page is sent again when the open finishes
-	/// if the new document has said nothing by then (stale_ready()).
-	var/resend_after_open = FALSE
+	/// Times the ready watch opened this window's page again because it said nothing (ready_watch()); a ready resets it. It sets the
+	/// watch's next delay (ready_watch_delay()).
+	var/ready_watch_rounds = 0 as num
 
 	var/list/oversized_payloads
 	/// The JSON of the last message sent under each skip-same key (send_message's `same_key`), so a push that would hand the page what it
 	/// already shows is dropped. Forgotten whenever the page may have lost it: a new page, a close, another UI taking the window.
 	var/tmp/list/last_sent
 	/// State messages dropped because the page already showed them (send_message's same_key), for the trace and the tests.
-	var/tmp/unchanged_skipped = 0
-	/// TRUE from initialize() until the last client probe of the open answered. The output control depends on is_browser, which the last probe
-	/// decides, so nothing is flushed to the page while this holds (the messages wait in message_queue).
-	var/opening = FALSE
+	var/tmp/unchanged_skipped = 0 as num
 
 /**
  * public
@@ -83,7 +80,7 @@
 	if(owner?.session)
 		rel_add(owner.session, nameof(owner.session.tgui_windows), src, id)
 	src.pooled = pooled
-	// Known now, not from the open's probes: a cold window's first payload is built before they answer, and a page told it has no native shell never raises its alpha.
+	// Pooled IDs are MAINs with a browser child. Dedicated controls are BROWSERs.
 	native_shell = !!pooled
 	if(pooled)
 		src.pool_index = TGUI_WINDOW_INDEX(id)
@@ -131,54 +128,20 @@
 	src.initial_inline_js = inline_js
 	src.initial_inline_css = inline_css
 	status = TGUI_WINDOW_LOADING
-	resend_after_open = FALSE
+	latest_command = 0
+	command_bits = 0
 	fatally_errored = FALSE
 	last_sent = null // a fresh page holds nothing
 	// A fresh page gets a fresh document token; see on_message().
 	var/static/document_sequence = 0
 	document_id = "[id]-[world.time]-[++document_sequence]"
-	// The shell assets go out now, in the caller's order; the page that loads them is built once the client has answered the probes below.
+	// Send assets in dependency order before publishing the page.
 	for(var/datum/asset/asset in resolved_assets)
 		asset.send(client())
-	opening = TRUE
 	log_tgui_lifecycle(client(), "open started ([document_id]).", window = src)
-	after(src, TGUI_OPEN_PROBE_TIMEOUT, PROC_REF(open_probe_timeout), key = "open_probe_timeout", with = list(document_id))
-	// browse() popup options cannot make a newly-created native window hidden.
-	// Clone an already-hidden skin window first, so browse() targets its existing
-	// browser control without ever painting a default popup on screen.
-	if(pooled)
-		open_probe(id, PROC_REF(open_probe_exists))
-	else
-		open_browse()
-
-/// Asks the client whether control `control_id` exists; the answer arrives in `handler`(type, document_id). Nothing waits.
-/datum/tgui_window/proc/open_probe(control_id, handler)
-	if(!dx_winexists(src, client(), control_id, handler, document_id))
-		abort_open("probe [control_id] could not be issued")
-
-/// Whether a callback issued for `for_document` still belongs to the open in progress.
-/datum/tgui_window/proc/open_current(for_document)
-	return opening && for_document == document_id && status == TGUI_WINDOW_LOADING && reachable()
-
-/// Probe 1: the pooled id exists, or it is cloned from the hidden template.
-/datum/tgui_window/proc/open_probe_exists(exists, for_document)
-	if(!open_current(for_document))
-		return
-	if(!exists)
-		winclone(client(), "tgui_window_template", id)
-	open_probe(id, PROC_REF(open_probe_shell))
-
-/// Probe 2: a cloned skin window is a native shell; hide it before anything paints.
-/datum/tgui_window/proc/open_probe_shell(control_type, for_document)
-	if(!open_current(for_document))
-		return
-	native_shell = control_type == "MAIN"
-	if(native_shell)
-		winshow(client(), id, FALSE)
-		winset(client(), id, "alpha=0;titlebar=[!initial_fancy];can-resize=[!initial_fancy];can-minimize=false;on-close=\"uiclose [id]\"")
 	open_browse()
 
-/// Builds the page and opens it, then asks what the window turned out to be.
+/// Publish the page to its predeclared skin control without a client round trip.
 /datum/tgui_window/proc/open_browse()
 	// Build window options
 	var/options = "file=[id].html;can_minimize=0;auto_format=0;"
@@ -224,6 +187,12 @@
 	// point, and both the shell's own `ready` and all React-side messages route
 	// through Byond.topic), so the server can reject messages from a stale page.
 	var/document_shim = "<script>\n(function(){var documentId=\"[document_id]\";Byond.documentId=documentId;if(Byond.crumb){Byond.crumb(\"document\",documentId);}var topic=Byond.topic;Byond.topic=function(params){if(params&&params.tgui){params.document_id=documentId;}return topic.call(Byond,params);};})();\n</script>\n"
+	// A cold shell can receive session/open on its very first ready, before
+	// the game thread has processed that event. No player data goes inline.
+	var/list/offer = lobby_shell_offer()
+	if(offer)
+		var/offer_json = replacetextEx(json_encode(offer), "<", "\\u003c")
+		document_shim += "<script>Byond.lobbyShell=[offer_json];</script>\n"
 	var/inline_js = initial_inline_js
 	if (inline_js)
 		inline_js = "<script>\n'use strict';\n[isfile(inline_js) ? file2text(inline_js) : inline_js]\n</script>"
@@ -238,85 +207,60 @@
 	// Open the window
 	client() << browse(html, "window=[id];[options]")
 	if(native_shell)
-		// Defensive across client versions: only the JS geometry transaction may
-		// make a reusable shell visible.
-		winshow(client(), id, FALSE)
-	// Detect whether the control is a browser
-	open_probe(id, PROC_REF(open_probe_browser))
-
-/// Probe 3: a browser control takes the output directly; a window holds a browser child. The open is over.
-/datum/tgui_window/proc/open_probe_browser(control_type, for_document)
-	if(!open_current_or_ready(for_document))
-		return
-	is_browser = control_type == "BROWSER"
-	// Instruct the client to signal UI when the window is closed.
-	if(!is_browser)
 		winset(client(), id, "on-close=\"uiclose [id]\"")
-	opening = FALSE
-	cancel_after(src, "open_probe_timeout")
-	log_tgui_lifecycle(client(), "open finished ([document_id]): is_browser=[is_browser] native_shell=[native_shell] queued=[length(message_queue)] status=[status].", window = src)
-	// The page may have reported ready before the last probe answered: what it was sent while it waited goes out now.
-	if(status == TGUI_WINDOW_READY)
-		flush_message_queue()
-	else if(resend_after_open)
-		// The superseded page's navigation may have aborted this document's load: it is sent again (the watch is armed by that open).
-		resend_after_open = FALSE
-		resend_page("the superseded page reported ready while this document was opening")
-	else if(!pooled)
-		// A dedicated browser (the lobby, the chat page, the media panel) that never says anything leaves no trace and no recovery.
-		after(src, TGUI_READY_WATCH, PROC_REF(ready_watch), key = "ready_watch", clock = CLOCK_WORLD, with = list(document_id))
+	else
+		arm_ready_watch()
+	log_tgui_lifecycle(client(), "open finished ([document_id]): is_browser=[!native_shell] native_shell=[native_shell] queued=[length(message_queue)] status=[status].", window = src)
 
-/// A dedicated window's page has said nothing since it opened: logged, and opened again (twice at most; a page that is only slow
-/// answers the first and the watch ends).
-/datum/tgui_window/proc/ready_watch(for_document)
+/// The watch's delay after `rounds` resends: TGUI_READY_WATCH, doubled each round, then TGUI_READY_WATCH_MAX for good (3, 6, 12, 30, 30 s...).
+/proc/tgui_ready_watch_delay(rounds)
+	return rounds >= 3 ? TGUI_READY_WATCH_MAX : TGUI_READY_WATCH * (2 ** rounds)
+
+/// Arms the silent-page watch for the current document of a dedicated window (replacing any pending one). On the world clock, never
+/// the window's own: it runs while the player sits in the lobby. BYOND timers count server ticks, so while the server is still booting
+/// (ticks overrun for minutes) it fires late; the log line says how late.
+/datum/tgui_window/proc/arm_ready_watch()
+	if(pooled)
+		return
+	var/delay = tgui_ready_watch_delay(ready_watch_rounds)
+	after(src, delay, PROC_REF(ready_watch), key = "ready_watch", clock = CLOCK_WORLD, with = list(document_id, delay, REALTIMEOFDAY))
+
+/// The kernel can be draining older deadline buckets during startup. The client
+/// maintenance pass may claim an already due watch. Cancelling the exact timer
+/// first leaves the wheel nothing to replay after the page has been replaced.
+/datum/tgui_window/proc/recover_overdue_ready_watch()
+	if(pooled || status != TGUI_WINDOW_LOADING || !after_pending(src, "ready_watch") || after_left(src, "ready_watch") > 0)
+		return
+	if(!reachable() || !cancel_after(src, "ready_watch"))
+		return
+	log_tgui_lifecycle(client(), "Client maintenance claimed overdue page watch for [document_id].", window = src, context = "tgui/ready_watch")
+	ready_watch(document_id, tgui_ready_watch_delay(ready_watch_rounds), null)
+
+/// A dedicated window's page has said nothing since it opened: logged, and opened again. A dedicated page (the chat column, the lobby,
+/// the media panel) is watched until it reports ready or the window closes: no cap on rounds, the delay backs off to one page per
+/// TGUI_READY_WATCH_MAX. The watch is the only thing that sends a page again.
+/datum/tgui_window/proc/ready_watch(for_document, delay, armed_at_realtime)
 	if(for_document != document_id || status != TGUI_WINDOW_LOADING || !reachable())
 		return
-	log_tgui_lifecycle(client(), "Page of [id] has sent nothing [DisplayTimeText(TGUI_READY_WATCH)] after it opened ([document_id]): status [status], queued [length(message_queue)], watch round [ready_watch_rounds].", window = src, context = "tgui/ready_watch")
-	if(ready_watch_rounds >= 2)
-		return
+	var/real_wait = isnum(armed_at_realtime) ? DisplayTimeText(REALTIMEOFDAY - armed_at_realtime) : "unknown"
 	ready_watch_rounds++
+	log_tgui_lifecycle(client(), "Page of [id] has sent nothing [DisplayTimeText(delay)] after it opened ([document_id], [real_wait] real): status [status], queued [length(message_queue)], world.time [world.time]; sending it again, watch round [ready_watch_rounds], next check in [DisplayTimeText(tgui_ready_watch_delay(ready_watch_rounds))].", window = src, context = "tgui/ready_watch")
+	// What the superseded document was assembling is of no use to the next one; what it was sent (message_queue) is, and stays.
+	oversized_payloads = null
 	reinitialize()
+	if(status == TGUI_WINDOW_LOADING && !after_pending(src, "ready_watch"))
+		arm_ready_watch()
 
-/// A `ready` from a document this window has left arrived. Its navigation can abort the load of the current document, which then never
-/// says anything: while the current document is still silent the page is sent again (bounded by the watch's rounds, logged).
+/// A `ready` from a document this window has left arrived. That is the normal case (a page replaced within moments of being sent
+/// always gets far enough to say ready), not evidence that the current load failed: resending on it would supersede the page that is
+/// loading and so make the next stale ready. Nothing is sent here; the silent-page watch is made sure of for the current document.
 /datum/tgui_window/proc/stale_ready(reported_document)
-	if(status != TGUI_WINDOW_LOADING || !reachable())
+	if(pooled || status != TGUI_WINDOW_LOADING || !reachable())
 		return
-	if(opening)
-		resend_after_open = TRUE
-		log_tgui_lifecycle(client(), "Stale ready from [reported_document] while [document_id] is opening: the page is sent again when the open finishes if it is still silent.", window = src, context = "tgui/ready_watch")
+	if(after_pending(src, "ready_watch"))
 		return
-	resend_page("stale ready from [reported_document] while [document_id] is silent")
-
-/// Sends the current page again as a new document (twice at most per silence; any ready ends the count).
-/datum/tgui_window/proc/resend_page(why)
-	if(ready_watch_rounds >= 2)
-		log_tgui_lifecycle(client(), "Not sending [id] again ([document_id]): [why]; already sent again [ready_watch_rounds] times.", window = src, context = "tgui/ready_watch")
-		return
-	ready_watch_rounds++
-	log_tgui_lifecycle(client(), "Sending the page of [id] again ([document_id]): [why]; round [ready_watch_rounds].", window = src, context = "tgui/ready_watch")
-	reinitialize()
-
-/// The last probe may answer after the page already reported ready; any other state means the open was superseded.
-/datum/tgui_window/proc/open_current_or_ready(for_document)
-	return opening && for_document == document_id && status != TGUI_WINDOW_CLOSED && reachable()
-
-/// A probe never answered: the open is abandoned and the shell can be handed out again.
-/datum/tgui_window/proc/open_probe_timeout(for_document)
-	if(for_document != document_id || !opening)
-		return
-	log_tgui_lifecycle(client(), "open timed out ([document_id]) after [DisplayTimeText(TGUI_OPEN_PROBE_TIMEOUT)].", window = src)
-	abort_open("timed out")
-
-/// Ends an open in progress without a page: nothing queued is delivered, the shell goes back to CLOSED.
-/datum/tgui_window/proc/abort_open(why)
-	if(!opening)
-		return
-	opening = FALSE
-	cancel_after(src, "open_probe_timeout")
-	log_tgui_lifecycle(client(), "open abandoned ([document_id]): [why].", window = src)
-	status = TGUI_WINDOW_CLOSED
-	message_queue = null
+	log_tgui_lifecycle(client(), "Stale ready from [reported_document] while [document_id] is silent: arming the watch for it, nothing is sent now.", window = src, context = "tgui/ready_watch")
+	arm_ready_watch()
 
 /// Whether there is a client to talk to (a seam: the tests give a window a stand-in transport).
 /datum/tgui_window/proc/reachable()
@@ -324,7 +268,7 @@
 
 /// Writes one encoded message to the page. The only place a message leaves the window.
 /datum/tgui_window/proc/deliver(message)
-	client() << output(message, is_browser \
+	client() << output(message, !native_shell \
 		? "[id]:update" \
 		: "[id].browser:update")
 
@@ -334,6 +278,12 @@
  * Reinitializes the panel with previous data used for initialization.
  */
 /datum/tgui_window/proc/reinitialize()
+	// A window that was never given a page has nothing to reopen. Doing it anyway sent a bare page (no assets) to the chat column at
+	// login (a preference applied in client/New() refreshes every window before the panel's own initialize()), and that page's late
+	// ready then made the real page be sent again.
+	if(isnull(initial_assets))
+		log_tgui_lifecycle(client(), "Not reopening [id]: it has never been opened.", window = src)
+		return
 	initialize(
 		strict_mode = initial_strict_mode,
 		fancy = initial_fancy,
@@ -381,44 +331,17 @@
  * optional ui /datum/tgui
  */
 /datum/tgui_window/proc/acquire_lock(datum/tgui/ui, list/default_geometry)
-	// A READY pooled window may still be visibly painting its previous interface:
-	// close() sends the browser-side suspend asynchronously, and a rapid reopen can
-	// acquire the shell before that message is processed. Hide it synchronously on
-	// the server before the new owner can send content, otherwise the new content
-	// flashes at the previous interface's geometry and React hides it a frame later.
-	if(client() && pooled)
-		geometry_preapplied = FALSE
-		preapplied_geometry = null
-		#ifdef TGUI_DEV_DIAGNOSTICS
-		log_tgui(client(), "TGUI transition: stage=server-acquire-hide-sending generation=[generation + 1] previous_visible=[visible] status=[status] native_shell=[native_shell].", window = src)
-		#endif
-		if(native_shell)
-			log_tgui(client(), "Native alpha=0 sent: acquire, generation [generation + 1].", window = src)
-			winset(client(), id, "alpha=0")
-		winshow(client(), id, FALSE)
-		var/list/resolved_geometry = LAZYACCESS(client().tgui_resolved_geometries, ui?.interface)
-		if(islist(resolved_geometry))
-			var/list/native_settings = list()
-			if(resolved_geometry["size"])
-				native_settings["size"] = resolved_geometry["size"]
-			if(resolved_geometry["pos"])
-				native_settings["pos"] = resolved_geometry["pos"]
-			if(length(native_settings))
-				winset(client(), id, native_settings)
-				preapplied_geometry = native_settings.Copy()
-			geometry_preapplied = TRUE
-		else if(islist(default_geometry))
-			var/width = default_geometry["width"]
-			var/height = default_geometry["height"]
-			if(isnum(width) && isnum(height))
-				var/default_size = "[width]x[height]"
-				winset(client(), id, "size=[default_size]")
-				preapplied_geometry = list("size" = default_size)
-				geometry_preapplied = TRUE
-		#ifdef TGUI_DEV_DIAGNOSTICS
-		log_tgui(client(), "TGUI transition: stage=server-acquire-hide-sent generation=[generation + 1].", window = src)
-		#endif
+	// The page owns layout and visibility. An ordered suspend for the old
+	// generation precedes any snapshot for the next owner.
+	#ifdef TGUI_DEV_DIAGNOSTICS
+	if(pooled)
+		log_tgui(client(), "TGUI transition: stage=server-acquire generation=[generation + 1] previous_visible=[visible] status=[status] native_shell=[native_shell].", window = src)
+	#endif
 	generation++
+	latest_command = 0
+	command_bits = 0
+	snapshot_revision = 0
+	station_revision = 0
 	last_sent = null // the next UI's page starts over
 	locked = TRUE
 	rel_set(src, nameof(locked_by), ui)
@@ -433,6 +356,7 @@
 	// Clean up assets sent by tgui datum which requested the lock
 	if(locked)
 		sent_assets = null
+		oversized_payloads = null
 	locked = FALSE
 	rel_clear(src, nameof(locked_by))
 
@@ -445,7 +369,8 @@
  * is simpler and therefore faster. If necessary, this can be rewritten
  * to support multiple subscribers.
  */
-/datum/tgui_window/proc/subscribe(datum/object, delegate)
+/datum/tgui_window/proc/subscribe_messages(datum/object, delegate)
+	PROC_SLOT(delegate)
 	rel_set(src, nameof(subscriber_object), object)
 	subscriber_delegate = delegate
 
@@ -465,10 +390,10 @@
  *
  * optional can_be_suspended bool
  */
-/datum/tgui_window/proc/close(can_be_suspended = TRUE)
+/datum/tgui_window/proc/close(can_be_suspended = TRUE as num)
+	cancel_after(src, "ready_watch")
 	last_sent = null
 	if(!reachable())
-		abort_open("closed without a client")
 		release_lock()
 		status = TGUI_WINDOW_CLOSED
 		message_queue = null
@@ -477,27 +402,17 @@
 		#ifdef TGUI_DEBUGGING
 		log_tgui_lifecycle(client(), "[id]/close: suspending")
 		#endif
-		// Do not rely on the asynchronous browser suspend handler to hide the shell.
-		// The pool can hand this READY window to another UI immediately after return.
-		if(pooled)
-			#ifdef TGUI_DEV_DIAGNOSTICS
-			log_tgui(client(), "TGUI transition: stage=server-release-hide-sending generation=[generation] previous_visible=[visible] status=[status] native_shell=[native_shell].", window = src)
-			#endif
-			if(native_shell)
-				log_tgui(client(), "Native alpha=0 sent: release, generation [generation].", window = src)
-				winset(client(), id, "alpha=0")
-			winshow(client(), id, FALSE)
-			#ifdef TGUI_DEV_DIAGNOSTICS
-			log_tgui(client(), "TGUI transition: stage=server-release-hide-sent generation=[generation].", window = src)
-			#endif
+		#ifdef TGUI_DEV_DIAGNOSTICS
+		log_tgui(client(), "TGUI transition: stage=server-release generation=[generation] previous_visible=[visible] status=[status] native_shell=[native_shell].", window = src)
+		#endif
 		visible = FALSE
 		status = TGUI_WINDOW_READY
-		send_message("suspend")
+		send_message("suspend", list("generation" = generation))
+		offer_lobby_shell()
 		return
 	#ifdef TGUI_DEBUGGING
 	log_tgui_lifecycle(client(), "[id]/close")
 	#endif
-	abort_open("closed")
 	release_lock()
 	visible = FALSE
 	status = TGUI_WINDOW_CLOSED
@@ -535,9 +450,17 @@
 		last_sent[same_key] = payload_json
 	else if(last_sent && (type in last_sent))
 		last_sent -= type
+	// Keep the dedup key independent of the sequence. Add two numeric fields to
+	// the already encoded object so a large UI snapshot is serialized only once.
+	if(type == "update" && locked && islist(payload) && islist(payload["config"]))
+		snapshot_revision++
+		payload_json = "{\"generation\":[generation],\"revision\":[snapshot_revision],[copytext(payload_json, 2)]"
+	else if(type == "update_stat" && locked && islist(payload) && islist(payload["global_data"]))
+		station_revision++
+		payload_json = "{\"generation\":[generation],\"revision\":[station_revision],[copytext(payload_json, 2)]"
 	var/message = encode_message(type, payload_json)
 	// Place into queue if window is still loading
-	if(!force && (status != TGUI_WINDOW_READY || opening))
+	if(!force && status != TGUI_WINDOW_READY)
 		if(!message_queue)
 			message_queue = list()
 		message_queue += list(message)
@@ -574,7 +497,7 @@
 	if(!reachable())
 		return
 	// Place into queue if window is still loading
-	if(!force && (status != TGUI_WINDOW_READY || opening))
+	if(!force && status != TGUI_WINDOW_READY)
 		if(!message_queue)
 			message_queue = list()
 		message_queue += list(message)
@@ -609,7 +532,7 @@
  * Sends queued messages if the queue wasn't empty.
  */
 /datum/tgui_window/proc/flush_message_queue()
-	if(!reachable() || !message_queue || opening)
+	if(!reachable() || !message_queue || status != TGUI_WINDOW_READY)
 		return
 	for(var/message in message_queue)
 		deliver(message)
@@ -622,31 +545,74 @@
  *
  * required inline_html string HTML to inject
  */
-/datum/tgui_window/proc/replace_html(inline_html = "")
-	client() << output(url_encode(inline_html), is_browser \
+/datum/tgui_window/proc/replace_html(inline_html = "" as text)
+	client() << output(url_encode(inline_html), !native_shell \
 		? "[id]:replaceHtml" \
 		: "[id].browser:replaceHtml")
 
+/// Offer one future shell generation. No character, jobs or permission data
+/// crosses this boundary. The pool reclaims both slots when the actor changes.
+/datum/tgui_window/proc/lobby_shell_offer() as /list
+	var/mob/owner = client()?.mob
+	if(!isnewplayer(owner) || locked || !pooled || (pool_index != TGUI_LOBBY_PREFERENCES && pool_index != TGUI_LOBBY_JOBS))
+		return
+	return list(
+		"generation" = generation + 1,
+		"layout" = owner.read_preference(/datum/preference/choiced/tgui_layout),
+		"scale" = owner.read_preference(/datum/preference/toggle/ui_scale),
+	)
+
+/datum/tgui_window/proc/offer_lobby_shell()
+	var/list/offer = lobby_shell_offer()
+	if(offer)
+		send_message("session/standby", offer)
+
+/// Retire a pending lobby frame when an action refused to bind an interface.
+/// A delayed close can only target this reservation, never the next acquisition.
+/datum/tgui_window/proc/decline_lobby_shell(reoffer = TRUE as num)
+	if(locked || !pooled || status == TGUI_WINDOW_CLOSED)
+		return
+	generation++
+	send_message("suspend", list("generation" = generation))
+	if(reoffer)
+		offer_lobby_shell()
+
 /** Verify an idle pooled native shell (prewarmed, or released by its UI) is not visible on the client. */
 /datum/tgui_window/proc/audit_prewarmed_hidden()
-	if(!client() || locked || !pooled || !native_shell)
+	if(!client() || locked || !pooled || !native_shell || (isnewplayer(client().mob) && (pool_index == TGUI_LOBBY_PREFERENCES || pool_index == TGUI_LOBBY_JOBS)))
 		return
-	dx_winget(src, client(), id, "is-visible", PROC_REF(prewarmed_visibility_read))
+	if(status == TGUI_WINDOW_READY)
+		send_message("session/idle", list("generation" = generation))
 
-/// dx_winget() callback for audit_prewarmed_hidden(): re-checks, then hides a shown shell.
-/datum/tgui_window/proc/prewarmed_visibility_read(is_visible)
-	if(!client() || locked || !pooled || !native_shell)
-		return
-	if(is_visible == "true")
-		log_tgui(client(), "Idle pooled shell was visible (prewarmed [prewarmed], status [status]); forcing it hidden.", window = src)
-		winshow(client(), id, FALSE)
+/// Generation checks prevent delayed browser messages from crossing acquisitions.
+/// The bitset permits bounded reordering when a large action finishes chunking.
+/// No authorization depends on the sequence. Gameplay still checks the actor.
+/datum/tgui_window/proc/accept_command(list/payload)
+	if(!islist(payload) || payload["__window_generation"] != generation)
+		return FALSE
+	var/sequence = payload["__window_request"]
+	if(!isnum(sequence) || sequence < 1 || sequence > 16777215 || round(sequence) != sequence)
+		return FALSE
+	var/ahead = sequence - latest_command
+	if(ahead > 0)
+		command_bits = ahead >= 24 ? 0 : ((command_bits << ahead) & 0xffffff)
+		latest_command = sequence
+	else if(ahead <= -24)
+		return FALSE
+	var/mask = 1 << (latest_command - sequence)
+	if(command_bits & mask)
+		return FALSE
+	command_bits |= mask
+	payload -= "__window_generation"
+	payload -= "__window_request"
+	return TRUE
 
 /// Window is fully visible and we can make fragile calls
 ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_visible)
 
-/// The page reported in: the window is READY and what it was sent while loading goes out (held back while the open's last probe is pending).
+/// The page reported in: the window is READY and what it was sent while loading goes out.
 /datum/tgui_window/proc/became_ready()
-	if(status == TGUI_WINDOW_READY)
+	if(status != TGUI_WINDOW_LOADING)
 		return
 	status = TGUI_WINDOW_READY
 	flush_message_queue()
@@ -670,11 +636,17 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 		if(type == "wm/error" && islist(payload))
 			log_tgui_client_error(client(), payload, src, reported_document)
 		return
+	if(status == TGUI_WINDOW_CLOSED && type == "ready")
+		log_tgui_lifecycle(client(), "Ignored ready after [id] closed ([reported_document]).", window = src)
+		return
 	// A reusable shell's browser keeps retrying `suspend` until the server confirms
 	// it. If the shell was reacquired by a new UI in the meantime, that retry must
 	// not close the new occupant.
 	if(type == "suspend")
 		var/suspend_generation = text2num("[payload?["generation"]]")
+		if(!locked && pooled && suspend_generation == generation + 1 && (pool_index == TGUI_LOBBY_PREFERENCES || pool_index == TGUI_LOBBY_JOBS))
+			decline_lobby_shell()
+			return
 		if(suspend_generation && suspend_generation != generation)
 			log_tgui_lifecycle(client(), "Ignored stale suspend for generation [suspend_generation]; current generation is [generation].", window = src)
 			return
@@ -704,18 +676,37 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 				"files" = ranked[1],
 				"priority" = ranked[2], // the first this many are the most opened interfaces' chunks: fetched first, the rest at low priority
 			))
-	if(type == "ready" && prewarmed && !locked)
-		audit_prewarmed_hidden()
+	if(type == "ready" && pooled && !locked)
+		// Page refresh loses browser state. Reissue the current offer only.
+		offer_lobby_shell()
+		if(prewarmed)
+			audit_prewarmed_hidden()
+	if(type == "snapshot/resync" && !locked && pooled && payload?["generation"] == generation + 1 && (pool_index == TGUI_LOBBY_PREFERENCES || pool_index == TGUI_LOBBY_JOBS))
+		// No game view acquired the local frame. Retire it without replaying
+		// the action. A later successful acquisition gets a fresh generation.
+		decline_lobby_shell()
+		return
+	// A geometry read or drag may complete after the native slot was reused.
+	if(native_shell && (type in list("wm/dock", "wm/dropped", "wm/drophint", "wm/floated", "wm/geometry")))
+		if(!locked || !islist(payload) || payload["generation"] != generation)
+			return
+	// Each hosted view gets the same acquisition-scoped replay guard.
+	// Dedicated standalone controls already have distinct document ids.
+	var/list/receipt
+	if((native_shell || istype(src, /datum/tgui_window/column_part)) && type && copytext(type, 1, 5) == "act/")
+		var/request = islist(payload) ? payload["__window_request"] : null
+		if(!locked || !accept_command(payload))
+			log_tgui_lifecycle(client(), "Ignored stale or duplicate action in [id] generation [generation].", window = src)
+			return
+		receipt = list("generation" = generation, "request" = request, "document" = document_id)
 	// Pass message to UI that requested the lock
 	if(locked && locked_by())
-		var/prevent_default = locked_by().on_message(type, payload, href_list)
+		var/prevent_default = locked_by().on_message(type, payload, href_list, receipt)
 		if(prevent_default)
 			return
 	// Pass message to the subscriber
 	else if(subscriber_object())
-		var/prevent_default = call(
-			subscriber_object(),
-			subscriber_delegate)(type, payload, href_list)
+		var/prevent_default = PLANNED_CALL(subscriber_object(), subscriber_delegate)(type, payload, href_list)
 		if(prevent_default)
 			return
 	// If not locked, handle these message types
@@ -731,19 +722,9 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 			if(reported_generation && reported_generation != generation)
 				log_tgui_lifecycle(client(), "Ignored stale reveal for generation [reported_generation]; current generation is [generation].", window = src)
 				return
+			if(pooled && !visible)
+				log_tgui_lifecycle(client(), "Reveal acknowledged for [locked_by()?.interface] generation [generation] in [id] native_shell=[native_shell].", window = src)
 			visible = TRUE
-			var/reported_size = payload?["geometry"]?["size"]
-			var/reported_pos = payload?["geometry"]?["pos"]
-			if(locked_by()?.interface && istext(reported_size))
-				var/static/regex/safe_size = regex(@"^\d+x\d+$")
-				if(safe_size.Find(reported_size))
-					var/list/safe_geometry = list("size" = reported_size)
-					if(istext(reported_pos))
-						var/static/regex/safe_pos = regex(@"^-?\d+,-?\d+$")
-						if(safe_pos.Find(reported_pos))
-							safe_geometry["pos"] = reported_pos
-					var/client/geometry_client = client()
-					LAZYSET(geometry_client.tgui_resolved_geometries, locked_by().interface, safe_geometry)
 			PUBLISH(src, tgui_window_visible, client = client())
 		if("perf/flicker")
 			if(!accept_perf_telemetry())
@@ -797,7 +778,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
  * localhost clients may submit them, and every window is limited to one accepted
  * topic per TGUI_PERF_LOG_COOLDOWN regardless of build.
  */
-/datum/tgui_window/proc/accept_perf_telemetry()
+/datum/tgui_window/proc/accept_perf_telemetry() as num
 	#ifndef TGUI_DEV_DIAGNOSTICS
 	if(client()?.address != "127.0.0.1" && client()?.address != "::1")
 		return FALSE
@@ -817,7 +798,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 /// Per-window and per-client, per-second budget for payloadChunk topics (which bypass the
 /// client Topic rate limiter). The client's budget is shared by all its windows, so opening
 /// several windows does not multiply what it may send.
-/datum/tgui_window/proc/accept_payload_chunk()
+/datum/tgui_window/proc/accept_payload_chunk() as num
 	var/client/player = client()
 	if(player)
 		if(!COOLDOWN_TIMELEFT(player, payload_chunk_cooldown))

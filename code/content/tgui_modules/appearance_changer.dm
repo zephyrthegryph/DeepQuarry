@@ -17,7 +17,7 @@
 
 /datum/tgui_module/appearance_changer
 	name = "Appearance Editor"
-	var/flags = APPEARANCE_ALL_HAIR
+	var/flags = APPEARANCE_ALL_HAIR as num
 	var/tmp/mob/living/carbon/human/owner
 	/// A body the designer builds for itself (owned); the owner view then names it.
 	var/mob/living/carbon/human/mannequin
@@ -29,10 +29,10 @@
 	var/list/whitelist
 	var/list/blacklist
 
-	var/customize_usr = FALSE
+	var/customize_usr = FALSE as num
 
 	// Stuff needed to render the map
-	var/map_name
+	var/map_name as text|null
 	var/atom/movable/screen/map_view/cam_screen
 	var/list/cam_plane_masters
 	var/atom/movable/screen/background/cam_background
@@ -60,7 +60,7 @@ CAPABILITIES(/datum/tgui_module/appearance_changer)
 	ref_one(nameof(owner), /mob/living/carbon/human)
 
 	section(body, "The body buttons of the appearance changer: species, gender, skin, hair, eyes")
-	op("race", ui_act("race", arg("race", schema_text(4096))), asks(/datum/prompt/text, fields = list("title" = "Custom Species Name", "question" = "Input custom species name:", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0), step = "custom_name", when = PROC_REF(asks_custom_species)), then(PROC_REF(ui_act_race)))
+	op("race", ui_act("race", arg("race", schema_text(4096))), asks(/datum/prompt/text, fields = list("title" = "Custom Species Name", "question" = "Input custom species name:", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0), step = "custom_name", when_proc = PROC_REF(asks_custom_species)), then(PROC_REF(ui_act_race)))
 	op("gender", ui_act("gender", arg("gender")), then(PROC_REF(ui_act_gender)))
 	op("gender_id", ui_act("gender_id", arg("gender_id", schema_text(4096))), then(PROC_REF(ui_act_gender_id)))
 	op("skin_color", ui_act("skin_color"), then(PROC_REF(ui_act_skin_color)))
@@ -100,7 +100,7 @@ CAPABILITIES(/datum/tgui_module/appearance_changer)
 	op("base_icon", ui_act("base_icon"), needs(req(PROC_REF(can_misc), silent = TRUE)), asks(/datum/prompt/choice, fields = list("title" = "Body Shape", "question" = "Please select basic shape.", "choices" = computed(PROC_REF(custom_species_bases)))), then(PROC_REF(ui_act_base_icon)))
 	op("blood_reagent", ui_act("blood_reagent"), needs(req(PROC_REF(can_misc), silent = TRUE)), asks(/datum/prompt/choice, fields = list("title" = "Character Preference", "question" = "Please select blood restoration reagent:", "choices" = computed(PROC_REF(valid_blood_reagents)))), then(PROC_REF(ui_act_blood_reagent)))
 	op("blood_color", ui_act("blood_color"), then(PROC_REF(ui_act_blood_color)))
-	op("weight", ui_act("weight"), asks(/datum/prompt/number, fields = list("title" = "Character Preference", "question" = "Choose tbe character's relative body weight.\nThis measurement should be set relative to a normal 5'10'' person's body and not the actual size of the character.\n([WEIGHT_MIN]-[WEIGHT_MAX])", "max_value" = WEIGHT_MAX, "min_value" = WEIGHT_MIN, "step" = 0.01), step = "amount"), asks(/datum/prompt/choice, fields = list("title" = "Confirmation", "question" = "Is that number in pounds (lb) or kilograms (kg)?", "choices" = list("Pounds", "Kilograms")), step = "unit", when = PROC_REF(weight_given)), then(PROC_REF(ui_act_weight)))
+	op("weight", ui_act("weight"), asks(/datum/prompt/number, fields = list("title" = "Character Preference", "question" = "Choose tbe character's relative body weight.\nThis measurement should be set relative to a normal 5'10'' person's body and not the actual size of the character.\n([WEIGHT_MIN]-[WEIGHT_MAX])", "max_value" = WEIGHT_MAX, "min_value" = WEIGHT_MIN, "step" = 0.01), step = "amount"), asks(/datum/prompt/choice, fields = list("title" = "Confirmation", "question" = "Is that number in pounds (lb) or kilograms (kg)?", "choices" = list("Pounds", "Kilograms")), step = "unit", when_proc = PROC_REF(weight_given)), then(PROC_REF(ui_act_weight)))
 	op("size_scale", ui_act("size_scale"), asks(/datum/prompt/number, fields = list("title" = "Set Size", "question" = "Choose size, ranging from [RESIZE_MINIMUM * 100]% to [RESIZE_MAXIMUM * 100]%", "max_value" = RESIZE_MAXIMUM * 100, "min_value" = RESIZE_MINIMUM * 100, "timeout" = 0)), then(PROC_REF(ui_act_size_scale)))
 	op("scale_appearance", ui_act("scale_appearance"), then(PROC_REF(ui_act_scale_appearance)))
 	op("offset_override", ui_act("offset_override"), then(PROC_REF(ui_act_offset_override)))
@@ -113,7 +113,7 @@ CAPABILITIES(/datum/tgui_module/appearance_changer)
 	op("view_brec", ui_act("view_brec", arg("view_brec", schema_ref(/datum/transhuman/body_record))), needs(req(PROC_REF(has_designer_console), silent = TRUE)), then(PROC_REF(ui_act_view_brec)))
 	op("view_stock_brec", ui_act("view_stock_brec", arg("view_stock_brec", schema_text(4096))), needs(req(PROC_REF(has_designer_console), silent = TRUE)), then(PROC_REF(ui_act_view_stock_brec)))
 	op("loadfromdisk", ui_act("loadfromdisk"), needs(req(PROC_REF(has_designer_console), silent = TRUE)), then(PROC_REF(ui_act_loadfromdisk)))
-	op("savetodisk", ui_act("savetodisk"), needs(req(PROC_REF(has_designer_console), silent = TRUE)), asks(/datum/prompt/yes_no, fields = list("title" = "Mind Compatability", "question" = "This body record will be written to a disk and allow any mind to inhabit it. This is against the current body owner's configured OOC preferences for body impersonation. Please confirm that you have permission to do this, and are sure! Admins will be notified.", "timeout" = 0), step = "permission", when = PROC_REF(asks_record_permission)), then(PROC_REF(ui_act_savetodisk)))
+	op("savetodisk", ui_act("savetodisk"), needs(req(PROC_REF(has_designer_console), silent = TRUE)), asks(/datum/prompt/yes_no, fields = list("title" = "Mind Compatability", "question" = "This body record will be written to a disk and allow any mind to inhabit it. This is against the current body owner's configured OOC preferences for body impersonation. Please confirm that you have permission to do this, and are sure! Admins will be notified.", "timeout" = 0), step = "permission", when_proc = PROC_REF(asks_record_permission)), then(PROC_REF(ui_act_savetodisk)))
 	op("ejectdisk", ui_act("ejectdisk"), needs(req(PROC_REF(has_designer_console), silent = TRUE)), then(PROC_REF(ui_act_ejectdisk)))
 	op("back_to_library", ui_act("back_to_library"), needs(req(PROC_REF(has_designer_console), silent = TRUE)), then(PROC_REF(ui_act_back_to_library)))
 	ref_one(nameof(last_camera_turf))
@@ -1102,7 +1102,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 	vis_set(cam_screen, list(owner())) // Copied from the vore version.
 	cam_background.icon_state = "clear"
 	cam_background.fill_rect(1, 1, 1, 1)
-	local_skybox.sky_image = null
+	local_skybox.set_sky_image(null)
 
 /datum/tgui_module/appearance_changer/proc/update_dna(mob/living/carbon/human/target)
 	if(target)
@@ -1239,7 +1239,7 @@ CAPABILITIES(/datum/tgui_module/appearance_changer/vore)
 	vis_set(cam_screen, list(owner()))
 	cam_background.icon_state = "clear"
 	cam_background.fill_rect(1, 1, 1, 1)
-	local_skybox.sky_image = null
+	local_skybox.set_sky_image(null)
 
 /datum/tgui_module/appearance_changer/vore/changed_hook(flag, mob/user)
 	var/mob/living/carbon/human/M = owner()
@@ -1400,7 +1400,7 @@ CAPABILITIES(/datum/tgui_module/appearance_changer/vore)
 
 /// Asks `user` for one of the changer's colours; the answer lands in appearance_color_picked().
 /datum/tgui_module/appearance_changer/proc/ask_color(mob/user, field, title, message, default, channel, marking_name)
-	open_request(src, /datum/prompt/color/appearance, PROC_REF(appearance_color_picked), valid = PROC_REF(request_usable), answerer = user, field = field, title = title, question = message, default = default, channel = channel, marking_name = marking_name, timeout = 0)
+	open_request_valid(src, /datum/prompt/color/appearance, PROC_REF(appearance_color_picked), PROC_REF(request_usable), answerer = user, field = field, title = title, question = message, default = default, channel = channel, marking_name = marking_name, timeout = 0)
 
 /// The colour changed something: the changer's windows refresh.
 /datum/tgui_module/appearance_changer/proc/appearance_color_picked(datum/act/request/A)

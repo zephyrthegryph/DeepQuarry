@@ -1,7 +1,7 @@
 /datum/anomaly_stats
-	var/severity = 1
-	var/stability
-	var/max_health
+	var/severity = 1 as num
+	var/stability as text|null
+	var/max_health as num|null
 
 	var/danger_type
 	var/unstable_type
@@ -17,12 +17,12 @@
 
 	COOLDOWN_DECLARE(next_activation)
 	// Total of points we'll get once the anomaly does a pulse
-	var/points
-	var/curr_health
+	var/points as num|null
+	var/curr_health as num|null
 	var/flags
 
-	var/min_activation = 45 SECONDS
-	var/max_activation = 90 SECONDS
+	var/min_activation = 45 SECONDS as num
+	var/max_activation = 90 SECONDS as num
 
 
 CAPABILITIES(/datum/anomaly_stats)

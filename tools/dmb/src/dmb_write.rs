@@ -340,13 +340,15 @@ pub(super) fn write(
     dmb: &Dmb,
     executor: Option<&BuildExecutor>,
 ) -> io::Result<(EncodedDmb, Vec<Range<usize>>)> {
-    write_reusing_lists(dmb, executor, None)
+    write_reusing_lists(dmb, executor, None).map(|(image, spans, _)| (image, spans))
 }
+/// The image, each list row's byte range and the class sites of the rows that hold class ids (where known, for the
+/// certificate; empty when none are).
 pub(super) fn write_reusing_lists(
     dmb: &Dmb,
     executor: Option<&BuildExecutor>,
     previous: Option<&super::word_lists::ListEncoding>,
-) -> io::Result<(EncodedDmb, Vec<Range<usize>>)> {
+) -> io::Result<(EncodedDmb, Vec<Range<usize>>, Vec<Option<std::sync::Arc<[u32]>>>)> {
     if dmb.header.version_line != b"world bin v516\n"
         || !dmb
             .header
@@ -364,7 +366,11 @@ pub(super) fn write_reusing_lists(
     {
         return Err(invalid("unsupported DMB header"));
     }
-    dmb.validate_references()?;
+    {
+        let _timer = dm_profile::detail_timer("dmb.write.validate_references");
+        dmb.validate_references()?;
+    }
+    let head_timer = dm_profile::detail_timer("dmb.write.head");
     let cells = dmb
         .dimensions
         .iter()
@@ -419,6 +425,22 @@ pub(super) fn write_reusing_lists(
     {
         return Err(invalid("proc flag disagrees with data"));
     }
+    // Stable class slots (`dmb_class_order.rs`): with a non-identity order the classes are written at their positions and
+    // every class id is translated. The rows that hold class ids are needed to translate them and to decide whether a
+    // previous row's bytes, written under another order, still hold.
+    let order = &dmb.class_order;
+    let sites_timer = dm_profile::detail_timer("dmb.write.class_sites");
+    let class_slots = order.slots_in_order(dmb.classes.len())?;
+    let roles = if !order.is_identity() || previous.is_some_and(|previous| !previous.order().same(order)) {
+        Some(super::class_order::class_rows(dmb)?)
+    } else {
+        None
+    };
+    let sites = match &roles {
+        Some(roles) => super::class_order::sites_for(dmb, roles, previous, !order.is_identity(), executor)?,
+        None => Vec::new(),
+    };
+    drop(sites_timer);
     let mut hash = CanonicalHash::default();
     let mut w = Writer::new(
         if dmb.header.flags & 0x4000_0000 != 0 {
@@ -471,18 +493,26 @@ pub(super) fn write_reusing_lists(
             .ok_or_else(|| invalid("string total overflow"))
     })?;
     w.u32(u32::try_from(total_string_bytes).map_err(|_| invalid("string total exceeds u32"))?);
-    table(
-        &mut w,
-        &mut hash,
-        &dmb.classes,
-        executor,
-        None,
-        false,
-        |w, item, _| {
-            item.write(w);
+    match &class_slots {
+        None => table(
+            &mut w,
+            &mut hash,
+            &dmb.classes,
+            executor,
+            None,
+            false,
+            |w, item, _| {
+                item.write(w);
+                Ok(())
+            },
+        )?,
+        Some(slots) => table(&mut w, &mut hash, slots, executor, None, false, |w, &slot, _| {
+            let mut class = dmb.classes[slot as usize].clone();
+            class.initial_ids[1] = order.position(class.initial_ids[1]);
+            class.write(w);
             Ok(())
-        },
-    )?;
+        })?,
+    };
     table(
         &mut w,
         &mut hash,
@@ -491,7 +521,13 @@ pub(super) fn write_reusing_lists(
         None,
         false,
         |w, item, _| {
-            item.write(w);
+            if order.is_identity() {
+                item.write(w);
+            } else {
+                let mut mob = item.clone();
+                mob.class = order.position(mob.class);
+                mob.write(w);
+            }
             Ok(())
         },
     )?;
@@ -529,6 +565,8 @@ pub(super) fn write_reusing_lists(
                 .ok_or_else(|| invalid("list serialization size overflow"))
         })
         .collect::<io::Result<Vec<_>>>()?;
+    drop(head_timer);
+    let lists_timer = dm_profile::detail_timer("dmb.write.lists");
     let rows: Vec<_> = dmb.lists.storage().iter().enumerate().collect();
     let list_spans = table(
         &mut w,
@@ -538,19 +576,40 @@ pub(super) fn write_reusing_lists(
         Some(&list_sizes),
         true,
         |w, &(ordinal, list), _| {
-            if let Some(bytes) =
-                previous.and_then(|previous| previous.row(list, ordinal, w.object_size))
+            let class_row = roles.as_ref().is_some_and(|roles| roles[ordinal].is_some());
+            if let Some(bytes) = previous
+                .and_then(|previous| previous.row_under(list, ordinal, w.object_size, order, class_row))
             {
                 w.raw(bytes);
                 return Ok(());
             }
-            w.u16(list.len() as u16);
-            for &value in list.iter() {
+            // A certified row (of any order) whose sites are known: its bytes with the sites written again.
+            if let (Some(Some(row_sites)), Some(bytes)) = (
+                sites.get(ordinal).filter(|_| !order.is_identity()),
+                previous.and_then(|previous| previous.row(list, ordinal, w.object_size)),
+            ) {
+                let (patched, overflow) =
+                    super::class_order::patch_row_bytes(bytes, list, row_sites, order, w.object_size)?;
+                w.object_overflow |= overflow;
+                w.raw(&patched);
+                return Ok(());
+            }
+            let translated = match sites.get(ordinal) {
+                Some(Some(row_sites)) if !order.is_identity() && !row_sites.is_empty() => {
+                    Some(super::class_order::translate(list, row_sites, order)?)
+                }
+                _ => None,
+            };
+            let words: &[u32] = translated.as_deref().unwrap_or(list);
+            w.u16(words.len() as u16);
+            for &value in words {
                 w.object(value);
             }
             Ok(())
         },
     )?;
+    drop(lists_timer);
+    let _tail_timer = dm_profile::detail_timer("dmb.write.tail");
     table(
         &mut w,
         &mut hash,
@@ -572,7 +631,7 @@ pub(super) fn write_reusing_lists(
         false,
         |w, item, _| {
             w.u8(item.kind);
-            w.u32(item.value);
+            w.u32(order.variable_value(item.kind, item.value));
             w.object(item.name);
             Ok(())
         },
@@ -599,7 +658,7 @@ pub(super) fn write_reusing_lists(
         false,
         |w, item, _| {
             w.u8(item.kind);
-            w.u32(item.class);
+            w.u32(if item.kind != 8 { order.position(item.class) } else { item.class });
             w.object(item.initializer);
             Ok(())
         },
@@ -621,7 +680,16 @@ pub(super) fn write_reusing_lists(
             Ok(())
         },
     )?;
-    dmb.world.write(&mut w);
+    if order.is_identity() {
+        dmb.world.write(&mut w);
+    } else {
+        let mut world = dmb.world.clone();
+        world.ids[1] = order.position(world.ids[1]);
+        world.ids[2] = order.position(world.ids[2]);
+        world.client = order.position(world.client);
+        world.image = order.position(world.image);
+        world.write(&mut w);
+    }
     table(
         &mut w,
         &mut hash,
@@ -638,7 +706,207 @@ pub(super) fn write_reusing_lists(
     if w.object_overflow {
         return Err(invalid("object ID exceeds selected 16-bit width"));
     }
-    Ok((hash.finish(w), list_spans))
+    Ok((hash.finish(w), list_spans, sites))
+}
+
+/// The new bytes before the list table of a canonical image whose string table changed only from row `keep` on
+/// (`old_tail`: the rows it had from there), and the old image's offset they replace up to (the list count field).
+/// The rows before `keep` keep their bytes and cipher (a string's cipher is its offset, unchanged for them); the tail is
+/// encoded at its offsets, the string total and count fields are rewritten and the checksum is folded again. Every other
+/// byte before the list table must already be `dmb`'s; a field that disagrees with the old table is an error.
+pub(super) fn string_tail_head(
+    dmb: &Dmb,
+    old: &[u8],
+    lists_start: usize,
+    keep: usize,
+    old_tail: &[DmString],
+) -> io::Result<(Vec<u8>, usize)> {
+    let width = if dmb.header.flags & 0x4000_0000 != 0 { 4 } else { 2 };
+    let version = compatibility_version(&dmb.header.compatibility_line)?;
+    let kept = dmb.strings.get(..keep).ok_or_else(|| invalid("kept string rows exceed the table"))?;
+    let sizes = |strings: &[DmString]| -> io::Result<usize> {
+        strings.iter().try_fold(0usize, |sum, string| {
+            sum.checked_add(string_size(string)?).ok_or_else(|| invalid("string size overflow"))
+        })
+    };
+    let totals = |strings: &[DmString]| -> usize { strings.iter().map(|string| string.data.len() + 1).sum() };
+    let list_count_at = lists_start.checked_sub(width).ok_or_else(|| invalid("list table outside image"))?;
+    let old_end = list_count_at.checked_sub(4).ok_or_else(|| invalid("string checksum outside image"))?;
+    let tail_start = old_end
+        .checked_sub(sizes(old_tail)?)
+        .ok_or_else(|| invalid("old string tail outside image"))?;
+    let strings_start = tail_start
+        .checked_sub(sizes(kept)?)
+        .ok_or_else(|| invalid("string table outside image"))?;
+    let count_at = strings_start.checked_sub(width).ok_or_else(|| invalid("string count outside image"))?;
+    let total_at = dmb.header.executor_line.as_ref().map_or(0, Vec::len)
+        + dmb.header.version_line.len()
+        + dmb.header.compatibility_line.len()
+        + 4
+        + if dmb.header.extended_flags.is_some() { 4 } else { 0 }
+        + 6
+        + dmb.grid.len() * (3 * width + 1);
+    let read_u32 = |at: usize, size: usize| -> io::Result<u32> {
+        let field = old.get(at..at + size).ok_or_else(|| invalid("string field outside image"))?;
+        Ok(if size == 2 {
+            u32::from(u16::from_le_bytes([field[0], field[1]]))
+        } else {
+            u32::from_le_bytes([field[0], field[1], field[2], field[3]])
+        })
+    };
+    if read_u32(total_at, 4)? as usize != totals(kept) + totals(old_tail) {
+        return Err(invalid("string total differs from the old table"));
+    }
+    if read_u32(count_at, width)? as usize != keep + old_tail.len() {
+        return Err(invalid("string count differs from the old table"));
+    }
+    let total = u32::try_from(totals(&dmb.strings)).map_err(|_| invalid("string total exceeds u32"))?;
+    let mut fields = Writer::new(width, version);
+    fields.object(u32::try_from(dmb.strings.len()).map_err(|_| invalid("string count exceeds u32"))?);
+    let origin = dmb.header.executor_line.as_ref().map_or(0, Vec::len);
+    let mut tail = Writer::new(width, version);
+    for string in &dmb.strings[keep..] {
+        write_string(&mut tail, string, tail_start, origin)?;
+    }
+    if fields.object_overflow || tail.object_overflow {
+        return Err(invalid("object ID exceeds selected 16-bit width"));
+    }
+    let mut crc = u32::MAX;
+    for string in &dmb.strings {
+        crc = nqcrc(crc, &string.data);
+        crc = nqcrc(crc, &[0]);
+    }
+    let mut head = Vec::with_capacity(tail_start + tail.at() + 4);
+    head.extend_from_slice(&old[..tail_start]);
+    head[total_at..total_at + 4].copy_from_slice(&total.to_le_bytes());
+    head[count_at..count_at + width].copy_from_slice(&fields.bytes);
+    head.extend_from_slice(&tail.bytes);
+    head.extend_from_slice(&crc.to_le_bytes());
+    Ok((head, list_count_at))
+}
+
+/// Overwrite procedure and variable rows of a canonical image whose list table
+/// ends at `lists_end`, in place. Every other byte must already be `dmb`'s: the
+/// caller changed only these rows (and spliced the list rows), and the variable
+/// table from row `tail.0` on (it had `tail.1` rows), which is encoded again here.
+/// A row whose size would change, a count or footer that disagrees with `dmb`, or
+/// an object ID beyond the width is an error and the caller encodes in full.
+pub(super) fn overwrite_rows(
+    dmb: &Dmb,
+    bytes: &mut Vec<u8>,
+    lists_end: usize,
+    procs: &[usize],
+    variables: &[usize],
+    tail: Option<(usize, usize)>,
+) -> io::Result<()> {
+    let width = if dmb.header.flags & 0x4000_0000 != 0 { 4 } else { 2 };
+    let version = compatibility_version(&dmb.header.compatibility_line)?;
+    let object_at = |bytes: &[u8], at: usize| -> io::Result<u32> {
+        let field = bytes
+            .get(at..at + width)
+            .ok_or_else(|| invalid("row offset outside image"))?;
+        Ok(if width == 2 {
+            u32::from(u16::from_le_bytes([field[0], field[1]]))
+        } else {
+            u32::from_le_bytes([field[0], field[1], field[2], field[3]])
+        })
+    };
+    let proc_size = |proc: &Proc| 7 * width + 3 + if proc.extended_flags.is_some() { 5 } else { 0 };
+    if object_at(bytes, lists_end)? as usize != dmb.procs.len() {
+        return Err(invalid("procedure count differs from the image"));
+    }
+    let mut changed = procs.to_vec();
+    changed.sort_unstable();
+    changed.dedup();
+    let mut next = changed.iter().peekable();
+    let mut at = lists_end + width;
+    for (index, proc) in dmb.procs.iter().enumerate() {
+        let size = proc_size(proc);
+        if next.peek() == Some(&&index) {
+            next.next();
+            // Offsets so far are the old image's: every earlier changed row kept its size.
+            let flags = *bytes
+                .get(at + 4 * width + 2)
+                .ok_or_else(|| invalid("procedure row outside image"))?;
+            if (flags & 0x80 != 0) != proc.extended_flags.is_some() {
+                return Err(invalid("procedure row changes size"));
+            }
+            let mut w = Writer::new(width, version);
+            proc.write(&mut w);
+            if w.object_overflow || w.at() != size {
+                return Err(invalid("procedure row encoding differs in size"));
+            }
+            bytes[at..at + size].copy_from_slice(&w.bytes);
+        }
+        at += size;
+    }
+    if next.peek().is_some() {
+        return Err(invalid("procedure row out of range"));
+    }
+    let size = 5 + width;
+    let start = at + width;
+    let encode_variable = |variable: &Variable| -> io::Result<Vec<u8>> {
+        let mut w = Writer::new(width, version);
+        w.u8(variable.kind);
+        w.u32(dmb.class_order.variable_value(variable.kind, variable.value));
+        w.object(variable.name);
+        if w.object_overflow || w.at() != size {
+            return Err(invalid("variable row encoding differs in size"));
+        }
+        Ok(w.bytes.to_vec())
+    };
+    match tail {
+        None => {
+            if object_at(bytes, at)? as usize != dmb.variables.len() {
+                return Err(invalid("variable count differs from the image"));
+            }
+        }
+        Some((keep, old_len)) => {
+            if object_at(bytes, at)? as usize != old_len || keep > old_len || keep > dmb.variables.len() {
+                return Err(invalid("variable count differs from the old table"));
+            }
+            let mut count = Writer::new(width, version);
+            count.object(u32::try_from(dmb.variables.len()).map_err(|_| invalid("variable count exceeds u32"))?);
+            if count.object_overflow {
+                return Err(invalid("object ID exceeds selected 16-bit width"));
+            }
+            bytes[at..at + width].copy_from_slice(&count.bytes);
+            let mut rows = Vec::with_capacity((dmb.variables.len() - keep) * size);
+            for variable in &dmb.variables[keep..] {
+                rows.extend_from_slice(&encode_variable(variable)?);
+            }
+            let old_rows = start + keep * size..start + old_len * size;
+            if old_rows.end > bytes.len() {
+                return Err(invalid("variable rows outside image"));
+            }
+            bytes.splice(old_rows, rows);
+        }
+    }
+    let kept = tail.map_or(dmb.variables.len(), |(keep, _)| keep);
+    for &index in variables {
+        let variable = dmb
+            .variables
+            .get(index)
+            .ok_or_else(|| invalid("variable row out of range"))?;
+        if index >= kept {
+            // Encoded with the tail.
+            continue;
+        }
+        let row = encode_variable(variable)?;
+        let at = start + index * size;
+        bytes
+            .get_mut(at..at + size)
+            .ok_or_else(|| invalid("variable row outside image"))?
+            .copy_from_slice(&row);
+    }
+    let footer = start + dmb.variables.len() * size;
+    let field = bytes
+        .get(footer..footer + 4)
+        .ok_or_else(|| invalid("variable footer outside image"))?;
+    if u32::from_le_bytes([field[0], field[1], field[2], field[3]]) != dmb.variable_footer {
+        return Err(invalid("variable footer differs from the image"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

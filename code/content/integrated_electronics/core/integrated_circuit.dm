@@ -86,7 +86,7 @@ a creative player the means to solve many problems.  Circuits are held inside an
 	encode = FALSE
 	multiline = FALSE
 	var/obj/item/captured_item
-	var/item_expected = FALSE
+	var/item_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/electronics_rename)
 	ref_one(nameof(captured_item), /obj/item)

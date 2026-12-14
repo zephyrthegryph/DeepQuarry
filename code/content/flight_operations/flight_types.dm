@@ -34,25 +34,25 @@
 
 /datum/flight_destination
 	var/id
-	var/name = "Unknown Destination"
-	var/description = "No navigational data is available."
-	var/kind = FLIGHT_DEST_ORBIT
+	var/name = "Unknown Destination" as text
+	var/description = "No navigational data is available." as text
+	var/kind = FLIGHT_DEST_ORBIT as text
 	/// Celestial body whose transform this destination inherits.
-	var/orbit_parent_id
-	var/x = 0
-	var/y = 0
-	var/orbit_radius = 0
-	var/orbit_period = 0
-	var/orbit_phase = 0
-	var/orbit_inclination = 0
-	var/body_radius = 1
-	var/body_color = "#93a9c7"
-	var/surface_latitude
-	var/surface_longitude
-	var/required_capabilities = 0
+	var/orbit_parent_id //: text
+	var/x = 0 as num
+	var/y = 0 as num
+	var/orbit_radius = 0 as num
+	var/orbit_period = 0 as num
+	var/orbit_phase = 0 as num
+	var/orbit_inclination = 0 as num
+	var/body_radius = 1 as num
+	var/body_color = "#93a9c7" as text
+	var/surface_latitude as num|null
+	var/surface_longitude as num|null
+	var/required_capabilities = 0 as num
 	var/tmp/atom/target
 	var/tmp/datum/expedition_site/expedition
-	var/discovered = TRUE
+	var/discovered = TRUE as num
 	/// Relation list: the flight plans leasing this destination (a destroyed plan leaves it).
 	var/list/datum/flight_plan/active_plans
 
@@ -65,8 +65,8 @@
 
 /datum/flight_vessel
 	var/id
-	var/name = "Unregistered Vessel"
-	var/capabilities = 0
+	var/name = "Unregistered Vessel" as text
+	var/capabilities = 0 as num
 	var/tmp/obj/effect/overmap/visitable/ship/ship
 	var/tmp/datum/shuttle/autodock/overmap/shuttle
 	var/datum/flight_plan/active_plan
@@ -74,7 +74,7 @@
 	/// Authoritative celestial context; replaces hidden overmap tile coordinates.
 	var/orbit_parent_id
 	/// Reserved port occupied by the vessel, if physically docked.
-	var/docked_port_id
+	var/docked_port_id as text|null
 
 CAPABILITIES(/datum/flight_vessel)
 	owns_one(nameof(active_plan), /datum/flight_plan)
@@ -94,10 +94,10 @@ CAPABILITIES(/datum/flight_vessel)
 	return orbit_parent_id
 
 /datum/flight_port
-	var/id
-	var/name = "Unnamed port"
+	var/id as text|null
+	var/name = "Unnamed port" as text
 	/// Destination which owns this physical port.
-	var/host_destination_id
+	var/host_destination_id //: text
 	/// Logical destinations whose routes may terminate at this port. The physical
 	/// host remains authoritative for rendering and occupancy.
 	var/list/serves_destination_ids
@@ -105,9 +105,8 @@ CAPABILITIES(/datum/flight_vessel)
 	var/tmp/datum/flight_vessel/occupied_by
 	var/tmp/datum/flight_plan/reserved_by
 	/// Ports in the same physical bay exclude one another even when their alignment landmarks differ.
-	var/berth_group
+	var/berth_group as text|null
 
-SCHEMA(/datum/flight_port, host_destination_id, schema_text())
 
 CAPABILITIES(/datum/flight_port)
 	ref_one(nameof(landmark), /obj/effect/shuttle_landmark)
@@ -134,23 +133,23 @@ CAPABILITIES(/datum/flight_port)
 	return !reserved_by() || reserved_by() == requesting_plan
 
 /datum/flight_plan
-	var/id
+	var/id as text|null
 	var/datum/flight_vessel/vessel
 	var/tmp/datum/flight_destination/origin
 	var/tmp/datum/flight_destination/destination
 	var/tmp/datum/flight_port/arrival_port
-	var/state = FLIGHT_PLAN_DRAFT
+	var/state = FLIGHT_PLAN_DRAFT as num
 	var/failure_reason
-	var/created_at = 0
-	var/departure_at = 0
-	var/arrival_at = 0
+	var/created_at = 0 as num
+	var/departure_at = 0 as num
+	var/arrival_at = 0 as num
 	COOLDOWN_DECLARE(estimated_arrival_at)
 	COOLDOWN_DECLARE(departure_deadline)
 	COOLDOWN_DECLARE(terminal_cleanup_at)
-	var/generation_state = FLIGHT_GENERATION_NONE
-	var/generation_progress = 0
-	var/generation_stage = "Not required"
-	var/cancel_requested = FALSE
+	var/generation_state = FLIGHT_GENERATION_NONE as num
+	var/generation_progress = 0 as num
+	var/generation_stage = "Not required" as text
+	var/cancel_requested = FALSE as num
 
 CAPABILITIES(/datum/flight_plan)
 	ref_one(nameof(vessel), /datum/flight_vessel)
@@ -289,4 +288,3 @@ CAPABILITIES(/datum/flight_destination)
 	ref_many(nameof(active_plans))
 	ref_one(nameof(target), /atom)
 	ref_one(nameof(expedition), /datum/expedition_site)
-SCHEMA(/datum/flight_destination, orbit_parent_id, schema_text())

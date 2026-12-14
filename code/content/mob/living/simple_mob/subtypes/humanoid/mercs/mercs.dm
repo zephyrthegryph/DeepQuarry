@@ -33,9 +33,9 @@
 
 
 	// Grenade special attack vars
-	var/grenade_type = /obj/item/grenade/concussion
+	var/grenade_type = /obj/item/grenade/concussion //: path
 	special_attack_cooldown = 45 SECONDS
-	var/grenade_timer = 50
+	var/grenade_timer = 50 as num
 	special_attack_min_range = 2
 	special_attack_max_range = 7
 

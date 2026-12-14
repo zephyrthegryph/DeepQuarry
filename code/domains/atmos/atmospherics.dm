@@ -13,22 +13,22 @@ Pipelines + Other Objects -> Pipe network
 	material_template = /datum/material_template/pressure
 	material_total = SHEET_MATERIAL_AMOUNT
 	anchored = TRUE
-	var/nodealert = 0
-	var/power_rating //the maximum amount of power the machine can use to do work, affects how powerful the machine is, in Watts
+	var/nodealert = 0 as num
+	var/power_rating as num|null //the maximum amount of power the machine can use to do work, affects how powerful the machine is, in Watts
 
 	layer = ATMOS_LAYER
 	plane = PLATING_PLANE
 
-	var/pipe_flags = PIPING_DEFAULT_LAYER_ONLY // Allow other layers by exception basis.
-	var/connect_types = CONNECT_TYPE_REGULAR
-	var/piping_layer = PIPING_LAYER_DEFAULT // This will replace icon_connect_type at some point ~Leshana
-	var/icon_connect_type = "" //"-supply" or "-scrubbers"
+	var/pipe_flags = PIPING_DEFAULT_LAYER_ONLY as num // Allow other layers by exception basis.
+	var/connect_types = CONNECT_TYPE_REGULAR as num
+	var/piping_layer = PIPING_LAYER_DEFAULT as num // This will replace icon_connect_type at some point ~Leshana
+	var/icon_connect_type = "" as text //"-supply" or "-scrubbers"
 	var/construction_type = null // Type path of the pipe item when this is deconstructed.
-	var/pipe_state // icon_state as a pipe item
+	var/pipe_state as text|null // icon_state as a pipe item
 
-	var/being_loaded = FALSE //If the atmos machinery is currently being loaded via a map_template
+	var/being_loaded = FALSE as num //If the atmos machinery is currently being loaded via a map_template
 
-	var/initialize_directions = 0
+	var/initialize_directions = 0 as num
 	var/pipe_color
 
 	/// Node topology: foreign neighbours, relation views (cleared by the framework when a
@@ -37,10 +37,10 @@ Pipelines + Other Objects -> Pipe network
 	var/obj/machinery/atmospherics/node2
 	/// Optional material or layered composite retained through construction/deconstruction.
 	var/engineered_material_id
-	var/material_liner_integrity = 100
-	var/material_sorbed_moles = 0
-	var/material_sorbed_thermal_energy = 0
-	var/material_last_exposure = 0
+	var/material_liner_integrity = 100 as num
+	var/material_sorbed_moles = 0 as num
+	var/material_sorbed_thermal_energy = 0 as num
+	var/material_last_exposure = 0 as num
 	/// Every pipe network whose normal_members roster lists this machine (the two-sided
 	/// partner of /datum/pipe_network.normal_members).
 	var/list/datum/pipe_network/network_memberships
@@ -75,13 +75,14 @@ Pipelines + Other Objects -> Pipe network
 		sensed_rearm_all(A) // and a sensed()
 
 /proc/atmos_air_assign(datum/holder, var_name, datum/gas_mixture/value)
-	var/datum/gas_mixture/old = holder.vars[var_name]
+	var/datum/gas_mixture/old = holder.get_var_by_name(var_name)
 	if(old == value)
 		return value
 	if(!value || !value.own_holder_ref || (value.own_holder_ref == SLOT(holder) && value.own_slot == var_name) || !owner_of(value))
 		return proto_set(holder, var_name, value)
 	proto_set(holder, var_name, null)
-	holder.vars[var_name] = value // ALLOW(api): a PROTO gas port naming the network-owned mixture (ownership.md §3, gas mixtures); proto_teardown leaves it to the network
+	if(!holder.set_var_by_name(var_name, value))
+		declare_report("atmospherics.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	return value
 
 /obj/machinery/atmospherics/proc/engineered_material()
@@ -160,11 +161,11 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 /obj/machinery/atmospherics/proc/no_shell(datum/act/A)
 	return (!engineered_material_id) ? null : MSG(atmospherics/has_shell)
 
-/obj/machinery/atmospherics/proc/painter_swallowed(datum/act/op/A)
+/obj/machinery/atmospherics/proc/painter_swallowed(datum/act/op/A) as num
 	return OP_OK
 
 /// The sheet (the op's cost) becomes the device's structure and liner.
-/obj/machinery/atmospherics/proc/material_fitted(datum/act/op/A)
+/obj/machinery/atmospherics/proc/material_fitted(datum/act/op/A) as num
 	var/obj/item/stack/material/stock = A.held
 	var/datum/material/material = stock?.material
 	if(!material)
@@ -289,7 +290,7 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 	rust_register_pipe_topology()
 
 // This sets our piping layer.  Hopefully its cool.
-/obj/machinery/atmospherics/proc/setPipingLayer(new_layer)
+/obj/machinery/atmospherics/proc/setPipingLayer(new_layer as num)
 	if(pipe_flags & (PIPING_DEFAULT_LAYER_ONLY|PIPING_ALL_LAYER))
 		new_layer = PIPING_LAYER_DEFAULT
 	piping_layer = new_layer

@@ -1,10 +1,10 @@
 // Currently not actually represented in file systems, though the support for it is in place already.
 /datum/computer_file/data/email_message
 	stored_data = ""
-	var/title = ""
-	var/source = ""
-	var/spam = FALSE
-	var/timestamp = ""
+	var/title = "" as text
+	var/source = "" as text
+	var/spam = FALSE as num
+	var/timestamp = "" as text
 	var/datum/computer_file/attachment = null
 
 CAPABILITIES(/datum/computer_file/data/email_message)
@@ -22,7 +22,7 @@ CAPABILITIES(/datum/computer_file/data/email_message)
 
 
 // Turns /email_message/ file into regular /data/ file.
-/datum/computer_file/data/email_message/proc/export()
+/datum/computer_file/data/email_message/proc/export() as /datum/computer_file/data
 	var/datum/computer_file/data/dat = new/datum/computer_file/data()
 	dat.set_stored_data("Received from [source] at [timestamp].")
 	dat.set_stored_data(dat.stored_data + ("\[b\][title]\[/b\]"))

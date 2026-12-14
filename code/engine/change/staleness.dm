@@ -223,18 +223,18 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 	var/dot = findtext(input, ".")
 	if(!dot)
 		if(input in E.vars)
-			return staleness_copy(E.vars[input])
+			return staleness_copy(E.get_var_by_name(input))
 		return null
 	var/link = copytext(input, 1, dot)
 	var/rest = copytext(input, dot + 1)
 	if(!(link in E.vars) || findtext(rest, ".") || findtext(rest, "\["))
 		return null
-	var/linked = E.vars[link]
+	var/linked = E.get_var_by_name(link)
 	if(!isdatum(linked))
 		return null
 	var/datum/D = linked
 	if(rest in D.vars)
-		return staleness_copy(D.vars[rest])
+		return staleness_copy(D.get_var_by_name(rest))
 	return null
 
 /// The inputs of a cached value as text, from the generated reads: a var or "link.var".
@@ -364,7 +364,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		var/has_var = I.has_var[def.skey]
 		var/cached
 		if(has_var)
-			cached = E.vars[def.name]
+			cached = E.get_var_by_name(def.name)
 		else if(!def.keyed && rec.virtual && (def.skey in rec.virtual) && stat_inputs_tracked(I, def))
 			cached = rec.virtual[def.skey]
 		else
@@ -379,7 +379,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 
 /// A's applied look against a dry draw now. `served` names the vars that were written while the engine said the draw reads none of them.
 /// `forced` skips the sampling roll (the entity was already picked).
-/proc/staleness_check_draw(atom/A, trigger, list/served, forced = FALSE)
+/proc/staleness_check_draw(atom/A, trigger, list/served, forced = FALSE as num)
 	if(QDELETED(A) || A.refresh_queued)
 		return
 	if(GLOB.derived_evaluating || GLOB.refresh_running || GLOB.refresh_applying)
@@ -432,7 +432,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		GLOB.staleness_depth++
 		DERIVED_EVAL_BEGIN
 		try
-			value = call(A, V.proc_name)()
+			value = call(A, "derive_[V.name]")()
 		catch(var/exception/fault_derive)
 			failed = fault_derive
 			GLOB.staleness_skipped++
@@ -442,8 +442,8 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		if(failed)
 			continue
 		GLOB.staleness_checks++
-		if(!staleness_same(value, A.vars[V.name]))
-			staleness_report("derive", A, V.name, trigger, "[islist(value) ? json_encode(value) : value] against the cached [islist(A.vars[V.name]) ? json_encode(A.vars[V.name]) : A.vars[V.name]]", "reads: [jointext(V.local_reads, ", ")]")
+		if(!staleness_same(value, A.get_var_by_name(V.name)))
+			staleness_report("derive", A, V.name, trigger, "[islist(value) ? json_encode(value) : value] against the cached [islist(A.get_var_by_name(V.name)) ? json_encode(A.get_var_by_name(V.name)) : A.get_var_by_name(V.name)]", "reads: [jointext(V.local_reads, ", ")]")
 
 /// state_changed() wrote `var_name` on E and the dependency graph says no draw reads it: the cached look is served. The next drain checks that.
 /proc/staleness_note_served(datum/E, var_name)
@@ -526,7 +526,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		stat_drain_point()
 
 /// Checks the entities that appeared since the last sweep, every one that noted a served draw, and `old_budget` of the rest. Returns the reports it filed.
-/proc/staleness_sweep(trigger, settle = FALSE, old_budget = STALENESS_TEST_END_OLD, backlog_budget = null)
+/proc/staleness_sweep(trigger, settle = FALSE as num, old_budget = STALENESS_TEST_END_OLD, backlog_budget = null)
 	if(!GLOB.staleness_on || GLOB.staleness_depth)
 		return 0
 	if(settle)

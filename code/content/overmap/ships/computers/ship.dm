@@ -6,9 +6,9 @@ somewhere on that shuttle. Subtypes of these can be then used to perform ship ov
 /obj/machinery/computer/ship
 	var/tmp/obj/effect/overmap/visitable/ship/linked
 	var/list/viewers // Mobs in direct-view mode (relation list, filled by /datum/remote_view/viewer_managed)
-	var/extra_view = 0 // how much the view is increased by when the mob is in overmap mode.
+	var/extra_view = 0 as num // how much the view is increased by when the mob is in overmap mode.
 	/// Whether AI/silicon mobs are permitted to interact with this console. Subtypes may override to FALSE.
-	var/ai_control = TRUE
+	var/ai_control = TRUE as num
 
 
 // A late init operation called in SSshuttles, used to attach the thing to the right ship.
@@ -131,7 +131,7 @@ MSG_DEF_SELF(ship/access_denied, "access denied")
 Ships can now be hijacked!
 */
 /obj/machinery/computer/ship
-	var/hacked = 0   // Has been emagged, no access restrictions.
+	var/hacked = 0 as num   // Has been emagged, no access restrictions.
 
 /obj/machinery/computer/ship/proc/on_emag(datum/act/op/A)
 	var/mob/user = A.actor

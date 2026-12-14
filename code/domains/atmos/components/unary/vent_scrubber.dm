@@ -18,14 +18,14 @@
 	level = 1
 	/// Its radio tag (area_air_device()): a map gives it, else it is made unique.
 	var/id_tag = null
-	var/frequency = PUMPS_FREQ
+	var/frequency = PUMPS_FREQ as num
 
 	/// 1 filtering, 0 siphoning everything.
-	var/scrubbing = 1
+	var/scrubbing = 1 as num
 	/// Gas ids to scrub. Defaults to a list shared by every scrubber: never mutate it in place, assign a new list instead (copy on write).
 	var/list/scrubbing_gas
 	/// Siphoning the room in a panic.
-	var/panic = 0
+	var/panic = 0 as num
 
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
@@ -33,7 +33,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	on_change(nameof(use_power), ANY, then(TYPE_PROC_REF(/obj/machinery/atmospherics, pipe_port_resync)))
 	setup(PROC_REF(prepare_scrubber_renderer))
 	configure(uses_power(idle = 150))
-	area_air_device(AREA_AIR_SCRUBBER, status = PROC_REF(status_fields), commands = list(
+	area_air_device(AREA_AIR_SCRUBBER, status_proc = PROC_REF(status_fields), commands = list(
 		"power" = PROC_REF(cmd_power),
 		"power_toggle" = PROC_REF(cmd_power_toggle),
 		"panic_siphon" = PROC_REF(cmd_panic),
@@ -194,7 +194,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	set_use_power(!use_power)
 
 /// Panic siphons everything (and keeps the scrubber on); ending it goes back to filtering.
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/apply_panic(on)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/apply_panic(on as num)
 	set_panic(on)
 	if(panic)
 		set_use_power(USE_POWER_IDLE)
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	apply_panic(!panic)
 
 /// Filtering ends a panic.
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/apply_scrubbing(on)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/apply_scrubbing(on as num)
 	set_scrubbing(on)
 	if(scrubbing)
 		set_panic(0)
@@ -242,7 +242,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	return TRUE
 SETTER(/obj/machinery/atmospherics/unary/vent_scrubber, id_tag)
 
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/set_frequency(value)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/set_frequency(value as num)
 	if(TRACKED_UNCHANGED(frequency, value))
 		return FALSE
 	frequency = value

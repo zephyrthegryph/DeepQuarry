@@ -20,18 +20,18 @@
 	/// Turf the cached path was computed to. Recomputed when target moves far.
 	var/tmp/turf/path_goal
 	/// Consecutive failed step attempts. After 3 we recompute.
-	var/failed_steps = 0
+	var/failed_steps = 0 as num
 	/// How far the goal can drift before recompute. Keeps us from recomputing
 	/// every tick when chasing a moving target.
-	var/path_recompute_tolerance = 2
-	var/path_navigation_revision = 0
+	var/path_recompute_tolerance = 2 as num
+	var/path_navigation_revision = 0 as num
 	/// When the last A* failed (zero when the last pathfind succeeded): a failed A* toward (roughly) the same goal is
 	/// not retried until path_fail_backoff has passed from then.
-	var/path_failed_at = 0
+	var/path_failed_at = 0 as num
 	/// Current failure backoff (deciseconds); grows with consecutive failures.
-	var/path_fail_backoff = 0
+	var/path_fail_backoff = 0 as num
 	/// TRUE while a /datum/io/path request for this brain is open: only one is, and the brain steps directly meanwhile.
-	var/path_pending = FALSE
+	var/path_pending = FALSE as num
 
 /datum/ai_brain/proc/clear_path()
 	planned_path = null
@@ -39,7 +39,7 @@
 	failed_steps = 0
 
 /// Asks the path system for a path from the holder to `goal`. The answer arrives in have_path().
-/datum/ai_brain/proc/request_path(turf/goal, min_dist = 1, max_path = 128)
+/datum/ai_brain/proc/request_path(turf/goal, min_dist = 1 as num, max_path = 128 as num) as num
 	var/turf/start = get_turf(holder)
 	if(!start || !goal)
 		return FALSE
@@ -70,7 +70,7 @@
 /// One smart step toward an atom. Re-uses a cached path when the goal is
 /// close to the previous goal; recomputes otherwise. Returns TRUE if the mob
 /// moved this call, FALSE if the path is exhausted or movement failed.
-/datum/ai_brain/proc/smart_step_toward(atom/target, get_to = 1)
+/datum/ai_brain/proc/smart_step_toward(atom/target, get_to = 1 as num) as num
 	if(!target || !holder)
 		clear_path()
 		return FALSE

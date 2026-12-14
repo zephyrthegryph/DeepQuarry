@@ -10,7 +10,7 @@
 	anchored = TRUE
 	/// Holds info about how this particle emitter works
 	/// See \code\__DEFINES\particles.dm
-	var/particle_flags = NONE
+	var/particle_flags = NONE as num
 
 	var/atom/parent
 
@@ -23,7 +23,7 @@ CAPABILITIES(/obj/effect/abstract/particle_holder)
 	setup(PROC_REF(attach_to_parent))
 
 /// The particles a holder shows (its constructor param).
-/obj/effect/abstract/particle_holder/var/particle_path = /particles/smoke
+/obj/effect/abstract/particle_holder/var/particle_path = /particles/smoke //: path
 
 /// A holder made with no loc is deleted (the first setup hook).
 /obj/effect/abstract/particle_holder/proc/require_loc(mapload)

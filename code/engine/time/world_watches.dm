@@ -32,14 +32,15 @@
 /proc/world_tick_of(time)
 	return CEILING(time / world.tick_lag, 1)
 
-/proc/world_watch_new(datum/owner, callback, lane)
-	RETURN_TYPE(/datum/native_watch/world)
+/proc/world_watch_new(datum/owner, callback, lane) as /datum/native_watch/world
+	PROC_SLOT(callback)
 	if(!owner || !callback)
 		CRASH("a world watch needs an owner and a proc")
 	return new /datum/native_watch/world(owner, callback, isnull(lane) ? LANE_SIMULATION : lane)
 
 /// `callback` runs when any channel in `mask` of the Rust entity `handle` (WORLD_HANDLE) changes.
 /proc/world_watch_changed(datum/owner, list/handle, mask, callback, lane)
+	PROC_SLOT(callback)
 	var/datum/native_watch/world/W = world_watch_new(owner, callback, lane)
 	world_watch_attach(W, handle, mask)
 	return W

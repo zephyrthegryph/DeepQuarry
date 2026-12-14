@@ -2,7 +2,7 @@
 	see_invisible = SEE_INVISIBLE_LIVING
 
 
-	var/hud_updateflag = 0
+	var/hud_updateflag = 0 as num
 
 	// Health lives in the body (/datum/body, code/modules/body/) — there are no
 	// damage pools on the mob. See doc/body_architecture.md.
@@ -11,18 +11,18 @@
 
 
 
-	var/now_pushing = null
+	var/now_pushing = null as num|null
 
 
 
 
 
-	var/evasion = 0 // Makes attacks harder to land. Negative numbers increase hit chance. The evasion stat (code/contracts/ids/body_stats.dm): the type's own value here, plus body factors.
+	var/evasion = 0 as num // Makes attacks harder to land. Negative numbers increase hit chance. The evasion stat (code/contracts/ids/body_stats.dm): the type's own value here, plus body factors.
 
 
 	// Edge-detection cache for status alerts so throw_alert/clear_alert only fire on state transition.
 
-	var/see_invisible_default = SEE_INVISIBLE_LIVING
+	var/see_invisible_default = SEE_INVISIBLE_LIVING as num
 
 
 	var/list/hud_list		//Holder for health hud, status hud, wanted hud, etc (not like inventory slots)
@@ -128,7 +128,6 @@ SOURCE_DEF(fire_stacks)
 	return -0.05
 
 CAPABILITIES(/mob/living)
-	owns_one(nameof(custom_temp), /datum/custom_temp_state, lazy = TRUE)
 	section(lazy_state, "Rare state, one lazy datum per feature (storage contract): autofire, body_effect, bodyweight, breath_hazard, capture, footstep, gut_disability, living_misc, melee_swing, omen, passtable, rad_countdown, slosh, tm_instability, trait_injection, vent_crawl, vore_fx")
 	owns_one(nameof(autofire), /datum/autofire_state, lazy = TRUE)
 	owns_one(nameof(body_effect), /datum/body_effect_state, lazy = TRUE)
@@ -197,11 +196,11 @@ CAPABILITIES(/mob/living)
 	// The Life presentation reactions (code/modules/mob/living/life/living_systems.dm): each runs once per drain after one of its facts was published
 	// (a MOB_KEY_* fact its producer publishes, or a var's setter); the generator adds what the handler's procs read (reaction_reads()). HUD and sight
 	// run at most once a LIFE_PRESENT_MIN_INTERVAL, the first change at once and the rest in one trailing run (a walking player raises a location change most ticks) and only for the mobs their gate wants.
-	on_change(cond_published(MOB_KEY_STATUS, nameof(stat)), ANY, when(PROC_REF(life_canmove_wanted)), then(PROC_REF(life_canmove_changed)))
-	on_change(cond_published(MOB_KEY_HEALTH, MOB_KEY_STATUS, MOB_KEY_EQUIPMENT, MOB_KEY_CLIENT, MOB_KEY_VIEW, MOB_KEY_HUD_FLAGS, MOB_KEY_NUTRITION, "stat:[STAT_ON_FIRE]", nameof(stat), nameof(sdisabilities), nameof(ear_damage)), ANY, when(PROC_REF(life_hud_wanted)), coalesce(LIFE_PRESENT_MIN_INTERVAL, leading = TRUE), then(PROC_REF(life_hud_changed)))
+	on_change(cond_published(MOB_KEY_STATUS, nameof(stat)), ANY, when_proc(PROC_REF(life_canmove_wanted)), then(PROC_REF(life_canmove_changed)))
+	on_change(cond_published(MOB_KEY_HEALTH, MOB_KEY_STATUS, MOB_KEY_EQUIPMENT, MOB_KEY_CLIENT, MOB_KEY_VIEW, MOB_KEY_HUD_FLAGS, MOB_KEY_NUTRITION, "stat:[STAT_ON_FIRE]", nameof(stat), nameof(sdisabilities), nameof(ear_damage)), ANY, when_proc(PROC_REF(life_hud_wanted)), coalesce(LIFE_PRESENT_MIN_INTERVAL, leading = TRUE), then(PROC_REF(life_hud_changed)))
 	// A step changes only what the HUD reads from the place (night vision's light level, a robot's air, a pAI's card): that is its own cheap reaction, not the whole HUD pass.
-	on_change(cond_published(MOB_KEY_LOC), ANY, when(PROC_REF(life_hud_wanted)), coalesce(LIFE_PRESENT_MIN_INTERVAL, leading = TRUE), then(PROC_REF(life_hud_place_changed)))
-	on_change(cond_published(MOB_KEY_STATUS, MOB_KEY_EQUIPMENT, MOB_KEY_CONDITIONS, MOB_KEY_HEALTH, MOB_KEY_CLIENT, MOB_KEY_VIEW, nameof(stat), nameof(sdisabilities), nameof(tf_mob_holder), nameof(virtual_reality_mob)), ANY, when(PROC_REF(life_vision_wanted)), coalesce(LIFE_PRESENT_MIN_INTERVAL, leading = TRUE), then(PROC_REF(life_vision_changed)))
+	on_change(cond_published(MOB_KEY_LOC), ANY, when_proc(PROC_REF(life_hud_wanted)), coalesce(LIFE_PRESENT_MIN_INTERVAL, leading = TRUE), then(PROC_REF(life_hud_place_changed)))
+	on_change(cond_published(MOB_KEY_STATUS, MOB_KEY_EQUIPMENT, MOB_KEY_CONDITIONS, MOB_KEY_HEALTH, MOB_KEY_CLIENT, MOB_KEY_VIEW, nameof(stat), nameof(sdisabilities), nameof(tf_mob_holder), nameof(virtual_reality_mob)), ANY, when_proc(PROC_REF(life_vision_wanted)), coalesce(LIFE_PRESENT_MIN_INTERVAL, leading = TRUE), then(PROC_REF(life_vision_changed)))
 	owns_one(nameof(aiming), /obj/aiming_overlay)
 	// a human builds its body in set_species(), before init, so its organs have part slots to attach into; the var then holds it and nothing is made here
 	owns_one(nameof(body), /datum/body, starts = nameof(body_type))
@@ -226,5 +225,9 @@ CAPABILITIES(/mob/living)
 /// P2-S9: why `user` cannot inject this mob at `target_zone` by `method` (INJECT_METHOD_*), or null when it can.
 /// Every injector calls this one proc; overrides honour armour and hide. It never prints: the one player action that asked shows the reason.
 /// `roll` = FALSE leaves out a thick hide's chance roll (only a human has one).
-/mob/living/proc/inject_refusal(mob/user, target_zone, ignore_thickness = FALSE, method = INJECT_METHOD_NEEDLE, roll = TRUE)
+/mob/living/proc/inject_refusal(mob/user, target_zone, ignore_thickness = FALSE as num, method = INJECT_METHOD_NEEDLE, roll = TRUE as num)
 	return null
+
+/// Whether this mob permits `feeder` to feed it whole things and has a belly that takes them.
+/mob/living/proc/accepts_whole_feeding(atom/feeder)
+	return pref_allowed(src, feeder, PREF_FEED) && length(feedable_bellies()) > 0

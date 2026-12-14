@@ -133,7 +133,7 @@ robot_sprites, shuttles, ticker, speech_controller, and vg, which dissolved into
 native system; the entity table is `code/datums/native/entities.dm`). `Initialize()` became `initialize()`,
 `dependencies` became `needs` (the boot DAG orders both kinds of node; `init_stage` keeps the stage the subsystem had),
 `Shutdown()` became `on_shutdown()`, `Recover()` is gone (nothing recreates a system). A system with a `fire()` body
-(air, lighting, ticker) declares `every(wait, PROC_REF(fire_step), when = PROC_REF(fire_ready), lane = ...)` in
+(air, lighting, ticker) declares `work_every(wait, PROC_REF(fire_step), when_proc = PROC_REF(fire_ready), lane = ...)` in
 `reactions()`: `fire_step()` calls the old body with `resumed`, turns `MC_TICK_CHECK` pauses into `STEP_YIELD`, and keeps
 `times_fired`/`fire_cost`/`ticks`. Air and the ticker run on the simulation lane, lighting on the presentation lane (so
 it is shed under overload, as a ticker at L3 would be). The speech controller is a phase K work item over a

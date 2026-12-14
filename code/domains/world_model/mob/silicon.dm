@@ -1,6 +1,6 @@
 /mob/living/silicon
 	gender = NEUTER
-	var/syndicate = 0
+	var/syndicate = 0 as num
 	var/const/MAIN_CHANNEL = "Main Frequency"
 	var/lawchannel = MAIN_CHANNEL // Default channel on which to state laws
 	// ALLOW(instance_list): d: per-mob stating_laws, sized at creation and filled in place; mobs are few
@@ -11,12 +11,12 @@
 	var/list/speech_synthesizer_langs = list()	//which languages can be vocalized by the speech synthesizer
 
 	//Used in say.dm.
-	var/speak_statement = "states"
-	var/speak_exclamation = "declares"
-	var/speak_query = "queries"
+	var/speak_statement = "states" as text
+	var/speak_exclamation = "declares" as text
+	var/speak_query = "queries" as text
 	var/pose //Yes, now AIs can pose too.
 	var/obj/item/camera/siliconcam/aiCamera = null //photography
-	var/local_transmit //If set, can only speak to others of the same type within a short range.
+	var/local_transmit as num|null //If set, can only speak to others of the same type within a short range.
 
 	var/next_alarm_notice
 	/// One owned /datum/silicon_alarm_queue per registered alarm handler, keyed by "[handler.type]" text.
@@ -24,9 +24,9 @@
 
 	var/obj/item/card/id/idcard
 
-	var/sensor_type = 0 // add - silicon omni "is sensor on or nah"
+	var/sensor_type = 0 as num // add - silicon omni "is sensor on or nah"
 
-	var/idcard_type = /obj/item/card/id/synthetic
+	var/idcard_type = /obj/item/card/id/synthetic //: path
 	// footsteps (footstep() in its CAPABILITIES)
 
 /mob/living/silicon/fire_stack_decay_rate()
@@ -59,7 +59,7 @@ CAPABILITIES(/mob/living/silicon)
 	param(nameof(decoy), pos = 1)
 
 /// A decoy silicon (its constructor param): no ID, language or subsystems.
-/mob/living/silicon/var/decoy = FALSE
+/mob/living/silicon/var/decoy = FALSE as num
 
 /// Its ID card (owns_one(starts =)): the one it already has (a robot's module issues one before its parents' init), else its type's,
 /// filled in with its name; a decoy has none.
@@ -291,7 +291,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 	return 1
 
 /// A blast on a silicon (the explosion hit hook): the severity ladder below.
-/mob/living/silicon/proc/silicon_blast(datum/act/hit/explosion/A)
+/mob/living/silicon/proc/silicon_blast(datum/act/hit/explosion/A) as num
 	silicon_blast_ladder(A.packet.severity)
 	return OP_OK
 

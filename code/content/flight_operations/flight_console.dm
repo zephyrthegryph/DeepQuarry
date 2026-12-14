@@ -258,6 +258,7 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control/explore)
 		asks(/datum/prompt/choice, fields = list("question" = "Select a threat band", "title" = "Flight Operations", "choices" = computed(PROC_REF(plot_band_choices)), "timeout" = 0), step = "k109"),
 		then(PROC_REF(ui_act_plot_expedition)))
 	op("pick", ui_act("pick"), then(PROC_REF(ui_act_pick)))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/shuttle_console/explore))
 
 /obj/machinery/computer/shuttle_control/explore/ui_redirect(mob/user)
 	if(!flight_operations_ui)

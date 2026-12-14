@@ -291,35 +291,35 @@ GLOBAL_DATUM(sdql2_vv_statobj, /obj/effect/statclick/SDQL2_VV_all)
 
 /// SDQL query numbers.
 SERIAL_DEF(sdql_query, 1, FALSE)
-SCHEMA(/datum/SDQL2_query, id, num())
 
 /datum/SDQL2_query
 	/// The actor whose usr/marked values and diagnostics this query uses; a relation view.
 	var/mob/requester
 	var/list/query_tree
-	var/state = SDQL2_STATE_IDLE
-	var/options = SDQL2_OPTIONS_DEFAULT
-	var/superuser = FALSE		//Run things like proccalls without using admin protections
-	var/allow_admin_interact = TRUE		//Allow admins to do things to this excluding varedit these two vars
-	var/id = 0
+	var/state = SDQL2_STATE_IDLE as num
+	var/options = SDQL2_OPTIONS_DEFAULT as num
+	var/superuser = FALSE as num		//Run things like proccalls without using admin protections
+	var/allow_admin_interact = TRUE as num		//Allow admins to do things to this excluding varedit these two vars
+	var/id = 0 as num //: num
 
-	var/qdel_on_finish = FALSE
+	var/qdel_on_finish = FALSE as num
 
 	//Last run
 		//General
-	var/finished = FALSE
+	var/finished = FALSE as num
 	var/start_time
 	var/end_time
-	var/where_switched = FALSE
+	var/where_switched = FALSE as num
 	var/show_next_to_key
 		//Select query only
 	var/alist/select_refs
 	var/list/select_text
 		//Runtime tracked
 			//These three are weird. For best performance, they are only a number when they're not being changed by the SDQL searching/execution code. They only become numbers when they finish changing.
-	var/list/obj_count_all
-	var/list/obj_count_eligible
-	var/list/obj_count_finished
+	/// The counts of objects the query ran over (a number, or the list of them while a step builds it).
+	var/obj_count_all = 0 //: num|list
+	var/obj_count_eligible = 0 //: num|list
+	var/obj_count_finished = 0 //: num|list
 
 	//Statclick
 	var/obj/effect/statclick/SDQL2_delete/delete_click
@@ -595,7 +595,7 @@ CAPABILITIES(/datum/SDQL2_query)
 			SDQL2_HALT_CHECK
 		return out
 	if(istext(type))
-		type = text2path(type)
+		type = text2type(type)
 	var/typecache = typecacheof(type)
 
 	if(ispath(type, /mob))
@@ -756,8 +756,8 @@ CAPABILITIES(/datum/SDQL2_query)
 		for(var/v in sets)
 			if(++i == sets.len)
 				if(superuser)
-					if(temp.vars.Find(v))
-						temp.vars[v] = SDQL_expression(d, set_list[sets]) // ALLOW(api): SDQL UPDATE: admin query sets vars by name
+					if((v in temp.vars))
+						temp.set_var_by_name(v, SDQL_expression(d, set_list[sets]))
 					else if(vv_slot_named(temp, v))
 						vv_slot_write(temp, vv_slot_named(temp, v), SDQL_expression(d, set_list[sets]))
 					else if(type_trait_field_named(temp, v))
@@ -765,8 +765,8 @@ CAPABILITIES(/datum/SDQL2_query)
 				else
 					temp.vv_edit_var(v, SDQL_expression(d, set_list[sets]))
 				break
-			if(temp.vars.Find(v) && (istype(temp.vars[v], /datum) || istype(temp.vars[v], /client)))
-				temp = temp.vars[v]
+			if((v in temp.vars) && (istype(temp.get_var_by_name(v), /datum) || istype(temp.get_var_by_name(v), /client)))
+				temp = temp.get_var_by_name(v)
 			else
 				break
 
@@ -776,9 +776,25 @@ CAPABILITIES(/datum/SDQL2_query)
 		new_args[++new_args.len] = SDQL_expression(source, arg)
 	if(object == GLOB) // Global proc.
 		sdql_center_default(procname, new_args)
-		procname = "/proc/[procname]"
-		return superuser? (call(procname)(new_args)) : (WrapAdminProcCall(GLOBAL_PROC, procname, new_args, requester))
-	return superuser? (call(object, procname)(new_args)) : (WrapAdminProcCall(object, procname, new_args, requester))
+		if(superuser)
+			if(sdql_call_refused(null, procname, new_args, TRUE))
+				return null
+			return admin_global_call(procname, new_args)
+		return WrapAdminProcCall(GLOBAL_PROC, "/proc/[procname]", new_args, requester)
+	if(superuser)
+		if(sdql_call_refused(object, procname, new_args))
+			return null
+		return call_named_admin(object, procname, new_args)
+	return WrapAdminProcCall(object, procname, new_args, requester)
+
+/// The guard of a call named at run time, for a superuser's CALL: shows and logs a refusal (`named_call_admin_refusal()`).
+/datum/SDQL2_query/proc/sdql_call_refused(datum/object, procname, list/arguments, global_proc = FALSE)
+	var/refusal = global_proc ? admin_global_call_refusal(procname, arguments) : named_call_admin_refusal(object, procname, arguments)
+	if(!refusal)
+		return FALSE
+	to_chat(requester, span_warning("SDQL2: CALL refused: [refusal]"), type = MESSAGE_TYPE_WARNING)
+	log_admin("[key_name(requester)] SDQL2 CALL refused: [procname]: [refusal]")
+	return TRUE
 
 /// The range wrappers (_range, _view, ...) centre on the query's requester when the query names no centre.
 /datum/SDQL2_query/proc/sdql_center_default(procname, list/new_args)
@@ -1002,7 +1018,7 @@ CAPABILITIES(/datum/SDQL2_query)
 		long = start < expression.len
 	else if(D != null && (!long || expression[start + 1] == ".") && (expression[start] in D.vars))
 		if(D.can_vv_get(expression[start]) || superuser)
-			v = D.vars[expression[start]]
+			v = D.get_var_by_name(expression[start])
 		else
 			v = "SECRET"
 	else if(D != null && (!long || expression[start + 1] == ".") && vv_slot_named(D, expression[start]))

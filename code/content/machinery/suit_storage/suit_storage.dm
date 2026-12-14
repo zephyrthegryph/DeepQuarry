@@ -10,20 +10,20 @@
 	anchored = TRUE
 	density = TRUE
 	var/obj/item/clothing/suit/space/SUIT = null
-	var/suit_type = null
+	var/suit_type = null //: path|null
 	var/obj/item/clothing/head/helmet/space/HELMET = null
-	var/helmet_type = null
+	var/helmet_type = null //: path|null
 	var/obj/item/clothing/mask/MASK = null  //All the stuff that's gonna be stored insiiiiiiiiiiiiiiiiiiide, nyoro~n
 	var/mask_type = null //Erro's idea on standarising SSUs whle keeping creation of other SSU types easy: Make a child SSU, name it something then set the TYPE vars to your desired suit output. New() should take it from there by itself.
-	var/isopen = 0
-	var/islocked = 0
-	var/isUV = 0
-	var/ispowered = 1 //starts powered
-	var/isbroken = 0
-	var/issuperUV = 0
-	var/panelopen = 0
-	var/safetieson = 1
-	var/cycletime_left = 0
+	var/isopen = 0 as num
+	var/islocked = 0 as num
+	var/isUV = 0 as num
+	var/ispowered = 1 as num //starts powered
+	var/isbroken = 0 as num
+	var/issuperUV = 0 as num
+	var/panelopen = 0 as num
+	var/safetieson = 1 as num
+	var/cycletime_left = 0 as num
 
 CAPABILITIES(/obj/machinery/suit_storage_unit)
 	owns_one(nameof(HELMET), /obj/item/clothing/head/helmet/space, starts = nameof(helmet_type))
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 	op("get_out", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Suit Storage Unit"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_get_out)))
 	op("move_inside", menu(inspect_only = TRUE), priority(OP_PRIORITY_DEFAULT - 1), label("Hide in Suit Storage Unit"), needs(req_adjacent(), req_capable(), req(PROC_REF(storage_conscious), silent = TRUE), req(PROC_REF(can_move_inside))), starts(PROC_REF(storage_entry_started)), wait(1 SECOND), then(PROC_REF(interaction_move_inside)))
 	// a person dragging themselves onto the unit hides in it, as "Hide in Suit Storage Unit" does
-	op("climb_in", item(/mob/living), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Hide in Suit Storage Unit"), when(PROC_REF(self_dragged)), needs(req_adjacent(), req_capable(), req(PROC_REF(storage_conscious), silent = TRUE), req(PROC_REF(can_move_inside))), starts(PROC_REF(storage_entry_started)), wait(1 SECOND), then(PROC_REF(interaction_move_inside)))
+	op("climb_in", item(/mob/living), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Hide in Suit Storage Unit"), when_proc(PROC_REF(self_dragged)), needs(req_adjacent(), req_capable(), req(PROC_REF(storage_conscious), silent = TRUE), req(PROC_REF(can_move_inside))), starts(PROC_REF(storage_entry_started)), wait(1 SECOND), then(PROC_REF(interaction_move_inside)))
 	op("use_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Load"), needs(req(PROC_REF(storage_grab_powered), silent = TRUE), req(PROC_REF(storage_grab_reason))), starts(PROC_REF(storage_grab_started)), wait(PROC_REF(storage_load_duration)), then(PROC_REF(interaction_use_item)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
 
@@ -376,7 +376,7 @@ CAPABILITIES(/obj/machinery/suit_storage_unit)
 
 /// The mob dragged onto the unit is the one dragging: climbing in.
 /obj/machinery/suit_storage_unit/proc/self_dragged(datum/act/op/A)
-	return isliving(A.held) && A.held == A.actor
+	return isliving(A.dragged) && A.dragged == A.actor
 
 /// The one hiding inside pressing a direction climbs out (a locked unit keeps them: eject_occupant() refuses).
 /obj/machinery/suit_storage_unit/relaymove(mob/user, direction)

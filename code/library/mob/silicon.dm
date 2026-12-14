@@ -20,7 +20,7 @@
 /// remote_interface(reach =): a silicon's link to the machines it sees: provides(AFF_CONTROL, authority = AUTH_REMOTE_ACCESS) while remote_link_up().
 /// The condition is read whenever the provider set is (providers_for()), so a bolt, a camera view or a wireless switch counts at once.
 /proc/remote_interface(reach = null)
-	return when(TYPE_PROC_REF(/mob/living/silicon, remote_link_up), provides(AFF_CONTROL, reach = reach, authority = AUTH_REMOTE_ACCESS))
+	return when_proc(TYPE_PROC_REF(/mob/living/silicon, remote_link_up), provides(AFF_CONTROL, reach = reach, authority = AUTH_REMOTE_ACCESS))
 
 /// Does this silicon's remote link work now? A condition: it reads and writes nothing.
 /mob/living/silicon/proc/remote_link_up(datum/act/A)
@@ -93,7 +93,7 @@
 /// silicon_hand(robots =, adjacent =): a silicon's click is the hand's Use (attack_hand) over its link. `robots` keeps it to cyborgs (the old
 /// ROBOT_USE_HAND), `adjacent` to a cyborg next to it (ROBOT_USE_HAND_ADJACENT); with neither it is every silicon's (SILICON_USE_HAND). `tier` is its
 /// priority: a base type's (every machine's) sits below the tier of the subtypes' own silicon ops. A type that takes it away says without("silicon_hand").
-/proc/silicon_hand(robots = FALSE, adjacent = FALSE, tier = OP_PRIORITY_DEFAULT - 1)
+/proc/silicon_hand(robots = FALSE as num, adjacent = FALSE as num, tier = OP_PRIORITY_DEFAULT - 1)
 	var/list/parts = list(remote(), priority(tier), label("Use"))
 	if(robots || adjacent)
 		parts += when(req_actor_kind(/mob/living/silicon/robot))

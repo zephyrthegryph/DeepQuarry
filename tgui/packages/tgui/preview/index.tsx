@@ -16,6 +16,7 @@ import { Provider } from 'jotai';
 import { type ComponentType, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { loadedMappings } from '../assets';
+import { update } from '../events/handlers/update';
 import {
   configAtom,
   gameDataAtom,
@@ -107,9 +108,14 @@ function rawDataFor(name: string, variant: string | null): Data {
     return load(requireCaptured, `./${name}.json`) ?? {};
   }
   if (variant) {
+    // A preset's `__base` names another preset of the window it is laid over (one full payload, several views of it).
+    const { __base, ...preset } = (load(
+      requireWritten,
+      `./${name}.${variant}.json`,
+    ) ?? {}) as Data & { __base?: string };
     return {
-      ...baseDataFor(name),
-      ...(load(requireWritten, `./${name}.${variant}.json`) ?? {}),
+      ...(__base ? rawDataFor(name, __base) : baseDataFor(name)),
+      ...preset,
     };
   }
   return baseDataFor(name);
@@ -169,10 +175,20 @@ store.set(configAtom, {
   user: { name: 'tester', observer: 0 },
 } as any);
 store.set(gameStaticDataAtom, {});
-// A preset's `__shared` key presets the window's useSharedState values (an intro already seen, a tab already open).
-const { __shared, ...windowData } = dataFor(name, variant) as Data & {
+// A preset's `__shared` key presets the window's useSharedState values (an intro already seen, a tab already open), and
+// `__click` names buttons (by their exact text) clicked in order once the window is drawn, before the shot: a view that is
+// the window's own state (a section picked), not its data. `__check` is a list of steps the harness runs over the drawn
+// window with real input (tools/tgui_preview/render.ts runChecks): it is read from window.__previewCheck, never window data.
+const { __shared, __click, __check, ...windowData } = dataFor(
+  name,
+  variant,
+) as Data & {
   __shared?: Record<string, unknown>;
+  __click?: string[];
+  __check?: unknown[];
 };
+(window as any).__previewCheck = __check ?? [];
+(window as any).__previewData = windowData;
 store.set(sharedAtom, __shared ?? {});
 store.set(gameDataAtom, windowData);
 // useBackend reads the store without subscribing, so the data is in place before the first render.
@@ -303,8 +319,33 @@ const dataUrl = params.get('data');
     }
   }
   renderWindow();
+  await clickThrough(__click ?? []);
   (window as any).previewReady = true;
 })();
+
+/** Clicks each named button in turn, waiting up to 3 s for it to appear; a missing one is reported on the console. */
+async function clickThrough(labels: string[]) {
+  for (const label of labels) {
+    const start = Date.now();
+    let button: HTMLElement | undefined;
+    while (!button && Date.now() - start < 3000) {
+      button = [...document.querySelectorAll<HTMLElement>('.Button')].find(
+        (el) => el.textContent?.trim() === label,
+      );
+      if (!button) await new Promise((r) => setTimeout(r, 30));
+    }
+    if (button) button.click();
+    else console.warn(`preview: no button "${label}" to click`);
+  }
+}
+
+/** A server answer delivered through the real update handler (the harness replays one): `data` replaces the window's data, as in the game. */
+(window as any).__previewUpdate = (data: Data) =>
+  update({
+    config: store.get(configAtom),
+    data,
+    static_data: undefined,
+  } as any);
 
 /** The window's fitted inner height (layouts/fitWindow.ts), for the render checks. */
 (window as any).__tguiFitWidth = () => measureFitWidth(document);

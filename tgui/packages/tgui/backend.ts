@@ -1,8 +1,18 @@
-import { useContext, useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import { EmbeddedContext } from './embedded';
 import { sendAct } from './events/act';
 import { backendStateAtom, sharedAtom, store } from './events/store';
 import type { BackendState, TypedAct } from './events/types';
+
+/** Override command handling within a form without changing its surface or store. */
+export const ActionContext = createContext<typeof sendAct | null>(null);
+
+// One dispatcher per browser bridge. A replaced bridge has its own handlers
+// even when the same JS module remains mounted through the transition.
+const nativeListeners = new WeakMap<
+  typeof Byond.subscribe,
+  Set<(type: string, payload: unknown) => void>
+>();
 
 /**
  * Reactive backend state hook. Please use a type to define what the data is
@@ -29,12 +39,13 @@ export function useBackend<
   const embedded = useContext(EmbeddedContext);
   const state = (embedded?.store ?? store).get(backendStateAtom);
 
+  const override = useContext(ActionContext);
   const act: typeof sendAct = embedded
     ? (action: string, payload: Record<string, unknown> = {}) =>
         embedded.send(`act/${action}`, payload)
     : sendAct;
   return {
-    act: act as TypedAct<TActions>,
+    act: (override ?? act) as TypedAct<TActions>,
     ...state,
     data: state.data as TData,
   };
@@ -142,10 +153,23 @@ export function useWindowMessages(
         embedded.listeners.delete(listener);
       };
     }
-    // A native window's listeners cannot be removed: this one goes quiet instead.
-    Byond.subscribe(listener);
+    // Dream Seeker does not unsubscribe callbacks. Keep a single dispatcher
+    // per document so re-opening or switching a character drops the old closures.
+    const bridge = Byond.subscribe;
+    let listeners = nativeListeners.get(bridge);
+    if (!listeners) {
+      const channel = new Set<(type: string, payload: unknown) => void>();
+      Byond.subscribe((type, payload) => {
+        if (Byond.subscribe !== bridge) return;
+        for (const receive of channel) receive(type, payload);
+      });
+      nativeListeners.set(bridge, channel);
+      listeners = channel;
+    }
+    listeners.add(listener);
     return () => {
       live = false;
+      listeners.delete(listener);
     };
   }, [embedded]);
 }

@@ -59,6 +59,7 @@ impl crate::class_projection::TypeValuePolicy for CapturedResourceValues<'_> {
 
 /// Owned exact answers for final emission. Linker-assigned dense indexes remain
 /// the composition wrapper's responsibility, not a source policy snapshot.
+#[derive(Clone, PartialEq)]
 pub struct PreparedResourceValues {
     types: crate::type_values::PreparedTypeValues,
     resources: std::collections::BTreeMap<SymbolId, Result<dm_link::Key, ProjectionError>>,
@@ -91,7 +92,41 @@ impl PreparedResourceValues {
         }
     }
 }
+/// The retained answers (`TypeValuePolicy::output_identity`): compared whole, or outside a class set (the set's classes'
+/// type answers may come and go; a mob answer for one of them refuses, the mob table is the whole model's).
+struct AnswersIdentity(PreparedResourceValues);
+impl crate::composition::OutputIdentity for AnswersIdentity {
+    fn difference(&self, other: &dyn crate::composition::OutputIdentity) -> Option<String> {
+        match other.as_any().downcast_ref::<Self>() {
+            Some(other) if other.0 == self.0 => None,
+            Some(_) => Some("type and resource answers".into()),
+            None => Some("type and resource answers (another kind)".into()),
+        }
+    }
+    fn difference_outside(
+        &self,
+        other: &dyn crate::composition::OutputIdentity,
+        set: &std::collections::BTreeSet<SymbolId>,
+    ) -> Option<String> {
+        let Some(other) = other.as_any().downcast_ref::<Self>() else {
+            return Some("type and resource answers (another kind)".into());
+        };
+        if self.0.resources != other.0.resources
+            || self.0.indices != other.0.indices
+            || self.0.project_name != other.0.project_name
+        {
+            return Some("resource answers".into());
+        }
+        self.0.types.difference_outside(&other.0.types, set).map(str::to_string)
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
 impl crate::class_projection::TypeValuePolicy for PreparedResourceValues {
+    fn output_identity(&self) -> Option<Box<dyn crate::composition::OutputIdentity>> {
+        Some(Box::new(AnswersIdentity(self.clone())))
+    }
     fn world_name_default(&self) -> Option<Arc<[u8]>> {
         self.project_name.clone()
     }

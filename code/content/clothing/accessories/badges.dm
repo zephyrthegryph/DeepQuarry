@@ -11,13 +11,13 @@
 	slot = ACCESSORY_SLOT_MEDAL
 
 	var/stored_name
-	var/badge_string = "Corporate Security"
+	var/badge_string = "Corporate Security" as text|null
 	special_handling = TRUE
 	///var for attack_self chain
-	var/sheriff_badge = FALSE
+	var/sheriff_badge = FALSE as num
 	///Another var for attack_self chain
-	var/fluff_badge = FALSE
-	var/holo = FALSE
+	var/fluff_badge = FALSE as num
+	var/holo = FALSE as num
 
 /obj/item/clothing/accessory/badge/proc/set_name(new_name)
 	stored_name = new_name
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/press)
 	name = "holobadge"
 	desc = "This glowing blue badge marks the holder as THE LAW."
 	icon_state = "holobadge"
-	var/emagged //Emagging removes Sec check.
+	var/emagged as num|null //Emagging removes Sec check.
 	var/valid_access = list(ACCESS_SECURITY) //Default access is security, to be overriden or expanded as desired
 	holo = TRUE
 
@@ -325,7 +325,7 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 	owns_one(nameof(current_film), /obj/item/dosimeter_film, starts = /obj/item/dosimeter_film)
 	op("dosimeter_remove_film_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Dosimeter remove film hand"), then(PROC_REF(dosimeter_remove_film_hand)))
 	op("dosimeter_insert_film", item(/obj/item/dosimeter_film), priority(OP_PRIORITY_DEFAULT - 1), label("Insert film"), then(PROC_REF(dosimeter_insert_film)))
-	every(2 SECONDS, then(PROC_REF(dosimeter_step)), when = PROC_REF(film_live))
+	every(2 SECONDS, then(PROC_REF(dosimeter_step)), when_proc = PROC_REF(film_live))
 
 /// A film that can still darken is loaded: it reads the wearer's radiation.
 /obj/item/clothing/accessory/dosimeter/proc/film_live(datum/act/A)
@@ -394,7 +394,7 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 
 /// How dark the film is: 0 white, 1 darker, 2 black (same as the icon states). A dosimeter holding it
 /// reads it as current_film.state.
-/obj/item/dosimeter_film/var/state = 0
+/obj/item/dosimeter_film/var/state = 0 as num
 
 /obj/item/dosimeter_film/proc/update_state(tostate)
 	set_icon_state(tostate)

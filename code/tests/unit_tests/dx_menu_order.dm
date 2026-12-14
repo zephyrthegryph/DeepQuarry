@@ -5,8 +5,8 @@
 // One scenario is a target and a held item (null: an empty hand); the target is the holder type, a floor, or a box, so a holder's own ops and
 // the ops it brings as a held item are both ordered. Each scenario records three strings:
 //   all   - every op bound to the input, gates ignored, sorted as a click sorts them (the state-independent order)
-//   click - the survivors of a real help-intent click
-//   menu  - the keys of op_menu() for the same input
+//   click - the survivors of a real help-intent click (a drag, for a mob)
+//   menu  - the keys of op_menu() for the same input (none for a drag)
 // The test asserts click and menu. A scenario whose three strings are empty is not listed; the test counts them, so an op appearing where none was fails too.
 
 /// The holders whose ops lost a priority(above(...)).
@@ -33,15 +33,18 @@
 	return jointext(keys, ",")
 
 /// The three strings of one scenario, joined with " | ". Only capture and mismatches need the diagnostic all-order sort.
-/proc/dx_menu_order_line(mob/living/carbon/human/H, atom/target, obj/item/held, expected = null, capture = TRUE)
-	var/datum/op_resolution/R = op_resolve(H, target, held, ORIGIN_CLICK, AUTH_PHYSICAL, GESTURE_CLICK, null, TRUE)
+/// A mob is a held-side provider only on a drag (kernel/inbox.dm): its scenario is the drag of it onto the target, which has no menu.
+/proc/dx_menu_order_line(mob/living/carbon/human/H, atom/target, atom/movable/held, expected = null, capture = TRUE)
+	var/drag = ismob(held)
+	var/datum/op_resolution/R = op_resolve(H, target, held, ORIGIN_CLICK, AUTH_PHYSICAL, drag ? GESTURE_DRAG : GESTURE_CLICK, null, TRUE)
 	// Joining the unsorted candidates preserves the old empty-scenario classification without a third sort.
 	var/all = dx_menu_order_keys(R.all)
 	// op_resolve() sorts pass-one candidates; only pass two evaluates when().
 	var/click = dx_menu_order_keys(op_resolution_matches(R))
 	var/list/menu = list()
-	for(var/list/row as anything in op_menu(H, target, held))
-		menu += row["key"]
+	if(!drag)
+		for(var/list/row as anything in op_menu(H, target, held))
+			menu += row["key"]
 	if(!length(all) && !length(click) && !length(menu))
 		return null
 	var/answered = "[click] | [jointext(menu, ",")]"
@@ -80,7 +83,7 @@
 				if(mode != "on" && !isnull(held_type))
 					continue
 				var/atom/target
-				var/obj/item/held = null
+				var/atom/movable/held = null
 				var/label
 				switch(mode)
 					if("on")
@@ -185,7 +188,7 @@
 		TEST_FAIL("no golden table: captured the orders into the log (DXSTATIC lines)")
 		return
 	for(var/name in golden)
-		var/type = text2path(name)
+		var/type = text2type(name)
 		TEST_ASSERT(ispath(type), "[name] is still a type")
 		// Ops declared since the capture (a converted interaction, a verb) may be new; the ones it had keep their order.
 		var/list/want = splittext(golden[name], ",")

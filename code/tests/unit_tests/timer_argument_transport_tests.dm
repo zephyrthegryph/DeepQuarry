@@ -75,9 +75,8 @@
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, surface)
 	var/obj/item/flame/candle/flame = allocate(/obj/item/flame/candle, surface)
 	TEST_ASSERT(user.put_in_active_hand(flame), "Real inventory holds the actual candle without lighting or gate writes")
-	var/handler = bundle ? TYPE_PROC_REF(/obj/item/paper_bundle, burn_through) : TYPE_PROC_REF(/obj/item/paper, burn_through)
 	var/faults = length(kernel().fault_log)
-	after(paper_owner, 2 SECONDS, handler, key = "c4_paper_burn", with = list(user, flame, "notice"))
+	after(paper_owner, 2 SECONDS, bundle ? TYPE_PROC_REF(/obj/item/paper_bundle, burn_through) : TYPE_PROC_REF(/obj/item/paper, burn_through), key = "c4_paper_burn", with = list(user, flame, "notice"))
 	TEST_ASSERT(after_pending(paper_owner, "c4_paper_burn"), "The independent paper owner has a real queued burn callback")
 	if(delete_flame)
 		qdel(flame)
@@ -102,6 +101,7 @@
 	abstract_type = /datum/unit_test/retire_after_independent_handler_argument
 
 /datum/unit_test/retire_after_independent_handler_argument/proc/exercise_timer(datum/owner, handler, datum/payload)
+	PROC_SLOT(handler)
 	set_global("handle_resolve_nulled", GLOB.handle_resolve_nulled)
 	var/faults_before = GLOB.total_runtimes
 	TEST_ASSERT(after(owner, 0.1 SECONDS, handler, key = "retire_argument_probe", with = list(payload), keeps_dead = TRUE), "Actual timer must accept the real owner and independent argument")
@@ -464,7 +464,6 @@
 /datum/unit_test/c4_jaunt_missing_saved_turf
 	var/mob_type = /mob/living/simple_mob/humanoid/cultist/human/bloodjaunt
 	var/emerged_state = "bloodin"
-	var/arrival_handler = TYPE_PROC_REF(/mob/living/simple_mob/humanoid/cultist/human/bloodjaunt, do_special_attack_1)
 
 /datum/unit_test/c4_jaunt_missing_saved_turf/Run()
 	set_global("handle_resolve_nulled", GLOB.handle_resolve_nulled)
@@ -478,7 +477,7 @@
 	actor.ai_busy_begin()
 	TEST_ASSERT(actor.ai_brain.is_busy(), "A real windup hold claims the AI before arrival")
 	var/faults = length(kernel().fault_log)
-	after(actor, 0.1 SECONDS, arrival_handler, key = "c4_jaunt", with = list(null, null, surface))
+	schedule_arrival(actor, surface)
 	TEST_ASSERT(after_pending(actor, "c4_jaunt"), "The actual arrival handler is pending with a missing saved destination")
 	test_time(0.1 SECONDS)
 	TEST_ASSERT(!after_pending(actor, "c4_jaunt"), "The real arrival timer fired")
@@ -487,10 +486,16 @@
 	TEST_ASSERT_EQUAL(actor.loc, surface, "Aborted travel preserves the real mob's floor")
 	TEST_ASSERT_EQUAL(length(kernel().fault_log), faults, "Missing saved destination never reaches get_dist/jaunt movement")
 
+/// The mob type's arrival handler, scheduled as its jaunt does with no saved destination.
+/datum/unit_test/c4_jaunt_missing_saved_turf/proc/schedule_arrival(mob/living/simple_mob/actor, turf/surface)
+	after(actor, 0.1 SECONDS, TYPE_PROC_REF(/mob/living/simple_mob/humanoid/cultist/human/bloodjaunt, do_special_attack_1), key = "c4_jaunt", with = list(null, null, surface))
+
 /datum/unit_test/c4_jaunt_missing_saved_turf/wraith
 	mob_type = /mob/living/simple_mob/construct/wraith
 	emerged_state = "phase_shift2"
-	arrival_handler = TYPE_PROC_REF(/mob/living/simple_mob/construct/wraith, do_special_attack_1)
+
+/datum/unit_test/c4_jaunt_missing_saved_turf/wraith/schedule_arrival(mob/living/simple_mob/actor, turf/surface)
+	after(actor, 0.1 SECONDS, TYPE_PROC_REF(/mob/living/simple_mob/construct/wraith, do_special_attack_1), key = "c4_jaunt", with = list(null, null, surface))
 
 /datum/unit_test/c4_tunneler_missing_saved_turf
 
@@ -527,17 +532,14 @@
 	var/turf/surface = test_floor()
 	var/obj/item/antag_spawner/spawner
 	var/mob/spawned
-	var/handler
 	if(drone)
 		spawner = allocate(/obj/item/antag_spawner/syndicate_drone, surface)
 		spawned = allocate(/mob/living/silicon/robot, surface)
-		handler = TYPE_PROC_REF(/obj/item/antag_spawner/syndicate_drone, finish_drone_spawn)
 	else
 		spawner = allocate(/obj/item/antag_spawner/technomancer_apprentice, surface)
 		spawned = allocate(/mob/living/carbon/human, surface)
-		handler = TYPE_PROC_REF(/obj/item/antag_spawner/technomancer_apprentice, finish_technomancer_spawn)
 	var/faults = length(kernel().fault_log)
-	after(spawner, 0.1 SECONDS, handler, key = "c4_spawn_finish", with = list(spawned), keeps_dead = TRUE)
+	after(spawner, 0.1 SECONDS, drone ? TYPE_PROC_REF(/obj/item/antag_spawner/syndicate_drone, finish_drone_spawn) : TYPE_PROC_REF(/obj/item/antag_spawner/technomancer_apprentice, finish_technomancer_spawn), key = "c4_spawn_finish", with = list(spawned), keeps_dead = TRUE)
 	TEST_ASSERT(after_pending(spawner, "c4_spawn_finish"), "Actual spawner queues its production finish callback")
 	qdel(spawned)
 	test_time(0.1 SECONDS)

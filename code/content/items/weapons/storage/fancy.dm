@@ -21,10 +21,10 @@
 	icon = 'icons/obj/food.dmi'
 	icon_state = "donutbox6"
 	name = "donut box"
-	var/icon_type = "donut"
-	var/open = 0
-	var/open_state
-	var/closed_state
+	var/icon_type = "donut" as text
+	var/open = 0 as num
+	var/open_state as text|null
+	var/closed_state as text|null
 
 CAPABILITIES(/obj/item/storage/fancy)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_CARDBOARDBOX, pickup = SFX_ITEMS_PICKUP_CARDBOARDBOX))
@@ -147,6 +147,8 @@ CAPABILITIES(/obj/item/storage/fancy/blackcandle_box)
 
 /obj/item/storage/fancy/crayons
 	name = "box of crayons"
+	grid_w = 3
+	grid_h = 2
 	desc = "A box of crayons for all your rune drawing needs."
 	icon = 'icons/obj/crayons.dmi'
 	icon_state = "crayonbox"
@@ -188,6 +190,8 @@ CAPABILITIES(/obj/item/storage/fancy/crayons)
 
 /obj/item/storage/fancy/markers
 	name = "box of markers"
+	grid_w = 4
+	grid_h = 2
 	desc = "A very professional looking box of permanent markers."
 	icon = 'icons/obj/crayons.dmi'
 	icon_state = "markerbox"
@@ -255,7 +259,7 @@ CAPABILITIES(/obj/item/storage/fancy/crackers)
 	icon_type = "cigarette"
 	starts_with = list(/obj/item/clothing/mask/smokable/cigarette = 6)
 	flags = NOREACT | OPENCONTAINER
-	var/brand = "\improper Trans-Stellar Duty-free"
+	var/brand = "\improper Trans-Stellar Duty-free" as text
 
 
 CAPABILITIES(/obj/item/storage/fancy/cigarettes)
@@ -263,7 +267,7 @@ CAPABILITIES(/obj/item/storage/fancy/cigarettes)
 	setup(PROC_REF(brand_initial_cigarettes))
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_thrown(force = 2))
-	reagents(PROC_REF(pack_volume)) // so people can inject the whole packet without opening it
+	reagents(volume_proc = PROC_REF(pack_volume)) // so people can inject the whole packet without opening it
 	configure(storage(accepts = list(
 		/obj/item/clothing/mask/smokable/cigarette,
 		/obj/item/flame/lighter,
@@ -322,7 +326,7 @@ CAPABILITIES(/obj/item/storage/fancy/cigarettes)
 		// to avoid dousing cig with reagents if we're not going to equip it
 		var/refused = cig.equip_refusal(user, SLOT_ID_MASK)
 		if(refused)
-			cig.equip_feedback(user, refused)
+			cig.equip_feedback(user, refused, SLOT_ID_MASK, user)
 			return ITEM_INTERACT_FAILURE
 
 		// We call remove_from_storage first to manage the reagent transfer and
@@ -420,7 +424,7 @@ CAPABILITIES(/obj/item/storage/fancy/cigar)
 	produce them for that purpose galaxy-wide. The standard is however very high."))
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_thrown(force = 2))
-	reagents(PROC_REF(pack_volume)) // so people can inject the cigars without opening the case
+	reagents(volume_proc = PROC_REF(pack_volume)) // so people can inject the cigars without opening the case
 	configure(storage(accepts = list(
 		/obj/item/clothing/mask/smokable/cigarette/cigar,
 		/obj/item/trash/cigbutt/cigarbutt)))
@@ -540,7 +544,7 @@ CAPABILITIES(/obj/item/storage/lockbox/vials)
 	desc = "A heart-shaped box of chocolates."
 	icon_type = "chocolate"
 
-	var/startswith = 6
+	var/startswith = 6 as num
 	grid_w = 3
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/chocolatepiece,

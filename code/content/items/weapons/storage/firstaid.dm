@@ -107,9 +107,9 @@ CAPABILITIES(/obj/item/storage/firstaid/surgery)
 	var/wrapper_color
 	var/label
 
-	var/label_text = ""
-	var/base_name = " "
-	var/base_desc = " "
+	var/label_text = "" as text
+	var/base_name = " " as text
+	var/base_desc = " " as text
 
 /// The name and description its labels build on (derives(), at init): what it was made or mapped with.
 /obj/item/storage/pill_bottle/proc/name_at_start()

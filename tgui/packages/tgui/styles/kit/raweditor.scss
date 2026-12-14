@@ -1,0 +1,116 @@
+// The raw markup editor (tgui/components/RawEditor): tabs, toolbar, source box and preview pane.
+@use '../console';
+
+.RawEditor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.RawEditor__tabs {
+  display: flex;
+  gap: 2px;
+  padding-bottom: 3px;
+}
+
+.RawEditor__tab,
+.RawEditor__btn {
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 1px 8px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.RawEditor__tab:hover,
+.RawEditor__btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.RawEditor__tab--selected {
+  background: rgba(255, 255, 255, 0.22);
+  font-weight: bold;
+}
+
+.RawEditor__btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.RawEditor__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+  padding-bottom: 3px;
+}
+
+.RawEditor__sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.25);
+  margin: 0 3px;
+}
+
+.RawEditor__body {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-height: 0;
+}
+
+.RawEditor__body--split > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.RawEditor__body--edit > *,
+.RawEditor__body--rendered > * {
+  flex: 1;
+}
+
+.RawEditor__text {
+  box-sizing: border-box;
+  min-height: 140px;
+  resize: none;
+  width: 100%;
+  background: rgba(0, 0, 0, 0.35);
+  color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 6px;
+  font: 13px/1.45 Consolas, 'Courier New', monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.RawEditor__preview {
+  box-sizing: border-box;
+  min-height: 140px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.FormatButtons {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.FormatButtons__btn {
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 0 6px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.FormatButtons__btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}

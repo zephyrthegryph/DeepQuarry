@@ -5,6 +5,10 @@
 /mob/proc/input_say(message)
 	return
 
+/// The mob's player did something (any input the inbox takes, a step): a mob marked away comes back (/mob/living).
+/mob/proc/input_activity()
+	return
+
 /mob/proc/input_point(atom/target)
 	return
 

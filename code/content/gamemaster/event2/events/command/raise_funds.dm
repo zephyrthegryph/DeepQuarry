@@ -18,7 +18,7 @@
 /datum/event2/event/raise_funds
 	length_lower_bound = 30 MINUTES
 	length_upper_bound = 45 MINUTES
-	var/money_at_start = 0
+	var/money_at_start = 0 as num
 
 /datum/event2/event/raise_funds/announce()
 	var/message = "Due to [pick("recent", "unfortunate", "possible future")] budget \
@@ -81,7 +81,7 @@
 
 
 // Returns the sum of the station account and all the departmental accounts.
-/datum/event2/event/raise_funds/proc/count_money()
+/datum/event2/event/raise_funds/proc/count_money() as num
 	. = 0
 	. += GLOB.station_account.money
 	for(var/i = 1 to SSjob.department_count())

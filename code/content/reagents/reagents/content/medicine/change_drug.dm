@@ -9,7 +9,7 @@
 	scannable = SCANNABLE_BENEFICIAL
 	taste_description = "this shouldn't be here" //unobtainable ingame
 	color = "#7F0000"
-	var/gender_change = null //set the gender variable here so we can set it to others in varients
+	var/gender_change = null as text|null //set the gender variable here so we can set it to others in varients
 	supply_conversion_value = REFINERYEXPORT_VALUE_COMMON
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
@@ -53,7 +53,7 @@
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA)
 
 /datum/reagent/change_drug/affect_blood(mob/living/carbon/human/M, alien, removed)
-	if (!(M.gender == gender_change || STATE_GET(M, human_misc, gender_change_cooldown) == 1) && M.vore_prefs.allow_spontaneous_tf)
+	if (!(M.gender == gender_change || STATE_GET(M, human_misc, gender_change_cooldown) == 1) && pref_allowed(M, null, PREF_TRANSFORM))
 		//set not to bug them because the chem is activating
 		STATE_SET(M, human_misc, gender_change_cooldown, 1)
 		act_message(M, null, MSG_SELF(span_notice("You lose focus as warmth spreads throughout your chest and abdomen.")), \

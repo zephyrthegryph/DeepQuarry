@@ -4,7 +4,7 @@
 /mob/proc/set_fullscreen(condition, screen_name, screen_type, arg)
 	condition ? overlay_fullscreen(screen_name, screen_type, arg) : clear_fullscreen(screen_name)
 
-/mob/proc/overlay_fullscreen(category, type, severity)
+/mob/proc/overlay_fullscreen(category, type, severity) as /atom/movable/screen/fullscreen
 	var/atom/movable/screen/fullscreen/screen = LAZYACCESS(screens, category)
 	if (!screen || screen.type != type)
 		// needs to be recreated
@@ -55,9 +55,9 @@
 	layer = FULLSCREEN_LAYER
 	plane = PLANE_FULLSCREEN
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
-	var/view = 7
-	var/severity = 0
-	var/show_when_dead = FALSE
+	var/view = 7 as num
+	var/severity = 0 as num
+	var/show_when_dead = FALSE as num
 
 /atom/movable/screen/fullscreen/proc/update_for_view(client_view)
 	if (screen_loc == "CENTER-7,CENTER-7" && view != client_view)

@@ -12,7 +12,7 @@ GLOBAL_PROTECT(VVpixelmovement)
 	var/list/pick_params
 
 /datum/ask_sequence/admin/vv_value/initial_steps()
-	return list(TYPE_PROC_REF(/client, vv_value_ask))
+	return list(ask_call(TYPE_PROC_REF(/client, vv_value_ask)))
 
 /client/proc/vv_value_ask(datum/ask_sequence/admin/vv_value/asked)
 	return asked.ask_child(/datum/ask_sequence/picker/vv_pick, "picked", asked.pick_params)
@@ -40,16 +40,16 @@ GLOBAL_PROTECT(VVpixelmovement)
 	var/list/target_list
 	var/original_name
 	var/objectvar
-	var/has_object = FALSE
+	var/has_object = FALSE as num
 	var/associate
 
 /datum/ask_sequence/admin/vv_list_add/initial_steps()
 	return list(
-		TYPE_PROC_REF(/client, vv_add_pick),
-		TYPE_PROC_REF(/client, vv_add_parse),
+		ask_call(TYPE_PROC_REF(/client, vv_add_pick)),
+		ask_call(TYPE_PROC_REF(/client, vv_add_parse)),
 		question_step("associate", /datum/prompt/choice, question = "Would you like to associate a value with the list entry?", choices = list("Yes","No"), buttons = TRUE),
-		TYPE_PROC_REF(/client, vv_add_assoc_pick),
-		TYPE_PROC_REF(/client, vv_add_assoc_parse))
+		ask_call(TYPE_PROC_REF(/client, vv_add_assoc_pick)),
+		ask_call(TYPE_PROC_REF(/client, vv_add_assoc_parse)))
 
 /client/proc/mod_list_add(list/L, atom/O, original_name, objectvar)
 	ask_admin(/datum/ask_sequence/admin/vv_list_add, O, null, PROC_REF(vv_add_apply), list("target_list" = L, "original_name" = original_name, "objectvar" = objectvar, "has_object" = !isnull(O)))
@@ -127,27 +127,27 @@ GLOBAL_PROTECT(VVpixelmovement)
 	var/list/target_list
 	var/original_name
 	var/objectvar
-	var/has_object = FALSE
+	var/has_object = FALSE as num
 	var/index
-	var/autodetect_class = FALSE
+	var/autodetect_class = FALSE as num
 	var/list/names
 	var/long
 	var/entry
 	var/which
-	var/assoc = 0
+	var/assoc = 0 as num
 	var/assoc_key
 	var/old_assoc_value
 	var/original_var
 
 /datum/ask_sequence/admin/vv_list/initial_steps()
 	return list(
-		TYPE_PROC_REF(/client, vv_list_ask_long),
-		TYPE_PROC_REF(/client, vv_list_read_long),
-		TYPE_PROC_REF(/client, vv_list_ask_entry),
-		TYPE_PROC_REF(/client, vv_list_read_entry),
+		ask_call(TYPE_PROC_REF(/client, vv_list_ask_long)),
+		ask_call(TYPE_PROC_REF(/client, vv_list_read_long)),
+		ask_call(TYPE_PROC_REF(/client, vv_list_ask_entry)),
+		ask_call(TYPE_PROC_REF(/client, vv_list_read_entry)),
 		question_step("which", /datum/prompt/choice, question = "Do you want to edit the key or its assigned value?", title = "Associated List", choices = list("Key", "Assigned Value", "Cancel"), buttons = TRUE),
-		TYPE_PROC_REF(/client, vv_list_prepare),
-		TYPE_PROC_REF(/client, vv_list_parse))
+		ask_call(TYPE_PROC_REF(/client, vv_list_prepare)),
+		ask_call(TYPE_PROC_REF(/client, vv_list_parse)))
 
 /client/proc/mod_list(list/L, atom/O, original_name, objectvar, index, autodetect_class = FALSE)
 	if(!admin_require(src, R_VAREDIT, "mod_list", TRUE))
@@ -374,14 +374,14 @@ GLOBAL_PROTECT(VVpixelmovement)
 /// dir, ckey and real_name rows are refreshed after the edit.
 /datum/ask_sequence/admin/vv_edit
 	var/variable
-	var/autodetect_class = 0
-	var/edit_displays = FALSE
+	var/autodetect_class = 0 as num
+	var/edit_displays = FALSE as num
 
 /datum/ask_sequence/admin/vv_edit/initial_steps()
 	return list(
-		TYPE_PROC_REF(/client, vv_edit_ask_var),
-		TYPE_PROC_REF(/client, vv_edit_pick),
-		TYPE_PROC_REF(/client, vv_edit_parse))
+		ask_call(TYPE_PROC_REF(/client, vv_edit_ask_var)),
+		ask_call(TYPE_PROC_REF(/client, vv_edit_pick)),
+		ask_call(TYPE_PROC_REF(/client, vv_edit_parse)))
 
 /client/proc/modify_variables(atom/O, param_var_name = null, autodetect_class = 0, edit_displays = FALSE)
 	if(!admin_require(src, R_VAREDIT, "modify_variables", TRUE))
@@ -529,7 +529,7 @@ GLOBAL_PROTECT(VVpixelmovement)
 	var/list/trait_field = type_trait_field_named(O, field_name)
 	if(!trait_field)
 		return
-	ask_admin(/datum/ask_sequence/admin/vv_edit, O, list(TYPE_PROC_REF(/client, vv_trait_pick)), PROC_REF(vv_trait_apply), list("variable" = field_name))
+	ask_admin(/datum/ask_sequence/admin/vv_edit, O, list(ask_call(TYPE_PROC_REF(/client, vv_trait_pick))), PROC_REF(vv_trait_apply), list("variable" = field_name))
 
 /client/proc/vv_trait_pick(datum/ask_sequence/admin/vv_edit/asked)
 	var/datum/O = asked.subject()
@@ -537,7 +537,7 @@ GLOBAL_PROTECT(VVpixelmovement)
 	var/list/trait_field = O ? type_trait_field_named(O, field_name) : null
 	if(!trait_field)
 		return ASK_STOP
-	var/old_value = type_trait_of(O, trait_field[1]).vars[trait_field[2]]
+	var/old_value = type_trait_of(O, trait_field[1]).get_var_by_name(trait_field[2])
 	var/default = vv_get_class(field_name, old_value)
 	return asked.ask_child(/datum/ask_sequence/picker/vv_pick, "picked", list("default_class" = default, "current_value" = old_value, "var_name" = field_name))
 
@@ -547,7 +547,7 @@ GLOBAL_PROTECT(VVpixelmovement)
 	var/list/trait_field = O ? type_trait_field_named(O, field_name) : null
 	if(!trait_field)
 		return
-	var/old_value = type_trait_of(O, trait_field[1]).vars[trait_field[2]]
+	var/old_value = type_trait_of(O, trait_field[1]).get_var_by_name(trait_field[2])
 	var/list/value = asked.get("picked")
 	if(!value["class"])
 		return

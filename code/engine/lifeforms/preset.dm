@@ -17,7 +17,8 @@
 // alone. `when =` gates one preset on a condition (section 5), read after the presets before it. `from =` names other presets whose targets must be
 // set first; the engine orders them and a cycle is a declaration error (reported, the presets on the cycle are not run).
 
-/proc/preset(target, generator, from = null, when = null, overrides = FALSE, default = null)
+/proc/preset(target, generator, from = null, when = null, overrides = FALSE as num, default = null, when_proc = null)
+	PROC_SLOT(when_proc)
 	if(!istext(target))
 		declare_report("preset(): the target is nameof(var), got [target]")
 		return null
@@ -26,7 +27,7 @@
 		return null
 	if(!islist(from) && !isnull(from))
 		from = list(from)
-	return entry_make(ENTRY_PRESET, "preset:[target]", list("target" = target, "gen" = generator, "when" = when, "from" = from, "overrides" = overrides, "default" = default))
+	return entry_make(ENTRY_PRESET, "preset:[target]", list("target" = target, "gen" = generator, "when" = cond_with_proc(when, when_proc), "from" = from, "overrides" = overrides, "default" = default))
 
 /// Sets every preset() of the type on `holder`, in dependency order.
 /proc/presets_run(datum/holder, datum/lifeform_plan/P, mapload)
@@ -74,8 +75,9 @@
 		return
 	// A subtype's own compiled value counts as given (`default`: the declaring type's value of the var; BYOND has no initial() by name on a path). overrides = TRUE computes anyway.
 	if(!E.args["overrides"])
-		var/compiled = initial(holder.vars[target])
+		var/compiled = holder.initial_var_by_name(target)
 		if(!islist(compiled) && compiled != E.args["default"])
 			return
-	var/value = call(holder, E.args["gen"])(target)
-	holder.vars[target] = value // ALLOW(api): a preset writes its declared target before init, as a map edit would
+	var/value = call_named(holder, E.args["gen"], target)
+	if(!holder.set_var_by_name(target, value))
+		declare_report("preset.dm: [holder.type].[target] refused the engine's value: it does not fit the var's declared type")

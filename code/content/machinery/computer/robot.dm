@@ -4,8 +4,7 @@
 	icon_keyboard = "tech_key"
 	icon_screen = "robot"
 	req_access = list(ACCESS_ROBOTICS)
-	circuit = VARIANT(/obj/item/circuitboard/robotics)
-	var/safety = 1
+	var/safety = 1 as num
 
 MSG_DEF_SELF(robotics/access_denied, "Access denied.")
 MSG_DEF_SELF(robotics/cannot_hack, "You cannot hack that.")
@@ -37,7 +36,7 @@ MSG_DEF_SELF(robotics/silicon_denied, "Access Denied (silicon detected)")
  * Arguments:
  * * R - The [mob/living/silicon/robot] to be checked
  */
-/obj/machinery/computer/robotics/proc/console_shows(mob/living/silicon/robot/R)
+/obj/machinery/computer/robotics/proc/console_shows(mob/living/silicon/robot/R) as num
 	if(!istype(R))
 		return FALSE
 	if(istype(R, /mob/living/silicon/robot/drone))
@@ -101,7 +100,7 @@ MSG_DEF_SELF(robotics/other_cyborg_control, "Cyborgs cannot control other cyborg
  * * user - The [mob/user] to be checked
  * * R - The [mob/living/silicon/robot] to be checked
  */
-/obj/machinery/computer/robotics/proc/can_hack(mob/user, mob/living/silicon/robot/R)
+/obj/machinery/computer/robotics/proc/can_hack(mob/user, mob/living/silicon/robot/R) as num
 	if(!can_hack_any(user))
 		return FALSE
 	if(!istype(R))
@@ -124,6 +123,7 @@ CAPABILITIES(/obj/machinery/computer/robotics)
 	extend(TAG_UI, needs(req(PROC_REF(ui_authenticated))))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
 	op("robotics_console_robot_use", remote(), when(req_actor_kind(/mob/living/silicon/robot)), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(robotics_console_robot_use)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/robotics)))
 
 /obj/machinery/computer/robotics/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor

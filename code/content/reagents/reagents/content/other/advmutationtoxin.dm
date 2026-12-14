@@ -11,7 +11,7 @@
 	industrial_use = REFINERYEXPORT_REASON_MATSCI
 
 /datum/reagent/advmutationtoxin/affect_blood(mob/living/carbon/M, alien, removed)
-	if(!(M.vore_prefs.allow_spontaneous_tf))
+	if(!pref_allowed(M, null, PREF_TRANSFORM))
 		return
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M

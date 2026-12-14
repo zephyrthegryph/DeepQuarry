@@ -33,63 +33,63 @@
 	/// Tie-break among a holder's slots when order matters (worn-protection
 	/// layering caches, state serialization numbering): lower first. Ties fall
 	/// back to registration order. Most holders don't need to set this.
-	var/order = 0
+	var/order = 0 as num
 	/// SLOT_EXPOSURE_*.
-	var/exposure = SLOT_EXPOSURE_INTERNAL
+	var/exposure = SLOT_EXPOSURE_INTERNAL as num
 	/// SLOT_CAPACITY_*.
-	var/capacity_model = SLOT_CAPACITY_NONE
+	var/capacity_model = SLOT_CAPACITY_NONE as num
 	/// Limit in the capacity model's units. See capacity_for().
-	var/capacity = 0
+	var/capacity = 0 as num
 	/// The holder var that holds the limit (a slot(capacity = nameof(v)) entry): per instance. Null: `capacity` is the limit.
-	var/capacity_var
+	var/capacity_var as text|null
 	/// Whether the slot takes a quantity: a thing carrying several units (a stack, a shell count) may go in partly, as many units as
 	/// there is room for (move_into(amount =)). The cost of a thing is its unit cost times its units.
-	var/quantity = FALSE
+	var/quantity = FALSE as num
 	/// What the slot admits besides its type list, as requirements (accepts_requirements()), compiled once: an acceptance plan, or null. A declared
 	/// slot's `accepts =` splits into accepts_type (the type list) and this.
 	var/accepts_plan
-	var/accepts_planned = FALSE
+	var/accepts_planned = FALSE as num
 	/// The requirement on size and shape (a slot(fits =)), compiled the same way; asked after accepts and before capacity.
 	var/fits_plan
-	var/fits_planned = FALSE
+	var/fits_planned = FALSE as num
 	/// What a full slot does with a newcomer: REFUSE (default), REPLACE (the oldest occupant leaves) or REPLACE_IF_BETTER (the worst occupant leaves when
 	/// the newcomer is better by the stat `replace_by`). A displaced occupant goes to where the newcomer came from, else to the holder's turf.
-	var/replace = REFUSE
+	var/replace = REFUSE as num
 	var/replace_by
 	/// CONSTRAINT_* kind the holder declares for this slot (P3), such as
 	/// CONSTRAINT_HOLD for storage: checked after slot requirements, for holders whose
 	/// acceptance varies by type. Null for none.
 	var/holder_constraint
 	/// SLOT_DROP_*.
-	var/drop_policy = SLOT_DROP_SPILL
+	var/drop_policy = SLOT_DROP_SPILL as num
 	/// SLOT_DROP_HOLDER slots only: the types of thing the contents phase still puts out when the holder is destroyed (spill()), though the holder
 	/// keeps the rest of what the slot holds (a machine's internals keep their board and parts but put an occupant out). Null: none.
 	var/list/spills
 	/// Legacy moves into the holder (forceMove, new(holder)) land in the
 	/// default slot. The first declared slot is the default unless another
 	/// sets this.
-	var/is_default = FALSE
+	var/is_default = FALSE as num
 	/// Keyed slot (J4): a thing's `slot_key()` is stored on its ledger entry
 	/// at insert and indexed for O(1) `slot_lookup()`. A second thing with
 	/// the same key is refused. Only keyed slots pay for the index.
-	var/keyed = FALSE
+	var/keyed = FALSE as num
 	/// L1 (doc/rewrite/lifecycle.md Ãƒâ€šÃ‚Â§2 phase 0.5, Ãƒâ€šÃ‚Â§3): a TRANSFER slot whose
 	/// contents must resolve in the destroy transaction's mind pre-order
 	/// pass, before anything else -- while the mob tree is still fully
 	/// registered and has a loc. Body plans declare this on the mind slot
 	/// (FluffStation Medical, O2). Nothing else may set it.
-	var/is_mind_slot = FALSE
+	var/is_mind_slot = FALSE as num
 
 	// ---- Propagation (containment.md Ãƒâ€šÃ‚Â§3.2, C2; paths.dm walks these) ----
 	/// SLOT_LAYER_*: order among this holder's layered slots, higher is further
 	/// out. Everything in a layer further out covers what is in this one.
-	var/layer = SLOT_LAYER_NONE
+	var/layer = SLOT_LAYER_NONE as num
 	/// Fraction of heat that crosses this slot's own boundary, before the
 	/// holder's insulation (internal and sealed slots) and outer layers.
-	var/heat_transmission = 1
+	var/heat_transmission = 1 as num
 	/// Fraction of radiation that crosses this slot's own boundary, before the
 	/// holder's radiation armour and outer layers.
-	var/radiation_transmission = 1
+	var/radiation_transmission = 1 as num
 	/// Share of each damage kind (DAMAGE_* order) that passes from a hit on the
 	/// holder to this slot's contents, before armour. Null: the exposure's
 	/// default (path_default_damage()).
@@ -97,12 +97,12 @@
 	/// Whether living things in this slot take the heat and damage paths. Off:
 	/// mobs get heat from their environment (H2) and hits through their own
 	/// occupant rules (C8).
-	var/reaches_mobs = FALSE
+	var/reaches_mobs = FALSE as num
 
 	// ---- Operations (operations/routes.dm) ----
 	/// AFF_* mask of what the holder can do through this slot (a hand: hold, manipulate,
 	/// hold small, interface). the provider picks the slot that gives an op's affordance.
-	var/provides = NONE
+	var/provides = NONE as num
 	/// BAY_*: the compartment of the holder this slot sits in; paths cross that bay's boundary.
 	var/at
 
@@ -129,8 +129,7 @@
 	return null
 
 /// The singleton for a slot decl type: the registry's relation instance.
-/proc/slot_def(path)
-	RETURN_TYPE(/datum/relation_definition/slot)
+/proc/slot_def(path) as /datum/relation_definition/slot
 	var/datum/relation_definition/R = definition_registry().relation(path)
 	if(!istype(R, /datum/relation_definition/slot))
 		CRASH("[path] is not a /datum/relation_definition/slot")
@@ -185,8 +184,7 @@ DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEV
 /// `unit` (a SLOT_CAPACITY_* model, default COUNT; `quantity` lets a thing go in by units), in space `at`, of type `accepts`. An
 /// `exposure` of SLOT_EXPOSURE_SEALED makes it a sealed slot (an occupant pod's): what is inside lives in the holder's shell. An `on_destroy` of
 /// ON_DESTROY_DELETE deletes the contents with the holder; otherwise they spill.
-/proc/declared_slot_def(holder_type, id, capacity, at, accepts, is_default, exposure = null, on_destroy = null, unit = null, quantity = FALSE, fits = null, replace = null, replace_by = null)
-	RETURN_TYPE(/datum/relation_definition/slot)
+/proc/declared_slot_def(holder_type, id, capacity as num, at, accepts, is_default as num, exposure = null, on_destroy = null, unit = null as num, quantity = FALSE as num, fits = null, replace = null as num, replace_by = null) as /datum/relation_definition/slot
 	var/static/list/made = list()
 	var/cache_key = "[holder_type]|[id]"
 	var/datum/relation_definition/slot/S = made[cache_key]
@@ -231,7 +229,7 @@ DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEV
 /// The limit for this holder: a declared capacity_var is read off the holder (per instance); override for any other rule.
 /datum/relation_definition/slot/proc/capacity_for(atom/holder)
 	if(capacity_var)
-		var/limit = holder.vars[capacity_var]
+		var/limit = holder.get_var_by_name(capacity_var)
 		return isnum(limit) ? limit : 0
 	return capacity
 
@@ -395,12 +393,10 @@ GLOBAL_DATUM(containment_slot_factory, /datum/containment_slot_factory)
 
 /datum/containment_slot_factory
 
-/datum/containment_slot_factory/proc/create(exposure)
-	RETURN_TYPE(/datum/relation_definition/slot)
+/datum/containment_slot_factory/proc/create(exposure) as /datum/relation_definition/slot
 	return canonical_create(exposure)
 
-/datum/containment_slot_factory/proc/canonical_create(exposure)
-	RETURN_TYPE(/datum/relation_definition/slot/declared)
+/datum/containment_slot_factory/proc/canonical_create(exposure) as /datum/relation_definition/slot/declared
 	return exposure == SLOT_EXPOSURE_SEALED ? new /datum/relation_definition/slot/declared/sealed : new /datum/relation_definition/slot/declared
 
 /datum/relation_definition/slot/proc/set_declared_accepts(accepts)
@@ -465,8 +461,7 @@ GLOBAL_DATUM(containment_slot_factory, /datum/containment_slot_factory)
 		return "\The [thing] doesn't go there."
 	return null
 
-/proc/containment_slot_factory()
-	RETURN_TYPE(/datum/containment_slot_factory)
+/proc/containment_slot_factory() as /datum/containment_slot_factory
 	if(!GLOB.containment_slot_factory)
 		GLOB.containment_slot_factory = new /datum/containment_slot_factory
 	return GLOB.containment_slot_factory

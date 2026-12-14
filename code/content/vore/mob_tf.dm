@@ -11,8 +11,8 @@
 		var/obj/item/I = A
 		I.inhabit_item(src, object_name, src, allow_emotes)
 		var/mob/living/possessed_voice = I.possessed_voice
-		STATE_SET(I, item_misc, trash_eatable, vore_prefs.devourable)
-		I.set_unacidable(!vore_prefs.digestable)
+		STATE_SET(I, item_misc, trash_eatable, pref_allowed(src, null, PREF_DEVOUR))
+		I.set_unacidable(!pref_allowed(src, null, PREF_DIGEST))
 		forceMove(possessed_voice)
 
 /mob/living/proc/mob_belly_transfer(mob/living/M)
@@ -151,10 +151,10 @@
 
 // Requires a /mob/living type path for transformation. Returns the new mob on success, null in all other cases.
 // Just handles mob TF right now, but maybe we'll want to do something similar for items in the future.
-/mob/living/proc/transform_into_mob(mob/living/new_form, pref_override = FALSE, revert = FALSE, shapeshifting = FALSE)
+/mob/living/proc/transform_into_mob(mob/living/new_form, pref_override = FALSE, revert = FALSE, shapeshifting = FALSE) as /mob/living
 	if(!src.mind)
 		return
-	if(!src.vore_prefs.allow_spontaneous_tf && !pref_override)
+	if(!pref_allowed(src, null, PREF_TRANSFORM) && !pref_override)
 		return
 	if(src.tf_mob_holder) //If we're already transformed
 		if(revert)

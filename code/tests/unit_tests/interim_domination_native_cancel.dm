@@ -2,7 +2,7 @@
 /datum/unit_test/eg2/interim_domination_native_cancel/run_gate()
 	var/mob/living/carbon/human/pred = person()
 	var/mob/living/carbon/human/prey = person()
-	pred.vore_prefs.allow_mind_transfer = TRUE
+	pref_set(pred, PREF_MIND_TRANSFER, PREF_YES)
 	prey.forceMove(pred)
 	TEST_ASSERT_EQUAL(prey.loc, pred, "the real public entry sees its actor physically inside a living predator")
 	TEST_ASSERT(!STATE_GET(pred, vore_fx, prey_controlled) && !STATE_GET(prey, vore_fx, prey_controlled), "both real participants start without transferred control")

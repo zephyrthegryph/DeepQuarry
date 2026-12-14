@@ -13,7 +13,7 @@
 
 	return fire_reactions
 
-/turf/proc/hotspot_expose(exposed_temperature, exposed_volume, soh = 0)
+/turf/proc/hotspot_expose(exposed_temperature, exposed_volume, soh = 0 as num)
 	return
 
 /**
@@ -21,7 +21,7 @@
  * Setting the conditions for the reaction to actually happen for gasmixtures
  * is handled by the hotspot itself, specifically perform_exposure().
  */
-/turf/open/hotspot_expose(exposed_temperature, exposed_volume, soh)
+/turf/open/hotspot_expose(exposed_temperature, exposed_volume as num, soh)
 	if(exposed_temperature < TCMB)
 		exposed_temperature = TCMB
 		CRASH("[src].hotspot_expose() called with exposed_temperature < [TCMB]")
@@ -78,23 +78,23 @@
 
 	/// base sprite used for our icon states when smoothing
 	/// BAAAASICALY the same as icon_state but is helpful to avoid duplicated work
-	var/fire_stage = ""
+	var/fire_stage = "" as text
 	/**
 	 * Volume is the representation of how big and healthy a fire is.
 	 * Hotspot volume will be divided by turf volume to get the ratio for temperature setting on non bypassing mode.
 	 * Also some visual stuffs for fainter fires.
 	 */
-	var/volume = 125
+	var/volume = 125 as num
 	/// Temperature handles the initial ignition and the colouring.
-	var/temperature = FIRE_MINIMUM_TEMPERATURE_TO_EXIST
+	var/temperature = FIRE_MINIMUM_TEMPERATURE_TO_EXIST as num
 	/// The temperature band the fire is drawn at (HOTSPOT_TEMPERATURE_BAND): changes only when the temperature moves a band.
-	var/heat_band = HOTSPOT_BAND_AT_IGNITION
+	var/heat_band = HOTSPOT_BAND_AT_IGNITION as num
 	/// Whether the hotspot is new or not. Used for bypass logic.
-	var/just_spawned = TRUE
+	var/just_spawned = TRUE as num
 	/// Whether the hotspot becomes passive and follows the gasmix temp instead of changing it.
-	var/bypassing = FALSE
+	var/bypassing = FALSE as num
 	///Are we burning freon?
-	var/cold_fire = FALSE
+	var/cold_fire = FALSE as num
 	///the group of hotspots we are a part of
 	var/datum/hot_group/our_hot_group
 
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/effect/hotspot)
 	configure(light_glow(range = LIGHT_RANGE_FIRE, power = 1, color = LIGHT_COLOR_FIRE))
 	// A hotspot burns as kernel work instead of SSair's hotspot pass: one step every SSair tick (the cadence the pass had) for as long as it
 	// exists, in the game and post-game run levels. It never idles -- a hotspot that has nothing left to burn deletes itself.
-	every(0.5 SECONDS, then(PROC_REF(burn_tick)), when = PROC_REF(burn_ready), lane = LANE_SIMULATION)
+	every(0.5 SECONDS, then(PROC_REF(burn_tick)), when_proc = PROC_REF(burn_ready), lane = LANE_SIMULATION)
 	links(/obj/effect/hotspot::our_hot_group, /datum/hot_group::spot_list, b_many = TRUE)
 	param(nameof(starting_volume), pos = 1)
 	param(nameof(starting_temperature), pos = 2, apply = PROC_REF(start_at))
@@ -114,7 +114,7 @@ CAPABILITIES(/obj/effect/hotspot)
 REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 
 /// Writes the fire's temperature and moves its draw band when the temperature crosses one.
-/obj/effect/hotspot/proc/fire_temperature_to(value)
+/obj/effect/hotspot/proc/fire_temperature_to(value as num)
 	temperature = value
 	set_heat_band(HOTSPOT_TEMPERATURE_BAND(value))
 
@@ -181,7 +181,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
  * Also heats the tile's contents through their heat nodes (heat_tile()).
  * Returns TRUE if exposed successfully, and FALSE if the hotspot should delete itself
  */
-/obj/effect/hotspot/proc/perform_exposure()
+/obj/effect/hotspot/proc/perform_exposure() as num
 	var/turf/open/location = loc
 	var/datum/gas_mixture/reference
 	var/datum/gas_mixture/affected // the sample taken in active mode
@@ -354,7 +354,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 
 	return TRUE
 
-/obj/effect/hotspot/proc/set_fire_stage(stage)
+/obj/effect/hotspot/proc/set_fire_stage(stage as text)
 	if(fire_stage == stage)
 		return
 	fire_stage = stage
@@ -409,10 +409,10 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 	///the sound center turf which the looping sound will play
 	var/turf/open/current_sound_loc
 	var/datum/looping_sound/fire/sound
-	var/tiles_limit = 80 // arbitrary limit so we dont have one giant group
-	var/average_x
-	var/average_y
-	var/average_Z
+	var/tiles_limit = 80 as num // arbitrary limit so we dont have one giant group
+	var/average_x as num|null
+	var/average_y as num|null
+	var/average_Z as num|null
 	///the range for the sound to drop off based on the size of the group
 	var/drop_off_dist
 	COOLDOWN_DECLARE(update_sound_center)

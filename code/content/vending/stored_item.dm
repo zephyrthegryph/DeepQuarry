@@ -8,11 +8,11 @@
  *	shares stay real, in the holder's stock slot and in `instances`.
  */
 /datum/stored_item
-	var/item_name = "name"	//Name of the item(s) displayed
+	var/item_name = "name" as text	//Name of the item(s) displayed
 	var/item_desc
 	var/item_path = null
 	/// Counted copies (no atom).
-	var/amount = 0
+	var/amount = 0 as num
 	/// Real items with state of their own, held in the stock slot. Lazy.
 	var/list/instances
 	var/stored				//The thing holding it is
@@ -22,11 +22,11 @@
 	/// state_hash() of counted_blob.
 	var/counted_hash
 	/// Whether inserted items may collapse into the count at all.
-	var/collapsible = TRUE
+	var/collapsible = TRUE as num
 	/// Whether the first collapsible item inserted into an empty record sets the
 	/// counted state (smartfridges). Otherwise counted copies are always pristine
 	/// and only items identical to a pristine one collapse (vending).
-	var/adopt_state = TRUE
+	var/adopt_state = TRUE as num
 
 CAPABILITIES(/datum/stored_item)
 	ref_many(nameof(instances)) // the stock ledger holds the actual products
@@ -137,13 +137,13 @@ CAPABILITIES(/datum/stored_item)
 /datum/stored_item/proc/sample_var(var_name)
 	if(LAZYLEN(instances))
 		var/atom/movable/real = instances[1]
-		return real.vars[var_name]
+		return real.get_var_by_name(var_name)
 	if(amount <= 0)
 		return null
 	var/atom/movable/sample = materialize(null)
 	if(!sample)
 		return null
-	. = sample.vars[var_name]
+	. = sample.get_var_by_name(var_name)
 	spent(sample)
 
 /// The holder calls this when a thing leaves its stock slot some other way.
@@ -162,11 +162,11 @@ CAPABILITIES(/datum/stored_item)
 /// applies (randpixel_xy()) -- none of these are the stack's identity (C5).
 /datum/stored_item/stack/hash_of(list/blob)
 	var/list/copy = blob.Copy()
-	var/list/vars = copy[STATE_KEY_VARS]
-	if(islist(vars))
-		vars = vars.Copy()
-		vars -= list("amount", "amount_at_make", "icon_state", "pixel_x", "pixel_y")
-		copy[STATE_KEY_VARS] = vars
+	var/list/saved = copy[STATE_KEY_VARS]
+	if(islist(saved))
+		saved = saved.Copy()
+		saved -= list("amount", "amount_at_make", "icon_state", "pixel_x", "pixel_y")
+		copy[STATE_KEY_VARS] = saved
 	return state_hash(copy)
 
 /datum/stored_item/stack/get_amount()

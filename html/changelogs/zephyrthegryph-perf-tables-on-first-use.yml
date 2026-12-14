@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - server: "Static entries (loot, map resolvers, type traits, transformations) are compiled the first time a type is asked for instead of all at boot, and the boot no longer re-validates every mapped type's ownership table."

@@ -27,7 +27,7 @@ Bonus
 	symptom_delay_min = 20 SECONDS
 	symptom_delay_max = 50 SECONDS
 
-	var/gibberish = FALSE
+	var/gibberish = FALSE as num
 
 	threshold_descs = list(
 		"Resistance 5" = "The host might end up speaking a completely made up language."

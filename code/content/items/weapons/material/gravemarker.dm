@@ -7,9 +7,9 @@
 	force_divisor = 0.65
 	thrown_force_divisor = 0.25
 
-	var/icon_changes = 1	//Does the sprite change when you put words on it?
-	var/grave_name = ""		//Name of the intended occupant
-	var/epitaph = ""		//A quick little blurb
+	var/icon_changes = 1 as num	//Does the sprite change when you put words on it?
+	var/grave_name = "" as text		//Name of the intended occupant
+	var/epitaph = "" as text		//A quick little blurb
 
 
 /// The name and the epitaph are asked, then carved.
@@ -97,7 +97,7 @@ MSG_DEF_SELF(gravemarker/occupied, "There's already something there.")
 	var/mob/user = A.actor
 	if(!isturf(user.loc) || locate(/obj/structure/gravemarker, user.loc))
 		return OP_OK
-	var/obj/structure/gravemarker/G = new /obj/structure/gravemarker/(user.loc, src.get_material())
+	var/obj/structure/gravemarker/G = new /obj/structure/gravemarker/(user.loc, src.get_material_name())
 	to_chat(user, span_notice("You place [src.name]."))
 	G.grave_name = grave_name
 	G.epitaph = epitaph

@@ -9,18 +9,18 @@
 /datum/var/tmp/datum/scheduler_record/sched_rec
 /// Union of every channel something listens to on this entity. A setter's
 /// state_changed() returns on `!(change_listen & bits)` without a proc call more.
-/datum/var/tmp/change_listen = 0
+/datum/var/tmp/change_listen = 0 as num
 
 /datum/scheduler_record
 	/// The entity the record belongs to, as its handle (handle_of()): the entity holds the record, the record only names the entity. Read with owner().
 	var/owner_h
 	var/datum/time_scheduler/sched
 	/// Cadence phase shared by all of this entity's rings.
-	var/phase = 0
-	var/relevance = RELEVANCE_NONE
+	var/phase = 0 as num
+	var/relevance = RELEVANCE_NONE as num
 	var/datum/scheduler_type_table/table
-	var/started = FALSE
-	var/torn_down = FALSE
+	var/started = FALSE as num
+	var/torn_down = FALSE as num
 	/// Attached behaviours, sorted by id (= run order), with parallel lists. All four are null until the first behaviour attaches (entity_attach()),
 	/// so a record that only holds timers allocates none of them; `length()`, `for ... in` and `?.Find()` read a null as empty.
 	var/list/att
@@ -29,15 +29,15 @@
 	var/list/att_state
 	/// Bumped whenever att changes shape (attach, detach), so loops over att re-find their
 	/// position only when a hook actually reshaped it.
-	var/att_ver = 0
+	var/att_ver = 0 as num
 	/// Lane bits this rec is queued in.
-	var/queued = 0
+	var/queued = 0 as num
 	/// Union of att_pend: channels with an on_wake already queued. A change whose bits are all
 	/// pending, and that nothing else watches (slow_mask), has nothing new to do.
-	var/pend_union = 0
+	var/pend_union = 0 as num
 	/// Channels that need the full dispatch every time: requires re-checks, watches,
 	/// derived inputs, services and tasks. Recomputed with the listen mask.
-	var/slow_mask = 0
+	var/slow_mask = 0 as num
 	/// Stride 3: behaviour id, generation, local target (clocked) or null.
 	var/list/deadlines
 	/// Stride 3: watching entity (its handle), mask, behaviour id.
@@ -61,9 +61,9 @@
 	var/list/pipes
 	/// Stride 2: behaviour id, time of its last on_wake (min_interval behaviours only).
 	var/list/throttle
-	var/bulk_bits = 0
-	var/service_pend = 0
-	var/native_bits = 0
+	var/bulk_bits = 0 as num
+	var/service_pend = 0 as num
+	var/native_bits = 0 as num
 
 CAPABILITIES_PART(/datum, scheduler)
 	owns_one(nameof(sched_rec), /datum/scheduler_record)
@@ -78,14 +78,12 @@ CAPABILITIES(/datum/scheduler_record)
 
 /// The entity this record belongs to, or null once its teardown ended. Resolved while the entity is being deleted too (handle_get() reads such a datum as
 /// null): the destroy transaction's hooks, on_stop() and the timers' clearing still need the owner they are tearing down.
-/datum/scheduler_record/proc/owner()
-	RETURN_TYPE(/datum)
+/datum/scheduler_record/proc/owner() as /datum
 	return sched_resolve(owner_h)
 
 /// The datum slot-and-generation handle `h` names, also while it is being deleted (handle_get() reads such a datum as null, but the engine's own
 /// lists must reach a dying entity to clear what names it), or null once its slot is released. Not for anything outside the engine's teardown paths.
-/proc/sched_resolve(h)
-	RETURN_TYPE(/datum)
+/proc/sched_resolve(h) as /datum
 	READS_FROM() // identity bookkeeping, not reactive state
 	if(!isnum(h) || !h)
 		return null
@@ -328,7 +326,7 @@ CAPABILITIES(/datum/scheduler_record)
 	return stat_value(owner, STAT_SUSPENDED)
 
 /// Re-syncs every attachment (relevance, suspension or clock rate changed).
-/proc/entity_sync_all(datum/scheduler_record/rec, recheck = FALSE)
+/proc/entity_sync_all(datum/scheduler_record/rec, recheck = FALSE as num)
 	var/i = 1
 	while(i <= length(rec.att))
 		var/datum/scheduled_behaviour/B = rec.att[i]
@@ -377,13 +375,13 @@ CAPABILITIES(/datum/scheduler_record)
 /// it says "these channels may have changed"; observers re-read current state. Any raise on an atom
 /// whose type derives something (a look, hidden verbs, capabilities, periodic work) queues its refresh
 /// (dx_conventions.md section 1); `force_refresh` queues it for any entity.
-/proc/entity_raise_change(datum/E, bits, force_refresh = FALSE)
+/proc/entity_raise_change(datum/E, bits, force_refresh = FALSE as num)
 	if(E.change_listen & bits)
 		entity_dispatch_change(E, bits)
 	if(force_refresh || (isatom(E) && REFRESH_IDLE(E) && (GLOB.type_derives_cache[E.type])))
 		refresh_mark(E, DEP_ALL, bits)
 
-/proc/entity_dispatch_change(datum/E, bits)
+/proc/entity_dispatch_change(datum/E, bits as num)
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(!rec || rec.torn_down)
 		return
@@ -443,7 +441,7 @@ CAPABILITIES(/datum/scheduler_record)
 		rec.service_pend |= bits & rec.table.service_mask
 
 /// Queues on_wake for behaviour id `bid` on `E` with `bits`.
-/proc/entity_wake_id(datum/E, bid, bits)
+/proc/entity_wake_id(datum/E, bid, bits as num)
 	var/datum/scheduler_record/rec = E?.sched_rec
 	if(!rec || rec.torn_down)
 		return

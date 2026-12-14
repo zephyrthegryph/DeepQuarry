@@ -14,7 +14,7 @@
 /obj/item/firework_star/weather
 	name = "weather firework star"
 	desc = "A firework star designed to alter a weather, rather than put on a show."
-	var/weather_type
+	var/weather_type as text|null
 
 /obj/item/firework_star/weather/trigger_firework(datum/weather_holder/w_holder)
 	if(!w_holder)						// Sanity
@@ -103,8 +103,8 @@
 	name = "configurable aesthetic firework star"
 	desc = "A firework star designed to paint the sky with pretty lights. This one's advanced and can be configured to specific shapes or colors."
 	icon_state = "config"
-	var/current_color = "white"
-	var/current_shape = "Random"
+	var/current_color = "white" as text
+	var/current_shape = "Random" as text
 	var/static/list/firework_shapes = list("none", "Random",
 								"a circle", "an oval", "a triangle", "a square", "a pentagon", "a hexagon", "an octagon", "a plus sign", "an x", "a star", "a spiral", "a heart", "a teardrop",
 								"a smiling face", "a winking face", "a mouse", "a cat", "a dog", "a fox", "a bird", "a fish", "a lizard", "a bug", "a butterfly", "a robot", "a dragon", "a teppi", "a catslug",
@@ -115,8 +115,8 @@
 CAPABILITIES(/obj/item/firework_star/aesthetic/configurable)
 	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1),
 		asks(/datum/prompt/choice, fields = list("question" = "What setting do you want to adjust?", "title" = "Firework Star", "choices" = list("Color", "Shape", "Nothing"), "buttons" = TRUE, "timeout" = 0), step = "setting"),
-		asks(/datum/prompt/choice, fields = list("question" = "What color would you like firework to be?", "title" = "Firework Star", "choices" = computed(PROC_REF(firework_color_choices)), "timeout" = 0), step = "color", when = PROC_REF(asks_color)),
-		asks(/datum/prompt/choice, fields = list("question" = "What shape would you like firework to be?", "title" = "Firework Star", "choices" = computed(PROC_REF(firework_shape_choices)), "timeout" = 0), step = "shape", when = PROC_REF(asks_shape)),
+		asks(/datum/prompt/choice, fields = list("question" = "What color would you like firework to be?", "title" = "Firework Star", "choices" = computed(PROC_REF(firework_color_choices)), "timeout" = 0), step = "color", when_proc = PROC_REF(asks_color)),
+		asks(/datum/prompt/choice, fields = list("question" = "What shape would you like firework to be?", "title" = "Firework Star", "choices" = computed(PROC_REF(firework_shape_choices)), "timeout" = 0), step = "shape", when_proc = PROC_REF(asks_shape)),
 		then(PROC_REF(firework_settings_chosen)))
 
 /obj/item/firework_star/aesthetic/configurable/proc/asks_color(datum/act/op/A)

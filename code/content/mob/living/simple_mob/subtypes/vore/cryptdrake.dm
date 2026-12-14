@@ -34,8 +34,8 @@
 	special_attack_max_range = 4
 	special_attack_cooldown = 30 SECONDS
 
-	var/leap_warmup = 2 SECOND // How long the leap telegraphing is.
-	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE
+	var/leap_warmup = 2 SECOND as num // How long the leap telegraphing is.
+	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE as text
 
 /mob/living/simple_mob/vore/cryptdrake
 
@@ -99,7 +99,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/cryptdrake)
 	if(!isliving(A))
 		return FALSE
 	var/mob/living/L = A
-	if(!L.vore_prefs.devourable || !L.vore_prefs.allowmobvore || !L.vore_prefs.can_be_drop_prey || !L.vore_prefs.throw_vore || motion_of(L).unacidable)
+	if(!pref_allowed(L, src, PREF_DEVOUR) || !pref_allowed(L, src, PREF_MOB_VORE) || !pref_allowed(L, src, PREF_SPONT_PREY) || !pref_allowed(L, src, PREF_THROW_VORE) || motion_of(L).unacidable)
 		return FALSE
 
 	ai_busy_begin()

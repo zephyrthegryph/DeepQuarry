@@ -6,20 +6,20 @@
 	density = TRUE
 	anchored = TRUE
 	sealable = FALSE
-	closet_appearance = null
+	closet_appearance_type = null
 	// The statue starts at the encased mob's remaining wellness (vitality * endurance) + 100
 	// integrity (set in Initialize). Structural damage taken while petrified is transferred
 	// back to the mob on release; meanwhile the stasis field cancels all injury to the mob.
 	max_integrity = 100
 	/// Integrity the statue started at; damage below this is dealt to the mob on release.
-	var/original_int = 100
-	var/timer = 240 //eventually the person will be freed
+	var/original_int = 100 as num
+	var/timer = 240 as num //eventually the person will be freed
 
 /// The sprite of the encased mob's shape ("human_female", "monkey", "corgi"), or null for the mapped one.
-/obj/structure/closet/statue/var/statue_shape
+/obj/structure/closet/statue/var/statue_shape as text|null
 
 /// How long after init the petrification wears off (after_init()).
-/obj/structure/closet/statue/var/release_delay = 0
+/obj/structure/closet/statue/var/release_delay = 0 as num
 
 /// The mob turned to stone (its constructor param, dropped after init).
 /obj/structure/closet/statue/var/tmp/mob/living/statue_of
@@ -37,7 +37,7 @@
 		set_max_integrity(L.get_endurance() + 100)
 		original_int = L.vitality() * L.get_endurance() + 100
 		update_integrity(original_int) //stoning damaged mobs will result in easier to shatter statues
-		observe(L, /datum/act/injure, src, instead(when(PROC_REF(stasis_holds))))
+		observe(L, /datum/act/injure, src, instead(when_proc(PROC_REF(stasis_holds))))
 		if(ishuman(L))
 			name = "statue of [L.name]"
 			if(L.gender == "female")

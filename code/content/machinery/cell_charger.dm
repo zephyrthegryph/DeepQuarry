@@ -20,17 +20,16 @@ MSG_DEF_SELF(charger/no_area_power, "It blinks red as you try to insert the cell
 	anchored = 1
 	use_power = USE_POWER_IDLE
 	/// The charge given per machine frame, in watts; the capacitors set it (RefreshParts()).
-	var/efficiency = 60000
+	var/efficiency = 60000 as num
 	/// The cell being charged.
 	var/obj/item/cell/charging
 	/// How full the shown cell looks (0 to 4), or -1 with none: the look reads it, the charge frame writes it.
-	var/chargelevel = -1
-	circuit = VARIANT(/obj/item/circuitboard/cell_charger)
+	var/chargelevel = -1 as num
 
 
 CAPABILITIES(/obj/machinery/cell_charger)
 	cell_grid(w = 1, h = 2, holds = nameof(charging))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/cell_charger), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(settle_power))
 	configure(uses_power(idle = 5, active = 60000, channel = EQUIP))
 	default_parts()
@@ -113,7 +112,7 @@ CAPABILITIES(/obj/machinery/cell_charger)
 	settle_power()
 
 /// How full the cell looks, 0 to 4.
-/obj/machinery/cell_charger/proc/level_of(obj/item/cell/cell)
+/obj/machinery/cell_charger/proc/level_of(obj/item/cell/cell) as num
 	return round(cell.percent() * 4.0 / 99)
 
 // ---- what it shows ----

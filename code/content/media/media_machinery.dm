@@ -1,10 +1,10 @@
 // Machinery serving as a media source.
 /// Am I playing right now?
-/obj/machinery/media/var/playing = 0
+/obj/machinery/media/var/playing = 0 as num
 /obj/machinery/media
-	var/media_url = ""			// URL of media I am playing
-	var/media_start_time = 0 // world.time when it started playing
-	var/volume = 1				// 0 - 1 for ease of coding.
+	var/media_url = "" as text			// URL of media I am playing
+	var/media_start_time = 0 as num // world.time when it started playing
+	var/volume = 1 as num				// 0 - 1 for ease of coding.
 
 	var/tmp/area/master_area	// My area
 

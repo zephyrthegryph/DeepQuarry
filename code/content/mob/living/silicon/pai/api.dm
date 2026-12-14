@@ -5,13 +5,11 @@
 //   SSpai.get_invite_list_data() / get_detailed_invite_data(ref) / get_ghost_from_ref(ref)
 //   SSpai.check_is_already_pai(ckey) / block_pai_invites(ref) / clear_pai_block_delay(ref)
 
-/datum/system/pai/proc/get_chassis_list()
-	RETURN_TYPE(/list/datum/pai_sprite)
+/datum/system/pai/proc/get_chassis_list() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return pai_chassis_sprites
 
-/datum/system/pai/proc/chassis_data(id_name)
-	RETURN_TYPE(/datum/pai_sprite)
+/datum/system/pai/proc/chassis_data(id_name) as /datum/pai_sprite
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!(id_name in pai_chassis_sprites))
 		return pai_chassis_sprites[PAI_DEFAULT_CHASSIS]
@@ -63,13 +61,12 @@
 
 	// Send it!
 	to_chat(inquirer, span_info("A request has been sent!"))
-	var/datum/prompt/choice/pai_invite/invite = open_request(src, /datum/prompt/choice/pai_invite, PROC_REF(pai_invite_answered), answerer = ghost, valid = PROC_REF(pai_invite_askable), title = "pAI Request", question = "[inquirer] is requesting a pAI personality. Would you like to play as a personal AI?", choices = list("Yes", "No", "Never for this round"), buttons = TRUE, ghost_ref = ghost_ref, timeout = 0)
+	var/datum/prompt/choice/pai_invite/invite = open_request_valid(src, /datum/prompt/choice/pai_invite, PROC_REF(pai_invite_answered), PROC_REF(pai_invite_askable), answerer = ghost, title = "pAI Request", question = "[inquirer] is requesting a pAI personality. Would you like to play as a personal AI?", choices = list("Yes", "No", "Never for this round"), buttons = TRUE, ghost_ref = ghost_ref, timeout = 0)
 	if(invite)
 		rel_set(invite, nameof(invite.card), card)
 		rel_set(invite, nameof(invite.inquirer), inquirer)
 
-/datum/system/pai/proc/get_invite_list_data()
-	RETURN_TYPE(/list)
+/datum/system/pai/proc/get_invite_list_data() as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	var/list/data = list()
@@ -96,8 +93,7 @@
 			))
 	return data
 
-/datum/system/pai/proc/get_detailed_invite_data(ghost_ref)
-	RETURN_TYPE(/list)
+/datum/system/pai/proc/get_detailed_invite_data(ghost_ref) as /list
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	var/mob/observer/ghost = get_ghost_from_ref(ghost_ref)
@@ -127,8 +123,7 @@
 			"sprite_datum_size" = spritesheet.icon_size_id(css_class + "S"), // just get the south icon's size, the rest will be the same
 		)
 
-/datum/system/pai/proc/get_ghost_from_ref(ghost_ref)
-	RETURN_TYPE(/mob/observer)
+/datum/system/pai/proc/get_ghost_from_ref(ghost_ref) as /mob/observer
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!ghost_ref)
 		return null

@@ -5,12 +5,12 @@
 	icon = 'icons/obj/ammo_vr.dmi'
 	icon_state = "nsfw_batt"
 	w_class = ITEMSIZE_TINY
-	var/shots_left = 4
+	var/shots_left = 4 as num
 
 	leaves_residue = 0
 	caliber = "nsfw"
-	var/type_color = null
-	var/type_name = null
+	var/type_color = null as text|null
+	var/type_name = null as text|null
 	projectile_type = /obj/item/projectile/beam
 
 

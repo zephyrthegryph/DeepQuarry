@@ -33,9 +33,9 @@
 	/// The validated UI or topic arguments, in the order the op declared them (they follow the context into a handler).
 	var/list/ordered_args
 	/// TRUE once the op passed Match and Require and started its Wait or Do: refusals after this point are logged.
-	var/started = FALSE
+	var/started = FALSE as num
 	/// TRUE once an effect answered OP_PASS: the op commits and the click goes on to the next candidate.
-	var/passed = FALSE
+	var/passed = FALSE as num
 
 /// The op key of a context. Conditions and requirements read it off the act they are handed (A.key: a surgery step finds its step by it); nothing
 /// subscribes to an act's key, since a wait or a reaction watches entities, never a pooled context. So the change is published only to an act
@@ -62,8 +62,7 @@ SETTER(/datum/act/op, key)
 	return laps_done
 
 /// asks(keeps_answer = TRUE): the thing the question was answered with, which the op keeps like its target; null before the answer or when the answer is no atom.
-/datum/act/op/proc/answer_target()
-	RETURN_TYPE(/atom)
+/datum/act/op/proc/answer_target() as /atom
 	var/datum/request/R = answer
 	if(!R || !oplan)
 		return null
@@ -86,8 +85,7 @@ SETTER(/datum/act/op, key)
 /// The datum whose window forwarded the button that reached the op (interface(forwards =): a remote console's panel), or null when the button
 /// was the holder's own window's.
 /// The tgui window the button was pressed in, or null (a driver-built press, any other input).
-/datum/act/op/proc/window_ui()
-	RETURN_TYPE(/datum)
+/datum/act/op/proc/window_ui() as /datum
 	return LAZYACCESS(src.args, OP_UI_TGUI)
 
 /datum/act/op/proc/window_forwarder()
@@ -127,7 +125,7 @@ SETTER(/datum/act/op, key)
 /// /datum/op_result. An op that still waits comes back with a null outcome and the same record is filled in later. `authority` is an AUTH_*
 /// (AUTH_ADMIN with an authority datum for an admin call); `trace` prints the resolution. `held` that is not an obj answers null.
 /// `with`: the values a game hook passes an op that says takes("name", ...) (a destination, an escape time, a strength); the op reads them with A.arg("name").
-/proc/perform_op(mob/actor, datum/target, key, obj/held = null, origin = ORIGIN_AI, authority = null, trace = FALSE, list/with = null)
+/proc/perform_op(mob/actor, datum/target, key, obj/held = null, origin = ORIGIN_AI, authority = null, trace = FALSE as num, list/with = null)
 	if(!isnull(held) && !isobj(held))
 		return null
 	if(!isatom(target) && !isdatum(target))
@@ -155,8 +153,7 @@ SETTER(/datum/act/op, key)
 	return FALSE
 
 /// Resolution by key, then the run.
-/proc/op_perform_by_key(mob/actor, atom/target, obj/held, key, origin, authority, trace, list/arg_values = null, list/with = null)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_perform_by_key(mob/actor, atom/target, obj/held, key, origin, authority, trace, list/arg_values = null, list/with = null) as /datum/op_result
 	OP_PURE_GUARD("perform_op(\"[key]\") on [target?.type] was run")
 	var/datum/op_resolution/R = op_resolve(actor, target, held, origin, authority, null, key)
 	if(trace)
@@ -225,6 +222,8 @@ SETTER(/datum/act/op, key)
 	var/text = reason_text(reason)
 	if(text)
 		var/datum/msg/shown = ispath(reason, /datum/msg) ? msg_def(reason) : null
+		if(shown?.display == MSG_DISPLAY_NONE)
+			return // a reason the player chose themselves (MSG_QUIET): the op ends, nobody is told
 		if(shown?.display == MSG_DISPLAY_BALLOON)
 			actor.op_balloon(text) // a balloon refusal (MSG_BALLOON): over the actor, not in chat
 		else
@@ -234,8 +233,7 @@ SETTER(/datum/act/op, key)
 
 /// The act and result of a candidate that won: Require, then Wait or Do. Returns the op's /datum/op_result (null outcome while it waits).
 /// `conds_checked`: the caller tested C's when() conditions just now with nothing run since (a click's winner, the next of a decline chain).
-/proc/op_begin(datum/op_cand/C, datum/op_resolution/R, list/arg_values = null, trace = FALSE, conds_checked = FALSE)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_begin(datum/op_cand/C, datum/op_resolution/R, list/arg_values = null, trace = FALSE as num, conds_checked = FALSE as num) as /datum/op_result
 	var/mob/actor = R.actor
 	var/datum/op_result/result = new
 	result.set_key(C.oplan.key)
@@ -456,16 +454,16 @@ SETTER(/datum/act/op, key)
 	/// act's own (act.result): the pending op fills it in through the act and holds no reference to it.
 	var/datum/act/op/act
 	/// TRUE once the op's on_interrupt() ran because its target was deleted (borrow_ended()), so no other ending runs it a second time.
-	var/lost_target_heard = FALSE
+	var/lost_target_heard = FALSE as num
 	/// The step the workflow is at (index into oplan.steps); the next one to start.
-	var/cursor = 1
+	var/cursor = 1 as num
 	var/origin
 	var/authority
-	var/provider_is_held = FALSE
+	var/provider_is_held = FALSE as num
 	var/datum/activation/activation
 	var/datum/capability/cap
 	/// The keeps the current step runs under, and where the target was when the op started.
-	var/keeps = 0
+	var/keeps = 0 as num
 	/// What the actor held when the op started (REF text: a keep compares it, nothing is kept alive).
 	var/start_hand_ref
 	var/turf/target_turf
@@ -474,31 +472,31 @@ SETTER(/datum/act/op, key)
 	/// The progress bar and the cog of the wait now running, and whether this wait was meant to draw one (a headless actor draws none).
 	var/datum/progress_view/progbar
 	var/datum/cog_view/cog
-	var/progress_planned = FALSE
+	var/progress_planned = FALSE as num
 	/// The actor's pending slot, and whether the pending ended.
-	var/active = TRUE
+	var/active = TRUE as num
 	var/key
 	/// The request the current asks() opened.
 	var/datum/request/request
 	/// The mob the open question was put to when it is not the actor (asks(answerer =)).
 	var/mob/answerer
 	/// The open question's answerer must stay conscious and within reach of the actor (asks(answerer_bound = FALSE) clears it: only the window check applies).
-	var/answerer_bound = TRUE
-	var/started_at = 0
+	var/answerer_bound = TRUE as num
+	var/started_at = 0 as num
 	/// REF text of the target a claims() op holds while it waits.
-	var/claim_ref
+	var/claim_ref as text|null
 	/// What the op holds while it waits (CLAIM_*), and whether a timed wait() step is running now (the actor's hands and body are held only then:
 	/// an open question holds nothing).
-	var/claim_mask = 0
-	var/timed_wait = FALSE
+	var/claim_mask = 0 as num
+	var/timed_wait = FALSE as num
 	/// TRUE while the op is in its actor's pending list.
-	var/registered = FALSE
+	var/registered = FALSE as num
 	/// The actor's ref text when it registered (the relation may be cleared before the op leaves the list).
-	var/registered_ref
+	var/registered_ref as text|null
 	/// TRUE once the begins() message has been told (it is told at the first wait only).
-	var/began = FALSE
+	var/began = FALSE as num
 	/// The first suspension happened: captured fields are snapshotted.
-	var/captured_taken = FALSE
+	var/captured_taken = FALSE as num
 	var/list/args_saved
 	var/list/ordered_args_saved
 	var/list/log_saved
@@ -506,9 +504,9 @@ SETTER(/datum/act/op, key)
 	var/list/answered_steps
 	var/list/captured_saved
 	/// wait(repeats =): the laps of the current series finished so far (the act reads it as A.laps()).
-	var/laps = 0
+	var/laps = 0 as num
 	/// TRUE while a wait_until() step is open, and its `until` condition (null: only release_op() or a broken keep ends it).
-	var/holding = FALSE
+	var/holding = FALSE as num
 	var/hold_until
 	/// asks(keeps_answer = TRUE): the REF text of the turf the kept answer stood on when it was answered (TARGET_PRESENT compares it).
 	var/kept_turf_ref
@@ -584,14 +582,12 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 			. += P
 
 /// The oldest live pending op of `actor`, or null (op_pendings_of() has them all).
-/proc/op_pending_of(mob/actor)
-	RETURN_TYPE(/datum/pending_op)
+/proc/op_pending_of(mob/actor) as /datum/pending_op
 	var/list/all_ops = op_pendings_of(actor)
 	return length(all_ops) ? all_ops[1] : null
 
 /// The live pending op of `actor` for op `key`, or null.
-/proc/op_pending_for(mob/actor, key)
-	RETURN_TYPE(/datum/pending_op)
+/proc/op_pending_for(mob/actor, key) as /datum/pending_op
 	for(var/datum/pending_op/P as anything in op_pendings_of(actor))
 		if(P.key == key)
 			return P
@@ -599,7 +595,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 
 /// What an op holds while it waits (CLAIM_*): its claims(), else the mask op_derive_claims() computed from its parts when the table was built. An actor has any number
 /// of pending ops; only ops whose claims overlap conflict.
-/proc/op_claim_hold(datum/op_plan/P, datum/entry/part/bind/B)
+/proc/op_claim_hold(datum/op_plan/P, datum/entry/part/bind/B) as num
 	return P.claim_mask || 0
 
 /// What an op needs free when it starts: what it holds, and the hands for any physical input (a click works with them).
@@ -678,7 +674,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 
 /// Restores the act's references from the relations (a wait ended, an answer arrived). False when one was lost. `target_lost` (borrow_ended()): the target
 /// was deleted and its relation is clear, so the act gets no target; the holder and the actor must still be there.
-/datum/pending_op/proc/resume_act(target_lost = FALSE)
+/datum/pending_op/proc/resume_act(target_lost = FALSE as num) as num
 	var/datum/act/op/A = act
 	if(!A || !active)
 		return FALSE
@@ -687,7 +683,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	A.holder = holder // ALLOW(ownership): a pooled transient: reset on release
 	A.target = target
 	A.actor = actor
-	A.set_held_provider(held)
+	A.set_held_provider(held, op_provider_dragged(oplan, held))
 	A.cap = cap
 	A.activation = activation // ALLOW(ownership): a pooled transient: reset on release
 	A.source = activation ? activation.source : holder // ALLOW(ownership): a pooled transient: reset on release
@@ -772,7 +768,8 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 					suspend_act()
 					return cancel(/datum/msg/op/failed)
 				fields["answerer"] = third
-			var/datum/request/R = request_open(src, Q.args["type"], TYPE_PROC_REF(/datum/pending_op, request_done), fields, A)
+			// The fields are a list made at run time: written by name, through the by-name boundary (request_set_by_name(), requests.dm).
+			var/datum/request/R = request_open(request_new(src, Q.args["type"])?.request_set_by_name(fields), TYPE_PROC_REF(/datum/pending_op, request_done), null, A)
 			// Opening can synchronously finish this question and resume a later step.
 			// Its callback already owns that progress; do not attach the closed request
 			// to a finished pending record or overwrite the next step's live request.
@@ -1066,8 +1063,8 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	var/list/watching
 	var/datum/lookup_read_scope/lookup_scope
 	/// TRUE while a re-check runs, so a read published by the re-check itself does not start another.
-	var/rechecking = FALSE
-	var/watch_ready = FALSE
+	var/rechecking = FALSE as num
+	var/watch_ready = FALSE as num
 	var/list/watch_extra
 	var/list/watch_index
 
@@ -1453,7 +1450,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		return percent
 	var/datum/holder = A.holder
 	if(holder && (percent in holder.vars))
-		return holder.vars[percent]
+		return holder.get_var_by_name(percent)
 	var/answer = op_call(A, percent)
 	return isnum(answer) ? answer : 0
 
@@ -1525,7 +1522,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 /proc/op_safe_call(datum/target, proc_name, ...)
 	var/list/rest = args.Copy(3)
 	try
-		return call(target, proc_name)(arglist(rest))
+		return call_named_list(target, proc_name, rest)
 	catch(var/exception/fault)
 		log_world("OP FAILED: [target.type].[proc_name]: [fault.name] ([fault.file]:[fault.line])")
 		return OP_FAILED
@@ -1544,8 +1541,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 
 /// The op ends: the result is filled in, the unspent reservations are released, feedback and the notice go out for a committed op with a
 /// successful roll, the log line is written, and the act is released. Returns the result.
-/proc/op_end(datum/act/op/A, outcome, reason = null, mob/told = null)
-	RETURN_TYPE(/datum/op_result)
+/proc/op_end(datum/act/op/A, outcome, reason = null, mob/told = null) as /datum/op_result
 	var/datum/op_result/result = A.result
 	var/datum/op_plan/P = A.oplan
 	var/mob/actor = A.actor || told
@@ -1557,6 +1553,9 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		result.reason = reason
 		result.rolled = A.rolled
 		result.passed = A.passed && outcome == ACT_COMMITTED
+		if(result.window_receipt)
+			A.window_ui()?.input_window_result(result.window_receipt, outcome)
+			result.window_receipt = null
 	TEST_REC_OUTCOME(A.key, outcome, reason, actor)
 	var/committed = (outcome == ACT_COMMITTED)
 	if(committed && A.rolled && P)
@@ -1709,7 +1708,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		return OP_OK
 	if(!istext(key) || !(key in D.vars))
 		return OP_FAILED
-	op_write_key(D, key, !D.vars[key])
+	op_write_key(D, key, !D.get_var_by_name(key))
 	return OP_OK
 
 /datum/entry/part/effect/sets/run_effect(datum/act/op/A)
@@ -1728,7 +1727,8 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	if(hascall(D, "set_[var_name]"))
 		call(D, "set_[var_name]")(value)
 		return
-	D.vars[var_name] = value // ALLOW(api): an op's sets()/toggles() writes the tracked var it names, then publishes it
+	if(!D.set_var_by_name(var_name, value))
+		declare_report("run.dm: [D.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	tracked_changed(D, var_name)
 
 /datum/entry/part/effect/holds/run_effect(datum/act/op/A)

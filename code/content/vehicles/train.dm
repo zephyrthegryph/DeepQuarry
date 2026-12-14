@@ -8,16 +8,16 @@
 	fire_dam_coeff = 0.7
 	brute_dam_coeff = 0.5
 
-	var/passenger_allowed = 1
+	var/passenger_allowed = 1 as num
 
-	var/active_engines = 0
-	var/train_length = 0
-	var/latch_on_start = 1
+	var/active_engines = 0 as num
+	var/train_length = 0 as num
+	var/latch_on_start = 1 as num
 
 	var/tmp/obj/vehicle/train/lead
 	var/tmp/obj/vehicle/train/tow
 
-	var/open_top = TRUE
+	var/open_top = TRUE as num
 
 //-------------------------------------------
 // Standard procs
@@ -116,7 +116,7 @@
 /// Old MouseDrop_T: drop a train car to latch it, anything else to load it.
 /obj/vehicle/train/proc/interaction_train_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/C = A.held
+	var/atom/movable/C = A.dragged
 	if(user?.buckled_to() || user.stat || user.restrained() || !Adjacent(user) || !user.Adjacent(C) || !istype(C) || (user == C && !user.canmove))
 		return OP_OK
 	if(istype(C,/obj/vehicle/train))

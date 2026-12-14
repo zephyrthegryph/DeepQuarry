@@ -2,9 +2,9 @@
 	name = "gravitational anomaly"
 	icon_state = "gravity"
 	density = FALSE
-	anomaly_core = /obj/item/assembly/signaler/anomaly/grav
-	var/boing = FALSE
-	var/object_launch_prob = 20
+	anomaly_core_type = /obj/item/assembly/signaler/anomaly/grav
+	var/boing = FALSE as num
+	var/object_launch_prob = 20 as num
 
 /obj/effect/anomaly/grav/proc/init_wibbly_filters(datum/act/timer/A)
 	apply_wibbly_filters(src)

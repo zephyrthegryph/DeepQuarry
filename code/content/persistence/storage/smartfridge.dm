@@ -25,10 +25,10 @@
 	store_per_type = TRUE
 	target_type = /obj/machinery/smartfridge/sheets
 
-	var/min_retained = 75	//minimum percentage of current stock for retention
-	var/max_retained = 80	//maximum percentage of current stock for retention
-	var/stacks_go_missing = FALSE // Variable rate depletion of stacks inter-round
-	var/minimum_storage_reserve = FALSE	// ...but still try to maintain a minimum reserve?
+	var/min_retained = 75 as num	//minimum percentage of current stock for retention
+	var/max_retained = 80 as num	//maximum percentage of current stock for retention
+	var/stacks_go_missing = FALSE as num // Variable rate depletion of stacks inter-round
+	var/minimum_storage_reserve = FALSE as num	// ...but still try to maintain a minimum reserve?
 
 /datum/persistent/storage/smartfridge/sheet_storage/lossy
 	name = "sheet storage lossy"

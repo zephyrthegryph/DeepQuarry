@@ -146,6 +146,114 @@ fn numeric_default_edits_on_the_general_path_match_fresh() {
 }
 
 #[test]
+fn text_and_absent_defaults_splice_and_match_fresh() {
+    // A default that moves between none, a number and a plain string literal rewrites its Variables record (the string is
+    // interned by the model path); a new var with a string default appends. Every revision equals a fresh compile.
+    let roots = Roots::new();
+    let mut shared = shared();
+    Arc::get_mut(&mut shared).unwrap().max_workers = 2;
+    edit_all(&roots, TREE);
+    let initial = compare_revision(&shared, &roots);
+    let mut previous = initial.clone();
+    let mut count = crate::retained_output::applied(&roots.manifest(0));
+    for default in ["= \"seven\"", "= \"eight\"", "= 9", "", "= 4", "= \"\""] {
+        let edited = TREE.replace("var/value = 7", &format!("var/value {default}"));
+        edit_all(&roots, &edited);
+        let current = compare_revision(&shared, &roots);
+        assert_ne!(current, previous, "default `{default}` must publish new content");
+        previous = current;
+        count += 1;
+        assert_eq!(crate::retained_output::applied(&roots.manifest(0)), count, "default `{default}` did not splice");
+    }
+    edit_all(&roots, TREE);
+    compare_revision(&shared, &roots);
+    count += 1;
+    assert_eq!(crate::retained_output::applied(&roots.manifest(0)), count, "the default back to 7 did not splice");
+    let appended = TREE.replace("    var/own = 2\n", "    var/own = 2\n    var/added_text = \"label\"\n");
+    edit_all(&roots, &appended);
+    compare_revision(&shared, &roots);
+    count += 1;
+    assert_eq!(crate::retained_output::applied(&roots.manifest(0)), count, "a new var with a string default did not append");
+}
+
+#[test]
+fn changed_locals_splice_a_new_frame_and_match_fresh() {
+    // A body edit that adds or removes a local changes the unit's frame; the general path appends the frame
+    // and repoints the procedure record instead of composing the whole program.
+    let roots = Roots::new();
+    let mut shared = shared();
+    Arc::get_mut(&mut shared).unwrap().max_workers = 2;
+    edit_all(&roots, TREE);
+    let initial = compare_revision(&shared, &roots);
+    let one = TREE.replace(
+        "    var/datum/base/item = new\n    return item.value\n",
+        "    var/datum/base/item = new\n    var/probe_local = 2\n    return item.value + probe_local\n",
+    );
+    let two = TREE.replace(
+        "    var/datum/base/item = new\n    return item.value\n",
+        "    var/datum/base/item = new\n    var/probe_local = 2\n    var/second_local = 3\n    return item.value + probe_local + second_local\n",
+    );
+    let mut previous = initial.clone();
+    for source in [one, two, TREE.to_string()] {
+        edit_all(&roots, &source);
+        let current = compare_revision(&shared, &roots);
+        assert_ne!(current, previous, "a changed frame must publish new content");
+        previous = current;
+    }
+    // The reverted output keeps the appended frames unreferenced, so its bytes differ from the initial ones;
+    // compare_revision proved each revision equivalent to a fresh compile.
+    let _ = (previous, initial);
+    assert_eq!(
+        crate::retained_output::applied(&roots.manifest(0)),
+        3,
+        "every added or removed local takes the retained-output splice"
+    );
+}
+
+#[test]
+fn procedure_statics_splice_and_match_fresh() {
+    // A body edit that adds a `var/static` local, edits its value, edits the body around it or adds a proc that declares
+    // one takes the general path: the static's Variables record and footer pair are appended (or rewritten in place).
+    // A removed static is a removal; whether it splices or declines, the output equals a fresh compile. Every revision equals a fresh compile.
+    let roots = Roots::new();
+    let mut shared = shared();
+    Arc::get_mut(&mut shared).unwrap().max_workers = 2;
+    edit_all(&roots, TREE);
+    let initial = compare_revision(&shared, &roots);
+    let body = |statics: &str, tail: &str| {
+        TREE.replace(
+            "    var/datum/base/item = new\n    return item.value\n",
+            &format!("    var/datum/base/item = new\n{statics}    return item.value{tail}\n"),
+        )
+    };
+    let added = body("    var/static/counter = 4\n", " + counter");
+    let rewritten = body("    var/static/counter = 5\n", " + counter");
+    let texty = body("    var/static/counter = \"abc\"\n", " + length(counter)");
+    let beside = body("    var/static/counter = \"abc\"\n", " + length(counter) + 1");
+    let two = format!(
+        "{}/datum/base/proc/static_probe()\n    var/static/probe_count = 3\n    var/static/probe_null\n    return probe_count\n",
+        beside
+    );
+    let mut previous = initial.clone();
+    for source in [added, rewritten, texty, beside.clone(), TREE.to_string(), beside, two] {
+        edit_all(&roots, &source);
+        let current = compare_revision(&shared, &roots);
+        assert_ne!(current, previous, "a changed static must publish new content");
+        previous = current;
+    }
+    assert_eq!(
+        crate::retained_output::applied(&roots.manifest(0)),
+        6,
+        "every static edit but the removal takes the retained-output splice (the removal names the static and declines)"
+    );
+    // Removing a static is checked against a fresh compile only.
+    edit_all(&roots, TREE);
+    compare_revision(&shared, &roots);
+    assert_eq!(crate::retained_output::applied(&roots.manifest(0)), 6);
+    let _ = (previous, initial);
+}
+
+#[test]
 fn appended_callables_patch_with_stable_numbering_and_revert_to_fresh() {
     // Added procs/verbs/overrides append to the retained model (semantic
     // equivalence is asserted by compare_revision); a referenced new name

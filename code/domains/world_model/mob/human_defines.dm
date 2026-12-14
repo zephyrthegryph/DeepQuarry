@@ -44,28 +44,28 @@
 
 	var/datum/sprite_accessory/tail/tail_style = null
 
-	var/wagging = 0 //UGH.
+	var/wagging = 0 as num //UGH.
 
 	var/datum/sprite_accessory/wing/wing_style = null
 
 
-	var/flapping = 0
+	var/flapping = 0 as num
 
 	// Custom Species Name
 
-	var/block_hud
+	var/block_hud as num|null
 
 	var/phobias		//For holding a list of phobias
 
-	var/redgate_restricted = FALSE
-	var/hide_headset = FALSE
-	var/hide_glasses = FALSE
+	var/redgate_restricted = FALSE as num
+	var/hide_headset = FALSE as num
+	var/hide_glasses = FALSE as num
 
 
 /mob/living/carbon/human
-	var/vantag_pref = VANTAG_NONE //What's my status?
-	var/wings_hidden = FALSE
-	var/tail_hidden = FALSE
+	var/vantag_pref = VANTAG_NONE as text //What's my status?
+	var/wings_hidden = FALSE as num
+	var/tail_hidden = FALSE as num
 
 	// body_writing (what is written on each body part, by BP_ key) is a lazy state field (code/datums/sparse_vars/mob_state.dm).
 
@@ -123,16 +123,16 @@ CAPABILITIES(/mob/living/carbon/human)
 	configure(mob_kind(can_be_antagged = TRUE, inventory_panel = /datum/inventory_panel/human, voice_name = "unknown"))
 	configure(mob_movement(bump = HUMAN, push = ~HEAVY, swap = ~HEAVY))
 	emag(list(needs(req(PROC_REF(emag_refusal))), then(PROC_REF(on_emag))), repeatable = TRUE, powered = FALSE)
-	op("vr_transform", ai(), when(PROC_REF(vr_transform_granted)), label("Transform Into Creature"), needs(req_self(), req_capable()), asks(/datum/prompt/choice, fields = list("title" = "Mob list", "question" = "Please select a creature:", "choices" = computed(PROC_REF(vr_creature_options)), "ask_flags" = ASK_CONSCIOUS, "timeout" = 0), step = "creature"), then(PROC_REF(vr_creature_chosen)))
-	op("vr_logout", ai(), when(PROC_REF(vr_logout_granted)), label("Log Out Of Virtual Reality"), needs(req_self()), asks(/datum/prompt/yes_no, fields = list("title" = "Log out?", "question" = "Would you like to log out of virtual reality?", "timeout" = 0), step = "logout"), then(PROC_REF(fake_exit_vr_answered)))
+	op("vr_transform", ai(), when_proc(PROC_REF(vr_transform_granted)), label("Transform Into Creature"), needs(req_self(), req_capable()), asks(/datum/prompt/choice, fields = list("title" = "Mob list", "question" = "Please select a creature:", "choices" = computed(PROC_REF(vr_creature_options)), "ask_flags" = ASK_CONSCIOUS, "timeout" = 0), step = "creature"), then(PROC_REF(vr_creature_chosen)))
+	op("vr_logout", ai(), when_proc(PROC_REF(vr_logout_granted)), label("Log Out Of Virtual Reality"), needs(req_self()), asks(/datum/prompt/yes_no, fields = list("title" = "Log out?", "question" = "Would you like to log out of virtual reality?", "timeout" = 0), step = "logout"), then(PROC_REF(fake_exit_vr_answered)))
 	// Species and trait abilities (the verbs stay the player's entry; the work is the op).
 	op("regenerate", ai(), needs(req(PROC_REF(regenerate_fed), because = MSG(human/regen_hungry)), req(PROC_REF(regenerate_idle), because = MSG(human/regen_active))), starts(PROC_REF(regenerate_started)), begins(MSG(human/regen_begins)), wait(PROC_REF(regenerate_time)), on_interrupt(PROC_REF(regenerate_human_failed)), then(PROC_REF(regenerate_human_done)))
 	op("enter_cocoon", ai(), needs(req(PROC_REF(cocoon_has_space), because = MSG(human/cocoon_no_space)), req(PROC_REF(cocoon_fit), because = MSG(human/cocoon_state))), wait(2.5 SECONDS), then(PROC_REF(enter_cocoon_human_done)))
 	op("check_pulse", menu(inspect_only = TRUE), label("Check pulse"), needs(req_capable()), starts(PROC_REF(check_pulse_started)), begins(PROC_REF(check_pulse_begins)), wait(6 SECONDS), on_interrupt(PROC_REF(check_pulse_human_failed)), then(PROC_REF(check_pulse_human_done)))
 	// Pressure on a bleeding limb is held until the user lets go (the hand changes or they move): wait_until() with no end of its own.
-	op("apply_pressure", ai(), reach(REACH_ADJACENT), takes("zone", "hand"), starts(PROC_REF(pressure_started)), wait_until(until = PROC_REF(pressure_hand_changed)), on_interrupt(PROC_REF(pressure_released)), then(PROC_REF(pressure_released)))
+	op("apply_pressure", ai(), reach(REACH_ADJACENT), takes("zone", "hand"), starts(PROC_REF(pressure_started)), wait_until(until = proc_value(PROC_REF(pressure_hand_changed))), on_interrupt(PROC_REF(pressure_released)), then(PROC_REF(pressure_released)))
 	// Licking wounds clean: a lap per wound, as long as the wound is bad (lick_wounds.dm); standing still is the only thing it keeps.
-	op("lick_wounds", ai(), takes("patient", "limb"), wait(PROC_REF(lick_time), repeats = PROC_REF(lick_more), after_step = PROC_REF(lick_done)), on_interrupt(PROC_REF(lick_interrupted)))
+	op("lick_wounds", ai(), takes("patient", "limb"), wait(PROC_REF(lick_time), repeats = proc_value(PROC_REF(lick_more)), after_step = PROC_REF(lick_done)), on_interrupt(PROC_REF(lick_interrupted)))
 	// Loosening a cinched tourniquet (tourniquet.dm): the actor stays next to the wearer for the two seconds it takes.
 	op("loosen_tourniquet_pick", menu(inspect_only = TRUE), label("Loosen Tourniquet"), when(req_actor_kind(/mob/living)), needs(req_capable(), req_adjacent(), req(PROC_REF(loosen_tourniquet_pick_ready))), asks(/datum/prompt/choice, fields = list("question" = "Loosen which tourniquet?", "title" = "Tourniquet", "choices" = computed(PROC_REF(loosen_tourniquet_choices)), "timeout" = 0), step = "limb"), then(PROC_REF(loosen_tourniquet_picked)))
 	op("loosen_tourniquet", ai(), reach(REACH_ADJACENT), takes("limb"), begins(PROC_REF(loosen_tourniquet_begins)), wait(TOURNIQUET_REMOVE_TIME), then(PROC_REF(loosen_tourniquet_done)))
@@ -151,7 +151,7 @@ CAPABILITIES(/mob/living/carbon/human)
 	op("shapeshifter_copy_body", ai(), needs(req_capable()), takes("victim", "flavour", "from"), wait(4 SECONDS), then(PROC_REF(copy_body_done)))
 	// A bite for blood (station_special_abilities.dm), and a drain through a grab: one lap of five seconds per stage until a stage says it is done.
 	op("bloodsuck", ai(), needs(req_capable()), takes("victim", "noise", "bleed", "from"), wait(30 SECONDS), then(PROC_REF(bloodsuck_human_done)))
-	op("grab_drain", ai(), needs(req_capable()), takes("victim", "grab", "stage", "stage_proc", "needed_grab", "what"), wait(5 SECONDS, repeats = PROC_REF(grab_drain_more), after_step = PROC_REF(grab_drain_lap)), on_interrupt(PROC_REF(grab_drain_interrupted)))
+	op("grab_drain", ai(), needs(req_capable()), takes("victim", "grab", "stage", "stage_proc", "needed_grab", "what"), wait(5 SECONDS, repeats = proc_value(PROC_REF(grab_drain_more)), after_step = PROC_REF(grab_drain_lap)), on_interrupt(PROC_REF(grab_drain_interrupted)))
 	// Modular limbs (human_modular_limbs.dm): the menu entries of your own body, then the limb is the one they checked.
 	op("attach_limb_menu", menu(button = "Attach Limb", desc = "Attach a replacement limb.", category = ABILITY_CATEGORY_GENERAL), label("Attach Limb"), needs(req_self(), req_capable(), req(PROC_REF(attach_limb_ready), fails = FAILS_HIDDEN)), then(PROC_REF(attach_limb_chosen)))
 	op("detach_limb_menu", menu(button = "Remove Limb", desc = "Detach one of your limbs.", category = ABILITY_CATEGORY_GENERAL), label("Remove Limb"), needs(req_self(), req_capable(), req(PROC_REF(detach_limb_ready), fails = FAILS_HIDDEN)), asks(/datum/prompt/choice/detach_limb, fields = list("choices" = computed(PROC_REF(detach_limb_choices))), step = "limb"), then(PROC_REF(detach_limb_menu_chosen)))

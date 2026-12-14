@@ -27,9 +27,15 @@ pub mod frozen_inputs;
 pub mod fs_watch;
 pub mod watched_sources;
 pub mod heap_census;
+pub(crate) mod cow_map;
 pub mod input_snapshot;
 pub mod frontend_tree_disk;
 pub mod stored_records;
+pub(crate) mod body_digest;
+/// The request's body digest counts (`body_digest`), for the daemon's request report.
+pub fn body_digest_report() -> String {
+    body_digest::take_report()
+}
 pub(crate) mod local_warnings;
 mod procedure_warnings;
 pub mod query_db;
@@ -123,6 +129,7 @@ mod request_lease;
 pub mod required_types;
 pub mod retained_output;
 pub mod variant_spill;
+pub mod link_session_store;
 pub mod skin;
 
 #[cfg(test)]
@@ -131,6 +138,7 @@ mod modified_instance_receipts;
 mod native_macro_receipts;
 pub mod startup;
 mod startup_allocation;
+mod startup_receipts;
 mod startup_order;
 mod startup_order_dump;
 mod startup_order_facts;

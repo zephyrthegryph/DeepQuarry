@@ -61,7 +61,7 @@
 // --- Organs ---------------------------------------------------------------------------------------------------------------
 
 /datum/affliction/lesion/signs_label()
-	return location ? "organ damage ([lowertext(location.name)])" : "organ damage"
+	return location ? "organ damage ([lowertext(location_name())])" : "organ damage"
 
 /datum/affliction/heart_damage/signs_label()
 	return "organ damage (heart)"

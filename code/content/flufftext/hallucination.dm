@@ -23,8 +23,8 @@ Gunshots/explosions/opening doors/less rare audio (done)
 	/// The client whose screen shows halitem: a relation view.
 	VAR_PRIVATE/client/halitem_client
 
-	VAR_PRIVATE/hal_crit = FALSE
-	VAR_PRIVATE/hal_screwyhud = HUD_HALLUCINATION_NONE
+	VAR_PRIVATE/hal_crit = FALSE as num
+	VAR_PRIVATE/hal_screwyhud = HUD_HALLUCINATION_NONE as num
 
 CAPABILITIES(/datum/hallucinations)
 	owns_one(nameof(halitem), /obj)
@@ -78,8 +78,7 @@ CAPABILITIES(/datum/hallucinations)
 	rel_set(src, nameof(hallucinations), new hallucination_type(src))
 	return hallucinations
 
-/mob/living/carbon/proc/get_hallucination_state()
-	RETURN_TYPE(/datum/hallucinations)
+/mob/living/carbon/proc/get_hallucination_state() as /datum/hallucinations
 	return hallucinations
 
 /datum/hallucinations/proc/trigger()

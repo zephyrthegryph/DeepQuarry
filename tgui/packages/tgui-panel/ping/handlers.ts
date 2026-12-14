@@ -1,5 +1,5 @@
 import { store } from '../events/store';
-import { lastPingedAtAtom } from './atoms';
+import { type InputTiming, inputTimingAtom, lastPingedAtAtom } from './atoms';
 import { pingSuccess, pings, sendPing } from './helpers';
 
 type SoftPingPayload = {
@@ -23,6 +23,7 @@ export function pingSoft(payload: SoftPingPayload): void {
 
 type ReplyPingPayload = {
   index: number;
+  session?: { input?: InputTiming };
 };
 
 export function pingReply(payload: ReplyPingPayload) {
@@ -32,6 +33,8 @@ export function pingReply(payload: ReplyPingPayload) {
   if (!ping) return; // This ping was already marked as failed due to timeout.
 
   pings[index] = null;
+  const timing = payload.session?.input;
+  store.set(inputTimingAtom, timing?.seq ? timing : null);
   const roundtrip = (Date.now() - ping.sentAt) * 0.5;
 
   pingSuccess(roundtrip);

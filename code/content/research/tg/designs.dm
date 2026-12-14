@@ -22,13 +22,13 @@ other types of metals and chemistry for reagents).
 
 /datum/design_techweb //Datum for object designs, used in construction
 	/// Name of the created object
-	var/name = "Name"
+	var/name = "Name" as text
 	/// Description of the created object
-	var/desc = null
+	var/desc = null as text|null
 	/// The ID of the design. Used for quick reference. Alphanumeric, lower-case, no symbols
-	var/id = DESIGN_ID_IGNORE
+	var/id = DESIGN_ID_IGNORE as text
 	/// Bitflags indicating what machines this design is compatable with. ([IMPRINTER]|[AWAY_IMPRINTER]|[PROTOLATHE]|[AWAY_LATHE]|[AUTOLATHE]|[MECHFAB]|[BIOGENERATOR]|[LIMBGROWER]|[SMELTER])
-	var/build_type = null
+	var/build_type = null as num|null
 	/// List of materials required to create one unit of the product. Format is (typepath or caregory) -> amount
 	var/list/materials = list() // ALLOW(instance_list): the design's material cost table: always filled with its materials, so a lazy list saves nothing
 	/// Optional application bridge for ordinary items that do not implement set_material.
@@ -36,19 +36,19 @@ other types of metals and chemistry for reagents).
 	/// Blueprint (a /datum/material_template path) for this design's configurable
 	/// parts. When omitted, it comes from the product type's declared template or
 	/// from the design's application profile.
-	var/material_template
+	var/material_template //: path /datum/material_template
 	/// Material units the blueprint splits between its parts.
-	var/material_total = 0
+	var/material_total = 0 as num
 	/// Original canonical material costs retained for coverage tests, UI
 	/// comparison, and exact standard-configuration accounting.
 	var/list/standard_material_costs
 	/// Total physical feedstock used by the original recipe. Family blueprints
 	/// must conserve this even when they replace abstract ingredients.
-	var/original_material_total = 0
+	var/original_material_total = 0 as num
 	/// The amount of time required to create one unit of the product.
-	var/construction_time = 3.2 SECONDS
+	var/construction_time = 3.2 SECONDS as num
 	/// The typepath of the object produced by this design
-	var/build_path = null
+	var/build_path = null //: path|text|null
 	/// Reagent produced by this design. Currently only supported by the biogenerator.
 	var/make_reagent
 	/// What categories this design falls under. Used for sorting in production machines.
@@ -56,15 +56,15 @@ other types of metals and chemistry for reagents).
 	/// List of reagents required to create one unit of the product. Currently only supported by the limb grower.
 	var/list/reagents_list // Lazy
 	/// How many times faster than normal is this to build on the protolathe
-	var/lathe_time_factor = 1
+	var/lathe_time_factor = 1 as num
 	/// Bitflags indicating what departmental lathes should be allowed to process this design.
-	var/departmental_flags = ALL
+	var/departmental_flags = ALL as num
 	/// What techwebs nodes unlock this design. Constructed by SSresearch
 	var/list/unlocked_by // Lazy list of node ids; built by SSresearch
 	/// Override for the automatic icon generation used for the research console.
 	var/research_icon
 	/// Override for the automatic icon state generation used for the research console.
-	var/research_icon_state
+	var/research_icon_state as text|null
 
 /datum/design_techweb/error_design
 	name = "ERROR"
@@ -271,14 +271,12 @@ other types of metals and chemistry for reagents).
 // The techweb nodes that unlock this design: frozen definitions.
 
 /// Designs are immutable round definitions in SSresearch.techweb_designs: shared.
-REGISTRY_TYPE(/datum/design_techweb, GLOBAL_PROC_REF(registry_design_techweb))
+REGISTRY_TYPE(/datum/design_techweb, registry_design_techweb)
 
 /// The registered design D stands for (D itself when it is the table's entry for its id).
 /proc/registry_design_techweb(datum/design_techweb/D)
 	var/datum/design_techweb/entry = SSresearch?.techweb_designs[D.id]
 	return entry == D ? D : null
-
-SCHEMA(/datum/design_techweb, material_template, schema_path(/datum/material_template))
 
 /// A circuit board named by a VARIANT() reference shows as the machine its row builds, as a board named by a path does.
 /datum/asset/spritesheet_batched/research_designs/product_of(build_path)

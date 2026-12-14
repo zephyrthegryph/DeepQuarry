@@ -174,10 +174,53 @@ pub struct Seen {
     pub bit: u32,
 }
 
+/// Keep the reverse-facing mask in the spatial bucket itself. A placement
+/// then needs one lookup per adjacent cell, even with stacked members.
+#[derive(Clone, Copy, Debug)]
+struct Resident {
+    handle: Handle,
+    dirs: u32,
+}
+
+#[derive(Debug)]
+enum Residents {
+    One(Resident),
+    Many(Vec<Resident>),
+}
+
+impl Residents {
+    fn members(&self) -> &[Resident] {
+        match self {
+            Self::One(member) => std::slice::from_ref(member),
+            Self::Many(members) => members,
+        }
+    }
+
+    fn push(&mut self, member: Resident) {
+        match self {
+            Self::One(first) => *self = Self::Many(vec![*first, member]),
+            Self::Many(members) => members.push(member),
+        }
+    }
+
+    fn remove(&mut self, handle: Handle) -> bool {
+        match self {
+            Self::One(only) => only.handle == handle,
+            Self::Many(members) => {
+                members.retain(|m| m.handle != handle);
+                if members.len() == 1 {
+                    *self = Self::One(members[0]);
+                }
+                false
+            }
+        }
+    }
+}
+
 /// The index: per kind and cell, the members there.
 #[derive(Default, Debug)]
 pub struct AdjacencyIndex {
-    cells: HashMap<CellKey, Vec<Handle>>,
+    cells: HashMap<CellKey, Residents>,
     /// `(kind, handle)` -> where it is. A handle may be a member of several kinds.
     placed: HashMap<(u16, Handle), Placed>,
 }
@@ -218,19 +261,42 @@ impl AdjacencyIndex {
         except: Option<Handle>,
     ) -> Vec<Seen> {
         let mut out = Vec::new();
-        for s in steps(dirs) {
-            if let Some(list) = self.cells.get(&(kind, x + s.dx, y + s.dy, z + s.dz)) {
-                for &h in list {
-                    if Some(h) != except {
-                        out.push(Seen {
-                            handle: h,
+        self.visit(
+            Placed {
+                kind,
+                x,
+                y,
+                z,
+                dirs,
+            },
+            except,
+            |member| out.push(member),
+        );
+        out
+    }
+
+    fn visit(&self, at: Placed, except: Option<Handle>, mut emit: impl FnMut(Seen)) {
+        for s in steps(at.dirs) {
+            let key = (at.kind, at.x + s.dx, at.y + s.dy, at.z + s.dz);
+            if let Some(cell) = self.cells.get(&key) {
+                for resident in cell.members() {
+                    if Some(resident.handle) != except {
+                        emit(Seen {
+                            handle: resident.handle,
                             bit: s.bit,
                         });
                     }
                 }
             }
         }
-        out
+    }
+
+    /// Stream a member's neighbours directly to a consumer in junction
+    /// order, avoiding an intermediate list of records for host bindings.
+    pub fn visit_seen(&self, kind: u16, handle: Handle, emit: impl FnMut(Seen)) {
+        if let Some(at) = self.placed.get(&(kind, handle)) {
+            self.visit(*at, Some(handle), emit);
+        }
     }
 
     /// Places `handle` (moving it if it was placed elsewhere). Returns every
@@ -245,11 +311,13 @@ impl AdjacencyIndex {
         z: i32,
         dirs: u32,
     ) -> Vec<Handle> {
-        let mut changed = vec![handle];
-        if let Some(old) = self.placed.get(&(kind, handle)).copied() {
-            if old.x == x && old.y == y && old.z == z && old.dirs == dirs {
-                return Vec::new();
-            }
+        let previous = self.placed.get(&(kind, handle)).copied();
+        if previous.is_some_and(|old| old.x == x && old.y == y && old.z == z && old.dirs == dirs) {
+            return Vec::new();
+        }
+        let mut changed = Vec::with_capacity(5);
+        changed.push(handle);
+        if let Some(old) = previous {
             self.unlink(kind, handle, old, &mut changed);
         }
         let at = Placed {
@@ -259,13 +327,13 @@ impl AdjacencyIndex {
             z,
             dirs,
         };
-        self.cells.entry((kind, x, y, z)).or_default().push(handle);
+        let member = Resident { handle, dirs };
+        self.cells
+            .entry((kind, x, y, z))
+            .and_modify(|residents| residents.push(member))
+            .or_insert(Residents::One(member));
         self.placed.insert((kind, handle), at);
-        for seen in self.watchers(kind, at, handle) {
-            if !changed.contains(&seen) {
-                changed.push(seen);
-            }
-        }
+        self.watchers(kind, at, &mut changed);
         changed
     }
 
@@ -283,35 +351,27 @@ impl AdjacencyIndex {
     /// faces), and who they are.
     #[must_use]
     pub fn junction(&self, kind: u16, handle: Handle) -> (u32, Vec<Seen>) {
-        let Some(at) = self.placed.get(&(kind, handle)).copied() else {
-            return (0, Vec::new());
-        };
-        let seen = self.neighbours(kind, at.x, at.y, at.z, at.dirs, Some(handle));
+        let mut seen = Vec::new();
+        self.visit_seen(kind, handle, |member| seen.push(member));
         let mask = seen.iter().fold(0, |m, s| m | s.bit);
         (mask, seen)
     }
 
     fn unlink(&mut self, kind: u16, handle: Handle, old: Placed, changed: &mut Vec<Handle>) {
         if let Some(list) = self.cells.get_mut(&(kind, old.x, old.y, old.z)) {
-            list.retain(|&h| h != handle);
-            if list.is_empty() {
+            if list.remove(handle) {
                 self.cells.remove(&(kind, old.x, old.y, old.z));
             }
         }
         self.placed.remove(&(kind, handle));
-        for seen in self.watchers(kind, old, handle) {
-            if !changed.contains(&seen) {
-                changed.push(seen);
-            }
-        }
+        self.watchers(kind, old, changed);
     }
 
     /// The members of `kind` whose faces include the cell of `at`: they see a
     /// member there. A member looks on its own `dirs`, so the reverse look is
     /// done over every face and filtered by the neighbour's mask.
-    fn watchers(&self, kind: u16, at: Placed, except: Handle) -> Vec<Handle> {
+    fn watchers(&self, kind: u16, at: Placed, out: &mut Vec<Handle>) {
         let all = DIRS_CARDINAL | DIR_DIAGONALS | u32::from(UP) | u32::from(DOWN);
-        let mut out = Vec::new();
         for s in steps(all) {
             let Some(list) = self
                 .cells
@@ -320,30 +380,39 @@ impl AdjacencyIndex {
                 continue;
             };
             let back = opposite(s.bit);
-            for &h in list {
-                if h == except {
-                    continue;
-                }
-                let Some(n) = self.placed.get(&(kind, h)) else {
-                    continue;
-                };
-                let looks = if back >= JUNCTION_NE {
-                    n.dirs & DIR_DIAGONALS != 0
-                } else {
-                    n.dirs & back != 0
-                };
-                if looks && !out.contains(&h) {
-                    out.push(h);
+            let required = if back >= JUNCTION_NE {
+                DIR_DIAGONALS
+            } else {
+                back
+            };
+            for member in list.members() {
+                if member.dirs & required != 0 && !out.contains(&member.handle) {
+                    out.push(member.handle);
                 }
             }
         }
-        out
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stacked_members_keep_order_and_replace_their_reverse_masks() {
+        let mut idx = AdjacencyIndex::new();
+        for h in [3, 1, 5] {
+            idx.place(1, h, 1, 0, 1, u32::from(WEST));
+        }
+        assert_eq!(idx.place(1, 2, 0, 0, 1, DIRS_CARDINAL), [2, 3, 1, 5]);
+        assert_eq!(idx.place(1, 1, 1, 0, 1, u32::from(EAST)), [1, 2]);
+        assert_eq!(idx.remove(1, 2), [3, 5]);
+        idx.remove(1, 3);
+        idx.remove(1, 5);
+        assert_eq!(idx.place(1, 4, 2, 0, 1, DIRS_CARDINAL), [4, 1]);
+        assert_eq!(idx.remove(1, 1), [4]);
+        assert_eq!(idx.junction(1, 4), (0, Vec::new()));
+    }
 
     #[test]
     fn a_row_of_three_connects_east_west() {

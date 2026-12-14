@@ -166,7 +166,7 @@ CAPABILITIES(/obj/structure/m_tray)
 /// Old MouseDrop_T: a body or a body bag dragged onto the tray is laid on it.
 /obj/structure/m_tray/proc/interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/O = A.held
+	var/atom/movable/O = A.dragged
 	if ((!( istype(O, /atom/movable) ) || O.anchored || get_dist(user, src) > 1 || get_dist(user, O) > 1 || user.contents.Find(src) || user.contents.Find(O)))
 		return OP_PASS
 	if (!ismob(O) && !istype(O, /obj/structure/closet/body_bag))
@@ -191,9 +191,9 @@ REGISTRY_MEMBERSHIP(/obj/structure/morgue/crematorium, REGISTRY_CREMATORIUMS)
 	desc = "A human incinerator. Works well on barbeque nights."
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "crema1"
-	var/cremating = 0
-	var/id = 1
-	var/locked = 0
+	var/cremating = 0 as num
+	var/id = 1 as num
+	var/locked = 0 as num
 
 
 // the crematorium's own Use replaces the morgue's (its tray is a crematorium tray, and it is locked while it burns)

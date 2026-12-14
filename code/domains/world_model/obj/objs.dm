@@ -5,10 +5,10 @@
 	//Used to store information about the contents of the object.
 	var/w_class // Size of the object.
 	animate_movement = 2
-	var/tmp/in_use = 0 // If we have a user using us, this will be set on. We will check if the user has stopped using us, and thus stop updating and LAGGING EVERYTHING!
+	var/tmp/in_use = 0 as num // If we have a user using us, this will be set on. We will check if the user has stopped using us, and thus stop updating and LAGGING EVERYTHING!
 
 
-/obj/proc/set_economic_provenance(department, export_value, producer_account = 0)
+/obj/proc/set_economic_provenance(department, export_value, producer_account = 0 as num)
 	STATE_SET(src, economy, economic_department, department)
 	STATE_SET(src, economy, economic_export_value, max(1, round(export_value)))
 	STATE_SET(src, economy, economic_producer_account, producer_account)
@@ -77,7 +77,7 @@
 		return MSG(op/topic_gate)
 	return (CanUseTopic(user, topic_state()) == STATUS_INTERACTIVE) ? null : MSG(op/topic_gate)
 
-/obj/proc/topic_touched(datum/act/op/A)
+/obj/proc/topic_touched(datum/act/op/A) as num
 	CouldUseTopic(A.actor)
 	return OP_OK
 
@@ -187,7 +187,7 @@
 
 //To be called from things that spill objects on the floor.
 //Makes an object move around randomly for a couple of tiles
-/obj/proc/tumble(dist = 2)
+/obj/proc/tumble(dist = 2 as num)
 	if (dist >= 1)
 		scatter_steps(dist + rand(0,1))
 
@@ -213,7 +213,7 @@
 	VV_DROPDOWN_OPTION(VV_HK_FAKE_CONVO, "Add Fake Prop Conversation")
 
 
-/obj/item/pda/proc/vv_topic_fake_convo(datum/act/op/A)
+/obj/item/pda/proc/vv_topic_fake_convo(datum/act/op/A) as num
 	var/mob/user = A.actor
 	createPropFakeConversation_admin(user)
 	return TRUE
@@ -233,7 +233,7 @@
 	timeout = 0
 	var/scope
 	/// The second, final confirmation.
-	var/second = FALSE
+	var/second = FALSE as num
 
 /datum/prompt/yes_no/mass_delete/prepare(datum/act/A)
 	..()
@@ -295,4 +295,4 @@ CAPABILITIES(/obj)
 	links(LINK_END(/obj, LK_DISPOSAL_CONNECTION), LINK_END(/datum/disposal_system_connection, LK_DISPOSAL_CONNECTION_OF), sparse = TRUE, b_on_other_deleted = OTHER_DELETE_ME) // the disposal network connection, gone with the object (disposal_connection())
 	links(LINK_END(/obj, LK_REACTIVE_ICON), LINK_END(/datum/reactive_icon_update, LK_REACTIVE_ICON_OF), sparse = TRUE, b_on_other_deleted = OTHER_DELETE_ME) // the reactive icon, gone with its object (reactive_icon())
 	links(LINK_END(/obj, LK_TALKING_ATOM), LINK_END(/datum/talking_atom, LK_TALKING_ATOM_OF), sparse = TRUE, b_on_other_deleted = OTHER_DELETE_ME) // the speech state of a talking find, gone with it (talking_atom())
-	op("vv_mass_delete_type", topic_in(VV_TOPIC, VV_HK_MASS_DEL_TYPE), needs(req_rights(R_DEBUG|R_SERVER)), asks(/datum/prompt/choice/mass_delete_scope, step = "scope"), asks(/datum/prompt/yes_no/mass_delete, step = "sure", when = PROC_REF(mass_delete_not_cancelled), ends_on_no = TRUE), asks(/datum/prompt/yes_no/mass_delete, fields = list("second" = TRUE), step = "again", when = PROC_REF(mass_delete_not_cancelled), ends_on_no = TRUE), then(PROC_REF(vv_topic_mass_delete_type)))
+	op("vv_mass_delete_type", topic_in(VV_TOPIC, VV_HK_MASS_DEL_TYPE), needs(req_rights(R_DEBUG|R_SERVER)), asks(/datum/prompt/choice/mass_delete_scope, step = "scope"), asks(/datum/prompt/yes_no/mass_delete, step = "sure", when_proc = PROC_REF(mass_delete_not_cancelled), ends_on_no = TRUE), asks(/datum/prompt/yes_no/mass_delete, fields = list("second" = TRUE), step = "again", when_proc = PROC_REF(mass_delete_not_cancelled), ends_on_no = TRUE), then(PROC_REF(vv_topic_mass_delete_type)))

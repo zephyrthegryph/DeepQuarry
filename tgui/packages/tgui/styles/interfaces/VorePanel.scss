@@ -83,3 +83,29 @@
 .VorePanel__Floating.VorePanel__noScroll {
   overflow-y: hidden;
 }
+
+// The soulcatcher's title and its Enabled and edit buttons: the buttons follow the title on its line, or go under it
+// when the title leaves no room (tgui-core sets them absolute, over the title's right end).
+.VorePanel__soulcatcher > .Section__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25em;
+}
+
+.VorePanel__soulcatcher > .Section__title > .Section__buttons {
+  position: static;
+  margin-top: 0;
+  margin-left: auto;
+}
+
+// Narrow: each label over its buttons, so the buttons get the whole width instead of being cut beside the label.
+:root.tgui-narrow .VorePanel__soulcatcher .LabeledList {
+  &,
+  & > tbody,
+  & .LabeledList__row,
+  & .LabeledList__cell {
+    display: block;
+    width: auto;
+  }
+}

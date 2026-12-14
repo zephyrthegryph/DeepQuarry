@@ -1,5 +1,5 @@
 /// Init this specific atom
-/datum/system/atoms/proc/InitAtom(atom/A, from_template = FALSE, list/arguments)
+/datum/system/atoms/proc/InitAtom(atom/A, from_template = FALSE as num, list/arguments)
 
 	var/the_type = A.type
 
@@ -15,7 +15,7 @@
 	// built yet, and then each step asks its own table as before.
 	var/plan = ctor_plan_of(A)
 	A.datum_flags |= DF_CONSTRUCTING // under construction until its birth below, after its setup() rows (silent construction, E3)
-	if((plan ? (plan & CTOR_RESOLVER) : GLOB.map_resolvers[the_type]) && map_resolve_instance(A))
+	if((plan ? (plan & CTOR_RESOLVER) : map_resolver_info_of(the_type)) && map_resolve_instance(A))
 		return TRUE
 
 	// An atom initializes with the air under it already made: whatever it reads of it in Initialize() or in a condition (a sensor, a generator's
@@ -49,7 +49,7 @@
 			var/datum/lifeform_plan/early_plan = lifeform_plans[A.type]
 			for(var/handler in early_plan.setup_rows_early)
 				try
-					call(A, handler)()
+					PLANNED_CALL(A, handler)()
 				catch(var/exception/early_error)
 					report_caught_exception(early_error, "setup([handler], early = TRUE) on [A.type]")
 				if(QDELETED(A))
@@ -188,6 +188,83 @@
 
 	return qdeleted || QDELING(A)
 
+/// InitAtom() for a map-loaded atom of a CTOR_INERT type (code/defines/engine/ctor_plan.dm), from CreateAtoms(): one argument (mapload), no mapper colour,
+/// not being deleted. The same steps in the same order, without the branches the plan already answers: its setup(early = TRUE) rows, the
+/// table_initialize() chain, its plain setup() rows, the construction flags, materializing, and the location's "created here" notice. Returns what
+/// InitAtom() returns. init_inert_parity compares the two for every inert type on the map.
+/datum/system/atoms/proc/InitAtomInert(atom/A, bits, list/arguments, from_template)
+	A.datum_flags |= DF_CONSTRUCTING
+	if(isturf(A.loc))
+		var/turf/home = A.loc
+		home.settle_air()
+	#ifdef UNIT_TESTS
+	var/start_tick = world.time
+	#endif
+	#ifdef BENCHMARK_DEEP_PROFILE
+	var/bench_depth = benchmark_init_frame_begin()
+	#endif
+	if(bits & CTOR_SETUP_EARLY)
+		var/datum/lifeform_plan/early_plan = lifeform_plans[A.type]
+		for(var/handler in early_plan.setup_rows_early)
+			try
+				PLANNED_CALL(A, handler)()
+			catch(var/exception/early_error)
+				report_caught_exception(early_error, "setup([handler], early = TRUE) on [A.type]")
+			if(QDELETED(A))
+				return TRUE
+	var/atom/outer_initializing = GLOB.atom_initializing
+	var/outer_plan = ctor_plan_current
+	GLOB.atom_initializing = A
+	ctor_plan_current = bits
+	if(outer_initializing)
+		GLOB.atoms_init_outer += outer_initializing
+	BOOT_PHASE_BEGIN(bp_inert)
+	A.table_initialize()
+	BOOT_PHASE_END(bp_inert, "InitAtomInert: table_initialize (includes caps_init, nested inits)" + BOOT_KIND(A), A)
+	GLOB.atom_initializing = outer_initializing
+	ctor_plan_current = outer_plan
+	if(outer_initializing)
+		GLOB.atoms_init_outer.len--
+	var/qdeleted = FALSE
+	if((bits & CTOR_SETUP_ONLY) && !QDELETED(A) && ctor_setup_rows(A, arguments[1]) == INITIALIZE_HINT_QDEL)
+		qdeleted = TRUE
+	if(!(A.datum_flags & DF_CONSTRUCT_NOTED))
+		A.datum_flags &= ~DF_CONSTRUCTING
+	else
+		construction_birth(A)
+	#ifdef BENCHMARK_DEEP_PROFILE
+	var/list/bench_init_mark = benchmark_init_frame_mark(bench_depth)
+	#endif
+	#ifdef UNIT_TESTS
+	if(start_tick != world.time)
+		BadInitializeCalls[A.type] |= BAD_INIT_SLEPT
+	#endif
+	if(qdeleted)
+		spent(A)
+	if(!A)
+		return TRUE
+	if(!(A.flags & ATOM_INITIALIZED))
+		BadInitializeCalls[A.type] |= BAD_INIT_DIDNT_INIT
+		return qdeleted || QDELING(A)
+	if(!materialize_suppressed && !qdeleted && !QDELING(A))
+		if(isturf(A) && !A.rx?.containment_ledger && !((bits & CTOR_MATERIALIZE_KNOWN) ? (bits & CTOR_MATERIALIZE_WORK) : ctor_materialize_work(A, bits)))
+			A.flags |= ATOM_MATERIALIZED
+		else
+			A.materialize()
+	var/atom/location = A.loc
+	if(location)
+		var/datum/rx_state/location_rx = location.rx
+		var/list/location_unheard = GLOB.notice_unheard[location.type]
+		if(!(location_unheard?[/datum/notice/atom_after_successful_initialized_on] && (!location_rx || (!location_rx.notice_types && (!location_rx.hooks || !notice_hooks_live_hear(location_rx, /datum/notice/atom_after_successful_initialized_on))))))
+			PUBLISH(location, atom_after_successful_initialized_on, created = A, mapload = arguments[1])
+		RANGE_WATCH(location, RANGE_INITIALIZED, A, arguments[1])
+	if(created_atoms && from_template && ismovable(A))
+		created_atoms += A.get_all_contents()
+	#ifdef BENCHMARK_DEEP_PROFILE
+	benchmark_init_frame_end(bench_depth, A.type, bench_init_mark)
+	#endif
+	return qdeleted || QDELING(A)
+
 /// Binds everything a batch queued, one bind_list() per binder.
 /datum/system/atoms/proc/flush_decl_binds()
 	var/list/queued = deferred_decl_binds
@@ -234,18 +311,18 @@
 		var/handler = row[1]
 		if(handler)
 			if(row[3])
-				var/hint = call(A, handler)(mapload)
+				var/hint = PLANNED_CALL(A, handler)(mapload)
 				if(hint == INITIALIZE_HINT_QDEL)
 					log_world("setup([handler]) on [A.type] returned INITIALIZE_HINT_QDEL (mapload=[mapload ? 1 : 0]): the instance is discarded")
 					return INITIALIZE_HINT_QDEL
 				if(!isnull(hint) && hint != INITIALIZE_HINT_NORMAL)
 					stack_trace("setup([handler]) on [A.type] returned init hint [hint]; only INITIALIZE_HINT_NORMAL and INITIALIZE_HINT_QDEL are supported there")
 			else
-				call(A, handler)()
+				PLANNED_CALL(A, handler)()
 		else if(!isnull(row[2]))
 			var/prefix = row[2]
 			if(istext(prefix) && hascall(A, prefix))
-				prefix = call(A, prefix)()
+				prefix = call_named(A, prefix)
 			A.name = "[prefix] [A.name]"
 		if(QDELETED(A))
 			return INITIALIZE_HINT_NORMAL

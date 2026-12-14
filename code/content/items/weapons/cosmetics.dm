@@ -5,8 +5,8 @@
 	icon = 'icons/obj/items.dmi'
 	icon_state = "lipstick"
 	w_class = ITEMSIZE_TINY
-	var/colour = "red"
-	var/open = 0
+	var/colour = "red" as text
+	var/open = 0 as num
 
 /obj/item/lipstick/purple
 	name = "purple lipstick"

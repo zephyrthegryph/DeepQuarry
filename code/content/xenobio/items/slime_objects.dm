@@ -7,7 +7,7 @@
 	desc = "Wonder what might come out of this."
 	icon = 'icons/mob/slime2.dmi'
 	icon_state = "slime cube"
-	var/searching = 0
+	var/searching = 0 as num
 
 CAPABILITIES(/obj/item/slime_cube)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/item/slime_cube)
 	var/tmp/mob/actor
 	var/tmp/obj/item/slime_cube/cube
 	var/client_ckey
-	var/stage = 0
+	var/stage = 0 as num
 	var/first_answer
 	var/confirmation
 
@@ -251,7 +251,7 @@ CAPABILITIES(/obj/item/flashlight/slime)
 	w_class = ITEMSIZE_TINY
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null as num|null
 
 CAPABILITIES(/obj/item/slime_irradiator)
 	configure(light_glow(color = "#00FF00", power = 0.4, range = 2))

@@ -6,7 +6,7 @@
 	icon_state = "xeno"
 	name = "xenomorph action figure"
 	desc = "MEGA presents the new Xenos Isolated action figure! Comes complete with realistic sounds! Pull back string to use."
-	var/cooldown = 0
+	var/cooldown = 0 as num
 
 /obj/item/toy/toy_xeno/proc/hiss()
 	atom_say("Hiss!")

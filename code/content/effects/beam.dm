@@ -5,16 +5,16 @@
 	var/list/elements
 	var/icon/base_icon = null
 	var/icon
-	var/icon_state = "" //icon state of the main segments of the beam
+	var/icon_state = "" as text //icon state of the main segments of the beam
 	var/beam_color = null // Color of the beam segments
-	var/max_distance = 0
+	var/max_distance = 0 as num
 	COOLDOWN_DECLARE(endtime)
-	var/sleep_time = 0.3 SECONDS
-	var/finished = 0
+	var/sleep_time = 0.3 SECONDS as num
+	var/finished = 0 as num
 	/// The handle (handle_of()) of the turf each end stood on at the last draw: a beam redraws when an end moves.
-	var/target_oldloc = null
-	var/origin_oldloc = null
-	var/static_beam = 0
+	var/target_oldloc = null //: num|text
+	var/origin_oldloc = null //: num|text
+	var/static_beam = 0 as num
 	var/beam_type = /obj/effect/ebeam //must be subtype
 
 CAPABILITIES(/datum/beam)
@@ -22,8 +22,6 @@ CAPABILITIES(/datum/beam)
 	ref_one(nameof(target))
 	owns_many(nameof(elements))
 
-SCHEMA(/datum/beam, origin_oldloc, schema_text())
-SCHEMA(/datum/beam, target_oldloc, schema_text())
 
 /datum/beam/New(beam_origin,beam_target,beam_icon='icons/effects/beam.dmi',beam_icon_state="b_beam",time=5 SECONDS,maxdistance=10,btype = /obj/effect/ebeam,beam_sleep_time=0.3 SECONDS,new_beam_color = null)
 	..()
@@ -97,7 +95,7 @@ SCHEMA(/datum/beam, target_oldloc, schema_text())
 	for(N in 0 to length-1 step 32)//-1 as we want < not <=, but we want the speed of X in Y to Z and step X
 		if(QDELETED(src) || finished)
 			break
-		var/obj/effect/ebeam/X = new beam_type(origin_oldloc)
+		var/obj/effect/ebeam/X = new beam_type(T_origin)
 
 		if(beam_color)
 			X.set_color(beam_color)
@@ -192,14 +190,14 @@ CAPABILITIES(/obj/effect/ebeam/reactive)
 
 // Shocks things that touch it.
 /obj/effect/ebeam/reactive/electric
-	var/shock_amount = 25 // Be aware that high numbers may stun and result in dying due to not being able to get out of the beam.
+	var/shock_amount = 25 as num // Be aware that high numbers may stun and result in dying due to not being able to get out of the beam.
 
 /obj/effect/ebeam/reactive/electric/on_contact(atom/movable/AM)
 	if(isliving(AM))
 		var/mob/living/L = AM
 		L.inflict_shock_damage(shock_amount)
 
-/atom/proc/Beam(atom/BeamTarget, icon_state="b_beam", icon='icons/effects/beam.dmi', time=5 SECONDS, maxdistance=10, beam_type=/obj/effect/ebeam, beam_sleep_time=0.3 SECONDS, beam_color = null)
+/atom/proc/Beam(atom/BeamTarget, icon_state="b_beam", icon='icons/effects/beam.dmi', time=5 SECONDS, maxdistance=10, beam_type=/obj/effect/ebeam, beam_sleep_time=0.3 SECONDS, beam_color = null) as /datum/beam
 	var/datum/beam/newbeam = new(src,BeamTarget,icon,icon_state,time,maxdistance,beam_type,beam_sleep_time,beam_color)
 	newbeam.Start()
 	return newbeam

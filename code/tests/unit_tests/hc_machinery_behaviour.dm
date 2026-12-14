@@ -143,12 +143,12 @@
 	TEST_ASSERT(length(data["categories"]) > 0, "the window lists the recipes")
 	var/list/first = GLOB.atmos_pipe_recipes[GLOB.atmos_pipe_recipes[1]]
 	var/datum/pipe_recipe/recipe = first[1]
-	press(H, D, "dispense_pipe", list("ref" = handle_of(recipe)))
+	press(H, D, "dispense_pipe", list("ref" = handle_of(recipe), "bent" = FALSE)) // the window always sends both
 	TEST_ASSERT_NOTNULL(locate(/obj/item/pipe) in T, "a pipe is dispensed")
 	for(var/obj/item/pipe/P in T)
 		qdel(P)
 	D.set_unwrenched(1)
-	press(H, D, "dispense_pipe", list("ref" = handle_of(recipe)))
+	press(H, D, "dispense_pipe", list("ref" = handle_of(recipe), "bent" = FALSE)) // the window always sends both
 	TEST_ASSERT_NULL(locate(/obj/item/pipe) in T, "an unwrenched dispenser gives nothing")
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -298,9 +298,9 @@
 /datum/unit_test/hc_struct/machinery_window_shapes/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/list/expected = list(
-		"/obj/machinery/atmospherics/unary/cryo_cell" = "beakerLabel,beakerVolume,cellTemperature,cellTemperatureStatus,hasOccupant,isBeakerLoaded,isOperating,occupant",
+		"/obj/machinery/atmospherics/unary/cryo_cell" = "beakerLabel,beakerVolume,cellTemperature,cellTemperatureStatus,isBeakerLoaded,isOperating,occupant",
 		"/obj/machinery/bodyscanner" = "occupant,occupied",
-		"/obj/machinery/alarm" = "atmos_alarm,danger_level,environment_data,fire_alarm,locked,rcon,remoteUser,siliconUser,target_temperature",
+		"/obj/machinery/alarm" = "atmos_alarm,danger_level,environment_data,fire_alarm,locked,mode,modes,rcon,remoteUser,scrubbers,siliconUser,target_temperature,thresholds,vents",
 		"/obj/machinery/autolathe" = "active,materialChoices,materials,materialsmax,materialtotal",
 		"/obj/machinery/bomb_tester" = "canister,mode,simulating,sim_canister_output,tank1,tank1ref,tank2,tank2ref",
 		"/obj/machinery/doppler_array" = "explosions",
@@ -311,27 +311,31 @@
 		"/obj/machinery/computer/cryopod" = "allow_items,crew,items,real_name",
 		"/obj/machinery/exonet_node" = "allowCommunicators,allowNewscasters,allowPDAs,logs,on",
 		"/obj/machinery/media/jukebox" = "admin,current_genre,current_track,current_track_ref,loop_mode,percent,playing,tracks,volume",
-		"/obj/machinery/newscaster" = "active_num,channels,channel_name,company,c_locked,message_num,msg,paper_remaining,photo_data,securityCaster,temp,title,total_num,unit_no,user,viewing_channel,wanted_issue",
+		"/obj/machinery/newscaster" = "active_num,channels,channel_name,company,c_locked,message_num,msg,paper_remaining,photo_data,securityCaster,temp,title,total_num,user,viewing_channel,wanted_issue",
 		"/obj/machinery/nuclearbomb" = "anchored,auth,code_display,lighthack,safety,status_label,timeleft,timing,wires,wire_view,yes_code",
-		"/obj/machinery/gear_painter" = "activemode,buildhue,buildsat,buildval,item_name,item_preview,item_sprite,matrixcolors",
-		"/obj/machinery/partslathe" = "building,buildPercent,copyBoard,copyBoardReqComponents,error,materials,panelOpen,queue,recipies,SHEET_MATERIAL_AMOUNT",
+		"/obj/machinery/gear_painter" = "activemode,buildhue,buildsat,buildval,item_name,item_preview,item_sprite,matrixcolors,matrix_only,message,temp,title",
+		"/obj/machinery/partslathe" = "building,buildPercent,copyBoard,copyBoardReqComponents,error,materials,queue,recipies,SHEET_MATERIAL_AMOUNT",
 		"/obj/machinery/petrification" = "able_to_unpetrify,adjective,can_remote,discard_clothes,identifier,material,t,target,tint",
 		"/obj/machinery/porta_turret" = "check_weapons,lethal,lethal_is_configurable,locked,neutralize_all,neutralize_criminals,neutralize_down,neutralize_noaccess,neutralize_nonsynth,neutralize_norecord,neutralize_unidentified,on,targetting_is_configurable",
 		"/obj/machinery/requests_console" = "announceAuth,announcementConsole,assist_dept,department,info_dept,message,message_log,msgStamped,msgVerified,newmessagepriority,priority,recipient,screen,silent,supply_dept",
 		"/obj/machinery/robotic_fabricator" = "metal_amount,operating",
 		"/obj/machinery/suit_cycler" = "active,can_repair,damage,helmet,locked,max_uv_level,model_text,occupied,safeties,suit,userHasAccess,uv_active,uv_level",
-		"/obj/machinery/suit_storage_unit" = "broken,helmet,locked,mask,occupied,open,panelopen,safeties,storage,suit,uv_active,uv_super",
-		"/obj/machinery/turretid" = "access_is_configurable,check_weapons,lethal,lethal_is_configurable,locked,neutralize_all,neutralize_criminals,neutralize_down,neutralize_noaccess,neutralize_nonsynth,neutralize_norecord,neutralize_unidentified,on,one_access,selectedAccess,targetting_is_configurable",
-		"/obj/machinery/chem_master" = "beaker,bottlesprite,condi,loaded_pill_bottle,modal,mode,pillsprite,printing",
+		"/obj/machinery/suit_storage_unit" = "broken,helmet,locked,mask,occupied,open,panelopen,safeties,suit,uv_active,uv_super",
+		"/obj/machinery/turretid" = "check_weapons,lethal,lethal_is_configurable,locked,neutralize_all,neutralize_criminals,neutralize_down,neutralize_noaccess,neutralize_nonsynth,neutralize_norecord,neutralize_unidentified,on,targetting_is_configurable",
+		"/obj/machinery/chem_master" = "beaker,beaker_reagents,bottlesprite,buffer_reagents,condi,loaded_pill_bottle,loaded_pill_bottle_contents_len,loaded_pill_bottle_name,loaded_pill_bottle_storage_slots,modal,mode,pillsprite,printing",
 		"/obj/machinery/chemical_analyzer" = "beakerMax,beakerTotal,scannedReagents",
 		"/obj/machinery/chemical_synthesizer" = "bottle_icon,busy,catalyst,catalystCurrentVolume,catalystMaxVolume,catalyst_reagents,chemicals,drug_substance,modal,panel_open,patch_icon,pill_icon,production_mode,queue,recipes,rxn_vessel,use_catalyst",
 		"/obj/machinery/chemical_dispenser" = "amount,beakerContents,beakerCurrentVolume,beakerMaxVolume,chemicals,glass,isBeakerLoaded,recipes,recordingRecipe",
 	)
+	var/list/wrong = list() // every window is judged, so one run names every row that moved
 	for(var/type in expected)
 		var/obj/machinery/M = allocate(type, tile(3, 2))
 		M.set_grid_power(TRUE)
 		M.set_broken_condition(FALSE)
-		TEST_ASSERT_EQUAL(hcs_window_keys(M, H), expected[type], "[type] sends the window data it always did")
+		var/keys = hcs_window_keys(M, H)
+		if(keys != expected[type])
+			wrong += "[type] sends [keys], not [expected[type]]"
+	TEST_ASSERT(!length(wrong), "every window sends the data it always did: [jointext(wrong, "; ")]")
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Medical machines, exonet node, turrets, fabricator, requests console, suit cycler
@@ -749,9 +753,9 @@
 	D.set_panel_open(TRUE) // the maintenance panel, opened as a screwdriver would
 	hci_click(H, D, M)
 	TEST_ASSERT(asked(H), "an open driver asks for an id")
-	hci_answer(H, 42)
+	hci_answer(H, "chapelgun")
 	settle()
-	TEST_ASSERT_EQUAL(D.id, 42, "the answer becomes the id")
+	TEST_ASSERT_EQUAL(D.id, "chapelgun", "the answer becomes the id (a text tag, as the maps set it)")
 
 /datum/unit_test/hc_struct/camera_assembly_is_configured_through_three_questions
 /datum/unit_test/hc_struct/camera_assembly_is_configured_through_three_questions/run_gate()
@@ -982,7 +986,7 @@
 /obj/machinery/fixture_native_emag_storage
 CAPABILITIES(/obj/machinery/fixture_native_emag_storage)
 	emag(powered = FALSE)
-	on_change(PROC_REF(emagged), ANY, then(PROC_REF(emag_storage_changed)))
+	on_change(proc_value(PROC_REF(emagged)), ANY, then(PROC_REF(emag_storage_changed)))
 /obj/machinery/fixture_native_emag_storage/var/emag_notifications = 0
 /obj/machinery/fixture_native_emag_storage/proc/emag_storage_changed(datum/act/A)
 	emag_notifications++
@@ -1133,37 +1137,37 @@ CAPABILITIES(/obj/machinery/fixture_native_emag_storage)
 	TEST_ASSERT_EQUAL(B.RCon_tag, old_tag, "cancel keeps the tag")
 	TEST_ASSERT_EQUAL(B.on, old_on, "the multitool never toggles power")
 
-/datum/unit_test/hc_struct/single_item_menus_preserve_disabled_rows
-/datum/unit_test/hc_struct/single_item_menus_preserve_disabled_rows/run_gate()
+/// A single-item op (inputs(item(/obj/item), menu()) with req(/obj/item)) is about which thing is used: an empty hand does not list it, it is in
+/// the hidden view (generic type matches hide, FAILS_HIDDEN, since the Nov 6 menu applicability work).
+/datum/unit_test/hc_struct/single_item_menus_hide_without_an_item
+/datum/unit_test/hc_struct/single_item_menus_hide_without_an_item/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/list/cases = list(
-		/obj/machinery/button = list("button_press_item", "needs an item", "button_press"),
-		/obj/machinery/button/doorbell = list("doorbell_rename", "needs an item"),
-		/obj/machinery/power/breakerbox = list("breakerbox_use", "needs an item"),
-		/obj/machinery/computer/aiupload = list("install_module", "needs an item"),
-		/obj/machinery/computer/borgupload = list("install_module", "needs a AI module"),
-		/obj/machinery/computer/teleporter = list("teleporter_computer_insert_card", "needs a data card"),
+		/obj/machinery/button = "button_press_item",
+		/obj/machinery/button/doorbell = "doorbell_rename",
+		/obj/machinery/power/breakerbox = "breakerbox_use",
+		/obj/machinery/computer/aiupload = "install_module",
+		/obj/machinery/computer/borgupload = "install_module",
+		/obj/machinery/computer/teleporter = "teleporter_computer_insert_card",
 	)
-	var/list/missing = list()
 	for(var/path in cases)
-		var/list/expected = cases[path]
+		var/key = cases[path]
 		var/obj/machinery/M = mach(path, tile(3, 2))
-		var/list/found
+		var/list/hidden = list()
 		var/list/keys = list()
-		for(var/list/row as anything in op_menu(H, M, null))
+		for(var/list/row as anything in op_menu(H, M, null, hidden))
 			keys += "[row["key"]]"
-			if(row["key"] == expected[1])
-				found = row
-		if(isnull(found) && length(expected) > 2)
-			// The row shares its label with an open op of the machine: the Menu shows one line per label, the open one.
-			TEST_ASSERT(expected[3] in keys, "[path]: the line its single-item row merges into ([expected[3]]) is listed (menu: [jointext(keys, ", ")])")
-		else if(isnull(found))
-			missing += "[path] (menu: [jointext(keys, ", ")])"
-		else
-			TEST_ASSERT(!found["enabled"], "[path]: that row is disabled without a held item")
-			TEST_ASSERT_EQUAL(found["reason"], expected[2], "[path]: the original refusal stays visible")
+		TEST_ASSERT(!(key in keys), "[path]: an empty hand is not offered [key] (menu: [jointext(keys, ", ")])")
+		var/list/hidden_keys = list()
+		var/list/hidden_row
+		for(var/list/row as anything in hidden)
+			hidden_keys += "[row["key"]]"
+			if(row["key"] == key)
+				hidden_row = row
+		TEST_ASSERT_EQUAL(hidden_keys.Find(key) ? 1 : 0, 1, "[path]: [key] is in the hidden view (hidden: [jointext(hidden_keys, ", ")])")
+		TEST_ASSERT_EQUAL(length(hidden_keys) - length(hidden_keys - key), 1, "[path]: [key] is in the hidden view once")
+		TEST_ASSERT_EQUAL(hidden_row?["hidden_by"], "req", "[path]: [key] is hidden by its item type match")
 		qdel(M)
-	TEST_ASSERT(!length(missing), "these keep no single-item menu row with an empty hand: [jointext(missing, "; ")]")
 
 /datum/unit_test/hc_struct/emag_menus_follow_integrator_policy
 /datum/unit_test/hc_struct/emag_menus_follow_integrator_policy/run_gate()
@@ -1219,17 +1223,23 @@ CAPABILITIES(/obj/machinery/fixture_native_emag_storage)
 	for(var/list/row as anything in op_menu(H, B, null))
 		TEST_ASSERT(row["key"] != "robot_remote_blocked", "the robot-only row is never offered to a human")
 
-/datum/unit_test/hc_struct/cell_item_menu_preserves_disabled_row
-/datum/unit_test/hc_struct/cell_item_menu_preserves_disabled_row/run_gate()
+/// The cell's single-item Use row (req(/obj/item)) is hidden with an empty hand and in the hidden view, as every generic type match is.
+/datum/unit_test/hc_struct/cell_item_menu_hides_without_an_item
+/datum/unit_test/hc_struct/cell_item_menu_hides_without_an_item/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/obj/item/cell/C = allocate(/obj/item/cell, tile(3, 2))
+	var/list/hidden = list()
 	var/list/found
-	for(var/list/row as anything in op_menu(H, C, null))
+	for(var/list/row as anything in op_menu(H, C, null, hidden))
 		if(row["key"] == "inject_cell")
 			found = row
-	TEST_ASSERT_NOTNULL(found, "the single-item Use row remains visible with an empty hand")
-	TEST_ASSERT(!found?["enabled"], "the item-use row cannot run without an item")
-	TEST_ASSERT_EQUAL(found?["reason"], "needs an item", "the old item-use refusal is preserved")
+	TEST_ASSERT_NULL(found, "an empty hand is not offered the cell's item-use row")
+	var/list/hidden_row
+	for(var/list/row as anything in hidden)
+		if(row["key"] == "inject_cell")
+			hidden_row = row
+	TEST_ASSERT_NOTNULL(hidden_row, "the cell's item-use row is in the hidden view")
+	TEST_ASSERT_EQUAL(hidden_row?["hidden_by"], "req", "the cell's item-use row is hidden by its item type match")
 
 /// Real machine operation and exact-refusal regressions for declarative requirements.
 /datum/unit_test/hc_struct/cablelayer_declarative_requirement

@@ -8,9 +8,9 @@
 	desc = "A beacon used for bot navigation."
 	plane = PLATING_PLANE
 	anchored = TRUE
-	var/open = FALSE		// true if cover is open
+	var/open = FALSE as num		// true if cover is open
 	locked = TRUE		// true if controls are locked
-	var/location = ""	// location response text
+	var/location = "" as text	// location response text
 	var/list/codes	// assoc. list of transponder codes
 	req_access = list(ACCESS_ENGINE)
 
@@ -203,7 +203,7 @@ CAPABILITIES(/obj/machinery/navbeacon)
 // You MUST set "location"
 // You MUST set "next_patrol"
 /obj/machinery/navbeacon/patrol
-	var/next_patrol
+	var/next_patrol as text|null
 
 CAPABILITIES(/obj/machinery/navbeacon/patrol)
 	derives(nameof(codes), PROC_REF(patrol_codes))

@@ -2,11 +2,11 @@
 	var/tmp/client/holder	//client of whoever is using this datum
 	var/tmp/datum/admins/admin_datum
 	var/playerckey
-	var/adminckey
+	var/adminckey as text|null
 	var/playerip
 	var/playercid
 	var/dbbantype
-	var/min_search = FALSE
+	var/min_search = FALSE as num
 	/// The last search's rows (an sql_ask() answer).
 	var/list/db_records
 

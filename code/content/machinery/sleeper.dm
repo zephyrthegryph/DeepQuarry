@@ -35,7 +35,6 @@ MSG_DEF_SELF(sleeper/needs_beaker, "There is no beaker to drain into.")
 	density = TRUE
 	dir = 8
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/sleeper_console)
 
 CAPABILITIES(/obj/machinery/sleep_console)
 	configure(movable_motion(unacidable = TRUE))
@@ -49,6 +48,7 @@ CAPABILITIES(/obj/machinery/sleep_console)
 	interface("Sleeper", title = "Sleeper", forwards = nameof(sleeper))
 	ui_shape(amounts = list_of(int()), maxchem = num(), dialysis = bool(), stomachpumping = bool(), auto_eject_dead = bool(), hasOccupant = bool(), occupant = nullable(row(name = schema_text(), stat = int(), vitality = num(), critical = bool(), diagnosis = diagnosis_report(), hasBlood = bool(), bodyTemperature = num(), maxTemp = num(), temperatureSuitability = int(), btCelsius = num(), btFaren = num(), pulse = nullable(num()), bloodLevel = nullable(num()), bloodMax = nullable(num()), bloodPercent = nullable(num()))), isBeakerLoaded = bool(), beakerMaxSpace = num(), beakerFreeSpace = num(), stasis = schema_text(), chemicals = list_of(row(title = schema_text(), id = schema_text(), occ_amount = num(), pretty_amount = num(), injectable = bool(), overdosing = bool(), od_warning = bool())))
 	extend("ui_open", binds(item(/obj/item)), needs(req_paired(nameof(sleeper)), req_closed(SPACE_PANEL)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/sleeper_console)))
 
 /// Dark while it has no power.
 /obj/machinery/sleep_console/draw(datum/look/look)
@@ -63,32 +63,31 @@ CAPABILITIES(/obj/machinery/sleep_console)
 	density = TRUE
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
-	circuit = VARIANT(/obj/item/circuitboard/sleeper)
 	var/list/available_chemicals
 	var/static/list/base_chemicals = list(REAGENT_ID_INAPROVALINE = REAGENT_INAPROVALINE, REAGENT_ID_PARACETAMOL = REAGENT_PARACETAMOL, REAGENT_ID_ANTITOXIN = REAGENT_ANTITOXIN, REAGENT_ID_DEXALIN = REAGENT_DEXALIN)
 	/// The doses a chemical button gives.
 	var/static/list/amounts = list(5, 10)
 	var/obj/item/reagent_containers/glass/beaker = null
 	/// Dialysis runs: the occupant's blood chemistry drains into the beaker.
-	var/filtering = FALSE
+	var/filtering = FALSE as num
 	/// The stomach pump runs: what the occupant swallowed drains into the beaker.
-	var/pumping = FALSE
+	var/pumping = FALSE as num
 	// Currently never changes. On Paradise, max_chem is based on the matter bins in the sleeper.
-	var/max_chem = 20
+	var/max_chem = 20 as num
 	var/obj/machinery/sleep_console/console
 	/// The share of normal speed the occupant's biology runs at while the sleeper works (1: no stasis). The window's stasis choice sets it.
-	var/stasis_rate = 1
+	var/stasis_rate = 1 as num
 	var/static/list/stasis_choices = list("Complete (1%)" = 0.01, "Deep (10%)" = 0.1, "Moderate (20%)" = 0.2, "Light (50%)" = 0.5, "None (100%)" = 1)
 	/// The occupant can work the window from inside.
-	var/controls_inside = FALSE
-	var/auto_eject_dead = FALSE
+	var/controls_inside = FALSE as num
+	var/auto_eject_dead = FALSE as num
 
 	use_power = USE_POWER_IDLE
 
 
 CAPABILITIES(/obj/machinery/sleeper)
 	cell_grid(w = 1, h = 2, holds = nameof(beaker))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/sleeper), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(movable_motion(unacidable = TRUE))
 	configure(uses_power(idle = 15, active = 200))
 	machine_basics(repair = NONE)
@@ -367,8 +366,9 @@ CAPABILITIES(/obj/machinery/sleeper)
 			occupantData["hasBlood"] = 1
 			var/blood_volume = round(occupant.vessel.get_reagent_amount(REAGENT_ID_BLOOD))
 			occupantData["bloodLevel"] = blood_volume
-			occupantData["bloodMax"] = occupant.species.blood_volume
-			occupantData["bloodPercent"] = round(100*(blood_volume/occupant.species.blood_volume), 0.01) //copy pasta ends here
+			var/blood_max = occupant.blood_capacity()
+			occupantData["bloodMax"] = blood_max
+			occupantData["bloodPercent"] = blood_max ? round(100*(blood_volume/blood_max), 0.01) : 0 //copy pasta ends here
 
 
 	data["occupant"] = occupant ? occupantData : null

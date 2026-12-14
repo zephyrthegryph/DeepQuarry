@@ -58,8 +58,8 @@
 	var/obj/item/ore_bag/my_storage = null
 
 	COOLDOWN_DECLARE(search_cooldown_until)
-	var/search_cooldown = 5 SECONDS
-	var/ignoreunarmed = TRUE
+	var/search_cooldown = 5 SECONDS as num
+	var/ignoreunarmed = TRUE as num
 TYPE_TABLE_DECLARE(/mob/living/simple_mob/mechanical/mining_drone, mining_drone_allowed_tools, list(/obj/item/pickaxe, /obj/item/gun/energy/kinetic_accelerator, /obj/item/gun/magnetic/matfed/phoronbore, /obj/item/kinetic_crusher, /obj/item/melee/shock_maul))
 
 CAPABILITIES(/mob/living/simple_mob/mechanical/mining_drone)

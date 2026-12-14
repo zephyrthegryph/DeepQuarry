@@ -60,11 +60,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/scheduler_type_table)
 	/// UI rows.
 	var/list/ui
 	/// Global observer mask for this type (services).
-	var/service_mask = 0
+	var/service_mask = 0 as num
 	/// Cross-entity derived inputs ("rel.field", fields.dm): stride 2, relation var name, field name.
 	var/list/derived_relays
 	/// The channels of those relation vars: a raise resubscribes (scheduler_field_derived_relink()).
-	var/relay_mask = 0
+	var/relay_mask = 0 as num
 	/// Services observing this type.
 	var/list/services
 	/// Parallel to services: the channels each service observes on this type (per-(service, type) mask).
@@ -86,7 +86,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/scheduler_type_table)
 		if("var")
 			if(!holder)
 				return null
-			return holder.vars[L[2]]
+			return holder.get_var_by_name(L[2])
 		if("derived")
 			return holder && derived_derived(holder, L[2])
 	return spec

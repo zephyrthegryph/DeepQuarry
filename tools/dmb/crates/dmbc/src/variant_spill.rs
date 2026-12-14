@@ -33,7 +33,7 @@ use std::{
 };
 
 /// Bump with any change to the stored layout or to a stored type: an old file is then ignored (and ages out).
-const VERSION: u32 = 5;
+const VERSION: u32 = 8;
 const MAGIC: &[u8; 8] = b"DMBSPIL1";
 const EXTENSION: &str = "spill";
 const DEFAULT_BUDGET_GB: u64 = 4;
@@ -41,10 +41,21 @@ const DEFAULT_MAX_AGE_DAYS: u64 = 7;
 /// Largest stored frame (the one image frame is bounded by the address space instead).
 const MAX_FRAME: usize = 1 << 30;
 
-/// Disabled by `DMB_VARIANT_SPILL=0`.
+/// Disabled by `DMB_VARIANT_SPILL=0`, and when the patchers are off (`DMB_INCREMENTAL_OUTPUT=0`,
+/// `retained_output::patchers_enabled`): a stored base is read only by patch admission, so with every patch declined
+/// writing one after each whole compile (0.6-1.0 s of a body edit's wall, holding the next request's slot) has no reader.
 pub fn enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var_os("DMB_VARIANT_SPILL").is_none_or(|value| value != "0"))
+    *ENABLED.get_or_init(|| {
+        let enabled = std::env::var_os("DMB_VARIANT_SPILL").is_none_or(|value| value != "0")
+            && crate::retained_output::patchers_enabled();
+        if !enabled {
+            crate::daemon_eprintln!(
+                "native variant spill: off (DMB_VARIANT_SPILL=0 or patchers off): no patch base is stored or restored"
+            );
+        }
+        enabled
+    })
 }
 
 /// Where a cache root keeps its spilled patch bases (a subdirectory the segment cache never looks at).
@@ -126,6 +137,8 @@ struct LinkParts {
     fields: Option<Vec<((SymbolId, SymbolId), u32)>>,
     /// The build did not define `DEBUG`: patched procedure words are composed without debug instructions.
     strip_debug_ops: bool,
+    /// Each class slot's position in the class order (`LinkTables::class_order`; `None`: the identity).
+    class_order: Option<Vec<u32>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -220,6 +233,7 @@ fn link_parts(
         mobs,
         initializers,
         strip_debug_ops: link.tables.strips_debug_ops(),
+        class_order: link.tables.class_order().map(|order| order.to_vec()),
         fields: fields.map(|fields| {
             let mut all: Vec<_> = fields.0.iter().map(|(pair, record)| (*pair, *record)).collect();
             all.sort_unstable();
@@ -335,7 +349,10 @@ pub(crate) fn read(dir: &Path, key: u128) -> Result<Restored, String> {
     let mut file = std::io::BufReader::with_capacity(1 << 20, open_checked(&path_of(dir, key))?);
     let header: Header = read_frame(&mut file, 0)?;
     if header.version != VERSION || header.key != key {
-        return Err("stored for another variant or format".into());
+        return Err(format!(
+            "stored for another variant or format (file layout {}, this build reads {VERSION})",
+            header.version
+        ));
     }
     let base_parts: BaseParts = read_frame(&mut file, 1)?;
     let link_parts: LinkParts = read_frame(&mut file, 2)?;
@@ -371,7 +388,8 @@ pub(crate) fn read(dir: &Path, key: u128) -> Result<Restored, String> {
             .into_iter()
             .map(|(id, bytes)| (id, std::sync::Arc::<[u8]>::from(bytes))),
     )
-    .with_strip_debug_ops(link_parts.strip_debug_ops);
+    .with_strip_debug_ops(link_parts.strip_debug_ops)
+    .with_class_order(link_parts.class_order.map(std::sync::Arc::from));
     let link = PatchLink {
         tables,
         mobs: link_parts.mobs.into_iter().collect(),
@@ -431,7 +449,9 @@ pub(crate) fn evict_with(
         }
         let Ok(modified) = metadata.modified() else { continue };
         let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
-        let aside = name.contains(&format!(".{EXTENSION}.tmp"));
+        // The stored link sessions (`link_session_store`) live here too, under the same budget and age.
+        let stored_kinds = [EXTENSION, crate::link_session_store::EXTENSION];
+        let aside = stored_kinds.iter().any(|kind| name.contains(&format!(".{kind}.tmp")));
         if aside {
             if now.duration_since(modified).is_ok_and(|old| old > Duration::from_secs(86_400)) {
                 removed_bytes += metadata.len();
@@ -439,7 +459,7 @@ pub(crate) fn evict_with(
             }
             continue;
         }
-        if path.extension().is_some_and(|extension| extension == EXTENSION) {
+        if path.extension().is_some_and(|extension| stored_kinds.iter().any(|kind| extension == *kind)) {
             files.push((modified, metadata.len(), path));
         }
     }

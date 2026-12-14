@@ -80,6 +80,36 @@ pub struct CornerStats {
     pub redraws: u64,
 }
 
+/// An open tile with no sample can still pass light diagonally. Keep these
+/// two facts separate when sharing reads across the four corners.
+#[derive(Clone, Copy, Default)]
+struct Tile {
+    open: bool,
+    sample: Option<[f32; 3]>,
+}
+
+/// Only valid for one drain of the redraw queue. A direct-mapped table bounds
+/// scratch space even on huge maps. A prime size avoids aliasing whole rows
+/// at common power-of-two grid widths. Collisions just force a fresh read.
+struct RedrawWindow {
+    tiles: [Option<(u32, Tile)>; 61],
+}
+
+impl RedrawWindow {
+    fn read(&mut self, layer: &CornerLayer, grid: &Grid, cell: u32) -> Tile {
+        let index = cell as usize % self.tiles.len();
+        if let Some((id, tile)) = self.tiles[index]
+            && id == cell
+        {
+            return tile;
+        }
+        let open = !CornerLayer::opaque(grid, cell);
+        let tile = Tile { open, sample: if open { layer.sample(cell) } else { None } };
+        self.tiles[index] = Some((cell, tile));
+        tile
+    }
+}
+
 /// The corner layer's state.
 #[derive(Debug, Default)]
 pub struct CornerLayer {
@@ -88,7 +118,8 @@ pub struct CornerLayer {
     /// Cell -> the lights whose reach covers it, in the order they were put.
     by_cell: HashMap<u32, Vec<u32>>,
     samples: HashMap<u32, [f32; 3]>,
-    levels: HashMap<u32, String>,
+    // 33^3 - 1 fits in u16. Compare numbers before formatting a new underlay key.
+    levels: HashMap<u32, ([u16; 4], Box<str>)>,
     redraw: Vec<u32>,
     queued: HashSet<u32>,
     pub stats: CornerStats,
@@ -231,7 +262,7 @@ impl CornerLayer {
     /// The levels `cell` was last drawn from, if it carries an underlay.
     #[must_use]
     pub fn levels(&self, cell: u32) -> Option<&str> {
-        self.levels.get(&cell).map(String::as_str)
+        self.levels.get(&cell).map(|(_, text)| text.as_ref())
     }
 
     /// Takes a fresh sample of `cell` (`input` None: a blocker or a turf outside dynamic lighting, which has none; else its stair scale and the
@@ -360,6 +391,60 @@ impl CornerLayer {
         Some([(red / n).clamp(0.0, 1.0), (green / n).clamp(0.0, 1.0), (blue / n).clamp(0.0, 1.0)])
     }
 
+    /// Drain a bounded batch in queue order. No samples or opacity can change
+    /// during this call. Only changed underlays cross the host boundary.
+    #[must_use]
+    pub fn redraw_batch(&mut self, grid: &Grid, max: usize) -> (usize, Vec<(u32, Redraw)>) {
+        let mut window = RedrawWindow { tiles: [None; 61] };
+        let mut changes = Vec::new();
+        let taken = max.min(self.redraw.len());
+        for _ in 0..taken {
+            let cell = self.next_redraw().expect("bounded by redraw length");
+            self.stats.redraws += 1;
+            let result = match self.batch_corners(grid, cell, &mut window) {
+                Some([sw, se, nw, ne]) => {
+                    self.stats.corner_reads += 4;
+                    self.compose(cell, sw, se, nw, ne)
+                }
+                None => self.undraw(cell),
+            };
+            if !matches!(result, Redraw::Kept) {
+                changes.push((cell, result));
+            }
+        }
+        (taken, changes)
+    }
+
+    fn batch_corners(&self, grid: &Grid, cell: u32, window: &mut RedrawWindow) -> Option<[[f32; 3]; 4]> {
+        let own = window.read(self, grid, cell).sample?;
+        let (x, y, z) = self.dims?.coords(cell)?;
+        let mut read = |dx, dy| {
+            self.cell(i64::from(x) + dx, i64::from(y) + dy, z)
+                .map(|id| window.read(self, grid, id))
+                .unwrap_or_default()
+        };
+        let (west, east, south, north) = (read(-1, 0), read(1, 0), read(0, -1), read(0, 1));
+        let mut corner = |side_x: Tile, side_y: Tile, dx, dy| {
+            let diagonal = if side_x.open || side_y.open { read(dx, dy).sample } else { None };
+            let mut rgb = own;
+            let mut n = 1.0f32;
+            // Preserve the exact scalar order, including at quantisation boundaries.
+            for sample in [side_x.sample, side_y.sample, diagonal].into_iter().flatten() {
+                rgb[0] += sample[0];
+                rgb[1] += sample[1];
+                rgb[2] += sample[2];
+                n += 1.0;
+            }
+            rgb.map(|v| (v / n).clamp(0.0, 1.0))
+        };
+        Some([
+            corner(west, south, -1, -1),
+            corner(east, south, 1, -1),
+            corner(west, north, -1, 1),
+            corner(east, north, 1, 1),
+        ])
+    }
+
     /// Redraws tile `cell`: `lighting_smooth_draw()`. The levels it is drawn at are kept, so the next redraw at the same levels is [`Redraw::Kept`].
     pub fn redraw_tile(&mut self, grid: &Grid, cell: u32) -> Redraw {
         self.stats.redraws += 1;
@@ -375,20 +460,26 @@ impl CornerLayer {
         ) else {
             return self.undraw(cell);
         };
-        let level = |c: [f32; 3]| -> i64 {
+        self.compose(cell, sw, se, nw, ne)
+    }
+
+    fn compose(&mut self, cell: u32, sw: [f32; 3], se: [f32; 3], nw: [f32; 3], ne: [f32; 3]) -> Redraw {
+        let level = |c: [f32; 3]| -> u16 {
             let radix = LEVEL_STEPS as i64 + 1;
             let q = |v: f32| (v * LEVEL_STEPS).floor() as i64;
-            q(c[0]) * radix * radix + q(c[1]) * radix + q(c[2])
+            (q(c[0]) * radix * radix + q(c[1]) * radix + q(c[2])) as u16
         };
-        let text = format!("{},{},{},{}", level(sw), level(se), level(nw), level(ne));
-        if self.levels.get(&cell) == Some(&text) {
+        let key = [level(sw), level(se), level(nw), level(ne)];
+        if self.levels.get(&cell).is_some_and(|(old, _)| *old == key) {
             return Redraw::Kept;
         }
         let sum: f32 = sw.iter().chain(&se).chain(&nw).chain(&ne).sum();
         if !(sum >= 0.01) {
             return self.undraw(cell);
         }
-        self.levels.insert(cell, text.clone());
+        let [a, b, c, d] = key;
+        let text = format!("{a},{b},{c},{d}");
+        self.levels.insert(cell, (key, text.as_str().into()));
         Redraw::Draw(
             text,
             [sw[0], sw[1], sw[2], se[0], se[1], se[2], nw[0], nw[1], nw[2], ne[0], ne[1], ne[2]],
@@ -560,6 +651,78 @@ mod tests {
         assert_eq!(layer.redraw_tile(&g, tile), Redraw::Kept, "and has nothing to lose after");
         let far = at(&g, 15, 15);
         assert_eq!(layer.redraw_tile(&g, far), Redraw::Kept, "a dark tile with no underlay stays as it is");
+    }
+
+    #[test]
+    fn batched_redraw_matches_scalar_across_edits_and_budget_boundaries() {
+        // Width 61 deliberately makes vertical neighbors collide in the scratch table.
+        let (mut grid, mut batch) = setup(61);
+        let (_, mut scalar) = setup(61);
+        for pass in 0..4 {
+            for y in 0..9 {
+                for x in 0..61 {
+                    let cell = at(&grid, x, y);
+                    let seed = (x * 19 + y * 37 + pass * 5) % 31;
+                    let mask = match seed {
+                        0..=4 => 15,
+                        5..=8 => 3,
+                        _ => 0,
+                    };
+                    grid.set_blocked(BlockKind::Opacity, cell, Dir(mask));
+                    let input = match seed {
+                        9..=12 => None, // open, missing sample
+                        13..=17 => Some((1.0, NO_SUN)),
+                        _ => Some((1.0, [seed as f32 / 31.0, 0.234567, 0.876543])),
+                    };
+                    for layer in [&mut batch, &mut scalar] {
+                        layer.take_sample(cell, input);
+                        layer.queue_redraw(cell);
+                        layer.queue_redraw(cell);
+                    }
+                }
+            }
+            for limit in [0, 1, 8, 35, usize::MAX] {
+                let mut expected = Vec::new();
+                let mut count = 0;
+                while count < limit {
+                    let Some(cell) = scalar.next_redraw() else { break };
+                    count += 1;
+                    let result = scalar.redraw_tile(&grid, cell);
+                    if result != Redraw::Kept {
+                        expected.push((cell, result));
+                    }
+                }
+                assert_eq!(batch.redraw_batch(&grid, limit), (count, expected));
+                assert_eq!(batch.stats, scalar.stats);
+                assert_eq!(batch.levels, scalar.levels);
+                assert_eq!(batch.redraw, scalar.redraw);
+                assert_eq!(batch.queued, scalar.queued);
+            }
+            assert_eq!(batch.redraw_len(), 0);
+        }
+    }
+
+    #[test]
+    fn redraw_batch_observes_opacity_and_sample_changes_between_calls() {
+        let (mut g, mut layer) = setup(5);
+        let center = at(&g, 2, 2);
+        let diagonal = at(&g, 3, 3);
+        layer.take_sample(center, Some((1.0, NO_SUN)));
+        layer.take_sample(diagonal, Some((1.0, [1.0; 3])));
+        let (_, changes) = layer.redraw_batch(&g, usize::MAX);
+        assert!(changes.contains(&(center, Redraw::Draw("0,0,0,17968".into(), [
+            0., 0., 0., 0., 0., 0., 0., 0., 0., 0.5, 0.5, 0.5,
+        ]))));
+        for side in [at(&g, 3, 2), at(&g, 2, 3)] {
+            g.set_blocked(BlockKind::Opacity, side, Dir(15));
+        }
+        layer.queue_redraw(center);
+        assert_eq!(layer.redraw_batch(&g, 1), (1, vec![(center, Redraw::Undraw)]));
+        layer.take_sample(center, Some((1.0, [0.5; 3])));
+        let (_, changes) = layer.redraw_batch(&g, usize::MAX);
+        assert!(changes.iter().any(|(cell, op)| *cell == center && matches!(op, Redraw::Draw(_, _))));
+        layer.queue_redraw(center);
+        assert_eq!(layer.redraw_batch(&g, 1), (1, vec![]));
     }
 
     #[test]

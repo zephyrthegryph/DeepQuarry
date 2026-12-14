@@ -31,25 +31,25 @@ CAPABILITY_TYPE(runs_on_cell, CAP_RUNS_ON_CELL, /datum/capability/lib/runs_on_ce
 
 /// Watts' worth of charge one step takes.
 /datum/capability/lib/runs_on_cell/proc/step_amount(datum/holder)
-	var/watts = istext(draw) ? holder.vars[draw] : draw
+	var/watts = istext(draw) ? holder.get_var_by_name(draw) : draw
 	return watts * CELLRATE
 
 /// TRUE when the holder's cell holds enough to feed one step.
 /datum/capability/lib/runs_on_cell/proc/can_feed(datum/holder)
-	var/obj/item/cell/C = holder.vars[cell_var]
+	var/obj/item/cell/C = holder.get_var_by_name(cell_var)
 	return istype(C) && C.charge >= step_amount(holder)
 
 /// Writes the powered state when it differs, and runs on_lost on a crossing to unpowered. `initial`: the first reading at init, which is the starting
 /// state and not a crossing, so it is not logged.
-/datum/capability/lib/runs_on_cell/proc/settle(datum/holder, powered, initial = FALSE)
+/datum/capability/lib/runs_on_cell/proc/settle(datum/holder, powered, initial = FALSE as num)
 	powered = !!powered
-	if(!!holder.vars[powered_var] == powered)
+	if(!!holder.get_var_by_name(powered_var) == powered)
 		return
 	op_write_key(holder, powered_var, powered)
 	if(!initial)
 		log_world("RUNS_ON_CELL: [holder.type] [powered ? "has" : "lost"] cell power")
 	if(!powered && on_lost)
-		call(holder, on_lost)()
+		call_named(holder, on_lost)
 
 /// The cell was put in or taken out: the state follows it.
 /datum/capability/lib/runs_on_cell/proc/cell_changed(datum/act/A)
@@ -64,11 +64,11 @@ CAPABILITY_TYPE(runs_on_cell, CAP_RUNS_ON_CELL, /datum/capability/lib/runs_on_ce
 	if(!can_feed(holder))
 		settle(holder, FALSE)
 		return
-	var/obj/item/cell/C = holder.vars[cell_var]
+	var/obj/item/cell/C = holder.get_var_by_name(cell_var)
 	C.use(step_amount(holder))
 	settle(holder, TRUE)
 	if(after_draw)
-		call(holder, after_draw)(C)
+		call_named(holder, after_draw, C)
 
 /// TRUE when `holder`'s cell can feed one step of its runs_on_cell() draw (read from the cell; no cell, or a short one, is FALSE).
 /proc/cell_can_feed(datum/holder)

@@ -49,7 +49,7 @@ MATERIAL_MIX(/obj/item/backup_implanter, list(MAT_STEEL = 2000, MAT_GLASS = 2000
 	item_state = "syringe_0"
 	w_class = ITEMSIZE_SMALL
 	var/list/obj/item/implant/backup/imps // the implanter's loaded implants (owned, lazy)
-	var/max_implants = 4 //Iconstates need to exist due to the update proc!
+	var/max_implants = 4 as num //Iconstates need to exist due to the update proc!
 
 	var/db_key // To give to the baby implants
 
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/item/backup_implanter)
 	owns_many(nameof(imps), /obj/item/implant/backup)
 	op("backup_implanter_interaction_eject", in_hand(), label("Eject implant"), then(PROC_REF(backup_implanter_interaction_eject)))
 	op("backup_implanter_interaction_load", item(/obj/item/implant/backup), label("Load implant"), then(PROC_REF(backup_implanter_interaction_load)))
-	op("implant", at_target(/mob/living/carbon), when(PROC_REF(implanter_loaded)), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), label("Implant"),
+	op("implant", at_target(/mob/living/carbon), when_proc(PROC_REF(implanter_loaded)), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), label("Implant"),
 		needs(req_adjacent()), begins(MSG(backup_implanter/implanting)), starts(PROC_REF(implanter_swing)), wait(PROC_REF(implant_time)), then(PROC_REF(backup_implant_done)))
 
 /obj/item/backup_implanter/proc/load_implants()

@@ -1,7 +1,7 @@
 ///Antag datum that is held on /datum/mind. Holds all the antag data.
 /datum/antag_holder
 	var/datum/changeling/changeling
-	var/is_antag = FALSE
+	var/is_antag = FALSE as num
 
 CAPABILITIES(/datum/antag_holder)
 	ref_one(nameof(changeling))

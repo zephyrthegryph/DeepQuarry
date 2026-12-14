@@ -33,7 +33,103 @@ impl StringSeed {
             base: Some(self.base.clone()),
             buckets: HashMap::new(),
             collisions: HashMap::new(),
+            appended: 0,
+            samples: Vec::new(),
         })
+    }
+    /// The index of the very model this seed was taken from (a composition from the delta edits it in place, and every
+    /// string it interns is one the link numbered, so the table is the seed's).
+    pub(super) fn admit_same(&self, model: &Dmb) -> Option<StringIndex> {
+        (model.strings.len() == self.len).then(|| StringIndex {
+            base: Some(self.base.clone()),
+            buckets: HashMap::new(),
+            collisions: HashMap::new(),
+            appended: 0,
+            samples: Vec::new(),
+        })
+    }
+    /// The index of the model this seed was taken from after its string table changed from row `keep` on and in the
+    /// rows `in_place` below it (a composition from the delta cut and grew the tail and wrote moved strings into removed
+    /// ones' rows): the seed's entries below `keep` are kept except those of the rows written in place, the rows written
+    /// in place are indexed again and the new tail indexed in order. That is the index `StringIndex::build` makes of the
+    /// model (it indexes rows in order and the first row of equal bytes wins: a row written in place takes a bucket from
+    /// a later row of equal bytes). Also returns the seed of the result.
+    pub(super) fn extend(
+        &self,
+        model: &Dmb,
+        keep: usize,
+        in_place: &[u32],
+    ) -> Result<(StringIndex, StringSeed), CompositionError> {
+        let keep_id = u32::try_from(keep).map_err(|_| unsupported("string count overflow"))?;
+        let rewritten: HashSet<u32> = in_place.iter().copied().collect();
+        let mut buckets = self.base.buckets.clone();
+        buckets.retain(|_, id| *id < keep_id && !rewritten.contains(id));
+        let mut collisions = self.base.collisions.clone();
+        collisions.retain(|_, rows| {
+            rows.retain(|id| *id < keep_id && !rewritten.contains(id));
+            !rows.is_empty()
+        });
+        let mut index = StringIndex {
+            base: None,
+            buckets,
+            collisions,
+            appended: 0,
+            samples: Vec::new(),
+        };
+        // A bucket whose row was written in place may have kept a collision row: promote the lowest remaining one.
+        if !rewritten.is_empty() {
+            let orphaned: Vec<u128> =
+                index.collisions.keys().copied().filter(|hash| !index.buckets.contains_key(hash)).collect();
+            for hash in orphaned {
+                let mut rows = index.collisions.remove(&hash).unwrap_or_default();
+                rows.sort_unstable();
+                let first = rows.remove(0);
+                index.buckets.insert(hash, first);
+                if !rows.is_empty() {
+                    index.collisions.insert(hash, rows);
+                }
+            }
+        }
+        let mut sorted: Vec<u32> = in_place.to_vec();
+        sorted.sort_unstable();
+        for id in sorted {
+            let Some(string) = model.strings.get(id as usize) else {
+                return Err(unsupported("a string row written in place is past the table"));
+            };
+            let hash = xxhash_rust::xxh3::xxh3_128(&string.data);
+            match index.find(model, hash, &string.data) {
+                // The first row of equal bytes wins.
+                Some(existing) if existing > id => {
+                    if index.buckets.get(&hash) == Some(&existing) {
+                        index.buckets.insert(hash, id);
+                    } else if let Some(rows) = index.collisions.get_mut(&hash) {
+                        rows.retain(|row| *row != existing);
+                        rows.push(id);
+                    }
+                }
+                Some(_) => {}
+                None => index.remember(hash, id),
+            }
+        }
+        for (offset, string) in model.strings.get(keep..).unwrap_or_default().iter().enumerate() {
+            let id = u32::try_from(keep + offset).map_err(|_| unsupported("string count overflow"))?;
+            if dm_link::is_reserved_string_index(id) {
+                continue;
+            }
+            let hash = xxhash_rust::xxh3::xxh3_128(&string.data);
+            if index.find(model, hash, &string.data).is_none() {
+                index.remember(hash, id);
+            }
+        }
+        let seed = index.seed(model.strings.len());
+        Ok((index, seed))
+    }
+    /// Whether this seed's index equals `StringIndex::build` of `model` (the string-index verify, `DMB_COMPOSE_VERIFY`).
+    pub(super) fn equals_built(&self, model: &Dmb) -> Result<bool, CompositionError> {
+        let built = StringIndex::build(model)?;
+        Ok(self.len == model.strings.len()
+            && self.base.buckets == built.buckets
+            && self.base.collisions == built.collisions)
     }
     pub(crate) fn census(&self, census: &mut crate::heap_census::HeapCensus) {
         if census.arc_object("retained.generation.string_index", &self.base) {
@@ -48,6 +144,10 @@ pub(crate) struct StringIndex {
     base: Option<Arc<BaseIndex>>,
     pub(super) buckets: HashMap<u128, u32>,
     collisions: HashMap<u128, Vec<u32>>,
+    /// Strings this index appended (a miss: the link did not number them), for the `detail compose.appended` line;
+    /// the first few spellings kept as samples.
+    appended: u32,
+    samples: Vec<Vec<u8>>,
 }
 impl StringIndex {
     pub(crate) fn build(dmb: &Dmb) -> Result<Self, CompositionError> {
@@ -55,6 +155,8 @@ impl StringIndex {
             base: None,
             buckets: HashMap::with_capacity(dmb.strings.len()),
             collisions: HashMap::new(),
+            appended: 0,
+            samples: Vec::new(),
         };
         for (index, string) in dmb.strings.iter().enumerate() {
             let id = u32::try_from(index).map_err(|_| unsupported("string count overflow"))?;
@@ -151,7 +253,15 @@ impl StringIndex {
             long_chunks: chunks,
         });
         self.remember(hash, id);
+        self.appended += 1;
+        if self.samples.len() < 8 {
+            self.samples.push(data.to_vec());
+        }
         Ok(id)
+    }
+    /// How many strings this index appended so far, and the first spellings (diagnostics).
+    pub(crate) fn appended(&self) -> (u32, &[Vec<u8>]) {
+        (self.appended, &self.samples)
     }
 }
 

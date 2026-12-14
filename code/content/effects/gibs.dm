@@ -61,15 +61,15 @@ GLOBAL_LIST_INIT(gib_pattern_robot, list( \
 
 /// A mapped gib spray: resolved at map time into its gibs.
 /obj/effect/gibspawner
-	var/sparks = 0 //whether sparks spread
-	var/fleshcolor //Used for gibbed humans.
-	var/bloodcolor //Used for gibbed humans.
+	var/sparks = 0 as num //whether sparks spread
+	var/fleshcolor as text|null //Used for gibbed humans.
+	var/bloodcolor as text|null //Used for gibbed humans.
 	invisibility = INVISIBILITY_BADMIN // So a badmin can go view these by changing their see_invisible.
 	icon = 'icons/effects/map_effects.dmi'
 	icon_state = "gibspawn"
 
 CAPABILITIES(/obj/effect/gibspawner)
-	map_resolver(GLOBAL_PROC_REF(resolve_gibspawner), vars = list("bloodcolor", "fleshcolor"))
+	map_resolver(GLOBAL_PROC_REF(resolve_gibspawner), reads = list("bloodcolor", "fleshcolor"))
 
 /proc/resolve_gibspawner(atom/loc, path, list/varedits)
 	var/obj/effect/gibspawner/P = path

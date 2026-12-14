@@ -11,13 +11,13 @@
 	layer = 3.1					//Layer over projectiles.
 	plane = -10					//Layer over projectiles.
 
-	var/rotation_lock = 0		// Can you rotate the prism at all?
-	var/free_rotate = 1			// Does the prism rotate in any direction, or only in the eight standard compass directions?
-	var/external_control_lock = 0	// Does the prism only rotate from the controls of an external switch?
-	var/degrees_from_north = 0	// How far is it rotated clockwise?
-	var/interaction_sound = SFX_MECHA_MECHMOVE04
+	var/rotation_lock = 0 as num		// Can you rotate the prism at all?
+	var/free_rotate = 1 as num			// Does the prism rotate in any direction, or only in the eight standard compass directions?
+	var/external_control_lock = 0 as num	// Does the prism only rotate from the controls of an external switch?
+	var/degrees_from_north = 0 as num	// How far is it rotated clockwise?
+	var/interaction_sound = SFX_MECHA_MECHMOVE04 as text
 
-	var/redirect_type = /obj/item/projectile/beam
+	var/redirect_type = /obj/item/projectile/beam //: path
 
 	var/dialID = null
 	var/obj/structure/prop/prismcontrol/remote_dial = null
@@ -35,8 +35,8 @@ CAPABILITIES(/obj/structure/prop/prism)
 	// the old attack_hand: a yes/no, then a bearing (free rotation) or a compass point, then the prism turns
 	op("rotate", hand(), label("Rotate"), needs(req_is(nameof(rotation_lock), FALSE, because = MSG(prism/locked)), req_is(nameof(external_control_lock), FALSE, because = MSG(prism/external))),
 		asks(/datum/prompt/yes_no, fields = list("title" = "name", "question" = computed(PROC_REF(rotate_question)), "timeout" = 0), step = "sure"),
-		asks(/datum/prompt/number, fields = list("title" = "name", "question" = computed(PROC_REF(bearing_question)), "min_value" = 0, "max_value" = 360, "timeout" = 0), step = "bearing", when = PROC_REF(said_yes_free)),
-		asks(/datum/prompt/choice, fields = list("title" = "name", "question" = computed(PROC_REF(point_question)), "choices" = computed(PROC_REF(compass_choices)), "timeout" = 0), step = "point", when = PROC_REF(said_yes_points)),
+		asks(/datum/prompt/number, fields = list("title" = "name", "question" = computed(PROC_REF(bearing_question)), "min_value" = 0, "max_value" = 360, "timeout" = 0), step = "bearing", when_proc = PROC_REF(said_yes_free)),
+		asks(/datum/prompt/choice, fields = list("title" = "name", "question" = computed(PROC_REF(point_question)), "choices" = computed(PROC_REF(compass_choices)), "timeout" = 0), step = "point", when_proc = PROC_REF(said_yes_points)),
 		then(PROC_REF(rotate_chosen)))
 	without("message")   // the rotation shows the message itself
 
@@ -269,9 +269,9 @@ CAPABILITIES(/obj/structure/prop/prismcontrol)
 	// the old attack_hand: a yes/no, a bearing (or a compass point when a linked prism turns by points), a last yes, then every linked prism turns
 	op("rotate", hand(), label("Rotate"),
 		asks(/datum/prompt/yes_no, fields = list("title" = "name", "question" = computed(PROC_REF(rotate_question)), "timeout" = 0), step = "sure"),
-		asks(/datum/prompt/number, fields = list("title" = "name", "question" = computed(PROC_REF(bearing_question)), "min_value" = 0, "max_value" = 360, "timeout" = 0), step = "bearing", when = PROC_REF(said_yes_free)),
-		asks(/datum/prompt/choice, fields = list("title" = "name", "question" = computed(PROC_REF(point_question)), "choices" = computed(PROC_REF(compass_choices)), "timeout" = 0), step = "point", when = PROC_REF(said_yes_points)),
-		asks(/datum/prompt/yes_no, fields = list("title" = "name", "question" = computed(PROC_REF(final_question)), "timeout" = 0), step = "final", when = PROC_REF(bearing_sane)),
+		asks(/datum/prompt/number, fields = list("title" = "name", "question" = computed(PROC_REF(bearing_question)), "min_value" = 0, "max_value" = 360, "timeout" = 0), step = "bearing", when_proc = PROC_REF(said_yes_free)),
+		asks(/datum/prompt/choice, fields = list("title" = "name", "question" = computed(PROC_REF(point_question)), "choices" = computed(PROC_REF(compass_choices)), "timeout" = 0), step = "point", when_proc = PROC_REF(said_yes_points)),
+		asks(/datum/prompt/yes_no, fields = list("title" = "name", "question" = computed(PROC_REF(final_question)), "timeout" = 0), step = "final", when_proc = PROC_REF(bearing_sane)),
 		then(PROC_REF(rotate_chosen)))
 	without("message")   // the rotation shows the message itself
 

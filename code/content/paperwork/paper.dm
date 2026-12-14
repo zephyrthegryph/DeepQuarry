@@ -17,17 +17,17 @@
 
 	var/info		//What's actually written on the paper.
 	var/tmp/info_links	//A different version of the paper which includes html links at fields and EOF
-	var/stamps = ""		//The (text for the) stamps on the paper.
+	var/stamps = "" as text|null		//The (text for the) stamps on the paper.
 	var/fields		//Amount of user created fields
-	var/free_space = MAX_PAPER_MESSAGE_LEN
+	var/free_space = MAX_PAPER_MESSAGE_LEN as num
 	var/list/stamped
 	/// The stamps pressed on it, as list(icon_state, pixel_x, pixel_y) entries (the photocopier keeps them as grey marks).
 	var/list/stamp_marks
 	/// Crumpled into a scrap ball.
-	var/crumpled = FALSE
-	var/rigged = 0
+	var/crumpled = FALSE as num
+	var/rigged = 0 as num
 	COOLDOWN_DECLARE(honk_cooldown)
-	var/age = 0
+	var/age = 0 as num
 	var/last_modified_ckey
 	/// Machine-authenticated clinical evidence embedded by a medical scanner.
 	/// This is deliberately separate from visible paper text so fax receivers can
@@ -46,21 +46,21 @@
 	var/list/shipping_ledger_data
 
 	///Occult check. Used for do_after
-	var/occult = FALSE
+	var/occult = FALSE as num
 	/// Alt-click folds it into a paper plane.
-	var/plane_foldable = TRUE
+	var/plane_foldable = TRUE as num
 
-	var/was_maploaded = FALSE // This tracks if the paper was created on mapload.
+	var/was_maploaded = FALSE as num // This tracks if the paper was created on mapload.
 
 	var/const/deffont = "Verdana"
 	var/const/signfont = "Times New Roman"
 	var/const/crayonfont = "Comic Sans MS"
 	// TGUI: "read" or "write" view. attack_self/show_content sets
 	// to "read"; attackby pen sets to "write".
-	var/tgui_view = "read"
+	var/tgui_view = "read" as text
 	// TGUI: TRUE = caller is allowed to read clear text (humans,
 	// silicons, observers, universal_understand). FALSE = stars(info).
-	var/tmp/can_read_view = TRUE
+	var/tmp/can_read_view = TRUE as num
 	resistance_flags = FLAMMABLE
 
 CAPABILITIES(/obj/item/paper)
@@ -76,6 +76,7 @@ CAPABILITIES(/obj/item/paper)
 	without("ui_open")
 	op("write_field", ui_act("write_field", arg("id", schema_text(4096))), then(PROC_REF(ui_act_write_field)))
 	op("write_end", ui_act("write_end"), then(PROC_REF(ui_act_write_end)))
+	op("write_text", ui_act("write_text", arg("id", schema_text(8)), arg("text", schema_text(MAX_PAPER_MESSAGE_LEN * 2))), then(PROC_REF(ui_act_write_text)))
 	// the old object verb: any paper can mark out a small new area where it is buildable (blueprints.dm)
 	op("create_area", menu(button = "Create Area"), label("Create Area"), needs(carried(), req_conscious(), req_is(nameof(created_area), FALSE, because = MSG(paper/area_made))), then(PROC_REF(create_area_effect)))
 	op("paper_crumple", in_hand(), stance(I_HURT), priority(OP_PRIORITY_DEFAULT - 3), label("Crumple"), then(PROC_REF(paper_crumple_op)))
@@ -269,6 +270,20 @@ CAPABILITIES(/obj/item/paper/card)
 /obj/item/paper/proc/ui_act_write_end(datum/act/op/A)
 	var/mob/user = A.actor
 	do_write_action("end", user)
+	return TRUE
+
+/// The window's raw editor: the text written in it goes where a write prompt's answer would (a field id, or "end"), through the same
+/// checks, pencode parse and commit (paper_write_stage), so the stored paper is the one the prompt would have made.
+/obj/item/paper/proc/ui_act_write_text(datum/act/op/A, id, text)
+	var/mob/user = A.actor
+	if(!istext(text) || !length(text))
+		return TRUE
+	if(id != "end" && !isnum(text2num(id)))
+		return FALSE
+	// the prompt window html-encodes its answer and cuts it to the paper's length; do the same here
+	var/answer = copytext(html_encode(text), 1, MAX_PAPER_MESSAGE_LEN + 1)
+	paper_write_stage(id, user, answer, TRUE)
+	SStgui.update_uis(src)
 	return TRUE
 
 // Shared write-prompt + pencode-parse + commit. Same checks the legacy
@@ -686,7 +701,7 @@ MSG_DEF(paper/wiping, span_notice("You begin to wipe off %T%'s lipstick."), span
 
 /obj/item/paper/manifest
 	name = "supply manifest"
-	var/is_copy = 1
+	var/is_copy = 1 as num
 
 CAPABILITIES(/obj/item/paper/manifest)
 	configure(obj_rules(sellable_type = /datum/sellable/manifest))
@@ -901,7 +916,7 @@ CAPABILITIES(/obj/item/paper/manifest)
 /datum/prompt/text/paper_write_review
 	timeout = 0
 	var/mob/paper_operator
-	var/paper_operator_expected = FALSE
+	var/paper_operator_expected = FALSE as num
 	var/paper_field_id
 
 CAPABILITIES(/datum/prompt/text/paper_write_review)
@@ -932,9 +947,9 @@ CAPABILITIES(/datum/prompt/text/paper_write_review)
 /datum/prompt/text/paper_rename_review
 	timeout = 0
 	var/mob/paper_operator
-	var/paper_operator_expected = FALSE
+	var/paper_operator_expected = FALSE as num
 	var/obj/item/paper_held
-	var/paper_held_expected = FALSE
+	var/paper_held_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/paper_rename_review)
 	ref_one(nameof(paper_operator), /mob)

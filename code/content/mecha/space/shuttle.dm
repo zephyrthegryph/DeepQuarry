@@ -50,9 +50,9 @@
 
 CAPABILITIES(/obj/mecha/working/hoverpod/shuttlecraft)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/technology/hoverpod)))
-	op("shuttlecraft_paint", item(/obj/item), label("Paint hull"), when(PROC_REF(paintable_by_multitool)),
+	op("shuttlecraft_paint", item(/obj/item), label("Paint hull"), when_proc(PROC_REF(paintable_by_multitool)),
 		asks(/datum/prompt/choice, fields = list("title" = "Paint Zone", "question" = "Please select a target zone.", "choices" = list("Central", "Engine", "Base", "Front", "CANCEL"), "subject" = computed(PROC_REF(paint_subject)), "ask_flags" = ASK_HELD | ASK_CAPABLE, "timeout" = 0), step = "zone"),
-		asks(/datum/prompt/color/mech_paint, fields = list("subject" = computed(PROC_REF(paint_subject))), step = "color", when = PROC_REF(paint_zone_chosen)),
+		asks(/datum/prompt/color/mech_paint, fields = list("subject" = computed(PROC_REF(paint_subject))), step = "color", when_proc = PROC_REF(paint_zone_chosen)),
 		then(PROC_REF(interaction_shuttlecraft_paint)))
 
 /// A multitool repaints the hull while the maintenance state is open.

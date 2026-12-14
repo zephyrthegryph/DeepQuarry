@@ -9,7 +9,7 @@
 import 'tgui-panel/statpanel/statpanel.scss';
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { useWindowMessages, useWindowSend } from 'tgui/backend';
+import { useBackend, useWindowMessages, useWindowSend } from 'tgui/backend';
 import { Tabs } from 'tgui/kit';
 import { Window } from 'tgui/layouts';
 import { StatSearch, StatWindow } from 'tgui-panel/statpanel/App';
@@ -18,9 +18,12 @@ import type { PanelView } from 'tgui-panel/statpanel/layout';
 import { type StatStore, viewsOf } from 'tgui-panel/statpanel/store';
 
 export function StatPanel() {
+  const { data, config } = useBackend<{ initial_status?: string[] }>();
   const send = useWindowSend();
   // One store per window: a docked or floated panel is a fresh window, and the server re-sends its data when it asks.
-  const host = useMemo(() => createStatHost(send), []);
+  const [host] = useState(() =>
+    createStatHost(send, data?.initial_status, config.window?.generation),
+  );
   useWindowMessages((type, payload) => host.receive(type, payload));
   useEffect(() => host.ready(), [host]);
   return (
@@ -35,7 +38,6 @@ export function StatPanel() {
 function StatPanelBody(props: { store: StatStore }) {
   const { store } = props;
   useSyncExternalStore(store.subscribe, store.getVersion);
-  const [query, setQuery] = useState('');
   const { state } = store;
   const views = useMemo(
     () => viewsOf(state),
@@ -61,9 +63,9 @@ function StatPanelBody(props: { store: StatStore }) {
           }))}
           onSelect={(view) => store.setView(view as PanelView)}
         />
-        <StatSearch query={query} setQuery={setQuery} store={store} />
+        <StatSearch store={store} />
       </div>
-      <StatWindow query={query} store={store} view={state.view} />
+      <StatWindow store={store} view={state.view} />
     </div>
   );
 }

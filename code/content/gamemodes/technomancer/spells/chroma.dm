@@ -12,7 +12,7 @@
 	icon_state = "darkness"
 	cast_methods = CAST_RANGED | CAST_USE
 	aspect = ASPECT_LIGHT
-	var/color_to_use = "#FFFFFF"
+	var/color_to_use = "#FFFFFF" as text
 
 
 CAPABILITIES(/obj/item/spell/chroma)
@@ -33,7 +33,7 @@ CAPABILITIES(/obj/effect/temporary_effect/chroma)
 	look_glow(PROC_REF(chroma_glow))
 
 /// The glow's colour (its constructor param).
-/obj/effect/temporary_effect/chroma/var/chroma_color = "#FFFFFF"
+/obj/effect/temporary_effect/chroma/var/chroma_color = "#FFFFFF" as text
 
 /// The light the spell left, in its colour.
 /obj/effect/temporary_effect/chroma/proc/chroma_glow(datum/act/A)

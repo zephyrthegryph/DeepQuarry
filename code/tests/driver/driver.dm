@@ -258,7 +258,7 @@ GLOBAL_VAR(test_prompts)
 	var/datum/test_driver/D = GLOB.test_driver
 	. = 0
 	for(var/delivered in D.notice_counts)
-		if(ispath(text2path(delivered), type))
+		if(ispath(text2type(delivered), type))
 			. += D.notice_counts[delivered]
 
 /// The notices of `type` (and its subtypes) queued past ACT_MAX_DEPTH since the last reset.
@@ -266,7 +266,7 @@ GLOBAL_VAR(test_prompts)
 	var/datum/test_driver/D = GLOB.test_driver
 	. = 0
 	for(var/queued in D.notice_queued)
-		if(ispath(text2path(queued), type))
+		if(ispath(text2type(queued), type))
 			. += D.notice_queued[queued]
 
 /// The drain spills since the last reset: marked passes that stopped at their budget.
@@ -318,15 +318,27 @@ GLOBAL_VAR(test_prompts)
 /// Calls an op handler directly, as the engine would: x(datum/act/op/A, args...) with the actor, the holder (also the target) and the held item set.
 /// For a test of what the handler itself does; a click is test_click().
 /proc/test_op_handler(datum/holder, proc_name, mob/actor, obj/item/held = null, ...)
+	var/datum/act/op/A = test_handler_act(holder, actor)
+	A.held = held
+	return test_handler_run(A, holder, proc_name, length(args) > 4 ? args.Copy(5) : list())
+
+/// test_op_handler() for a drag op's handler (gesture(GESTURE_DRAG)): `dragged` is the atom dragged onto the holder (A.dragged).
+/proc/test_drag_handler(datum/holder, proc_name, mob/actor, atom/movable/dragged, ...)
+	var/datum/act/op/A = test_handler_act(holder, actor)
+	A.dragged = dragged
+	return test_handler_run(A, holder, proc_name, length(args) > 4 ? args.Copy(5) : list())
+
+/proc/test_handler_act(datum/holder, mob/actor)
+	RETURN_TYPE(/datum/act/op)
 	var/datum/act/op/A = take(/datum/act/op)
 	A.holder = holder // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	A.target = holder
 	A.actor = actor
-	A.held = held
-	var/list/call_args = list(A) // ALLOW(handlers): the list lives for this one call and the act is released right after it
-	if(length(args) > 4)
-		call_args += args.Copy(5)
-	. = call(holder, proc_name)(arglist(call_args))
+	return A
+
+/proc/test_handler_run(datum/act/op/A, datum/holder, proc_name, list/extra)
+	var/list/call_args = list(A) + extra // ALLOW(handlers): the list lives for this one call and the act is released right after it
+	. = call_named_list(holder, proc_name, call_args)
 	A.release()
 
 /// Calls a request handler directly (`as_op`: an op handler that reads A.answer and A.actor): x(datum/act/request/A) for a request that `answerer` answered with `value` (a prompt of `kind`, answered as given).
@@ -340,7 +352,7 @@ GLOBAL_VAR(test_prompts)
 		O.target = holder
 		O.actor = answerer
 		O.answer = R // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
-		. = call(holder, proc_name)(O)
+		. = call_named(holder, proc_name, O)
 		O.release()
 		qdel(R) // ALLOW(lifecycle): the throwaway request record of this test call was never owned by anything
 		return
@@ -348,6 +360,6 @@ GLOBAL_VAR(test_prompts)
 	A.holder = holder // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	A.request = R // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	A.answer = R // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
-	. = call(holder, proc_name)(A)
+	. = call_named(holder, proc_name, A)
 	A.release()
 	qdel(R) // ALLOW(lifecycle): the throwaway request record of this test call was never owned by anything

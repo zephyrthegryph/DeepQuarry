@@ -7,14 +7,14 @@
 	really want to make a hole. This one has been modified to work almost like \
 	a bolt-action. Uses .357 rounds."
 	icon_state = "pockrifle"
-	var/icon_retracted = "pockrifle-e"
+	var/icon_retracted = "pockrifle-e" as text
 	item_state = "revolver"
 	caliber = ".357"
 	handle_casings = HOLD_CASINGS
 	max_shells = 1
 	ammo_type = /obj/item/ammo_casing/a357
 	projectile_type = /obj/item/projectile/bullet/pistol/strong
-	var/retracted_bolt = 0
+	var/retracted_bolt = 0 as num
 	load_method = SINGLE_CASING
 	special_handling = TRUE
 

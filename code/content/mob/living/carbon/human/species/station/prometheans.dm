@@ -126,7 +126,7 @@
 		SPECIES_MONKEY_VULPKANIN, SPECIES_MONKEY_SERGAL, SPECIES_MONKEY_NEVREAN)
 
 	/// Regeneration per tick, per mechanism, while still, warm and pressurised.
-	var/heal_rate = 0.5
+	var/heal_rate = 0.5 as num
 
 	default_emotes = list(
 		/datum/decl/emote/audible/squish,
@@ -234,7 +234,7 @@
 
 /datum/trait_state/promethean_biology
 	/// Held still for PROMETHEAN_STILLNESS_TIME.
-	var/still = FALSE
+	var/still = FALSE as num
 
 /datum/trait_state/promethean_biology/setup()
 	return ishuman(owner)
@@ -406,5 +406,7 @@
 
 /// Trait system: promethean biology.
 /// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
-/datum/trait_state/promethean_biology/life_steps()
+/datum/trait_state/promethean_biology/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_promethean_biology"))

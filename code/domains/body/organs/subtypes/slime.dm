@@ -26,10 +26,10 @@
 
 	icon_state = "sac_slime"
 
-	var/strain = 0	// The amount of stress this organ is under. Capped at min_broken_damage, usually half its max damage.
+	var/strain = 0 as num	// The amount of stress this organ is under. Capped at min_broken_damage, usually half its max damage.
 
 	COOLDOWN_DECLARE(strain_regen_cooldown_until)	// World time of the last increase in strain.
-	var/strain_regen_cooldown = 5 MINUTES
+	var/strain_regen_cooldown = 5 MINUTES as num
 
 CAPABILITIES(/obj/item/organ/internal/regennetwork)
 	setup(PROC_REF(regen_colour_setup))

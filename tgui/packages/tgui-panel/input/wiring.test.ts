@@ -42,12 +42,12 @@ describe('chat input wiring', () => {
     expect(read('styles/main.scss')).toContain('ChatLayout.scss');
   });
 
-  it('ports the say popup: formatting keys, live preview and its rules', () => {
+  it('ports the say popup: formatting keys and language rules', () => {
     const input = read('input/ChatInput.tsx');
     expect(input).toContain('SHORTCUT_MARKERS');
     expect(input).toContain('toggleLanguage');
-    expect(input).toContain('buildPreview');
-    expect(input).toContain('LanguagePreview');
+    expect(input).not.toContain('FormatButtons');
+    expect(input).not.toContain('buildPreview');
     expect(input).toContain('focusMap');
     expect(read('events/listeners.ts')).toContain("'chat/languageRules'");
   });

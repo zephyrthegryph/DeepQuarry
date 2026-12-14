@@ -13,7 +13,7 @@
 	response_help  = "pets"
 	response_disarm = "gently pushes aside"
 	response_harm   = "stomps"
-	friendly = "pinches"
+	friendly = list("pinches")
 
 	organ_names = /datum/decl/mob_organ_names/crab
 

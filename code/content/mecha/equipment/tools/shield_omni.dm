@@ -11,7 +11,7 @@
 	step_delay = 0.2
 
 	var/obj/item/shield_projector/shields = null
-	var/shield_type = /obj/item/shield_projector/rectangle/mecha
+	var/shield_type = /obj/item/shield_projector/rectangle/mecha //: path
 
 	equip_type = EQUIP_HULL
 
@@ -67,8 +67,8 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/omni_shield)
 	size_x = 1
 	size_y = 1
 
-	var/shift_x = 0
-	var/shift_y = 0
+	var/shift_x = 0 as num
+	var/shift_y = 0 as num
 
 	var/obj/mecha/my_mech
 

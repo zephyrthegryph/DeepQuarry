@@ -38,27 +38,27 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 	/// QDELETED, and the gate drops the event).
 	var/mob/actor
 	/// ORIGIN_*: which binding the input came through (section 8).
-	var/origin = ORIGIN_CLICK
+	var/origin = ORIGIN_CLICK as num
 	/// world.time and TICK_USAGE when the event arrived: the wait metrics read them when it resolves.
-	var/arrived_time = 0
-	var/arrived_usage = 0
+	var/arrived_time = 0 as num
+	var/arrived_usage = 0 as num
 	/// The client that sent it. A /client is not a datum, so this is a plain reference: a client that has gone reads null.
 	var/client/sender
 	/// TRUE when the input was built by the test driver, so the resolver behind it is E2's and not the legacy path.
-	var/driven = FALSE
+	var/driven = FALSE as num
 	/// What the resolver reported (the op's /datum/op_result), or null when nothing resolved.
 	var/datum/op_result/result
 	/// TICK_USAGE under which this kind resolves on the spot.
-	var/resolve_threshold = INPUT_VERB_THRESHOLD
+	var/resolve_threshold = INPUT_VERB_THRESHOLD as num
 	/// TRUE when a click-cost measurement (the tick meter's click stamps) should wrap the resolution.
-	var/metered_as_click = FALSE
+	var/metered_as_click = FALSE as num
 	/// The kernel clock (op_now(): the injected one under a test driver) when the event arrived: its age at resolve time is read from it.
-	var/arrived_clock = 0
+	var/arrived_clock = 0 as num
 	/// How long the event may wait in the inbox before it is too late, in deciseconds (INPUT_MAX_WAIT_*), or null for never: a Topic, a tgui action, say, point
 	/// and a menu pick are what the player asked for, whenever they are served. The gate checks it when the event resolves.
-	var/max_wait = null
+	var/max_wait = null as num|null
 	/// FALSE for inputs the rate limit does not apply to (the server's own: a reboot, the synthetic load).
-	var/rate_limited = TRUE
+	var/rate_limited = TRUE as num
 	/// coalesce_key() as enqueue() read it when it filed the event: the queue scans compare this, not a proc call and a string build per queued event.
 	var/queued_key
 
@@ -127,12 +127,12 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 	var/params
 	/// Driver-built clicks: the held item and the gesture the click stands for.
 	var/atom/movable/held
-	var/gesture = GESTURE_CLICK
+	var/gesture = GESTURE_CLICK as text
 	/// A click held for a double click (SSinput.hold_click()) waits at the head of its client's inbox until this kernel clock (op_now()) time, and then
 	/// runs as a single click; 0 when it is not held.
-	var/hold_until = 0
+	var/hold_until = 0 as num
 	/// TRUE once the DblClick on the same target arrived (SSinput.submit_double()): the double click's resolve() decides whether this click runs.
-	var/for_double = FALSE
+	var/for_double = FALSE as num
 
 /datum/input_event/click/New(mob/user, atom/clicked, location, control, params)
 	..(user)
@@ -156,9 +156,15 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /datum/input_event/click/proc/native_args()
 	return list("location" = location, "control" = control, "params" = params)
 
-/// The target's own answer to a plain right click first (input_right_click(): a container toggles its grid), then
+/// A pending choice of map target takes precedence over the clicked object's ordinary actions.
+/atom/movable/proc/input_map_pick(atom/target, params)
+	return FALSE
+
+/// After any pending map choice, the target's own answer to a plain right click (input_right_click(): a container toggles its grid), then
 /// the type's click_on() entry (a driver-built click is the ops' own and runs no declared entry), then the click router.
 /datum/input_event/click/resolve()
+	if(!driven && actor?.input_map_pick(target, params))
+		return null
 	if(!driven && actor && target && input_click_right_plain(params) && target.input_right_click(actor, params))
 		log_input("Input: [key_name(actor)]'s right click on [target] ([target.type]) was answered by the target itself.")
 		return null
@@ -166,7 +172,7 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 		return null
 	return input_resolve_click(src)
 
-/// An atom (an item, or a mob dragging itself) dragged onto another: the Drag action. The ops of the target see the dragged atom as A.held (gesture GESTURE_DRAG);
+/// An atom (an item, or a mob dragging itself) dragged onto another: the Drag action. The ops of the target see the dragged atom as A.dragged (gesture GESTURE_DRAG);
 /// what no op answers is dropped: a type declares what a drop does with drag_onto() (on the dragged type) or an op that takes the dragged atom as the held one.
 /datum/input_event/drag
 	resolve_threshold = INPUT_CLICK_THRESHOLD
@@ -178,9 +184,9 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 	var/list/native_drag
 	/// TRUE for a drop BYOND handed over (atom/MouseDrop, code/engine/kernel/entry.dm): the drop must be within reach of the actor when it resolves,
 	/// which a drop an adapter already checked (adapter.drag()) is not asked twice.
-	var/native = FALSE
+	var/native = FALSE as num
 
-/datum/input_event/drag/New(mob/user, atom/dragged_atom, atom/dropped_on, list/drag_args, native_drop = FALSE)
+/datum/input_event/drag/New(mob/user, atom/dragged_atom, atom/dropped_on, list/drag_args, native_drop = FALSE as num)
 	..(user)
 	native = native_drop
 	if(dragged_atom)
@@ -237,6 +243,10 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /// click as the single click it was, then the mob's double click.
 /datum/input_event/click/double/resolve()
 	var/datum/input_event/click/first = SSinput.take_click_held_for(src)
+	if(!driven && actor?.input_map_pick(target, params))
+		if(first)
+			SSinput.held_cancelled++
+		return null
 	if(!driven && input_click_plain(params) && input_dispatch(target, actor, INPUT_DOUBLE_CLICK, params, null, FALSE, native_args()))
 		if(first)
 			SSinput.held_cancelled++
@@ -251,10 +261,10 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /datum/input_event/click/wheel
 	metered_as_click = FALSE
 	max_wait = INPUT_MAX_WAIT_WHEEL
-	var/delta_x = 0
-	var/delta_y = 0
+	var/delta_x = 0 as num
+	var/delta_y = 0 as num
 
-/datum/input_event/click/wheel/New(mob/user, atom/over, location, control, params, delta_x, delta_y)
+/datum/input_event/click/wheel/New(mob/user, atom/over, location, control, params, delta_x as num, delta_y as num)
 	..(user, over, location, control, params)
 	src.delta_x = delta_x
 	src.delta_y = delta_y
@@ -278,9 +288,9 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 	metered_as_click = FALSE
 	max_wait = INPUT_MAX_WAIT_FEEDBACK
 	/// TRUE on enter, FALSE on exit.
-	var/entered = TRUE
+	var/entered = TRUE as num
 
-/datum/input_event/click/hover/New(mob/user, atom/over, location, control, params, entering = TRUE)
+/datum/input_event/click/hover/New(mob/user, atom/over, location, control, params, entering = TRUE as num)
 	..(user, over, location, control, params)
 	entered = entering
 
@@ -336,10 +346,10 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 	metered_as_click = FALSE
 	/// A press or a release is a click's own wait; a drag is feedback (silent when late).
 	max_wait = INPUT_MAX_WAIT_CLICK
-	var/kind = INPUT_MOUSE_DOWN
+	var/kind = INPUT_MOUSE_DOWN as text
 	var/atom/over
 
-/datum/input_event/click/client_mouse/New(mob/user, mouse_kind, atom/pointed, atom/dragged_over, location, control, params)
+/datum/input_event/click/client_mouse/New(mob/user, mouse_kind as text, atom/pointed, atom/dragged_over, location, control, params)
 	..(user, pointed, location, control, params)
 	kind = mouse_kind
 	if(kind == INPUT_MOUSE_DRAG)
@@ -403,6 +413,8 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /// A tgui window action (origin ORIGIN_UI): a player's, through a /datum/tgui, or a driver-built one naming the window's host.
 /datum/input_event/ui_act
 	origin = ORIGIN_UI
+	/// Opaque presentation metadata. Never exposed as button arguments.
+	var/list/window_receipt
 	var/action
 	var/list/payload
 	/// A player's: the window and the state it ran under. Null for a driver-built one.
@@ -438,6 +450,10 @@ CAPABILITIES(/datum/input_event/ui_act)
 /datum/proc/input_window_action(action, list/payload, datum/state)
 	return null
 
+/// A previously waiting window operation has a terminal outcome.
+/datum/proc/input_window_result(list/receipt, outcome)
+	return null
+
 /// A Topic href: the dispatch the client's own hrefs and every datum's Topic() take. Never dropped.
 /datum/input_event/topic
 	var/datum/hsrc
@@ -445,11 +461,11 @@ CAPABILITIES(/datum/input_event/ui_act)
 	var/list/href_list
 	/// TRUE for a link BYOND already carried to the datum's own Topic() (/datum/Topic, code/engine/kernel/entry.dm): the dispatch answers it, and the
 	/// client's chain is not walked again.
-	var/at_datum = FALSE
+	var/at_datum = FALSE as num
 	/// What the datum dispatch answered (TRUE when an op took the link), for the Topic() that submitted it.
 	var/answered
 
-/datum/input_event/topic/New(mob/user, datum/source, link, list/link_list, reached_datum = FALSE)
+/datum/input_event/topic/New(mob/user, datum/source, link, list/link_list, reached_datum = FALSE as num)
 	..(user)
 	at_datum = reached_datum
 	if(source)
@@ -521,14 +537,14 @@ CAPABILITIES(/datum/input_event/ui_act)
 /datum/input_event/reboot
 	resolve_threshold = 1000
 	rate_limited = FALSE
-	var/reason = 0
-	var/fast_track = FALSE
+	var/reason = 0 as num
+	var/fast_track = FALSE as num
 	/// What the hook answered: TRUE when the native reboot goes on.
-	var/proceed = FALSE
+	var/proceed = FALSE as num
 	/// TRUE once the hook returned (an input that sleeps detaches in input_run(), so a hook that slept has not).
-	var/finished = FALSE
+	var/finished = FALSE as num
 
-/datum/input_event/reboot/New(mob/user, reboot_reason, reboot_fast_track)
+/datum/input_event/reboot/New(mob/user, reboot_reason as num, reboot_fast_track as num)
 	..(user)
 	reason = reboot_reason
 	fast_track = reboot_fast_track
@@ -570,6 +586,9 @@ SYSTEM_DEF(input)
 	init_stage = INITSTAGE_EARLY
 	/// lane key (a client, or a mob with none) -> its queue: /datum/input_event, oldest first.
 	var/list/inboxes = list()
+	/// The event whose resolve() is running right now (run_event() sets it around the call and puts the outer one back after), or null
+	/// between inputs. Read through input_resolving().
+	var/datum/input_event/resolving
 	/// The lane keys that have a queue, in the order the drain serves them (round-robin).
 	var/list/ready = list()
 	/// The lane key the next drain starts with (set when a drain ran out of budget in the middle of a round).
@@ -577,43 +596,46 @@ SYSTEM_DEF(input)
 	/// TRUE/FALSE forces the "does the tick have room" answer (test builds); null asks the tick.
 	var/room_override
 	/// Counters since boot.
-	var/resolved_in_place = 0
-	var/resolved_queued = 0
-	var/queued = 0
-	var/coalesced = 0
-	var/dropped_cap = 0
-	var/dropped_stale = 0
-	var/faults = 0
+	var/resolved_in_place = 0 as num
+	var/resolved_queued = 0 as num
+	var/queued = 0 as num
+	var/coalesced = 0 as num
+	var/dropped_cap = 0 as num
+	var/dropped_stale = 0 as num
+	var/faults = 0 as num
 	/// The deepest any inbox got.
-	var/queue_high_water = 0
-	var/last_drop_log = 0
+	var/queue_high_water = 0 as num
+	var/last_drop_log = 0 as num
 	/// When the last expired input was logged (one line a second at most).
-	var/last_expiry_log = 0
+	var/last_expiry_log = 0 as num
 	/// Inputs refused over a client's hard cap or rate limit, and inputs that waited past their max_wait, since boot.
-	var/hard_refused = 0
-	var/rate_refused = 0
-	var/expired = 0
-	var/near_cap_warnings = 0
+	var/hard_refused = 0 as num
+	var/rate_refused = 0 as num
+	var/expired = 0 as num
+	var/near_cap_warnings = 0 as num
 	/// lane key REF text -> that lane's state (INPUT_LANE_*).
 	var/list/lanes = list()
-	var/next_lane_prune = 0
+	var/next_lane_prune = 0 as num
 	/// TRUE while the drain item is parked (the drain found nothing queued): the enqueue that ends the idle wakes it, and every other
 	/// enqueue reads this flag instead of looking the item up.
-	var/drain_parked = FALSE
+	var/drain_parked = FALSE as num
 	/// lane key -> list(REF of the target, kernel clock until): the double click just submitted on an atom that tells one apart, whose second
 	/// press's release still comes as a Click (submit_double(), take_double_tail()).
 	var/list/double_tails
 	/// Those trailing Clicks dropped since boot.
-	var/double_tails_dropped = 0
+	var/double_tails_dropped = 0 as num
 	/// Clicks held for a double click since boot, and how each ended: dropped for the double click's entry, or run as a single click.
-	var/held_total = 0
-	var/held_cancelled = 0
-	var/held_released = 0
+	var/held_total = 0 as num
+	var/held_cancelled = 0 as num
+	var/held_released = 0 as num
+
+CAPABILITIES(/datum/system/input)
+	ref_one(nameof(resolving))
 
 /datum/system/input/reactions()
 	. = ..()
-	. += every(WORK_EVERY_TICK, PROC_REF(drain_step), phase = KERNEL_PHASE_K, lane = LANE_URGENT)
-	. += every(WORK_EVERY_TICK, PROC_REF(key_step), phase = KERNEL_PHASE_K, lane = LANE_URGENT, after = list("[/datum/system/input]:drain_step"))
+	. += work_every(WORK_EVERY_TICK, PROC_REF(drain_step), phase = KERNEL_PHASE_K, lane = LANE_URGENT)
+	. += work_every(WORK_EVERY_TICK, PROC_REF(key_step), phase = KERNEL_PHASE_K, lane = LANE_URGENT, after = list("[/datum/system/input]:drain_step"))
 
 /// Forces the "does the tick have room" answer (TRUE: inputs resolve on the spot, FALSE: they queue), or null to ask the tick again.
 /// For tests and the benchmarks' synthetic input.
@@ -624,6 +646,12 @@ SYSTEM_DEF(input)
 /// was queued or dropped.
 /proc/input_submit(datum/input_event/E)
 	return SSinput.submit(E)
+
+/// The input event being resolved right now: the player's click, drag, menu pick, window action, ... whose handling is running in this
+/// call stack, or null (a timer, a Life step, an AI, server code). Code that must act on "what the player just did" later (replay it after
+/// an answer, code/content/vore/prefs/pref_ask.dm) reads it here. Reads only.
+/proc/input_resolving() as /datum/input_event
+	return SSinput?.resolving
 
 /// BYOND's Click (code/engine/kernel/entry.dm): a plain click on an atom that tells a double click apart is held for INPUT_DOUBLE_CLICK_WINDOW
 /// (SSinput.hold_click()); any other click goes to the inbox at once, as input_submit() would take it. Returns TRUE when it resolved on the spot.
@@ -664,7 +692,7 @@ SYSTEM_DEF(input)
 	if(isnull(double_handler) || double_handler == click_handler)
 		return FALSE
 	if(via)
-		var/atom/stands_for = istext(via) && hascall(target, via) ? call(target, via)(actor) : null
+		var/atom/stands_for = istext(via) && hascall(target, via) ? call_named(target, via, actor) : null
 		if(!isatom(stands_for) || stands_for == target || !input_click_waits_for_double(stands_for, params, actor))
 			return FALSE
 	return input_click_plain(params)
@@ -731,7 +759,7 @@ SYSTEM_DEF(input)
 /// Is `E` the Click a real client sends when the second press of a double click on the same target is let go (submit_double())? It is dropped, and
 /// logged; TRUE when it was. Only the first Click on that target within INPUT_DOUBLE_CLICK_WINDOW of the DblClick is taken, so a click after it
 /// is a click again.
-/datum/system/input/proc/take_double_tail(datum/input_event/click/E)
+/datum/system/input/proc/take_double_tail(datum/input_event/click/E) as num
 	var/source = E.lane_key()
 	var/list/tail = LAZYACCESS(double_tails, source)
 	if(!tail)
@@ -744,7 +772,7 @@ SYSTEM_DEF(input)
 	return TRUE
 
 /// The click held for the double click `D` (on its target, its DblClick arrived), taken out of the inbox; null when there is none.
-/datum/system/input/proc/take_click_held_for(datum/input_event/click/double/D)
+/datum/system/input/proc/take_click_held_for(datum/input_event/click/double/D) as /datum/input_event/click
 	var/source = D.lane_key()
 	var/list/queue = inboxes[source]
 	var/datum/input_event/click/head = held_head(queue)
@@ -793,6 +821,8 @@ SYSTEM_DEF(input)
 			release_head(source, "a later [E.event_key()] from the same client arrived")
 		else if(length(queue) == 1)
 			queue = null // only a held click waits, and this input does not release it: it does not wait behind it
+	if(E.rate_limited)
+		E.actor?.input_activity()
 	E.arrived_time = world.time // ALLOW(sys_world_time_write): the inbox's own arrival stamp, read for the wait metrics, not an entity expiry
 	E.arrived_usage = TICK_USAGE
 	E.arrived_clock = op_now()
@@ -882,7 +912,7 @@ SYSTEM_DEF(input)
 /// Resolves one event now (from its arrival, or from the drain). `waited` events were queued: their wait is recorded.
 /// `on_arrival`: it is resolving in the call that received it, so a player's own input (not a driver-built one) cannot have gone
 /// stale since BYOND handed it over, and its gate is not asked.
-/datum/system/input/proc/run_event(datum/input_event/E, waited = TRUE, datum/kernel_latency/latency = null, on_arrival = FALSE)
+/datum/system/input/proc/run_event(datum/input_event/E, waited = TRUE as num, datum/kernel_latency/latency = null, on_arrival = FALSE as num)
 	latency ||= Kernel.latency_state || kernel_latency()
 	if(waited)
 		latency.record_input((world.time - E.arrived_time) / world.tick_lag)
@@ -905,11 +935,19 @@ SYSTEM_DEF(input)
 	var/datum/tick_meter/meter = km_holder().meter || km_meter()
 	var/entry_time = world.time
 	var/dispatch_usage = E.metered_as_click ? meter.click_dispatched(E.arrived_time, E.arrived_usage) : 0
+	// input_resolving() names E while it resolves; an input resolved inside another (a held click released, a replay) puts the outer one back.
+	// input_run() returns when the resolve sleeps, so a slept input is no longer the one resolving.
+	var/datum/input_event/outer = resolving
+	rel_set(src, nameof(resolving), E)
 	try
 		E.result = world.input_run(E.actor, E) // ALLOW(ownership): a transient input record: the inbox drops it once resolved, and a relation would allocate an scheduler record per input
 	catch(var/exception/fault) // ALLOW(silent_catch): the inbox is the kernel's own isolation point: one input's runtime must not stop the drain
 		faults++
 		kernel().report_fault(fault, "input event [E.type] runtime: [fault] ([fault.file]:[fault.line])")
+	if(outer && !QDELETED(outer))
+		rel_set(src, nameof(resolving), outer)
+	else
+		rel_clear(src, nameof(resolving))
 	if(E.metered_as_click)
 		meter.click_done(entry_time, dispatch_usage)
 
@@ -928,7 +966,7 @@ SYSTEM_DEF(input)
 	usr = temp
 
 /// Phase K: serves the queues round-robin, each client's oldest first, under the input budget (one event at least).
-/datum/system/input/proc/drain_step(dt, unlimited = FALSE)
+/datum/system/input/proc/drain_step(dt, unlimited = FALSE as num) as num
 	if(op_now() >= next_lane_prune)
 		next_lane_prune = op_now() + 1 MINUTES
 		prune_lanes()
@@ -1007,7 +1045,7 @@ SYSTEM_DEF(input)
 		L[INPUT_LANE_NEAR_SINCE] = null
 
 /// Phase K, after the drain: every client's held keys (the movement loop SSinput ran).
-/datum/system/input/proc/key_step(dt)
+/datum/system/input/proc/key_step(dt) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	var/list/clients = GLOB.clients
 	if(!length(clients))
@@ -1023,7 +1061,7 @@ SYSTEM_DEF(input)
 	return inboxes[source] || list()
 
 /// Total events queued across every inbox.
-/datum/system/input/proc/queued_total()
+/datum/system/input/proc/queued_total() as num
 	. = 0
 	for(var/source in inboxes)
 		. += length(inboxes[source])
@@ -1169,8 +1207,7 @@ SYSTEM_DEF(input)
 
 /// Resolves a click through the input inbox as origin `origin` would, and returns the op's /datum/op_result (null outcome
 /// while it waits), or null when nothing resolved (queued, dropped, or E2's resolver is not there yet).
-/proc/inbox_click(mob/actor, atom/target, atom/movable/held, gesture, origin)
-	RETURN_TYPE(/datum/op_result)
+/proc/inbox_click(mob/actor, atom/target, atom/movable/held, gesture as text, origin as num) as /datum/op_result
 	var/datum/input_event/click/E = new(actor, target, null, "mapwindow.map", input_params_for(gesture))
 	E.driven = TRUE
 	E.origin = origin || ORIGIN_CLICK
@@ -1180,16 +1217,14 @@ SYSTEM_DEF(input)
 	return E.result
 
 /// Drags `dragged` onto `over` through the input inbox as a player's drag would: the target's ops see it as the held atom. Returns the op's /datum/op_result.
-/proc/inbox_drag(mob/actor, atom/dragged, atom/over)
-	RETURN_TYPE(/datum/op_result)
+/proc/inbox_drag(mob/actor, atom/dragged, atom/over) as /datum/op_result
 	var/datum/input_event/drag/E = new(actor, dragged, over)
 	E.driven = TRUE
 	input_submit(E)
 	return E.result
 
 /// Presses a window button: the args cross the schema boundary, the op's ui_act() binding matches. Returns the op's /datum/op_result.
-/proc/inbox_ui(mob/actor, window, action, list/args)
-	RETURN_TYPE(/datum/op_result)
+/proc/inbox_ui(mob/actor, datum/window, action, list/args) as /datum/op_result
 	var/datum/input_event/ui_act/E = new(actor, null, action, args)
 	E.driven = TRUE
 	E.window = window // ALLOW(ownership): a transient input record: the inbox drops it once resolved, and a relation would allocate an scheduler record per input
@@ -1198,16 +1233,14 @@ SYSTEM_DEF(input)
 
 /// Follows a topic link through the input inbox as a player's href would: the op of `holder` that names the href runs, origin ORIGIN_UI. Returns its
 /// /datum/op_result, or null when no op names it.
-/proc/inbox_topic(mob/actor, datum/holder, list/href_list)
-	RETURN_TYPE(/datum/op_result)
+/proc/inbox_topic(mob/actor, datum/holder, list/href_list) as /datum/op_result
 	var/datum/input_event/topic/E = new(actor, holder, list2params(href_list), href_list)
 	E.driven = TRUE
 	input_submit(E)
 	return E.result
 
 /// Picks an op by key from a target's menu (origin ORIGIN_MENU), with `held` as the held item. Returns the op's /datum/op_result.
-/proc/inbox_menu(mob/actor, atom/target, op_key, atom/movable/held)
-	RETURN_TYPE(/datum/op_result)
+/proc/inbox_menu(mob/actor, atom/target, op_key, atom/movable/held) as /datum/op_result
 	var/datum/input_event/menu/E = new(actor, target, op_key, held)
 	E.driven = TRUE
 	input_submit(E)

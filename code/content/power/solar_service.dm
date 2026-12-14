@@ -12,11 +12,11 @@ SYSTEM_DEF(solars)
 	// carries its own pending panels (solar_pending) and running sum (solar_pending_sum).
 	VAR_PRIVATE/list/controller_run
 	/// TRUE while a pass that ran out of budget waits to resume.
-	VAR_PRIVATE/resuming = FALSE
+	VAR_PRIVATE/resuming = FALSE as num
 
 /datum/system/solars/reactions()
 	. = ..()
-	. += every(1 MINUTE, PROC_REF(update_solars), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1 MINUTE, PROC_REF(update_solars), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/solars/proc/update_solars(dt)
 	var/resumed = resuming

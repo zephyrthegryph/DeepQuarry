@@ -6,16 +6,15 @@
 	desc = "Used to upload code to telecommunication consoles for execution."
 	icon_screen = "generic"
 
-	var/screen = 0				// the screen number:
+	var/screen = 0 as num				// the screen number:
 	var/list/servers	// the servers located by the computer
 	var/mob/lasteditor
 	var/list/viewingcode
 	var/obj/machinery/telecomms/server/SelectedServer
-	circuit = VARIANT(/obj/item/circuitboard/comm_traffic)
 	req_access = list(ACCESS_TCOMSAT)
 
 
-	var/storedcode = ""			// code stored
+	var/storedcode = "" as text			// code stored
 
 /// The mob typing in the IDE (a relation view), or null.
 /obj/machinery/computer/telecomms/traffic/var/mob/editingcode
@@ -185,6 +184,7 @@ CAPABILITIES(/obj/machinery/computer/telecomms/traffic)
 	ref_one(nameof(SelectedServer), /obj/machinery/telecomms/server)
 	ref_one(nameof(editingcode), /mob)
 	ref_many(nameof(servers))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/comm_traffic)))
 
 /obj/machinery/computer/telecomms/traffic/proc/on_emag(datum/act/op/A)
 	var/mob/user = A.actor

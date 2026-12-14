@@ -5,16 +5,15 @@
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
-	var/harvesting = 0
-	var/harvesting_speed = 0
+	var/harvesting = 0 as num
+	var/harvesting_speed = 0 as num
 	var/tmp/obj/item/anobattery/inserted_battery
 	var/tmp/obj/cur_artifact
 	var/tmp/obj/machinery/artifact_scanpad/owned_scanner
-	var/last_process = 0
-	circuit = VARIANT(/obj/item/circuitboard/artifact_harvester)
+	var/last_process = 0 as num
 
 CAPABILITIES(/obj/machinery/artifact_harvester)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/artifact_harvester), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(atom_rules(bubble_icon = "science"))
 	setup(PROC_REF(find_initial_scanpad))
 	default_parts()
@@ -30,7 +29,7 @@ CAPABILITIES(/obj/machinery/artifact_harvester)
 	op("ejectbattery", ui_act("ejectbattery"), then(PROC_REF(ui_act_ejectbattery)))
 	// draining a charged battery asks first
 	op("drainbattery", ui_act("drainbattery"),
-		asks(/datum/prompt/choice, fields = list("question" = "This action will dump all charge, safety gear is recommended before proceeding", "title" = "Warning", "choices" = list("Continue", "Cancel"), "buttons" = TRUE, "timeout" = 0), step = "k162", when = PROC_REF(battery_has_charge)),
+		asks(/datum/prompt/choice, fields = list("question" = "This action will dump all charge, safety gear is recommended before proceeding", "title" = "Warning", "choices" = list("Continue", "Cancel"), "buttons" = TRUE, "timeout" = 0), step = "k162", when_proc = PROC_REF(battery_has_charge)),
 		then(PROC_REF(ui_act_drainbattery)))
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(crowbar_used)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
@@ -270,7 +269,7 @@ CAPABILITIES(/obj/machinery/artifact_harvester)
 
 				//duplicate it's unique settings
 				for(var/varname in list("chargelevelmax","artifact_id","effect","effectrange","trigger"))
-					E.vars[varname] = source_effect.vars[varname] // ALLOW(api): artifact effect copy
+					E.set_var_by_name(varname, source_effect.get_var_by_name(varname))
 
 				//copy the new datum into the battery
 				rel_set(inserted_battery(), nameof(/obj/item/anobattery::battery_effect), E)

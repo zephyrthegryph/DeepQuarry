@@ -8,19 +8,19 @@
 		density = TRUE
 		req_access = list(ACCESS_ENGINE_EQUIP)
 		active = 0
-		var/power = 0
-		var/state = 0
-		var/steps = 0
-		var/last_check = 0
-		var/check_delay = 10
-		var/recalc = 0
+		var/power = 0 as num
+		var/state = 0 as num
+		var/steps = 0 as num
+		var/last_check = 0 as num
+		var/check_delay = 10 as num
+		var/recalc = 0 as num
 		locked = 1
-		var/destroyed = 0
-		var/directwired = 1
-		var/storedpower = 0
+		var/destroyed = 0 as num
+		var/directwired = 1 as num
+		var/storedpower = 0 as num
 		//There have to be at least two posts, so these are effectively doubled
-		var/power_draw = 30000 //30 kW. How much power is drawn from powernet. Increase this to allow the generator to sustain longer shields, at the cost of more power draw.
-		var/max_stored_power = 50000 //50 kW
+		var/power_draw = 30000 as num //30 kW. How much power is drawn from powernet. Increase this to allow the generator to sustain longer shields, at the cost of more power draw.
+		var/max_stored_power = 50000 as num //50 kW
 		use_power = USE_POWER_OFF	//Draws directly from power net. Does not use APC power.
 
 
@@ -241,14 +241,14 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 		icon_state = "shieldwall"
 		anchored = TRUE
 		density = TRUE
-		var/needs_power = 0
+		var/needs_power = 0 as num
 		active = 1
-		var/delay = 5
+		var/delay = 5 as num
 		var/last_active
 		var/obj/machinery/shieldwallgen/gen_primary
 		var/obj/machinery/shieldwallgen/gen_secondary
-		var/power_usage = 2500	//how much power it takes to sustain the shield
-		var/generate_power_usage = 7500	//how much power it takes to start up the shield
+		var/power_usage = 2500 as num	//how much power it takes to sustain the shield
+		var/generate_power_usage = 7500 as num	//how much power it takes to start up the shield
 
 CAPABILITIES(/obj/machinery/shieldwall)
 	configure(light_glow(range = 3))

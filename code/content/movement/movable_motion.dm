@@ -8,20 +8,19 @@
 
 STATIC_ENTRY(movable_motion)
 
-/proc/movable_motion(throw_speed = null, icon_height = null, does_spin = null, unacidable = null, cone_x = null, cone_y = null, blocks_emissive = null, throw_range = null, lifecycle_lifetime = null)
-	RETURN_TYPE(/datum/entry)
+/proc/movable_motion(throw_speed = null, icon_height = null, does_spin = null, unacidable = null, cone_x = null, cone_y = null, blocks_emissive = null, throw_range = null, lifecycle_lifetime = null) as /datum/entry
 	return entry_make(ENTRY_MOVABLE_MOTION, null, list("throw_speed" = throw_speed, "icon_height" = icon_height, "does_spin" = does_spin, "unacidable" = unacidable, "cone_x" = cone_x, "cone_y" = cone_y, "blocks_emissive" = blocks_emissive, "throw_range" = throw_range, "lifecycle_lifetime" = lifecycle_lifetime))
 
 /datum/type_trait/movable_motion
-	var/throw_speed = 2
-	var/icon_height = 32
-	var/does_spin = TRUE
-	var/unacidable = TRUE
+	var/throw_speed = 2 as num
+	var/icon_height = 32 as num
+	var/does_spin = TRUE as num
+	var/unacidable = TRUE as num
 	var/cone_x = null
 	var/cone_y = null
-	var/blocks_emissive = EMISSIVE_BLOCK_NONE
-	var/throw_range = 7
-	var/lifecycle_lifetime = 0
+	var/blocks_emissive = EMISSIVE_BLOCK_NONE as num
+	var/throw_range = 7 as num
+	var/lifecycle_lifetime = 0 as num
 
 /datum/type_trait/movable_motion/copy_values(datum/type_trait/movable_motion/into)
 	into.throw_speed = throw_speed

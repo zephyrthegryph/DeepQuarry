@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Closing or cancelling a prompt no longer prints 'You decide against it.'"

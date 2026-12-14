@@ -5,13 +5,13 @@
 	icon_state = "hdd_normal"
 	hardware_size = 1
 
-	var/max_capacity = 128
-	var/used_capacity = 0
+	var/max_capacity = 128 as num
+	var/used_capacity = 0 as num
 	/// List of stored files on this drive. DO NOT MODIFY DIRECTLY!
 	/// Our files (owned). store_file() adopts or moves a file in; remove_file() detaches one.
 	var/list/stored_files
 	/// Whether drive is protected against changes
-	var/read_only = FALSE
+	var/read_only = FALSE as num
 
 CAPABILITIES(/obj/item/computer_hardware/hard_drive)
 	setup(PROC_REF(install_programs))

@@ -5,6 +5,7 @@
 /// Interfaces that stay separate windows: prompts that must sit on top of everything until answered.
 GLOBAL_LIST_INIT(window_dock_modal_interfaces, list(
 	"AlertModal" = TRUE,
+	"LateChoices" = TRUE,
 	"BitfieldInput" = TRUE,
 	"CheckboxInput" = TRUE,
 	"ColorPickerModal" = TRUE,
@@ -47,16 +48,14 @@ GLOBAL_LIST_INIT(window_dock_always_open, list(
 
 /datum/tgui
 	/// In the right-hand column's page (a column part, column_part.dm) rather than its own native window.
-	var/docked = FALSE
+	var/docked = FALSE as num
 	/// Docked and off screen (collapsed, or behind another tab in the column): no data goes out.
-	var/view_hidden = FALSE
+	var/view_hidden = FALSE as num
 	/// Data was owed while hidden: one full update when shown.
-	var/view_stale = FALSE
+	var/view_stale = FALSE as num
 	/// Floated out of the column: the screen point ("x,y", physical pixels) its native window opens under, for the update that opens it; "x,y,w,h" when
 	/// the window also keeps the size it had in the column.
-	var/float_at
-
-SCHEMA(/datum/tgui, float_at, schema_text())
+	var/float_at //: text
 
 /// Whether this interface may live in the column at all: not a modal prompt, not a child of another UI.
 /datum/tgui/proc/dockable_interface()
@@ -72,7 +71,7 @@ SCHEMA(/datum/tgui, float_at, schema_text())
 	return (!!window()?.pooled || istype(window(), /datum/tgui_window/column_part)) && dockable_interface()
 
 /// Shows or hides this docked UI's data: hidden, pushes stop; shown again, a stale UI gets one full update.
-/datum/tgui/proc/dock_hide(hidden)
+/datum/tgui/proc/dock_hide(hidden as num)
 	hidden = !!hidden
 	if(view_hidden == hidden)
 		return
@@ -87,7 +86,8 @@ SCHEMA(/datum/tgui, float_at, schema_text())
 
 /// Hook: the UI is opening (tgui.dm open()), its window chosen.
 /datum/tgui/proc/dock_on_open()
-	docked = istype(window(), /datum/tgui_window/column_part)
+	var/datum/tgui_window/column_part/part = window()
+	docked = istype(part) && part.kind == COLUMN_PART_TGUI
 
 /// Hook: a docked UI is closing (tgui.dm close()).
 /datum/tgui/proc/dock_on_close()

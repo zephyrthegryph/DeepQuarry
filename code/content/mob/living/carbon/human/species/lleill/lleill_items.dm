@@ -67,7 +67,7 @@ MSG_DEF_SELF(glamour_face/no_targets, span_warning("There are no appropriate tar
 CAPABILITIES(/obj/item/glamour_face)
 	links(/obj/item/glamour_face::homunculus, /mob/living/simple_mob/homunculus::owner)
 	op("self", in_hand(), label("Use"), when(req_is(nameof(homunculus), FALSE)), needs(req(PROC_REF(has_homunculus_targets), because = MSG(glamour_face/no_targets))), asks(/datum/prompt/choice, fields = list("title" = "homunculus", "question" = "Which target do you wish to create a homunculus of?", "choices" = computed(PROC_REF(homunculus_targets_now)), "ask_flags" = ASK_HELD | ASK_CAPABLE, "timeout" = 0), step = "target"), then(PROC_REF(homunculus_target_chosen)))
-	op("homunculus", in_hand(), label("Use"), when(req_is(nameof(homunculus), TRUE)), asks(/datum/prompt/choice, fields = list("title" = "Actions", "question" = "What would you like to do with your homunculus?", "choices" = list("Recall", "Speak Through", "Cancel"), "buttons" = TRUE, "ask_flags" = ASK_HELD | ASK_CAPABLE, "timeout" = 0), step = "action"), asks(/datum/prompt/text, fields = list("title" = "Speak Through", "question" = "What should the homunculus say:", "ask_flags" = ASK_HELD | ASK_CAPABLE, "timeout" = 0), step = "words", when = PROC_REF(speaking_through)), then(PROC_REF(homunculus_action_chosen)))
+	op("homunculus", in_hand(), label("Use"), when(req_is(nameof(homunculus), TRUE)), asks(/datum/prompt/choice, fields = list("title" = "Actions", "question" = "What would you like to do with your homunculus?", "choices" = list("Recall", "Speak Through", "Cancel"), "buttons" = TRUE, "ask_flags" = ASK_HELD | ASK_CAPABLE, "timeout" = 0), step = "action"), asks(/datum/prompt/text, fields = list("title" = "Speak Through", "question" = "What should the homunculus say:", "ask_flags" = ASK_HELD | ASK_CAPABLE, "timeout" = 0), step = "words", when_proc = PROC_REF(speaking_through)), then(PROC_REF(homunculus_action_chosen)))
 
 /// The humans near the user who allow mimicry.
 /obj/item/glamour_face/proc/homunculus_targets(mob/user)
@@ -75,7 +75,7 @@ CAPABILITIES(/obj/item/glamour_face)
 	for(var/mob/living/carbon/human/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		if(M.z != user.z || get_dist(user,M) > 10)
 			continue
-		if(!M.vore_prefs.allow_mimicry)
+		if(!pref_allowed(M, user, PREF_MIMICRY))
 			continue
 		targets |= M
 	return targets
@@ -302,7 +302,7 @@ CAPABILITIES(/obj/item/clothing/mask/gas/glamour)
 	icon = 'icons/obj/glamour.dmi'
 	icon_state = "unstable"
 	w_class = ITEMSIZE_SMALL
-	var/tele_range = 4
+	var/tele_range = 4 as num
 	var/tf_type = /mob/living/simple_mob/animal/passive/mouse
 	var/tf_possible_types = list(
 		"mouse" = /mob/living/simple_mob/animal/passive/mouse,
@@ -374,7 +374,7 @@ CAPABILITIES(/obj/item/glamour_unstable)
 		if(1) //teleport
 			blink_mob(M)
 		if(2) //mob_tf, uses polymorph potion code
-			if(!M.vore_prefs.allow_spontaneous_tf)
+			if(!pref_allowed(M, user, PREF_TRANSFORM))
 				M.status_adjust(STAT_WEAKENED, 50)
 			else
 				mob_tf(M)

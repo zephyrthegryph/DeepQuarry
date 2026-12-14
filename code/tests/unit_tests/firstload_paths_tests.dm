@@ -5,7 +5,8 @@
 /// A fresh expedition z-level and the number of loads and ChangeTurf calls so far, for the test to compare.
 /proc/firstload_paths_z()
 	var/datum/map_template/expedition_site/template = new
-	return template.load_new_z()
+	. = template.load_new_z()
+	qdel(template)
 
 /// A 3x3 asteroid with a wall rim and a floor core is placed as one load; the ore pass sees the placed vacuum rock.
 /datum/unit_test/firstload_asteroid_one_load
@@ -105,7 +106,7 @@
 	name = "nested placement marker"
 
 CAPABILITIES(/obj/effect/fixture_nested_place_marker)
-	map_resolver(GLOBAL_PROC_REF(nested_place_resolve), vars = list())
+	map_resolver(GLOBAL_PROC_REF(nested_place_resolve), reads = list())
 
 /// The turfs the nested builder placed, for the test to read.
 GLOBAL_LIST_EMPTY(nested_placed)
@@ -190,12 +191,22 @@ GLOBAL_LIST_EMPTY(nested_placed)
 	SSmapping.link_level_up(z)
 	var/loads_before = GLOB.place_turfs_load_count
 	var/list/varedits = list("depth" = 2, "areas_to_use" = list(/area/turbolift/port_deck_one, /area/turbolift/port_deck_two))
+	var/area/exterior = get_area(locate(21, 19, z))
 	turbolift_build(locate(20, 20, z), /obj/turbolift_map_holder, varedits)
 	TEST_ASSERT_EQUAL(GLOB.place_turfs_load_count - loads_before, 1, "the shaft was placed as one load")
 	var/turf/inside = locate(21, 21, z)
 	TEST_ASSERT(istype(inside, /turf/simulated/floor/tiled/dark), "the lift floor stands on the first level")
 	TEST_ASSERT(inside.flags & ATOM_INITIALIZED, "the lift floor is initialized")
 	TEST_ASSERT(isopenspace(locate(21, 21, z_above)), "the shaft is open space above")
+	var/area/lower = get_area(inside)
+	var/area/upper = get_area(locate(21, 21, z_above))
+	TEST_ASSERT(istype(lower, /area/turbolift/port_deck_one), "the first deck has its configured area")
+	TEST_ASSERT(istype(upper, /area/turbolift/port_deck_two), "the upper deck has its configured area")
+	for(var/x in 20 to 22)
+		for(var/y in 20 to 22)
+			TEST_ASSERT_EQUAL(get_area(locate(x, y, z)), lower, "the entire lower shaft shares one area")
+			TEST_ASSERT_EQUAL(get_area(locate(x, y, z_above)), upper, "the entire upper shaft shares one area")
+	TEST_ASSERT_EQUAL(get_area(locate(21, 19, z)), exterior, "the exterior door stays outside the shaft area")
 	TEST_ASSERT((locate(/obj/structure/lift/panel) in locate(21, 21, z)) || (locate(/obj/structure/lift/panel) in range(2, inside)), "the lift has its panel")
 	SSmapping.set_level_links_up(levels_before)
 	test_driver_end()

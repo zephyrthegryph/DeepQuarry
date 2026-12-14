@@ -120,7 +120,7 @@
 	afflict(/datum/affliction/nanite/contamination, H.nano_get_refactory(), min(foreign * NANITE_CONTAMINATION_PER_UNIT, NANITE_CONTAMINATION_MAX_PER_TICK))
 
 /// Units of reagent in the swarm that aren't nanite material.
-/datum/body/humanoid/nanoform/proc/foreign_reagent_volume()
+/datum/body/humanoid/nanoform/proc/foreign_reagent_volume() as num
 	var/static/list/nanite_reagents = list(REAGENT_ID_LIQUIDPROTEAN = TRUE, REAGENT_ID_HEALINGNANITES = TRUE)
 	if(dirty & BODY_DIRTY_TREATMENT)
 		build_treatment_snapshot()
@@ -212,7 +212,7 @@
 	consciousness_at_max = 200
 	treated_by = list(TREAT_CALIBRATION = 1, TREAT_PLATING_REPAIR = 1, TREAT_DEFIBRILLATION = 1)
 	/// DORMANCY_* revival step.
-	var/revival_step = DORMANCY_SEALED
+	var/revival_step = DORMANCY_SEALED as num
 	/// The mob whose body status question (/datum/act/body_status) we answer: held alive.
 	var/mob/living/held_mob
 
@@ -422,7 +422,7 @@ CAPABILITIES(/datum/affliction/core_dormancy)
 	to_chat(patient, span_notice("You have finished reconstituting."))
 	play_sfx(get_turf(patient), SFX_MACHINES_DING)
 
-/datum/affliction/core_dormancy/proc/revival_instructions()
+/datum/affliction/core_dormancy/proc/revival_instructions() as text
 	switch(revival_step)
 		if(DORMANCY_SEALED)
 			return "Use a screwdriver to start repairs."

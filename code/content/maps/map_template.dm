@@ -1,25 +1,25 @@
 /datum/map_template
-	var/name = "Default Template Name"
-	var/width = 0
-	var/height = 0
+	var/name = "Default Template Name" as text
+	var/width = 0 as num
+	var/height = 0 as num
 	var/mappath = null
-	var/loaded = 0 // Times loaded this round
+	var/loaded = 0 as num // Times loaded this round
 	var/datum/parsed_map/parsed_map
 	/// Loads of this template in progress (owned until each is over).
 	var/list/loads
-	var/keep_cached_map = FALSE
+	var/keep_cached_map = FALSE as num
 
 	// Virgo stuff
-	var/desc = "Some text should go here. Maybe."
+	var/desc = "Some text should go here. Maybe." as text
 	var/name_alias // Override to what this map gets registered as in map_templates_loaded
 	var/template_group = null // If this is set, no more than one template in the same group will be spawned, per submap seeding.
-	var/annihilate = FALSE // If true, all (movable) atoms at the location where the map is loaded will be deleted before the map is loaded in.
+	var/annihilate = FALSE as num // If true, all (movable) atoms at the location where the map is loaded will be deleted before the map is loaded in.
 
 	var/cost = null /* The map generator has a set 'budget' it spends to place down different submaps. It will pick available submaps randomly until
 	it runs out. The cost of a submap should roughly corrispond with several factors such as size, loot, difficulty, desired scarcity, etc.
 	Set to -1 to force the submap to always be made. */
-	var/allow_duplicates = FALSE // If false, only one map template will be spawned by the game. Doesn't affect admins spawning then manually.
-	var/discard_prob = 0 // If non-zero, there is a chance that the map seeding algorithm will skip this template when selecting potential templates to use.
+	var/allow_duplicates = FALSE as num // If false, only one map template will be spawned by the game. Doesn't affect admins spawning then manually.
+	var/discard_prob = 0 as num // If non-zero, there is a chance that the map seeding algorithm will skip this template when selecting potential templates to use.
 
 CAPABILITIES(/datum/map_template)
 	owns_one(nameof(parsed_map), /datum/parsed_map)
@@ -137,7 +137,8 @@ CAPABILITIES(/datum/map_template)
 	admin_notice(span_danger("Submap initializations finished."), R_DEBUG)
 
 /// A load of this template, owned by it until the load is over (a sync load removes it itself; a job's finished() does).
-/datum/map_template/proc/new_load(mode, centered, turf/at = null, then = null, datum/owner = null, list/with = null)
+/datum/map_template/proc/new_load(mode, centered, turf/at = null, then = null, datum/owner = null, list/with = null) as /datum/map_load
+	PROC_SLOT(then)
 	var/datum/map_load/M = new(src, mode, centered, at, then, owner, with)
 	rel_add(src, nameof(loads), M)
 	return M
@@ -152,6 +153,7 @@ CAPABILITIES(/datum/map_template)
 
 /// load_new_z() as a job: once it has loaded, after(owner, 0, then, with = with + new z (or FALSE)) runs.
 /datum/map_template/proc/load_new_z_async(centered = FALSE, then = null, datum/owner = null, list/with = null)
+	PROC_SLOT(then)
 	var/datum/map_load/M = new_load(MAP_LOAD_NEW_Z, centered, null, then, owner, with)
 	return M.submit()
 
@@ -166,6 +168,7 @@ CAPABILITIES(/datum/map_template)
 
 /// load() as a job: once the template has loaded, after(owner, 0, then, with = with + TRUE or FALSE) runs.
 /datum/map_template/proc/load_async(turf/T, centered = FALSE, then = null, datum/owner = null, list/with = null)
+	PROC_SLOT(then)
 	if(!T)
 		if(then)
 			after(owner, 0, then, with = (with || list()) + list(FALSE))

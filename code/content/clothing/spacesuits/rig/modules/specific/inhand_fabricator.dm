@@ -12,9 +12,9 @@
 	interface_name = "death blossom launcher"
 	interface_desc = "An integrated microfactory that produces poisoned throwing stars from thin air and electricity."
 
-	var/fabrication_type = /obj/item/material/star/ninja
-	var/fire_force = 30
-	var/fire_distance = 10
+	var/fabrication_type = /obj/item/material/star/ninja //: path
+	var/fire_force = 30 as num
+	var/fire_distance = 10 as num
 
 /obj/item/rig_module/fabricator/engage(atom/target, notify_ai, mob/user)
 

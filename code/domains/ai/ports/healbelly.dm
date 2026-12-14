@@ -28,7 +28,7 @@
 
 /// True if P is a valid heal patient: edible, alive, hurt below 95% HP. Also
 /// barks an occasional "hold still" line, rate-limited via healbelly_speak_cooldown.
-/mob/living/simple_mob/proc/confirm_patient(mob/living/P)
+/mob/living/simple_mob/proc/confirm_patient(mob/living/P) as num
 	if(!istype(P))
 		return FALSE
 	if(!will_eat(P))
@@ -58,7 +58,7 @@
 /// Performs the HELP-intent heal pounce: swallow the patient into a heal belly
 /// and top them off with a few stabilising chems so they don't die mid-swallow.
 /// Mirrors the legacy healbelly/melee_attack on I_HELP.
-/mob/living/simple_mob/proc/heal_pounce(mob/living/L)
+/mob/living/simple_mob/proc/heal_pounce(mob/living/L) as num
 	if(!istype(L) || !will_eat(L))
 		return FALSE
 	var/old_stance = input_stance()
@@ -82,7 +82,7 @@
 
 /mob/living/simple_mob
 	/// Whether this healbelly mob nags hurt patients with "hold still" lines.
-	var/healbelly_vocal = TRUE
+	var/healbelly_vocal = TRUE as num
 	/// world.time of the last patient nag, for the 30s throttle.
 	COOLDOWN_DECLARE(healbelly_speak_cooldown)
 
@@ -220,7 +220,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/bigdragon/friendly, get_ai_behaviors, lis
 
 /mob/living/simple_mob/vore/bigdragon
 	/// Escalating-warning count for the friendly dragon's ally retaliation.
-	var/dragon_warnings = 0
+	var/dragon_warnings = 0 as num
 	/// world.time of the last warning, used to cool the counter back down.
 	COOLDOWN_DECLARE(dragon_warning_cooldown)
 

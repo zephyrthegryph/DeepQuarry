@@ -7,13 +7,13 @@
 	item_state = "plasticx"
 	flags = NOBLUDGEON
 	w_class = ITEMSIZE_SMALL
-	var/timer = 10
+	var/timer = 10 as num
 	var/atom/target
-	var/open_panel = 0
-	var/blast_dev = 0
-	var/blast_heavy = 1
-	var/blast_light = 2
-	var/blast_flash = 3
+	var/open_panel = 0 as num
+	var/blast_dev = 0 as num
+	var/blast_heavy = 1 as num|null
+	var/blast_light = 2 as num
+	var/blast_flash = 3 as num
 
 /// A charge planted on something: the thing wears the charge's sprite until the charge goes off or is taken away.
 CAPABILITY_TYPE(planted_charge, CAP_PLANTED_CHARGE, /datum/capability/planted_charge, key = NONE)
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/item/plastique)
 	space(SPACE_PANEL, door = nameof(open_panel))
 	wires(name = "Explosive wires", count = 1, tools = FALSE)
 	on_wire(WIRE_EXPLODE, cut = PROC_REF(explode_wire), pulse = PROC_REF(explode_wire))
-	op("plant", at_target(/obj), at_target(/turf), when(PROC_REF(plantable)), begins(MSG(plastique/planting)), starts(PROC_REF(plant_started)), wait(5 SECONDS, keeps = HELD | ADJACENT | STAY | TARGET_PRESENT), then(PROC_REF(planted)))
+	op("plant", at_target(/obj), at_target(/turf), when_proc(PROC_REF(plantable)), begins(MSG(plastique/planting)), starts(PROC_REF(plant_started)), wait(5 SECONDS, keeps = HELD | ADJACENT | STAY | TARGET_PRESENT), then(PROC_REF(planted)))
 	op("timer", in_hand(), needs(req_self_held(), req(PROC_REF(timer_item_in_hands), because = MSG(op/not_available)), req_capable()), label("Set explosive timer"),
 		asks(/datum/prompt/number, keeps = 0, fields = list("title" = "Timer", "question" = "Please set the timer.", "default" = 10, "min_value" = 10, "max_value" = 60000, "step" = 1, "timeout" = 0)), then(PROC_REF(timer_set)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))

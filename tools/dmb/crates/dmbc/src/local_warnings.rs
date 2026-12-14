@@ -382,10 +382,73 @@ pub(crate) fn accidental_assignments(source: &str) -> Vec<usize> {
 /// One body's findings: (code, name, offset in the body's text).
 /// None for a body with no findings (most bodies): the memo then holds 24 bytes for it, about 3 MB for FluffStation.
 type BodyFindings = Option<std::sync::Arc<Vec<(WarningCode, Option<String>, usize)>>>;
-/// The last capture's findings by body text hash, with the declaration identity they were found under (one process-wide
-/// set: the latest capture replaces it, so it holds at most one program's bodies).
-static LAST_CAPTURE: std::sync::Mutex<Option<(u128, std::collections::HashMap<u128, BodyFindings>)>> =
-    std::sync::Mutex::new(None);
+/// A question a body's findings asked the declarations (`shared_field`, `known_type`).
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum DeclarationRead {
+    SharedField(Box<str>, Box<str>),
+    KnownType(Box<str>),
+}
+/// A body's findings with the declaration reads they were found from.
+#[derive(Clone)]
+struct BodyCapture {
+    findings: BodyFindings,
+    reads: std::sync::Arc<[DeclarationRead]>,
+}
+/// The last capture (one process-wide set: the latest capture replaces it, so it holds at most one program's bodies): its
+/// declaration identity, each body's findings by body text hash, and the answer every read gave under that identity.
+/// With them, what the next capture reuses without visiting a body (`by_delta`): the front end revision it was taken at,
+/// the body roster's length, each file's bodies (by semantic path, indexes into the roster), each body's rank in warning
+/// order, and the positioned warnings of the bodies that have findings.
+struct LastCapture {
+    declarations: u128,
+    bodies: std::collections::HashMap<u128, BodyCapture>,
+    answers: std::collections::HashMap<DeclarationRead, bool>,
+    revision: u64,
+    roster: usize,
+    by_file: std::sync::Arc<std::collections::HashMap<std::sync::Arc<str>, Vec<u32>>>,
+    rank: std::sync::Arc<[u32]>,
+    found: std::collections::HashMap<u32, Vec<InitializerWarning>>,
+}
+static LAST_CAPTURE: std::sync::Mutex<Option<LastCapture>> = std::sync::Mutex::new(None);
+/// A read's sort key (reads are kept sorted and unique per body).
+fn format_read(read: &DeclarationRead) -> (u8, &str, &str) {
+    match read {
+        DeclarationRead::SharedField(owner, field) => (0, owner, field),
+        DeclarationRead::KnownType(path) => (1, path, ""),
+    }
+}
+/// One body's findings and the declaration reads they were found from.
+fn scan(source: &str, tree: &dm_tree::SemanticTree, shared_field: &SharedField<'_>) -> BodyCapture {
+    let reads = std::sync::Mutex::new(Vec::new());
+    let asked_shared = |owner: &str, field: &str| {
+        let shared = shared_field(owner, field);
+        reads
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(DeclarationRead::SharedField(owner.into(), field.into()));
+        shared
+    };
+    let asked_type = |path: &str| {
+        let known = crate::source_checks::known_type(tree, path);
+        reads.lock().unwrap_or_else(|error| error.into_inner()).push(DeclarationRead::KnownType(path.into()));
+        known
+    };
+    let mut found: Vec<_> =
+        accidental_assignments(source).into_iter().map(|offset| (WarningCode::AccidentalAssign, None, offset)).collect();
+    for (name, use_offset, definition_offset) in uses_before_definition(&significant_lines(source)) {
+        found.push((WarningCode::VarBeforeDef, Some(name.clone()), use_offset));
+        found.push((WarningCode::VarBeforeDefDefinition, Some(name), definition_offset));
+    }
+    found.extend(
+        unused_locals_typed(source, &asked_shared, &asked_type)
+            .into_iter()
+            .map(|(name, offset)| (WarningCode::UnusedVar, Some(name), offset)),
+    );
+    let mut reads = reads.into_inner().unwrap_or_else(|error| error.into_inner());
+    reads.sort_unstable_by(|a, b| format_read(a).cmp(&format_read(b)));
+    reads.dedup();
+    BodyCapture { findings: Some(std::sync::Arc::new(found)).filter(|found| !found.is_empty()), reads: reads.into() }
+}
 /// Current `unused_var` warnings in authored body order.
 pub(crate) fn capture(
     frontend: &ColdFrontend,
@@ -398,57 +461,135 @@ pub(crate) fn capture(
             // static (1), const (2) and global (8) declaration flags.
             .is_some_and(|member| member.metadata.flags & (1 | 2 | 8) != 0)
     };
-    let mut bodies: Vec<&BodyOccurrence> = frontend.bodies.iter().collect();
-    bodies.sort_by_key(|body| (body.source.encounter_ordinal, body.expanded_span.start));
-    // A body's findings are a function of its text and the declarations (`shared_field`, `known_type`), offsets relative to
-    // the body: the last capture's findings are reused for every body whose text is unchanged under the same declarations,
-    // so a hot edit scans only the bodies it changed (the whole scan was about 0.15 s on FluffStation).
     let declarations = tree.declaration_identity();
-    let previous = {
+    // A front end delta from the last capture's revision under the same declarations and body roster: only the bodies of
+    // the files it names are visited (`by_delta`); `DMB_SOURCE_CHECKS_VERIFY=1` captures in full as well and compares.
+    let by_delta = {
         let mut held = LAST_CAPTURE.lock().unwrap_or_else(|error| error.into_inner());
-        match held.take() {
-            Some((identity, found)) if identity == declarations => found,
-            _ => Default::default(),
+        match held.as_mut() {
+            Some(last) => by_delta(last, frontend, declarations, &shared_field)?,
+            None => None,
         }
     };
-    let found: Vec<(u128, BodyFindings)> = bodies
-        .par_iter()
-        .map(|body| {
-            let Ok(input) = frontend.body_input(body) else {
-                return (0, BodyFindings::default());
+    let by_delta = match by_delta {
+        Some(warnings) if !crate::source_checks::source_checks_verify() => return Ok(warnings),
+        other => other,
+    };
+    let full = capture_full(frontend, declarations, &shared_field)?;
+    if let Some(delta) = by_delta {
+        let equal = delta.len() == full.len()
+            && delta.iter().zip(&full).all(|(a, b)| {
+                a.source_ordinal == b.source_ordinal
+                    && a.code == b.code
+                    && a.name == b.name
+                    && a.location.semantic_path == b.location.semantic_path
+                    && a.location.line == b.location.line
+            });
+        crate::daemon_eprintln!(
+            "native local warnings verify: by delta {} warnings, in full {}{}",
+            delta.len(),
+            full.len(),
+            if equal { ", equal" } else { ", MISMATCH" }
+        );
+    }
+    Ok(full)
+}
+
+/// The capture by the front end's delta (None when it cannot be taken: no delta from the last capture's revision, other
+/// declarations, a body added or removed, another roster). Bodies of the files the delta names are found by digest or
+/// scanned and their warnings placed again; every other body's warnings are the last capture's (its file is a verbatim
+/// copy, so its text and lines are the same).
+fn by_delta(
+    last: &mut LastCapture,
+    frontend: &ColdFrontend,
+    declarations: u128,
+    shared_field: &SharedField<'_>,
+) -> Result<Option<Vec<InitializerWarning>>, InitializerLoweringError> {
+    let _timer = dm_profile::detail_timer("init.local_warnings.delta");
+    let Some(delta) = frontend.delta.as_ref() else {
+        return Ok(None);
+    };
+    if delta.base != last.revision
+        || last.declarations != declarations
+        || last.roster != frontend.bodies.len()
+        || delta.bodies.iter().any(|(_, change)| matches!(change, dm_tree::frontend::Change::Added | dm_tree::frontend::Change::Removed))
+    {
+        return Ok(None);
+    }
+    let tree = &frontend.snapshot.tree;
+    let mut visited = Vec::new();
+    for path in &delta.files {
+        for &index in last.by_file.get(path).map_or(&[][..], Vec::as_slice) {
+            let Some(body) = frontend.bodies.get(index as usize) else {
+                return Ok(None);
             };
-            let source = input.source();
-            let text = xxhash_rust::xxh3::xxh3_128(source.as_bytes());
-            if let Some(found) = previous.get(&text) {
-                return (text, found.clone());
+            if *body.source.semantic_path != **path {
+                return Ok(None);
             }
-            (text, Some(std::sync::Arc::new({
-                    let mut found: Vec<_> = accidental_assignments(source)
-                        .into_iter()
-                        .map(|offset| (WarningCode::AccidentalAssign, None, offset))
-                        .collect();
-                    for (name, use_offset, definition_offset) in uses_before_definition(&significant_lines(source)) {
-                        found.push((WarningCode::VarBeforeDef, Some(name.clone()), use_offset));
-                        found.push((WarningCode::VarBeforeDefDefinition, Some(name), definition_offset));
+            visited.push((index, body));
+        }
+    }
+    let (mut reused, mut scanned) = (0usize, 0usize);
+    let mut placed = Vec::with_capacity(visited.len());
+    for (index, body) in visited {
+        let Some(text) = crate::body_digest::of_body(frontend, body) else {
+            return Ok(None);
+        };
+        // Under the same declarations a held body's reads answer as they did.
+        let capture = match last.bodies.get(&text) {
+            Some(held) => {
+                reused += 1;
+                held.clone()
+            }
+            None => {
+                let Ok(input) = frontend.body_input(body) else {
+                    return Ok(None);
+                };
+                scanned += 1;
+                let capture = scan(input.source(), tree, shared_field);
+                for read in capture.reads.iter() {
+                    if !last.answers.contains_key(read) {
+                        let answer = match read {
+                            DeclarationRead::SharedField(owner, field) => shared_field(owner, field),
+                            DeclarationRead::KnownType(path) => crate::source_checks::known_type(tree, path),
+                        };
+                        last.answers.insert(read.clone(), answer);
                     }
-                    found.extend(
-                        unused_locals_typed(source, &shared_field, &|path| {
-                            crate::source_checks::known_type(tree, path)
-                        })
-                            .into_iter()
-                            .map(|(name, offset)| (WarningCode::UnusedVar, Some(name), offset)),
-                    );
-                    found
-            })).filter(|found| !found.is_empty()))
-        })
-        .collect();
-    *LAST_CAPTURE.lock().unwrap_or_else(|error| error.into_inner()) = Some((
-        declarations,
-        found.iter().filter(|(text, _)| *text != 0).map(|(text, found)| (*text, found.clone())).collect(),
-    ));
-    // `#warn` directives in active code come first, as DreamMaker reports
-    // them while preprocessing.
-    let mut warnings: Vec<InitializerWarning> = frontend
+                }
+                last.bodies.insert(text, capture.clone());
+                capture
+            }
+        };
+        placed.push((index, locate(frontend, body, capture.findings.as_deref())?));
+    }
+    for (index, warnings) in placed {
+        if warnings.is_empty() {
+            last.found.remove(&index);
+        } else {
+            last.found.insert(index, warnings);
+        }
+    }
+    last.revision = frontend.revision;
+    let mut ranked: Vec<(u32, &Vec<InitializerWarning>)> =
+        last.found.iter().map(|(&index, warnings)| (last.rank[index as usize], warnings)).collect();
+    ranked.sort_unstable_by_key(|(rank, _)| *rank);
+    let mut warnings = directives(frontend);
+    warnings.extend(ranked.into_iter().flat_map(|(_, warnings)| warnings.iter().cloned()));
+    crate::daemon_eprintln!(
+        "native local warnings: delta {} -> {} names {} files; {} bodies found by digest, {} scanned; {} bodies with findings",
+        delta.base,
+        delta.revision,
+        delta.files.len(),
+        reused,
+        scanned,
+        last.found.len()
+    );
+    Ok(Some(warnings))
+}
+
+/// `#warn` directives in active code: they come first, as DreamMaker reports them while preprocessing.
+fn directives(frontend: &ColdFrontend) -> Vec<InitializerWarning> {
+    frontend
         .plan
         .warnings
         .iter()
@@ -472,22 +613,161 @@ pub(crate) fn capture(
                 },
             }
         })
+        .collect()
+}
+
+/// One body's findings as warnings at their current source locations.
+fn locate(
+    frontend: &ColdFrontend,
+    body: &BodyOccurrence,
+    findings: Option<&Vec<(WarningCode, Option<String>, usize)>>,
+) -> Result<Vec<InitializerWarning>, InitializerLoweringError> {
+    let mut warnings = Vec::new();
+    for (code, name, offset) in findings.iter().flat_map(|found| found.iter()).cloned() {
+        let location = frontend
+            .location(body.expanded_span.start + offset)
+            .ok_or_else(|| InitializerLoweringError::Invariant("local warning has no source origin".into()))?;
+        warnings.push(InitializerWarning {
+            source_ordinal: location.encounter_ordinal,
+            code,
+            name,
+            location: WarningLocation::from(location),
+        });
+    }
+    Ok(warnings)
+}
+
+/// The capture over every body (the last capture's findings reused by body text where its reads still answer the same).
+fn capture_full(
+    frontend: &ColdFrontend,
+    declarations: u128,
+    shared_field: &SharedField<'_>,
+) -> Result<Vec<InitializerWarning>, InitializerLoweringError> {
+    let tree = &frontend.snapshot.tree;
+    let mut order: Vec<u32> = (0..frontend.bodies.len() as u32).collect();
+    order.sort_by_key(|&index| {
+        let body = &frontend.bodies[index as usize];
+        (body.source.encounter_ordinal, body.expanded_span.start)
+    });
+    let bodies: Vec<&BodyOccurrence> = order.iter().map(|&index| &frontend.bodies[index as usize]).collect();
+    // A body's findings are a function of its text and the declarations it asks (`shared_field`, `known_type`), offsets
+    // relative to the body. The last capture's findings are reused for every body whose text is unchanged and whose reads
+    // answer as they did: under another declaration identity (a structural edit) each distinct read of the last capture is
+    // asked once, and only the bodies that asked a read now answered otherwise are scanned again.
+    let answer = |read: &DeclarationRead| match read {
+        DeclarationRead::SharedField(owner, field) => shared_field(owner, field),
+        DeclarationRead::KnownType(path) => crate::source_checks::known_type(tree, path),
+    };
+    // `carried`: the last capture's answers when the declarations are the same (they still hold; the reads of bodies
+    // scanned now are added), else None (the map is built again from this capture's bodies).
+    let (previous, changed, carried) = {
+        let mut held = LAST_CAPTURE.lock().unwrap_or_else(|error| error.into_inner());
+        match held.take() {
+            Some(last) if last.declarations == declarations => (last.bodies, Default::default(), Some(last.answers)),
+            Some(last) => {
+                let _timer = dm_profile::detail_timer("init.local_warnings.reads");
+                let reads: Vec<(&DeclarationRead, &bool)> = last.answers.iter().collect();
+                let changed: std::collections::HashSet<DeclarationRead> = reads
+                    .par_iter()
+                    .filter(|(read, before)| answer(read) != **before)
+                    .map(|(read, _)| (*read).clone())
+                    .collect();
+                if dm_profile::detail_enabled() {
+                    dm_profile::detail_note(format_args!(
+                        "detail local warnings: {} declaration reads asked again, {} answer otherwise",
+                        reads.len(),
+                        changed.len()
+                    ));
+                }
+                (last.bodies, changed, None)
+            }
+            None => Default::default(),
+        }
+    };
+    let found: Vec<(u128, Option<BodyCapture>)> = bodies
+        .par_iter()
+        .map(|body| {
+            // The body's digest is held on its code identity (`body_digest`): a carried body is not hashed again.
+            let Some(text) = crate::body_digest::of_body(frontend, body) else {
+                return (0, None);
+            };
+            if let Some(held) = previous.get(&text) {
+                if !held.reads.iter().any(|read| changed.contains(read)) {
+                    return (text, Some(held.clone()));
+                }
+            }
+            let Ok(input) = frontend.body_input(body) else {
+                return (0, None);
+            };
+            (text, Some(scan(input.source(), tree, shared_field)))
+        })
         .collect();
-    for (body, (_, found)) in bodies.iter().zip(found) {
-        for (code, name, offset) in found.iter().flat_map(|found| found.iter()).cloned() {
-            let location = frontend
-                .location(body.expanded_span.start + offset)
-                .ok_or_else(|| {
-                    InitializerLoweringError::Invariant("local warning has no source origin".into())
-                })?;
-            warnings.push(InitializerWarning {
-                source_ordinal: location.encounter_ordinal,
-                code,
-                name,
-                location: WarningLocation::from(location),
-            });
+    if crate::source_checks::source_checks_verify() {
+        // Every reused body scanned again: its held findings must be what a scan finds now.
+        let reused = std::sync::atomic::AtomicUsize::new(0);
+        let differed = std::sync::atomic::AtomicUsize::new(0);
+        bodies.par_iter().zip(found.par_iter()).for_each(|(body, (text, capture))| {
+            let (Some(capture), Some(held)) = (capture, previous.get(text)) else { return };
+            if !std::sync::Arc::ptr_eq(&capture.reads, &held.reads) {
+                return;
+            }
+            reused.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let Ok(input) = frontend.body_input(body) else { return };
+            let fresh = scan(input.source(), tree, shared_field);
+            if fresh.findings.as_deref() != capture.findings.as_deref() {
+                differed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        });
+        crate::daemon_eprintln!(
+            "native local warnings verify: {} bodies reused, {} differ from a scan",
+            reused.into_inner(),
+            differed.into_inner()
+        );
+    }
+    let rebuild = carried.is_none();
+    let mut answers = carried.unwrap_or_default();
+    let mut held = std::collections::HashMap::with_capacity(found.len());
+    for (text, capture) in &found {
+        if let (true, Some(capture)) = (*text != 0, capture) {
+            // A carried body's reads are in the carried map already.
+            let carried_body = !rebuild && previous.get(text).is_some_and(|last| std::sync::Arc::ptr_eq(&last.reads, &capture.reads));
+            if !carried_body {
+                for read in capture.reads.iter() {
+                    if !answers.contains_key(read) {
+                        answers.insert(read.clone(), answer(read));
+                    }
+                }
+            }
+            held.insert(*text, capture.clone());
         }
     }
+    let mut warnings = directives(frontend);
+    let mut found_by_body = std::collections::HashMap::new();
+    for ((body, (_, capture)), &index) in bodies.iter().zip(found).zip(&order) {
+        let placed = locate(frontend, body, capture.and_then(|capture| capture.findings).as_deref())?;
+        if !placed.is_empty() {
+            warnings.extend(placed.iter().cloned());
+            found_by_body.insert(index, placed);
+        }
+    }
+    let mut rank = vec![0u32; order.len()];
+    for (at, &index) in order.iter().enumerate() {
+        rank[index as usize] = at as u32;
+    }
+    let mut by_file: std::collections::HashMap<std::sync::Arc<str>, Vec<u32>> = Default::default();
+    for (index, body) in frontend.bodies.iter().enumerate() {
+        by_file.entry(std::sync::Arc::clone(&body.source.semantic_path)).or_default().push(index as u32);
+    }
+    *LAST_CAPTURE.lock().unwrap_or_else(|error| error.into_inner()) = Some(LastCapture {
+        declarations,
+        bodies: held,
+        answers,
+        revision: frontend.revision,
+        roster: frontend.bodies.len(),
+        by_file: std::sync::Arc::new(by_file),
+        rank: rank.into(),
+        found: found_by_body,
+    });
     Ok(warnings)
 }
 

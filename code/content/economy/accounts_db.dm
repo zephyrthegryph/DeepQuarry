@@ -7,12 +7,11 @@
 	density = TRUE
 	req_one_access = list(ACCESS_HOP, ACCESS_CAPTAIN, ACCESS_CENT_CAPTAIN)
 	anchored = TRUE
-	var/machine_id = ""
+	var/machine_id = "" as text
 	var/obj/item/card/id/held_card
 	var/tmp/datum/money_account/detailed_account_view
-	var/creating_new_account = 0
+	var/creating_new_account = 0 as num
 	var/const/fund_cap = 1000000
-	circuit = VARIANT(/obj/item/circuitboard/account_console)
 
 /obj/machinery/account_database/proc/get_access_level()
 	if(!held_card)
@@ -40,8 +39,8 @@ CAPABILITIES(/obj/machinery/account_database)
 	ui_shape(machine_id = schema_text(), creating_new_account = bool(), id_inserted = bool(), id_card = schema_text(), access_level = int(0, 2), detailed_account_view = bool(), station_account_number = num(), account_number = nullable(num()), owner_name = nullable(schema_text()), money = nullable(num()), suspended = nullable(bool()), transactions = list_of(row(date = schema_text(), time = schema_text(), target_name = schema_text(), purpose = schema_text(), amount = num(), source_terminal = schema_text())), accounts = list_of(row(account_number = num(), owner_name = schema_text(), suspended = schema_text(), account_index = int())))
 	without("ui_open")
 	op("create_account", ui_act("create_account"), needs(req(PROC_REF(card_refusal))), then(PROC_REF(ui_act_create_account)))
-	op("add_funds", ui_act("add_funds"), asks(/datum/prompt/number/account_ui_funds/add, step = "amount", when = PROC_REF(central_access)), needs(req(PROC_REF(card_refusal))), then(PROC_REF(ui_act_add_funds)))
-	op("remove_funds", ui_act("remove_funds"), asks(/datum/prompt/number/account_ui_funds/remove, step = "amount", when = PROC_REF(central_access)), needs(req(PROC_REF(card_refusal))), then(PROC_REF(ui_act_remove_funds)))
+	op("add_funds", ui_act("add_funds"), asks(/datum/prompt/number/account_ui_funds/add, step = "amount", when_proc = PROC_REF(central_access)), needs(req(PROC_REF(card_refusal))), then(PROC_REF(ui_act_add_funds)))
+	op("remove_funds", ui_act("remove_funds"), asks(/datum/prompt/number/account_ui_funds/remove, step = "amount", when_proc = PROC_REF(central_access)), needs(req(PROC_REF(card_refusal))), then(PROC_REF(ui_act_remove_funds)))
 	op("toggle_suspension", ui_act("toggle_suspension"), needs(req(PROC_REF(card_refusal))), then(PROC_REF(ui_act_toggle_suspension)))
 	op("finalise_create_account", ui_act("finalise_create_account", arg("holder_name", schema_text(4096)), arg("starting_funds", num())), needs(req(PROC_REF(card_refusal))), then(PROC_REF(ui_act_finalise_create_account)))
 	op("view_account_detail", ui_act("view_account_detail", arg("account_index", num())), needs(req(PROC_REF(card_refusal))), then(PROC_REF(ui_act_view_account_detail)))
@@ -52,6 +51,7 @@ CAPABILITIES(/obj/machinery/account_database)
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 	display_disconnect_op()
 	owns_one(nameof(held_card), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/account_console)))
 
 /obj/machinery/account_database/proc/assign_machine_id(datum/act/timer/A)
 	set_machine_id("[station_name()] Acc. DB #[GLOB.num_financial_terminals++]")

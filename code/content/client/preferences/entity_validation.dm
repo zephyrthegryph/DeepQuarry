@@ -27,7 +27,7 @@
 /// prefs; null is only for offline registry walks.
 /proc/is_trait_takeable_by(path, datum/preferences/prefs)
 	if(istext(path))
-		path = text2path(path)
+		path = text2type(path)
 	if(!ispath(path, /datum/trait))
 		return FALSE
 

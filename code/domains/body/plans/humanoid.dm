@@ -25,6 +25,10 @@
 /datum/body/humanoid/proc/human()
 	return owner
 
+/// A humanoid body is a human's (the plan of /mob/living/carbon/human): its parts serve that human.
+/datum/body/humanoid/part_owner()
+	return human()
+
 // --- Parts & biology ---------------------------------------------------------------
 
 /datum/body/humanoid/resolve_zone(zone)
@@ -189,7 +193,7 @@
 /// Located injury with no zone: spread across damageable limbs in random
 /// order, like the old take_overall_damage(). Each limb applies its own part
 /// multiplier (resistance-ignoring injuries skip it).
-/datum/body/humanoid/proc/spread_located_injury(kind, amount, atom/source, flags)
+/datum/body/humanoid/proc/spread_located_injury(kind, amount, atom/source, flags) as num
 	var/mob/living/carbon/human/H = owner
 	var/list/parts = H.get_damageable_organs()
 	. = 0
@@ -214,7 +218,7 @@
 
 /// Pain: afflictions plus the raw wound load of limbs that can feel it, less
 /// analgesia.
-/datum/body/humanoid/proc/compute_pain()
+/datum/body/humanoid/proc/compute_pain() as num
 	var/mob/living/carbon/human/H = owner
 	if(!H.feels_pain())
 		return 0

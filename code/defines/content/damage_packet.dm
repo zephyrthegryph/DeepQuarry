@@ -29,6 +29,8 @@
 #define DAMAGE_PACKET_THROWN            (1<<4)
 /// A hit hook stopped the hit.
 #define DAMAGE_PACKET_BLOCKED           (1<<6)
+/// Swept hull contact. Ordinary damage cannot breach protected shuttle map tiles.
+#define DAMAGE_PACKET_HULL_IMPACT       (1<<7)
 
 
 /// Floor tile integrity (D-turf): a tile breaks below the failure fraction and

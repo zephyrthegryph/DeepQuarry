@@ -9,11 +9,11 @@
 	/// List of selected items
 	var/list/choices
 	/// Time when the input was created
-	var/start_time = 0
+	var/start_time = 0 as num
 	/// Timeout for the input
 	var/timeout
 	/// Whether the input was closed
-	var/closed
+	var/closed as num|null
 	/// Minimum number of checkboxes that must be checked
 	var/min_checked
 	/// Maximum number of checkboxes that can be checked
@@ -21,7 +21,7 @@
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 
-/datum/tgui_checkbox_input/New(mob/user, message, title, list/items, min_checked, max_checked, timeout, ui_state)
+/datum/tgui_checkbox_input/New(mob/user, message, title, list/items, min_checked, max_checked, timeout, datum/tgui_state/ui_state)
 	src.title = title
 	src.message = message
 	src.items = items.Copy()

@@ -32,17 +32,16 @@ MSG_DEF(body_scanner/buffered, "You store %T% in your multitool's buffer.", "")
 	density = TRUE
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
-	circuit = VARIANT(/obj/item/circuitboard/body_scanner)
 	use_power = USE_POWER_IDLE
 	var/obj/machinery/body_scanconsole/console
-	var/scan_level = SCANNABLE_DIFFICULT //By default, we start with level 2 scanning level.
+	var/scan_level = SCANNABLE_DIFFICULT as num //By default, we start with level 2 scanning level.
 	/// What the scan shows: BODY_SCAN_EMPTY, BODY_SCAN_DEAD, BODY_SCAN_CRITICAL or the occupant's vitality. Worked out when someone gets in or out and
 	/// when the power changes (scan()), so the look reads a tracked var and redraws when it moves.
 	var/scan_ratio = BODY_SCAN_EMPTY
 
 
 CAPABILITIES(/obj/machinery/bodyscanner)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/body_scanner), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(movable_motion(unacidable = TRUE))
 	configure(light_glow(color = "#00FF00"))
 	configure(uses_power(idle = 60, active = 10000))
@@ -218,7 +217,7 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 	incoming["livingPrey"] = livingprey
 	incoming["humanPrey"] = humanprey
 	incoming["objectPrey"] = objectprey
-	incoming["weight"] = STATE_GET(H, bodyweight, weight)
+	incoming["weight"] = H.get_effective_weight()
 
 	return incoming
 
@@ -267,7 +266,6 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 	dir = 8
 	density = TRUE
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/scanner_console)
 	var/obj/machinery/bodyscanner/scanner
 	/// The reading its scanner last showed (the scanner's scan_ratio, mirrored by scan()).
 	var/scan_ratio = BODY_SCAN_EMPTY
@@ -281,6 +279,7 @@ CAPABILITIES(/obj/machinery/body_scanconsole)
 	ui_shape(occupied = bool(), occupant = nullable(row(name = schema_text(), species = schema_text(), stat = int(), fakedeath = bool(), healthBand = enum(list("uninjured", "minor", "moderate", "severe", "critical")), hasVirus = int(), paralysisSeconds = num(), hasBorer = bool(), colourblind = nullable(int()), reagents = nullable(list_of(row(name = schema_text(), amount = num(), overdose = bool(), contaminant = bool()))), ingested = nullable(list_of(row(name = schema_text(), amount = num(), overdose = bool(), contaminant = bool()))), blind = int(), nearsighted = bool(), brokenspine = int(), livingPrey = int(), humanPrey = int(), objectPrey = int(), weight = num(), husked = bool(), hasWithdrawl = bool(), hasAllergens = bool(), allergens = nullable(list_of(schema_text())), diagnosis = diagnosis_report(), worstFinding = enum(list("uninjured", "minor", "moderate", "severe", "critical"))))) // the scanner's data, forwarded
 	extend("ui_open", binds(item(/obj/item)), needs(req_paired(nameof(scanner)), req(PROC_REF(scanner_panel_closed))))
 	op("link_scanner", tool(TOOL_MULTITOOL), label("Link"), wait(0), then(PROC_REF(multitool_link)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/scanner_console)))
 
 /// The scanner it works is closed up (an open maintenance panel keeps the console's window shut).
 /obj/machinery/body_scanconsole/proc/scanner_panel_closed(datum/act/op/A)

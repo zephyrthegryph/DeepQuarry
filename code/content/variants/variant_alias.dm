@@ -13,13 +13,13 @@
 	var/slash = findlasttext(path_text, "/")
 	if(!slash || slash == 1)
 		return null
-	var/parent = text2path(copytext(path_text, 1, slash))
+	var/parent = text2type(copytext(path_text, 1, slash))
 	if(!ispath(parent))
 		return null
 	var/glob_name = GLOB.variant_tables[parent]
 	if(!glob_name)
 		return null
-	var/list/table = GLOB.vars[glob_name]
+	var/list/table = GLOB.get_var_by_name(glob_name)
 	if(!islist(table) || !islist(table[copytext(path_text, slash + 1)]))
 		return null
 	return path_text
@@ -55,7 +55,7 @@
 		if(!ispath(parent, /atom))
 			continue
 		var/atom/base = parent
-		var/list/table = GLOB.vars[GLOB.variant_tables[parent]]
+		var/list/table = GLOB.get_var_by_name(GLOB.variant_tables[parent])
 		for(var/key in table)
 			var/list/row = table[key]
 			names["[parent]/[key]"] = row["name"] || initial(base.name) || key
@@ -80,7 +80,7 @@
 		return value
 	if(!istext(value))
 		return null
-	var/path = text2path(value)
+	var/path = text2type(value)
 	if(path)
 		return path
 	return variant_alias_of(value) // a reference is its own old path, so a reference text comes back as itself
@@ -101,8 +101,7 @@
 		var/list/row = variant_vars(path, variant_key(type))
 		if(row && (var_name in row))
 			return row[var_name]
-	var/atom/A = path
-	return initial(A.vars[var_name])
+	return type_initial_var_by_name(path, var_name)
 
 /// The first thing in the world that `type` names (a path, or a VARIANT() reference), as locate(path) finds one; null when there is none.
 /proc/variant_locate(type)

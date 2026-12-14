@@ -9,12 +9,12 @@ MATERIAL_MIX(/obj/item/airlock_electronics, list(MAT_STEEL = 50,MAT_GLASS = 50))
 	req_one_access = list(ACCESS_ENGINE, ACCESS_TALON_ENGINEER) // Access to unlock the device, ignored if emagged // Add talon
 	var/static/list/apply_any_access = list(ACCESS_ENGINE) // Can apply any access, not just their own
 
-	var/secure = 0 //if set, then wires will be randomized and bolts will drop if the door is broken
+	var/secure = 0 as num //if set, then wires will be randomized and bolts will drop if the door is broken
 	var/list/conf_access = null
-	var/one_access = 0 //if set to 1, door would receive req_one_access instead of req_access
+	var/one_access = 0 as num|null //if set to 1, door would receive req_one_access instead of req_access
 	var/last_configurator = null
-	var/locked = 1
-	var/emagged = 0
+	var/locked = 1 as num
+	var/emagged = 0 as num
 
 
 MSG_DEF_SELF(airlock_electronics/hardened, "You don't appear to be able to bypass this hardened device!")

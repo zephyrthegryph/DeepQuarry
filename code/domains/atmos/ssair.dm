@@ -13,13 +13,13 @@ SYSTEM_DEF(air)
 	wait = 0.5 SECONDS
 	periodic_runlevels = RUNLEVEL_GAME | RUNLEVEL_POSTGAME
 
-	var/phase_cost = 0
+	var/phase_cost = 0 as num
 	/// Set once the turfs are registered in the Rust arena (setup_allturfs()): gas watches armed before wait for it (defer_gas_watch()).
-	var/turfs_registered = FALSE
+	var/turfs_registered = FALSE as num
 	/// Rows list(the watch's handle, the mixture's entity handle, channel bits) of the gas world watches armed before the turfs registered.
 	var/list/early_gas_watches = list()
 	/// The last run stopped for budget in the middle of `currentpart`: the next run resumes it.
-	var/resuming = FALSE
+	var/resuming = FALSE as num
 
 	// cost_atoms / atom_process / process_atoms removed alongside
 	// /atom/proc/process_exposure. /tg/'s atom-exposure pipeline (paper
@@ -28,19 +28,19 @@ SYSTEM_DEF(air)
 	// list (nothing was ever registered) so the dispatcher's hot loop only
 	// touches code that does work.
 	/// Main-thread cost of the native gas frame (step plus event delivery), in milliseconds, MC average; read from the native system's frame timer.
-	var/cost_turfs = 0
-	var/cost_highpressure = 0
-	var/cost_superconductivity = 0
-	var/cost_pipenets = 0
+	var/cost_turfs = 0 as num
+	var/cost_highpressure = 0 as num
+	var/cost_superconductivity = 0 as num
+	var/cost_pipenets = 0 as num
 	/// Pipenet-stage breakdown (ms, MC average): topology commit (the device step is a frame period; cost_pipe_devices stays 0).
-	var/cost_pipe_commit = 0
-	var/cost_pipe_devices = 0
-	var/cost_rebuilds = 0
+	var/cost_pipe_commit = 0 as num
+	var/cost_pipe_devices = 0 as num
+	var/cost_rebuilds = 0 as num
 	// Informational counters read by the stat panel, the profiler and benches.
-	var/low_pressure_turfs = 0
-	var/high_pressure_turfs = 0
-	var/num_group_turfs_processed = 0
-	var/num_equalize_processed = 0
+	var/low_pressure_turfs = 0 as num
+	var/high_pressure_turfs = 0 as num
+	var/num_group_turfs_processed = 0 as num
+	var/num_equalize_processed = 0 as num
 
 	/// Turf gas runs on the Rust gas field (verdigris/domains/gas, M1b): each
 	/// fire pins the newest frame, starts the next, and pushes its events
@@ -48,13 +48,13 @@ SYSTEM_DEF(air)
 	/// (code/datums/native/system.dm) dispatches them to SSvg's on_gas_cell_*() overrides, same as every
 	/// other domain's events (rust_architecture.md §4.8).
 	/// Gas frames started so far (vg_gas_stats()[1]).
-	var/gas_frames = 0
+	var/gas_frames = 0 as num
 	/// Events dispatched by the last fire.
-	var/gas_events_last = 0
+	var/gas_events_last = 0 as num
 	/// Reaction, visual and spacewind events dispatched by the last fire.
-	var/gas_reactions_last = 0
-	var/gas_visuals_last = 0
-	var/gas_pressure_last = 0
+	var/gas_reactions_last = 0 as num
+	var/gas_visuals_last = 0 as num
+	var/gas_pressure_last = 0 as num
 
 	// hotspots stays as a registry (counts, admin panel); they burn as kernel work items (LINDA_fire.dm). networks stays
 	// (pipe network wrappers). The rebuild/expansion queues below are unchanged.
@@ -89,11 +89,11 @@ SYSTEM_DEF(air)
 
 	/// A cache of objects that perisists between processing runs when resumed == TRUE. Dangerous, qdel'd objects not cleared from this may cause runtimes on processing.
 	var/list/currentrun = list()
-	var/currentpart = SSAIR_PIPENETS
+	var/currentpart = SSAIR_PIPENETS as num
 
-	var/map_loading = TRUE
+	var/map_loading = TRUE as num
 	var/list/queued_for_activation
-	var/display_all_groups = FALSE
+	var/display_all_groups = FALSE as num
 
 
 
@@ -181,7 +181,7 @@ SYSTEM_DEF(air)
 /// The atmospherics pass runs every `wait` (it was SSair's SS_BACKGROUND fire()).
 /datum/system/air/reactions()
 	. = ..()
-	. += every(0.5 SECONDS, PROC_REF(atmos_step), when = PROC_REF(work_ready), phase = KERNEL_PHASE_N, lane = LANE_SIMULATION)
+	. += work_every(0.5 SECONDS, PROC_REF(atmos_step), when_proc = PROC_REF(work_ready), phase = KERNEL_PHASE_N, lane = LANE_SIMULATION)
 
 /datum/system/air/proc/atmos_step(dt)
 	var/resumed = resuming
@@ -258,7 +258,7 @@ SYSTEM_DEF(air)
 /// Test hook: runs `frames` gas frames to completion, deterministically (no
 /// wall clock), and dispatches their events like the frame does (the native
 /// system's drain()).
-/datum/system/air/proc/run_gas_frames(frames = 1)
+/datum/system/air/proc/run_gas_frames(frames = 1 as num)
 	gas_events_last = 0
 	gas_reactions_last = 0
 	gas_visuals_last = 0
@@ -268,7 +268,7 @@ SYSTEM_DEF(air)
 	gas_frames += frames
 	process_high_pressure_delta()
 
-/datum/system/air/proc/process_pipenets(resumed = FALSE)
+/datum/system/air/proc/process_pipenets(resumed = FALSE as num) as num
 	if (!resumed)
 		var/stage_timer = TICK_USAGE_REAL
 		rust_commit_pending_pipenets()
@@ -296,7 +296,7 @@ SYSTEM_DEF(air)
 // process_super_conductivity removed — LINDA's DM superconduction engine is
 // deleted; auxmos' Rust heat subsystem is not wired.
 
-/datum/system/air/proc/process_high_pressure_delta(resumed = FALSE)
+/datum/system/air/proc/process_high_pressure_delta(resumed = FALSE as num) as num
 	while (high_pressure_delta.len)
 		var/turf/open/T = high_pressure_delta[high_pressure_delta.len]
 		high_pressure_delta.len--
@@ -326,7 +326,7 @@ SYSTEM_DEF(air)
 
 ///Legacy API: a turf's air changed and should be reconsidered. Pushes its air
 ///ref to the Rust arena. (Was: add to the DM active-turf list.)
-/datum/system/air/proc/add_to_active(turf/open/activate, blockchanges = FALSE)
+/datum/system/air/proc/add_to_active(turf/open/activate, blockchanges = FALSE as num)
 	if(!activate)
 		return
 	// During mapload we can't register turfs whose air isn't set up yet; queue
@@ -619,7 +619,7 @@ CAPABILITIES(/datum/system/air)
 	data["showing_user"] = user?.hud_used?.atmos_debug_overlays ? TRUE : FALSE
 	return data
 
-/datum/system/air/proc/ui_move_to_target(datum/act/op/A, spot)
+/datum/system/air/proc/ui_move_to_target(datum/act/op/A, spot) as num
 	var/turf/target = locate(spot)
 	if(!istype(target))
 		return OP_FAILED
@@ -627,15 +627,15 @@ CAPABILITIES(/datum/system/air)
 	user.forceMove(target)
 	return OP_OK
 
-/datum/system/air/proc/ui_toggle_freeze(datum/act/op/A)
+/datum/system/air/proc/ui_toggle_freeze(datum/act/op/A) as num
 	set_can_fire(!can_fire)
 	return OP_OK
 
-/datum/system/air/proc/ui_toggle_show_all(datum/act/op/A)
+/datum/system/air/proc/ui_toggle_show_all(datum/act/op/A) as num
 	set_display_all_groups(!display_all_groups)
 	return OP_OK
 
-/datum/system/air/proc/ui_toggle_user_display(datum/act/op/A)
+/datum/system/air/proc/ui_toggle_user_display(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.hud_used.set_atmos_debug_overlays(!user.hud_used.atmos_debug_overlays)
 	if(user.hud_used.atmos_debug_overlays)

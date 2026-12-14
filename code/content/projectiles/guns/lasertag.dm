@@ -9,10 +9,14 @@
  * returns TRUE if damage was (theoretically) dealt. FALSE if not.
  *
 */
-/proc/handle_lasertag_attack(target, mob/living/carbon/human/attacker, tag_damage, vest_override, required_vest, list/allowed_suits)
+/proc/handle_lasertag_attack(target, atom/movable/attacker, tag_damage, vest_override, required_vest, list/allowed_suits)
 	//So, attacker should ALWAYS be true, but there's a problem. The code doesn't actually set 'thrower' which we used for thrown laser knives.
 	//Instead of this PR getting massively out of scope and refactoring throwing code, we're just going to have thrown knives do vest override.
-	if(vest_override || (attacker && istype(attacker) && (!required_vest || istype(attacker.get_equipped_item(SLOT_ID_SUIT), required_vest))))
+	// The attacker is whoever fired (a projectile's firer: a turret too); only a human wears a vest.
+	var/mob/living/carbon/human/wearer = null
+	if(ishuman(attacker))
+		wearer = attacker
+	if(vest_override || (wearer && (!required_vest || istype(wearer.get_equipped_item(SLOT_ID_SUIT), required_vest))))
 		if(ishuman(target))
 			var/mob/living/carbon/human/human_target = target
 			if(!allowed_suits) //Wasn't fed a suit. Let's just affect everything.
@@ -39,9 +43,9 @@
 	projectile_type = /obj/item/projectile/beam/lasertag/omni
 	cell_type = /obj/item/cell/device/weapon/recharge
 	battery_lock = 1
-	var/required_vest = /obj/item/clothing/suit/lasertag/omni
+	var/required_vest = /obj/item/clothing/suit/lasertag/omni //: path
 	///Allows firing without a vest.
-	var/vest_override = FALSE
+	var/vest_override = FALSE as num
 
 /obj/item/gun/energy/lasertag/special_check(mob/living/carbon/human/M)
 	if(ishuman(M) && !vest_override)
@@ -97,11 +101,11 @@
 	item_state = null
 	w_class = ITEMSIZE_SMALL
 	///The vest we have to wear to use the knife.
-	var/required_vest = /obj/item/clothing/suit/lasertag/omni
+	var/required_vest = /obj/item/clothing/suit/lasertag/omni //: path
 	///If we need a vest on ourselves to use it or not.
-	var/vest_override = FALSE
+	var/vest_override = FALSE as num
 	///How much damage it does to the lasertag vest. Generally for oneshots.
-	var/tag_damage = 5
+	var/tag_damage = 5 as num
 	///What vests we are allowed to hit with the knife.
 
 CAPABILITIES(/obj/item/lasertagknife)

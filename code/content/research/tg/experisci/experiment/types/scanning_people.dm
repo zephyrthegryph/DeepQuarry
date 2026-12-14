@@ -2,11 +2,11 @@
 /datum/experiment/scanning/people
 	allowed_experimentors = list(/obj/item/experi_scanner)
 	/// Number of people you need to scan
-	var/required_count = 2
+	var/required_count = 2 as num
 	/// Does the scanned target need to have a mind?
-	var/mind_required = FALSE
+	var/mind_required = FALSE as num
 	/// How do we describe the people you need to scan?
-	var/required_traits_desc = ""
+	var/required_traits_desc = "" as text
 
 /datum/experiment/scanning/people/New()
 	required_atoms = list(/mob/living/carbon/human = required_count)

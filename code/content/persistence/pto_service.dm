@@ -8,15 +8,15 @@ SYSTEM_DEF(persist)
 	name = "Persist"
 	periodic_runlevels = RUNLEVEL_GAME | RUNLEVEL_POSTGAME
 	/// Accrual period; must match the every() interval below.
-	var/accrual_interval = 15 MINUTES
+	var/accrual_interval = 15 MINUTES as num
 	var/list/currentrun = list()
 	var/list/query_stack = list()
 	/// TRUE while an accrual pass that ran out of budget waits to resume.
-	VAR_PRIVATE/accrual_resuming = FALSE
+	VAR_PRIVATE/accrual_resuming = FALSE as num
 
 /datum/system/persist/reactions()
 	. = ..()
-	. += every(15 MINUTES, PROC_REF(accrue_pto), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(15 MINUTES, PROC_REF(accrue_pto), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /datum/system/persist/proc/accrue_pto(dt)
 	var/done = update_department_hours(accrual_resuming)

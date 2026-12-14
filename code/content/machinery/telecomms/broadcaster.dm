@@ -21,12 +21,12 @@ GLOBAL_VAR_INIT(message_delay, 0) // To make sure restarting the recentmessages 
 	machinetype = 5
 	produces_heat = 0
 	delay = 7
-	circuit = /obj/item/circuitboard/telecomms/broadcaster
 	// Linked bluespace radios are BS_RX_RADIOS(src) (the bluespace_rx_from relation).
 
 CAPABILITIES(/obj/machinery/telecomms/broadcaster)
 	configure(machine_usage(interact_offline = TRUE))
 	configure(uses_power(idle = 25))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/telecomms/broadcaster))
 
 /obj/machinery/telecomms/broadcaster/receive_information(datum/signal/signal, obj/machinery/telecomms/machine_from)
 	// Don't broadcast rejected signals
@@ -126,7 +126,7 @@ CAPABILITIES(/obj/machinery/telecomms/broadcaster)
 	anchored = TRUE
 	machinetype = 6
 	produces_heat = 0
-	var/intercept = 0 // if nonzero, broadcasts all messages to syndicate channel
+	var/intercept = 0 as num // if nonzero, broadcasts all messages to syndicate channel
 
 	// Linked bluespace radios: BS_TX_RADIOS(src) transmit to it, BS_RX_RADIOS(src) receive from it.
 
@@ -674,7 +674,7 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 //Use this to test if an obj can communicate with a Telecommunications Network.
 //The signal it answers is the caller's: read it, then signal_release() it.
 
-/atom/proc/telecomms_process(do_sleep = 1)
+/atom/proc/telecomms_process(do_sleep = 1) as /datum/signal
 
 	// First, we want to generate a new radio signal
 	var/datum/signal/signal = new

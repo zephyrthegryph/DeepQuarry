@@ -12,7 +12,7 @@
 	response_disarm = "repulses away"
 	response_harm   = "slices"
 	harm_intent_damage = 3
-	friendly = "tolerates"
+	friendly = list("tolerates")
 
 	melee_damage_lower = 30 // It has an ancient magic sword.
 	melee_damage_upper = 30

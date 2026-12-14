@@ -4,7 +4,7 @@
 // operation runs its before_op reactions through the op requirement pipeline (op_before()); a
 // non-operation call site that may be refused (a move, a fall, a thrown hit, a crossing) asks guard() instead, which
 // runs the same before_op reactions of that guard key, static (the holder's composed reactions table, capabilities
-// included) then observers (observe(source, before_op(GUARD_X), listener, handler)), and returns the first refusal.
+// included) then observers (observe_reaction(source, before_op(GUARD_X), listener, handler)), and returns the first refusal.
 // It replaces the om `before/*` veto events (the old veto emit).
 //
 // No entity asks a guard any more: a refusable world event is an action (ACT_ATTEMPT(src, stumbled_into, M) with an

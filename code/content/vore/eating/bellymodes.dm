@@ -185,7 +185,7 @@
 				if (digest_mode == DM_SELECT)
 					var/datum/digest_mode/selective/DM_S = GLOB.digest_modes[DM_SELECT]
 					EL = emote_lists[DM_S.get_selective_mode(src, M)]
-				else if(digest_mode == DM_DIGEST && !M.vore_prefs.digestable)
+				else if(digest_mode == DM_DIGEST && !pref_allowed(M, owner, PREF_DIGEST, PREF_ROLE_PREY))
 					EL = emote_lists[DM_HOLD]					// Use Hold's emote list if we're indigestible
 
 				if(LAZYLEN(EL))
@@ -234,14 +234,14 @@
 						H.bloodstr.add_reagent(REAGENT_ID_NUMBENZYME,4)
 
 				//Worn items flag
-				if((mode_flags & DM_FLAG_AFFECTWORN) && vore_consents(VORE_CONSENT_AFFECT_WORN, owner, H))
+				if((mode_flags & DM_FLAG_AFFECTWORN) && vore_consents(PREF_AFFECT_WORN, owner, H))
 					for(var/slot in slots)
 						var/obj/item/I = H.get_equipped_item(slot)
 						if(I && I.canremove)
 							touchable_atoms |= I
 
 				//Stripping flag
-				if((mode_flags & DM_FLAG_STRIPPING) && vore_consents(VORE_CONSENT_STRIP, owner, H)) //Stripping pref check
+				if((mode_flags & DM_FLAG_STRIPPING) && vore_consents(PREF_STRIP, owner, H)) //Stripping pref check
 					for(var/slot in slots)
 						var/obj/item/I = H.get_equipped_item(slot)
 						if(!I || I.flags & NOSTRIP)

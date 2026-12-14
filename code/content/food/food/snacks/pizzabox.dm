@@ -4,13 +4,13 @@
 	icon = 'icons/obj/food.dmi'
 	icon_state = "pizzabox1"
 
-	var/open = 0 // Is the box open?
-	var/ismessy = 0 // Fancy mess on the lid
+	var/open = 0 as num // Is the box open?
+	var/ismessy = 0 as num // Fancy mess on the lid
 	var/obj/item/reagent_containers/food/snacks/sliceable/pizza/pizza // Content pizza
 	/// The pizza a box starts with (a subtype or a map edit sets it); made into `pizza` at init.
-	var/pizza_type
+	var/pizza_type //: path|null
 	var/list/boxes // If the boxes are stacked, they come here
-	var/boxtag = ""
+	var/boxtag = "" as text
 
 // A pizza box: using it opens and shuts it (a stack stays shut); an empty hand takes the pizza out of an open one, or the top box off a stack held in the
 // other hand; a box goes on a shut box up to five high, a pizza into an open one, and a pen writes on the tag of a shut one.
@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/pizzabox)
 	op("toggle", in_hand(), label("Open or close it"), needs(req(PROC_REF(not_stacked))), then(PROC_REF(toggled)))
 	op("take_pizza", hand(), priority(OP_PRIORITY_PART + 1), when(req(PROC_REF(open_with_pizza))), label("Take the pizza"), then(PROC_REF(pizza_taken)))
 	op("take_box", hand(), priority(OP_PRIORITY_PART), when(req(PROC_REF(stack_in_off_hand))), label("Take the top box"), then(PROC_REF(box_taken)))
-	op("stack", item(/obj/item/pizzabox), priority(OP_PRIORITY_PART), when(PROC_REF(held_is_another)), label("Put it on top"),
+	op("stack", item(/obj/item/pizzabox), priority(OP_PRIORITY_PART), when_proc(PROC_REF(held_is_another)), label("Put it on top"),
 		needs(req(PROC_REF(both_shut)), req(PROC_REF(stack_has_room))), then(PROC_REF(box_stacked)))
 	op("put_pizza", item(/obj/item/reagent_containers/food/snacks/sliceable/pizza), priority(OP_PRIORITY_PART),
 		needs(req(PROC_REF(is_open))), then(PROC_REF(pizza_put_in)))

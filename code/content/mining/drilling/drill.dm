@@ -9,20 +9,19 @@
 	name = "mining drill head"
 	desc = "An enormous drill."
 	icon_state = "mining_drill"
-	circuit = VARIANT(/obj/item/circuitboard/miningdrill)
-	var/braces_needed = 2
-	var/total_brace_tier = 0
+	var/braces_needed = 2 as num
+	var/total_brace_tier = 0 as num
 	/// Connected braces: pairs with each brace's connected (REL_PAIR_LIST).
 	var/list/obj/machinery/mining/brace/supports
-	var/supported = 0
+	var/supported = 0 as num
 	active = 0
 	var/list/resource_field
 	var/list/gas_field
 	var/obj/item/radio/intercom/faultreporter
-	var/drill_range = 5
-	var/offset = 2
-	var/current_capacity = 0
-	var/drill_moles_per_tick = 0
+	var/drill_range = 5 as num
+	var/offset = 2 as num
+	var/current_capacity = 0 as num
+	var/drill_moles_per_tick = 0 as num
 
 	var/list/stored_ore
 
@@ -30,10 +29,12 @@
 
 	//Upgrades
 	var/harvest_speed
-	var/capacity
-	var/charge_use
+	var/capacity as num|null
+	var/charge_use as num|null
 	var/exotic_drilling
 	var/obj/item/cell/cell = null
+	/// The type cell starts as (owns_one(starts = nameof(cell_type))).
+	var/cell_type = null //: path /obj/item/cell|null
 
 	// Found with an advanced laser. exotic_drilling >= 1
 	var/static/list/ore_types_uncommon = list(
@@ -54,8 +55,8 @@
 		)
 
 	//Flags
-	var/need_update_field = 0
-	var/need_player_check = 0
+	var/need_update_field = 0 as num
+	var/need_player_check = 0 as num
 
 MSG_DEF_SELF(mining_drill/cell_shut, "The cell is behind the panel, and the drill must be off.")
 
@@ -63,14 +64,14 @@ CAPABILITIES(/obj/machinery/mining/drill)
 	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req(PROC_REF(cell_reachable))))
 	per_type(nameof(ore_types), PROC_REF(build_ore_types), copy_on_write = TRUE)
 	per_type(nameof(stored_ore), PROC_REF(build_stored_ore), copy_on_write = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/miningdrill), maintenance_flags = MACHINE_MAINT_STANDARD))
 	default_parts()
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(active), wakes_on = list(nameof(active)))
 	owns_one(nameof(faultreporter), /obj/item/radio/intercom, starts = PROC_REF(make_faultreporter))
 	climb()
 	op("label", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), label("Assign ID number"), needs(req(PROC_REF(label_available), silent = TRUE)),
 		asks(/datum/prompt/text/drill_label), then(PROC_REF(label_entered)))
-	owns_one(nameof(cell), /obj/item/cell, starts = nameof(cell))
+	owns_one(nameof(cell), /obj/item/cell, starts = nameof(cell_type))
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(crowbar_used)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
 	op("attackby", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_attackby)))
@@ -110,7 +111,7 @@ CAPABILITIES(/obj/machinery/mining/drill)
 	return cell
 
 /obj/machinery/mining/drill/loaded
-	cell = /obj/item/cell/high
+	cell_type = /obj/item/cell/high
 
 /// Drills every machine frame while active (declared; a fault clears active, and need_player_check
 /// is only ever set together with that, so the drill sleeps until a player switches it back on).
@@ -448,8 +449,7 @@ CAPABILITIES(/obj/machinery/mining/drill)
 	name = "mining drill brace"
 	desc = "A machinery brace for an industrial drill. It looks easily two feet thick."
 	icon_state = "mining_brace"
-	circuit = VARIANT(/obj/item/circuitboard/miningdrillbrace)
-	var/brace_tier = 1
+	var/brace_tier = 1 as num
 	var/tmp/obj/machinery/mining/drill/connected
 
 /obj/machinery/mining/brace/examine(mob/user)
@@ -458,7 +458,7 @@ CAPABILITIES(/obj/machinery/mining/drill)
 		. += span_notice("The internals of the brace look resilient enough to support a drill by itself.")
 
 CAPABILITIES(/obj/machinery/mining/brace)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/miningdrillbrace), maintenance_flags = MACHINE_MAINT_STANDARD))
 	links(/obj/machinery/mining/brace::connected, /obj/machinery/mining/drill::supports, b_many = TRUE)
 	climb()
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(crowbar_used)))

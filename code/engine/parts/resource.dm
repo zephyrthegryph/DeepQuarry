@@ -17,18 +17,18 @@
 
 /// A reservation: what one op set aside from one holder.
 /datum/reservation
-	var/res_id
+	var/res_id as num|null
 	var/datum/holder
-	var/amount = 0
+	var/amount = 0 as num
 	/// The op's key: a record row names it. (The act itself is pooled and is not kept.)
 	var/op_key
 	/// The context fields an adapter's commit needs after the act moved on (the held item a stack commit consumes, the actor).
 	var/datum/held
 	var/datum/actor
 	/// TRUE when a put_in() already moved the reserved units (a stack split), so the commit consumes nothing further.
-	var/moved = FALSE
+	var/moved = FALSE as num
 	/// Set when the reservation ended (committed or released): a second end is a bug.
-	var/ended = FALSE
+	var/ended = FALSE as num
 
 /datum/rx_state
 	/// Open reservations held against this entity (lazy).
@@ -39,8 +39,7 @@
 /// The registry of adapters: "[RES_X]" -> the singleton.
 GLOBAL_LIST_EMPTY(resource_adapters)
 
-/proc/resource_of(res_id)
-	RETURN_TYPE(/datum/resource)
+/proc/resource_of(res_id) as /datum/resource
 	if(!length(GLOB.resource_adapters))
 		for(var/adapter_type in subtypesof(/datum/resource))
 			var/datum/resource/RS = new adapter_type
@@ -52,8 +51,8 @@ GLOBAL_LIST_EMPTY(resource_adapters)
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/resource)
 /datum/resource
 	/// RES_X.
-	var/res_id
-	var/name = "resource"
+	var/res_id as num|null
+	var/name = "resource" as text
 
 /// The entity whose store holds the amount: the actor by default.
 /datum/resource/proc/holder_of(datum/act/op/A)
@@ -64,7 +63,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/resource)
 	return 0
 
 /// Sets `n` aside: a reservation, or null when there is not enough.
-/datum/resource/proc/reserve(datum/act/op/A, n)
+/datum/resource/proc/reserve(datum/act/op/A, n as num)
 	var/datum/holder = holder_of(A)
 	if(!holder || QDELETED(holder))
 		return null
@@ -164,7 +163,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/resource)
 /// A var on an entity, by name: null when the entity has none.
 /proc/op_var(datum/D, var_name)
 	if(D && (var_name in D.vars))
-		return D.vars[var_name]
+		return D.get_var_by_name(var_name)
 	return null
 
 /// RES_USES: the held item's use count (its `uses` var).

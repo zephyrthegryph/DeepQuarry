@@ -5,10 +5,10 @@
 
 	var/list/ckeys
 
-	var/current_filter = ""
-	var/current_page = 1
+	var/current_filter = "" as text
+	var/current_page = 1 as num
 
-	var/number_pages = 0
+	var/number_pages = 0 as num
 
 /datum/tgui_module/player_notes/tgui_close(mob/user)
 	. = ..()

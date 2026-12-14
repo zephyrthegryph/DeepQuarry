@@ -132,7 +132,7 @@
 /// Deletes everything currently in `slot_id` (null: every slot), right now.
 /// Replaces a `for(var/x in slot_contents(id)) qdel(x)` loop. Returns how
 /// many were deleted.
-/atom/proc/slot_clear(slot_id)
+/atom/proc/slot_clear(slot_id) as num
 	. = 0
 	// A holder without declared slots owns its plain contents: slot_clear()
 	// with no slot named deletes those, the loop this verb replaces.
@@ -149,7 +149,7 @@
 /// slots, then `qdel(the body)` -- the disposition is a one-off choice made
 /// at the point of gibbing, not a change to what the slot normally does.
 /// Returns how many things were affected.
-/atom/proc/ledger_empty(policy, slot_id)
+/atom/proc/ledger_empty(policy, slot_id) as num
 	var/datum/ledger/L = ledger_probe(src)
 	if(!L)
 		return 0
@@ -212,28 +212,28 @@
 	/// "%SRC%" becomes "\The [atom]".
 	var/message
 	/// The message's span class.
-	var/message_class = "warning"
+	var/message_class = "warning" as text
 	/// Played with playsound() at the same turf, or null.
 	var/sound
-	var/sound_volume = 50
+	var/sound_volume = 50 as num
 	/// Debris type spawned at the same turf, or null.
 	var/debris_type
 	/// After the atom has left its turf (apply_after()): atoms of this type
 	/// within neighbor_range re-smooth -- structures update_connections().
 	/// Walls, grilles, railings, lattices.
 	var/neighbor_type
-	var/neighbor_range = 1
+	var/neighbor_range = 1 as num
 	/// Whether neighbour structures also re-run update_connections().
-	var/neighbor_reconnect = TRUE
+	var/neighbor_reconnect = TRUE as num
 	/// Debris as list(type = count, ...), spawned with debris_type (declarative_lifecycle.md).
 	var/list/debris
 	/// Move whatever is still in the atom's contents to its drop location (was a hand
 	/// `for(var/atom/movable/A in contents) A.forceMove(loc)` in on_destroy()). Runs for every
 	/// atom, even when a batch merges the rest of the effects per turf. Slot policies (phase 3)
 	/// have already resolved slotted contents; this catches the rest.
-	var/drop_contents = FALSE
+	var/drop_contents = FALSE as num
 
-/datum/destroy_effects_data/New(message, message_class, sound, sound_volume, debris_type, neighbor_type, neighbor_range, neighbor_reconnect, list/debris, drop_contents)
+/datum/destroy_effects_data/New(message, message_class as text, sound, sound_volume as num, debris_type, neighbor_type, neighbor_range as num, neighbor_reconnect as num, list/debris, drop_contents as num)
 	if(!isnull(message))
 		src.message = message
 	if(!isnull(message_class))

@@ -58,11 +58,10 @@
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = /obj/item/circuitboard/machine/material_furnace
 	var/list/feedstock
 	var/list/carbon_feed
 	var/tmp/obj/item/stack/material/processed_alloy/output_stock
-	var/firing = FALSE
+	var/firing = FALSE as num
 	var/datum/gas_mixture/chamber_air
 
 
@@ -82,6 +81,7 @@ CAPABILITIES(/obj/machinery/material_furnace)
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(can_use_furnace_holds))), then(PROC_REF(interaction_use)))
 	owns_many(nameof(feedstock), on_destroy = ON_DESTROY_CONTAINED)
 	owns_many(nameof(carbon_feed), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/material_furnace))
 
 DECLARE_GAS(/obj/machinery/material_furnace, "chamber_air", 500, T20C, null)
 
@@ -679,7 +679,7 @@ GLOBAL_LIST_INIT(material_debug_treatments, list(
 	recheck_on_open = TRUE
 	title = "Material Treatment"
 	question = "Choose a treatment to apply at full test strength."
-	var/nearby_answered = FALSE
+	var/nearby_answered = FALSE as num
 
 /datum/prompt/choice/material_debug_treatment/recheck_extra()
 	if(QDELETED(answerer) || !answerer.client)

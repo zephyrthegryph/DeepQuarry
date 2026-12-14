@@ -15,10 +15,10 @@
 	/// BAY_*: the bay this boundary belongs to.
 	var/bay
 	/// Shares (0..1) of each PATH_EFFECT_* that cross.
-	var/heat = 1
-	var/damage = 1
-	var/radiation = 1
-	var/gas = TRUE
+	var/heat = 1 as num
+	var/damage = 1 as num
+	var/radiation = 1 as num
+	var/gas = TRUE as num
 
 /// The share (0..1) of `effect` (PATH_EFFECT_*) that crosses this boundary.
 /datum/capability/compartment/proc/transmission(effect)
@@ -34,8 +34,7 @@
 	return 1
 
 /// A's compartment for `bay`, or null when it declares none.
-/proc/compartment_of(atom/A, bay)
-	RETURN_TYPE(/datum/capability/compartment)
+/proc/compartment_of(atom/A, bay) as /datum/capability/compartment
 	for(var/datum/capability/compartment/C as anything in caps_all(A))
 		if(istype(C) && C.bay == bay)
 			return C

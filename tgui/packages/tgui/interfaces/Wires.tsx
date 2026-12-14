@@ -88,7 +88,7 @@ export const WiresWires = (props) => {
         {wires.length === 0 && <EmptyState>No wires are exposed.</EmptyState>}
         {wires.map((wire) => {
           return (
-            <Stack.Item key={wire.seen_color}>
+            <Stack.Item key={wire.color}>
               <WireComponent wire={wire} />
             </Stack.Item>
           );
@@ -140,8 +140,14 @@ export const WireComponent = ({ wire }: { wire: Wire }) => {
               {wire.color_name}
             </Box>
           </Stack.Item>
-          {wire.cut ? <Stack.Item>&nbsp;&nbsp;&nbsp;&nbsp;</Stack.Item> : null}
-          <Stack.Item grow ml={-1}>
+          {wire.cut ? (
+            <Stack.Item>
+              <Box width={3} textAlign="center" color="label" bold>
+                CUT
+              </Box>
+            </Stack.Item>
+          ) : null}
+          <Stack.Item grow ml={wire.cut ? 0 : -1}>
             <Box
               style={{
                 background: `linear-gradient(${color} 75%,  ${darkened} 75% 100%)`,

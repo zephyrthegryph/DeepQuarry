@@ -15,17 +15,16 @@
 
 STATIC_ENTRY(light_glow)
 
-/proc/light_glow(range = null, power = null, color = null)
-	RETURN_TYPE(/datum/entry)
+/proc/light_glow(range = null, power = null, color = null) as /datum/entry
 	return entry_make(ENTRY_LIGHT_GLOW, null, list("range" = range, "power" = power, "color" = color))
 
 /datum/type_trait/light_glow
 	/// Range in tiles; 0 is no light.
-	var/range = 0
+	var/range = 0 as num
 	/// Intensity: the stronger, the fewer shadows on the lit area.
-	var/power = 1
+	var/power = 1 as num
 	/// The colour, an RGB string.
-	var/color = COLOR_WHITE
+	var/color = COLOR_WHITE as text
 
 /datum/type_trait/light_glow/copy_values(datum/type_trait/light_glow/into)
 	into.range = range

@@ -4,7 +4,7 @@
 /obj/machinery/atmospherics/pipe/simple
 	icon = 'icons/atmos/pipes.dmi'
 	icon_state = ""
-	var/pipe_icon = "" //what kind of pipe it is and from which dmi is the icon manager getting its icons, "" for simple pipes, "hepipe" for HE pipes, "hejunction" for HE junctions
+	var/pipe_icon = "" as text //what kind of pipe it is and from which dmi is the icon manager getting its icons, "" for simple pipes, "hepipe" for HE pipes, "hejunction" for HE junctions
 	name = "pipe"
 	desc = "A one meter section of regular pipe"
 
@@ -17,8 +17,8 @@
 	construction_type = /obj/item/pipe/binary/bendable
 	pipe_state = "simple"
 
-	var/minimum_temperature_difference = 300
-	var/thermal_conductivity = 0 //WALL_HEAT_TRANSFER_COEFFICIENT No
+	var/minimum_temperature_difference = 300 as num
+	var/thermal_conductivity = 0 as num //WALL_HEAT_TRANSFER_COEFFICIENT No
 
 	alert_pressure = 55*ONE_ATMOSPHERE
 

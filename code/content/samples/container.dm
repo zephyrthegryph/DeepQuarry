@@ -10,7 +10,7 @@
 	w_class = ITEMSIZE_SMALL
 	grid_w = 8
 	grid_h = 1
-	var/lightcolor = "#EFF1BF"
+	var/lightcolor = "#EFF1BF" as text
 
 
 

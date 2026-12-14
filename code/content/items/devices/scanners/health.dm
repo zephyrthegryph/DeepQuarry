@@ -12,10 +12,10 @@
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_STEEL, 200)
 	/// The diagnostic profile this analyzer scans with.
-	var/profile_type = /datum/diagnostic_profile/health_analyzer
+	var/profile_type = /datum/diagnostic_profile/health_analyzer //: path
 	/// FALSE = scan with the basic profile only (hides advanced detail).
-	var/showadvscan = TRUE
-	var/guide = FALSE
+	var/showadvscan = TRUE as num
+	var/guide = FALSE as num
 
 
 /obj/item/healthanalyzer/examine(mob/user)
@@ -40,7 +40,7 @@ CAPABILITIES(/obj/item/healthanalyzer)
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	op("scan_patient", at_target(/mob/living), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), label("Scan vitals"),
 		needs(req_adjacent(), any_of(req_actor_kind(/mob/living/silicon, because = span_warning("You don't have the dexterity to do this!")), req(PROC_REF(scanner_dexterity)))), then(PROC_REF(patient_scanned)))
-	op("toggle_advanced", menu(button = "Toggle Advanced Scan"), label("Toggle Advanced Scan"), when(PROC_REF(advanced_profile)), needs(carried()), then(PROC_REF(advanced_toggled)))
+	op("toggle_advanced", menu(button = "Toggle Advanced Scan"), label("Toggle Advanced Scan"), when_proc(PROC_REF(advanced_profile)), needs(carried()), then(PROC_REF(advanced_toggled)))
 	op("toggle_guidance", menu(button = "Toggle Guidance"), label("Toggle Guidance"), needs(carried()), then(PROC_REF(guidance_toggled)))
 
 /// Requirements read current dexterity without the legacy tool-user helper's refusal messages.

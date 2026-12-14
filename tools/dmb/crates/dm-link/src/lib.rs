@@ -5,6 +5,11 @@ use std::{
     sync::Arc,
 };
 mod entry_content;
+mod numbering;
+pub mod session;
+mod sharded;
+pub use sharded::ShardedMap;
+pub(crate) use sharded::{FxHashMap, FxHashSet};
 mod type_path_binding;
 mod wire_domains;
 pub use entry_content::{EntryContent, SymbolicContent};
@@ -27,7 +32,7 @@ pub fn is_reserved_table_index(table: Table, index: u32) -> bool {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Table {
     String,
     Type,
@@ -41,7 +46,7 @@ pub enum Table {
 }
 /// Anonymous executable initialization domains. A map descriptor has its own
 /// occurrence identity even when it initializes the same receiver class.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum InitializerIdentity {
     Global,
     Class(SymbolId),
@@ -49,7 +54,7 @@ pub enum InitializerIdentity {
     Modified(SymbolId),
 }
 /// Proc and verb semantic namespaces remain distinct even when sharing a wire table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Key {
     ProcedureStatic(dm_ir::ProcedureStaticIdentity),
     String(SymbolId),
@@ -88,6 +93,22 @@ pub enum Key {
     },
     List(u128),
     Resource(u128),
+    /// One variable record of a procedure-table row's frame (a procedure's locals then its arguments, a helper's locals
+    /// then its formals, an initializer's locals): `procedure` is a content digest of that row's key, `slot` the record's
+    /// position in the frame. The link numbers every variable record composition writes (incremental_core.md, lane 11, N1).
+    LocalVariable {
+        procedure: u128,
+        slot: u32,
+    },
+    /// One list row composition writes for an owner (incremental_core.md, lane 11, N2): `owner` is a content digest of
+    /// the owner's key, `slot` which of its lists. A procedure-table row (procedure, helper, initializer) has three: its
+    /// code (0), its locals (1) and its arguments (2). A class record has one per list it writes (its verb and procedure
+    /// lists, initial values, declarations and builtin overrides), and the world's procedure list and the variable footer
+    /// have their own owners (lane 12). List rows are one per use, never interned.
+    ListRow {
+        owner: u128,
+        slot: u32,
+    },
 }
 impl Key {
     pub fn table(self) -> Table {
@@ -98,17 +119,21 @@ impl Key {
             | Self::Verb { .. }
             | Self::ArgumentSource { .. }
             | Self::Initializer(_) => Table::Procedure,
-            Self::Variable { .. } | Self::ProcedureStatic(_) => Table::Variable,
-            Self::BuiltinGlobalVars => Table::VariableRecord,
+            // Every physical variable record is a row of one table: fields, statics, the builtin `vars` record and frame
+            // locals (lane 11, N1). `VariableRecord` keeps its prefix entry for stored layouts and holds no key.
+            Self::Variable { .. }
+            | Self::ProcedureStatic(_)
+            | Self::BuiltinGlobalVars
+            | Self::LocalVariable { .. } => Table::Variable,
             Self::Instance(_) | Self::MapInstance { .. } | Self::DefaultMapInstance { .. } => {
                 Table::Instance
             }
-            Self::List(_) => Table::List,
+            Self::List(_) | Self::ListRow { .. } => Table::List,
             Self::Resource(_) => Table::Resource,
         }
     }
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub key: Key,
     pub content: EntryContent,
@@ -143,6 +168,57 @@ pub struct LinkInventory {
     /// The build does not define `DEBUG`: procedure words are composed without the `DbgFile`/`DbgLine`
     /// instructions every lowered body carries, so one lowered record serves both kinds of build.
     pub strip_debug_ops: bool,
+    /// Where each producer of a base inventory stopped adding rows (`close_section`), in order. The link session takes
+    /// each range as its own contributor, so an edit that changes one producer's rows diffs that range alone (doc
+    /// `incremental_core.md` section 12, slice a). Rows after the last mark are one more range. Metadata only: the rows
+    /// and their order are unchanged, and nothing but the session reads it.
+    pub sections: Vec<InventorySection>,
+}
+/// The end of one producer's rows in a base inventory: positions in `entries`, `spellings` and `slots`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InventorySection {
+    pub name: &'static str,
+    pub entries: usize,
+    pub spellings: usize,
+    pub slots: usize,
+}
+impl LinkInventory {
+    /// Marks the rows added since the previous mark as the producer `name`'s section.
+    pub fn close_section(&mut self, name: &'static str) {
+        self.sections.push(InventorySection {
+            name,
+            entries: self.entries.len(),
+            spellings: self.spellings.len(),
+            slots: self.slots.len(),
+        });
+    }
+    /// Every section as `(name, entries, spellings, slots)` ranges covering all rows in order; rows after the last mark
+    /// form the section `rest`. An inventory with no marks is one section, `base`.
+    pub fn section_ranges(
+        &self,
+    ) -> Vec<(&'static str, std::ops::Range<usize>, std::ops::Range<usize>, std::ops::Range<usize>)> {
+        let mut ranges = Vec::with_capacity(self.sections.len() + 1);
+        let (mut entries, mut spellings, mut slots) = (0, 0, 0);
+        for section in &self.sections {
+            // Marks only move forward; a mark behind the previous one (rows removed in between) ends an empty range.
+            let end = (
+                section.entries.clamp(entries, self.entries.len()),
+                section.spellings.clamp(spellings, self.spellings.len()),
+                section.slots.clamp(slots, self.slots.len()),
+            );
+            ranges.push((section.name, entries..end.0, spellings..end.1, slots..end.2));
+            (entries, spellings, slots) = end;
+        }
+        if ranges.is_empty()
+            || entries < self.entries.len()
+            || spellings < self.spellings.len()
+            || slots < self.slots.len()
+        {
+            let name = if ranges.is_empty() { "base" } else { "rest" };
+            ranges.push((name, entries..self.entries.len(), spellings..self.spellings.len(), slots..self.slots.len()));
+        }
+        ranges
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkError {
@@ -173,107 +249,134 @@ mod relocation_binding;
 pub use relocation_binding::{BindingAnswers, BoundRelocations, SourceBindingAccess};
 mod inventory_contribution;
 pub use inventory_contribution::{InventoryContribution, SharedContribution};
-mod assignment_recipe;
 mod string_registration;
 pub use string_registration::{
     StringRegistration, StringRegistrationEvent, StringRegistrationSource,
 };
 mod bindings;
 mod shared_pool;
-pub use bindings::{BindingTables, RetainedBindings};
+pub use bindings::{BindingTables, LinkPath, RetainedBindings};
 #[derive(Clone, Debug)]
 pub struct LinkTables {
     bindings: BindingTables,
-    content: Arc<BTreeMap<Key, EntryContent>>,
+    content: Arc<ShardedMap<Key, EntryContent>>,
     strip_debug_ops: bool,
+    /// What changed against the previous tables of the same link session (`None`: a full build).
+    delta: Option<Arc<session::LinkDelta>>,
+    /// Each class slot's position in the supplied class order (`numbering::slot_ordered`); `None`: every slot is its
+    /// position. The `.dmb` write maps slots to positions (`byond_dmb::dmb::ClassOrder`).
+    class_order: Option<Arc<[u32]>>,
 }
+/// Every table, in the order the numbering visits them.
+pub const TABLES: [Table; 8] = [
+    Table::String,
+    Table::Type,
+    Table::Procedure,
+    Table::Variable,
+    Table::VariableRecord,
+    Table::Instance,
+    Table::List,
+    Table::Resource,
+];
 fn link_lap(lap: &mut std::time::Instant, label: &str) {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *ENABLED.get_or_init(|| std::env::var_os("DMB_TIMINGS_DETAIL").is_some_and(|value| value == "1")) {
-        eprintln!("detail {label}: {:.3}s", lap.elapsed().as_secs_f64());
+        dm_profile::detail_note(format_args!("detail {label}: {:.3}s", lap.elapsed().as_secs_f64()));
     }
     *lap = std::time::Instant::now();
 }
-/// Stable numbering for additions. A table whose previous keys all survive pins
-/// them at their previous indexes and appends its fresh keys in the current
-/// order; a table that lost a key keeps the fresh full order (it renumbers).
-/// Output is then equivalent to, not byte-identical with, a fresh build. A table
-/// whose complete order is supplied (`orders`: the class table, whose order
-/// `typesof()` observes) always takes that order: pinning would change what the
-/// game sees.
+/// Stable numbering against the previous bindings (`numbering::carry_table`): a table keeps every surviving index,
+/// fills the indexes its removed keys leave by moving its highest survivors down (swap-remove), and appends its fresh
+/// keys in the current order. Output is then equivalent to, not byte-identical with, a fresh build. A table whose
+/// complete order is supplied (`orders`: the class table, whose order `typesof()` observes) is skipped here: the build
+/// numbers it by `numbering::slot_ordered` (stable slots, each with its position in the order, mapped at the `.dmb`
+/// write). The link session numbers through the same functions.
 pub(crate) fn stabilize(
     inventory: &mut LinkInventory,
     present: impl Fn(&Key) -> bool,
     previous: &BindingTables,
 ) {
-    let pinned: BTreeSet<Key> = inventory.fixed.iter().map(|(key, _)| *key).collect();
+    let pinned: FxHashSet<Key> = inventory.fixed.iter().map(|(key, _)| *key).collect();
     let mut by_table: BTreeMap<Table, Vec<(Key, u32)>> = BTreeMap::new();
-    for (key, index) in previous.assignments() {
+    for (key, index) in previous.iter() {
         if !pinned.contains(key) {
             by_table.entry(key.table()).or_default().push((*key, *index));
         }
     }
     for (table, rows) in by_table {
-        if inventory.orders.contains_key(&table)
-            || rows.iter().any(|(key, _)| !present(key))
-            || inventory
-                .reserved_prefixes
-                .get(&table)
-                .is_some_and(|prefix| rows.iter().any(|(_, index)| index < prefix))
-        {
+        if inventory.orders.contains_key(&table) {
             continue;
         }
-        let highest = rows.iter().map(|(_, index)| *index).max().unwrap_or(0);
-        let used: BTreeSet<u32> = rows.iter().map(|(_, index)| *index).collect();
-        if inventory
+        let fixed: Vec<u32> = inventory
             .fixed
             .iter()
-            .any(|(key, index)| key.table() == table && (*index > highest || used.contains(index)))
-        {
+            .filter(|(key, _)| key.table() == table)
+            .map(|(_, index)| *index)
+            .collect();
+        let numbering::Carry::Pins { pins, .. } = numbering::carry_table(
+            table,
+            &rows,
+            &present,
+            &fixed,
+            inventory.reserved_prefixes.get(&table).copied(),
+        ) else {
             continue;
-        }
-        // Keep a table only when its previous rows and pins fill the authored range
-        // without holes; composition requires contiguous procedure/type tables.
-        let start = inventory.reserved_prefixes.get(&table).copied().unwrap_or(0);
-        let mut filled = used.clone();
-        filled.extend(
-            inventory
-                .fixed
-                .iter()
-                .filter(|(key, index)| key.table() == table && *index >= start)
-                .map(|(_, index)| *index),
-        );
-        let holes = (start..=highest)
-            .filter(|index| !is_reserved_table_index(table, *index) && !filled.contains(index))
-            .count();
-        if std::env::var_os("DMB_TIMINGS_DETAIL").is_some_and(|value| value == "1") {
-            eprintln!(
-                "detail stable link {table:?}: rows={} start={start} highest={highest} holes={holes}",
-                rows.len()
-            );
-        }
-        if holes != 0 {
-            continue;
-        }
-        let kept: BTreeSet<Key> = rows.iter().map(|(key, _)| *key).collect();
-        if let Some(order) = inventory
-            .orders
-            .remove(&table)
-            .or_else(|| inventory.append_orders.remove(&table))
-        {
+        };
+        let kept: FxHashSet<Key> = pins.iter().map(|(key, _)| *key).collect();
+        if let Some(order) = inventory.append_orders.remove(&table) {
             inventory
                 .append_orders
                 .insert(table, order.into_iter().filter(|key| !kept.contains(key)).collect());
         }
-        inventory.fixed.extend(rows);
+        inventory.fixed.extend(pins);
     }
 }
-impl LinkTables {
-    pub fn index(&self, key: Key) -> Option<u32> {
-        self.bindings.assignments().get(&key).copied()
+/// The class order after `extended` appended `added`: an appended class slot is its own position (the extension appends
+/// at the table's end, as it did before slots).
+fn extended_order(order: Option<&Arc<[u32]>>, added: &[(Key, u32)]) -> Option<Arc<[u32]>> {
+    let order = order?;
+    let mut positions = order.to_vec();
+    for &(key, slot) in added {
+        if key.table() == numbering::SLOTTED {
+            if positions.len() <= slot as usize {
+                positions.extend(positions.len() as u32..=slot);
+            }
+        }
     }
+    Some(positions.into())
+}
+/// The class order after `renumbered` moved every class slot by `map` (`map[old] = new`): each slot keeps its position.
+fn renumbered_order(order: Option<&Arc<[u32]>>, map: &[u32]) -> Option<Arc<[u32]>> {
+    let order = order?;
+    let mut positions = order.to_vec();
+    for (old, &position) in order.iter().enumerate() {
+        let new = map.get(old).copied().unwrap_or(old as u32) as usize;
+        if let Some(entry) = positions.get_mut(new) {
+            *entry = position;
+        }
+    }
+    let identity = positions.iter().enumerate().all(|(slot, position)| slot as u32 == *position);
+    (!identity).then(|| positions.into())
+}
+impl LinkTables {
+    #[inline]
+    pub fn index(&self, key: Key) -> Option<u32> {
+        self.bindings.index(&key)
+    }
+    /// Every assignment in key order (built on first use). Hot callers use `index` or `iter_assignments`.
     pub fn assignments(&self) -> &BTreeMap<Key, u32> {
         self.bindings.assignments()
+    }
+    /// Every assignment, in no defined order.
+    pub fn iter_assignments(&self) -> impl Iterator<Item = (Key, u32)> + '_ {
+        self.bindings.iter().map(|(key, index)| (*key, *index))
+    }
+    /// The number of keys bound.
+    pub fn len(&self) -> usize {
+        self.bindings.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.bindings.is_empty()
     }
     pub fn content(&self, key: Key) -> Option<&[u8]> {
         self.content.get(&key).map(AsRef::as_ref)
@@ -285,16 +388,43 @@ impl LinkTables {
     pub fn binding_tables(&self) -> BindingTables {
         self.bindings.clone()
     }
+    /// What changed against the previous tables of the same link session; `None` for tables of a full build.
+    pub fn delta(&self) -> Option<&session::LinkDelta> {
+        self.delta.as_deref()
+    }
+    /// Each class slot's position in the class order (`None`: every slot is its position). Indexes of `Key::Type` are
+    /// slots; the `.dmb` class table is in position order.
+    pub fn class_order(&self) -> Option<&Arc<[u32]>> {
+        self.class_order.as_ref()
+    }
+    /// A class slot's position in the class order (the slot itself when the order is the identity).
+    pub fn class_position(&self, slot: u32) -> u32 {
+        self.class_order
+            .as_ref()
+            .and_then(|order| order.get(slot as usize).copied())
+            .unwrap_or(slot)
+    }
+    /// The same tables with the class order a stored generation recorded (`class_order`); restored tables carry none.
+    pub fn with_class_order(mut self, order: Option<Arc<[u32]>>) -> Self {
+        self.class_order = order;
+        self
+    }
     /// Variable slot aliases (`slot symbol -> (owner, name)`).
     pub fn slots(&self) -> &BTreeMap<SymbolId, (SymbolId, SymbolId)> {
         self.bindings.slots()
     }
-    /// Every string table entry's bytes, for persisting the tables beside a retained output.
+    /// Every string table entry's bytes, in key order, for persisting the tables beside a retained output.
     pub fn string_contents(&self) -> impl Iterator<Item = (SymbolId, &[u8])> {
-        self.content.iter().filter_map(|(key, content)| match key {
-            Key::String(id) => Some((*id, content.as_ref())),
-            _ => None,
-        })
+        let mut strings: Vec<(SymbolId, &[u8])> = self
+            .content
+            .iter()
+            .filter_map(|(key, content)| match key {
+                Key::String(id) => Some((*id, content.as_ref())),
+                _ => None,
+            })
+            .collect();
+        strings.sort_unstable_by_key(|(id, _)| *id);
+        strings.into_iter()
     }
     /// Tables restored from storage: the numbering and the string contents only. A restored table holds no content for any
     /// other key, so `extended` refuses to re-supply one it already numbers (it cannot prove the content equal).
@@ -311,6 +441,8 @@ impl LinkTables {
             bindings: BindingTables::validated(indexes, slots, None),
             content: Arc::new(content),
             strip_debug_ops: false,
+            delta: None,
+            class_order: None,
         }
     }
     /// Whether procedure words are composed without their `DbgFile`/`DbgLine` instructions (a build without `DEBUG`).
@@ -335,7 +467,7 @@ impl LinkTables {
         starts: &BTreeMap<Table, u32>,
     ) -> Result<(Self, Vec<(Key, u32)>), LinkError> {
         let mut counters = starts.clone();
-        let mut indexes = self.bindings.assignments().clone();
+        let mut indexes = self.bindings.index_map().clone();
         let mut content = (*self.content).clone();
         let mut added = Vec::new();
         for (key, value) in entries {
@@ -362,12 +494,17 @@ impl LinkTables {
             content.insert(key, value);
             added.push((key, index));
         }
-        let slots = self.bindings.slots().clone();
         Ok((
             Self {
-                bindings: BindingTables::validated(indexes, slots, None),
+                bindings: BindingTables::validated_map(
+                    indexes,
+                    Arc::clone(self.bindings.slots_owner()),
+                    None,
+                ),
                 content: Arc::new(content),
                 strip_debug_ops: self.strip_debug_ops,
+                delta: None,
+                class_order: extended_order(self.class_order.as_ref(), &added),
             },
             added,
         ))
@@ -377,7 +514,6 @@ impl LinkTables {
     pub fn renumbered(&self, table: Table, map: &[u32]) -> Self {
         let indexes = self
             .bindings
-            .assignments()
             .iter()
             .map(|(key, &index)| {
                 let index = if key.table() == table {
@@ -389,9 +525,19 @@ impl LinkTables {
             })
             .collect();
         Self {
-            bindings: BindingTables::validated(indexes, self.bindings.slots().clone(), None),
+            bindings: BindingTables::validated_map(
+                indexes,
+                Arc::clone(self.bindings.slots_owner()),
+                None,
+            ),
             content: Arc::clone(&self.content),
             strip_debug_ops: self.strip_debug_ops,
+            delta: None,
+            class_order: if table == numbering::SLOTTED {
+                renumbered_order(self.class_order.as_ref(), map)
+            } else {
+                self.class_order.clone()
+            },
         }
     }
     /// The same tables with a new resource table: each key of `renames` (old content -> new content) is bound as the new
@@ -418,7 +564,7 @@ impl LinkTables {
             };
             indexes.insert(key, index);
         }
-        let mut content: BTreeMap<Key, EntryContent> = self
+        let mut content: ShardedMap<Key, EntryContent> = self
             .content
             .iter()
             .filter(|(key, _)| key.table() != Table::Resource)
@@ -453,24 +599,19 @@ impl LinkTables {
             bindings: BindingTables::validated(indexes, self.bindings.slots().clone(), None),
             content: Arc::new(content),
             strip_debug_ops: self.strip_debug_ops,
+            delta: None,
+            class_order: self.class_order.clone(),
         })
     }
     pub fn build(inventory: LinkInventory) -> Result<Self, LinkError> {
         Self::build_with_bindings(inventory, None)
     }
+    /// The full build: every key of the inventory numbered, keeping the previous bindings' indexes by the numbering
+    /// policy (`stabilize`) when given.
     pub fn build_with_bindings(
         inventory: LinkInventory,
         previous: Option<&BindingTables>,
     ) -> Result<Self, LinkError> {
-        Self::build_with_assignment_recipe(inventory, previous, None, false)
-            .map(|(tables, _)| tables)
-    }
-    fn build_with_assignment_recipe(
-        inventory: LinkInventory,
-        previous: Option<&BindingTables>,
-        recipe: Option<&assignment_recipe::AssignmentRecipe>,
-        retain_recipe: bool,
-    ) -> Result<(Self, Option<assignment_recipe::AssignmentRecipe>), LinkError> {
         if inventory.string_registration.is_some() {
             return Err(LinkError::IncompleteStringRegistration);
         }
@@ -504,33 +645,19 @@ impl LinkTables {
                 }));
             }
         }
-        // Content/spelling/slot errors above remain current and retain their
-        // original order. Only previously successful exact allocation inputs
-        // may bypass numeric assignment derivation.
-        if let Some(previous) = previous.filter(|previous| {
-            recipe.is_some_and(|recipe| recipe.admits(&inventory, &content, &slots, previous))
-        }) {
-            return Ok((
-                Self {
-                    bindings: previous.clone(),
-                    content: Arc::new(content),
-                    strip_debug_ops: inventory.strip_debug_ops,
-                },
-                None,
-            ));
-        }
-        link_lap(&mut lap, "link.assign.slots_and_reuse");
-        let captured =
-            retain_recipe.then(|| assignment_recipe::AssignmentRecipe::capture(&inventory));
+        link_lap(&mut lap, "link.assign.slots");
         let mut inventory = inventory;
         // A retained link keeps every surviving index and appends new keys; a fresh build
         // (no previous bindings) numbers in source order.
         if let Some(previous) = previous {
             stabilize(&mut inventory, |key| content.contains_key(key), previous);
         }
-        link_lap(&mut lap, "link.assign.capture_and_stabilize");
-        let mut indexes = BTreeMap::new();
+        link_lap(&mut lap, "link.assign.stabilize");
+        let mut indexes: FxHashMap<Key, u32> = FxHashMap::default();
         let mut occupied: BTreeMap<Table, BTreeSet<u32>> = BTreeMap::new();
+        let slotted_fixed: Vec<(Key, u32)> =
+            inventory.fixed.iter().copied().filter(|(key, _)| key.table() == numbering::SLOTTED).collect();
+        let mut class_order = None;
         for (key, index) in inventory.fixed {
             if is_reserved_table_index(key.table(), index) {
                 return Err(LinkError::ReservedIndex(key.table(), index));
@@ -551,16 +678,7 @@ impl LinkTables {
         for &key in content.keys() {
             domain_keys.entry(key.table()).or_default().push(key);
         }
-        for table in [
-            Table::String,
-            Table::Type,
-            Table::Procedure,
-            Table::Variable,
-            Table::VariableRecord,
-            Table::Instance,
-            Table::List,
-            Table::Resource,
-        ] {
+        for table in TABLES {
             let keys = domain_keys.remove(&table).unwrap_or_default();
             let ordered = inventory.orders.get(&table);
             let append_order = inventory.append_orders.get(&table);
@@ -573,51 +691,43 @@ impl LinkTables {
                 return Err(LinkError::ConflictingOrderModes(table));
             }
             if let Some(order) = ordered {
-                let mut seen = BTreeSet::new();
-                for key in order {
-                    if key.table() != table {
-                        return Err(LinkError::WrongTable(*key));
-                    }
-                    if !content.contains_key(key) {
-                        return Err(LinkError::UnknownKey(*key));
-                    }
-                    if !seen.insert(*key) {
-                        return Err(LinkError::DuplicateOrder(*key));
-                    }
+                let occupied_table = occupied.get(&table);
+                let mut assigned = Vec::with_capacity(order.len());
+                numbering::number_by_order(
+                    table,
+                    order,
+                    keys.len(),
+                    |key| content.contains_key(key),
+                    |key| indexes.get(key).copied(),
+                    |index| occupied_table.is_some_and(|set| set.contains(&index)),
+                    prefix,
+                    |key, index| assigned.push((key, index)),
+                )?;
+                // The class table keeps the previous slots; the order gives each slot its position.
+                if let (true, Some(previous)) = (table == numbering::SLOTTED, previous) {
+                    let pinned: FxHashSet<Key> = slotted_fixed.iter().map(|(key, _)| *key).collect();
+                    let rows: Vec<(Key, u32)> = previous
+                        .iter()
+                        .filter(|(key, _)| key.table() == table && !pinned.contains(key))
+                        .map(|(key, index)| (*key, *index))
+                        .collect();
+                    let (slots, order) = numbering::slot_ordered(
+                        table,
+                        &assigned,
+                        &rows,
+                        &slotted_fixed,
+                        |key| content.contains_key(key),
+                        inventory.reserved_prefixes.get(&table).copied(),
+                    )?;
+                    assigned = slots;
+                    class_order = order;
                 }
-                if seen.len() != keys.len() {
-                    return Err(LinkError::IncompleteOrder(table));
-                }
-                let mut next = 0u64;
-                for key in order {
-                    while u32::try_from(next)
-                        .is_ok_and(|index| is_reserved_table_index(table, index))
-                    {
-                        next += 1;
-                    }
-                    let index = u32::try_from(next).map_err(|_| LinkError::IndexOverflow(table))?;
-                    next += 1;
-                    if indexes.get(key).is_some_and(|fixed| *fixed != index) {
-                        return Err(LinkError::OrderConflictsFixed(*key));
-                    }
-                    if !indexes.contains_key(key)
-                        && occupied.entry(table).or_default().contains(&index)
-                    {
-                        return Err(LinkError::FixedIndexCollision(table, index));
-                    }
-                    if !indexes.contains_key(key) && index < prefix {
-                        return Err(LinkError::ReservedIndex(table, index));
-                    }
-                    indexes.insert(*key, index);
+                for (key, index) in assigned {
+                    indexes.insert(key, index);
                     occupied.entry(table).or_default().insert(index);
                 }
             } else {
-                let mut next = occupied
-                    .get(&table)
-                    .and_then(|set| set.last())
-                    .map(|i| u64::from(*i) + 1)
-                    .unwrap_or(0)
-                    .max(u64::from(prefix));
+                let highest = occupied.get(&table).and_then(|set| set.last()).copied();
                 let fresh: Vec<_> = keys
                     .into_iter()
                     .filter(|key| !indexes.contains_key(key))
@@ -645,27 +755,25 @@ impl LinkTables {
                 } else {
                     fresh.as_slice()
                 };
-                for &key in allocation {
-                    while u32::try_from(next)
-                        .is_ok_and(|index| is_reserved_table_index(table, index))
-                    {
-                        next += 1;
-                    }
-                    let index = u32::try_from(next).map_err(|_| LinkError::IndexOverflow(table))?;
+                numbering::allocate(table, highest, prefix, allocation.iter().copied(), |key, index| {
                     indexes.insert(key, index);
-                    next += 1;
-                }
+                })?;
             }
         }
         link_lap(&mut lap, "link.assign.indexes");
-        Ok((
-            Self {
-                bindings: BindingTables::validated(indexes, slots, previous),
-                content: Arc::new(content),
-                strip_debug_ops: inventory.strip_debug_ops,
-            },
-            captured,
-        ))
+        let content: ShardedMap<Key, EntryContent> = content.into_iter().collect();
+        link_lap(&mut lap, "link.assign.content_shards");
+        Ok(Self {
+            bindings: BindingTables::validated_map(
+                indexes.into_iter().collect(),
+                Arc::new(slots),
+                previous,
+            ),
+            content: Arc::new(content),
+            strip_debug_ops: inventory.strip_debug_ops,
+            delta: None,
+            class_order,
+        })
     }
     pub fn link(
         &self,
@@ -1004,6 +1112,32 @@ mod tests {
     }
     use super::*;
     use dm_ir::{Relocation, RelocationEncoding};
+    #[test]
+    fn section_ranges_cover_every_row_in_order() {
+        let mut inventory = sample_inventory();
+        assert_eq!(
+            inventory.section_ranges(),
+            vec![("base", 0..inventory.entries.len(), 0..inventory.spellings.len(), 0..inventory.slots.len())]
+        );
+        let (entries, spellings, slots) = (inventory.entries.len(), inventory.spellings.len(), inventory.slots.len());
+        inventory.close_section("first");
+        inventory.close_section("empty");
+        inventory.entries.push(Entry {
+            key: Key::String(SymbolId::of("later")),
+            content: Arc::<[u8]>::from(&b"later"[..]).into(),
+        });
+        let ranges = inventory.section_ranges();
+        assert_eq!(ranges.len(), 3);
+        assert_eq!(ranges[0], ("first", 0..entries, 0..spellings, 0..slots));
+        assert_eq!(ranges[1], ("empty", entries..entries, spellings..spellings, slots..slots));
+        assert_eq!(ranges[2], ("rest", entries..entries + 1, spellings..spellings, slots..slots));
+        // A mark left behind by rows removed later ends an empty range; the ranges still cover every row once.
+        inventory.close_section("last");
+        inventory.entries.truncate(1);
+        let ranges = inventory.section_ranges();
+        assert_eq!(ranges.iter().map(|(_, entries, ..)| entries.len()).sum::<usize>(), 1);
+        assert_eq!(ranges.last().unwrap().0, "last");
+    }
     fn sample_inventory() -> LinkInventory {
         let names = ["/datum/a", "read", "vars", "text", "/datum/a/modified"];
         let owner = SymbolId::of(names[0]);
@@ -1065,7 +1199,7 @@ mod tests {
                 occurrence: 0
             })
         );
-        assert_ne!(
+        assert_eq!(
             Key::BuiltinGlobalVars.table(),
             Key::Variable {
                 owner,
@@ -1190,12 +1324,11 @@ mod tests {
     }
 
     #[test]
-    fn variable_records_do_not_shift_shared_footer_slots() {
+    fn builtin_and_field_records_share_one_variable_table() {
+        // Every physical variable record is a row of `Table::Variable` (lane 11, N1): a field record is numbered after
+        // the highest record already held, here the pinned builtin `vars` record, never onto it.
         let mut inventory = sample_inventory();
         inventory.fixed.push((Key::BuiltinGlobalVars, 120));
-        inventory
-            .reserved_prefixes
-            .insert(Table::VariableRecord, 121);
         let linked = LinkTables::build(inventory).unwrap();
         assert_eq!(linked.index(Key::BuiltinGlobalVars), Some(120));
         assert_eq!(
@@ -1203,7 +1336,7 @@ mod tests {
                 owner: SymbolId::of("/datum/a"),
                 name: SymbolId::of("vars")
             }),
-            Some(0)
+            Some(121)
         );
     }
     #[test]

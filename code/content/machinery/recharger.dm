@@ -66,24 +66,23 @@ GLOBAL_LIST_INIT(recharger_battery_exempt, list(
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	/// The charge given per machine frame, in watts; the capacitors set it (RefreshParts()).
-	var/efficiency = 40000
-	var/icon_state_charged = "recharger2"
-	var/icon_state_charging = "recharger1"
-	var/icon_state_idle = "recharger0" //also when unpowered
+	var/efficiency = 40000 as num
+	var/icon_state_charged = "recharger2" as text
+	var/icon_state_charging = "recharger1" as text
+	var/icon_state_idle = "recharger0" as text //also when unpowered
 	///If we can be wrenched and moved around or not.
-	var/portable = TRUE
+	var/portable = TRUE as num
 	///If we can charge everything or use a smaller list.
-	var/small = FALSE
+	var/small = FALSE as num
 	/// The item being recharged.
 	var/obj/item/charging
 	/// RECHARGER_*: what the look shows.
-	var/charge_phase = RECHARGER_IDLE
-	circuit = /obj/item/circuitboard/recharger
+	var/charge_phase = RECHARGER_IDLE as num
 
 
 CAPABILITIES(/obj/machinery/recharger)
 	cell_grid(w = 2, h = 2, holds = nameof(charging))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/recharger, maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(settle_power))
 	configure(uses_power(idle = 4, active = 40000))
 	default_parts()
@@ -118,12 +117,12 @@ CAPABILITIES(/obj/machinery/recharger)
 	icon_state_charging = "wrecharger1"
 	icon_state_idle = "wrecharger0"
 	portable = FALSE
-	circuit = /obj/item/circuitboard/recharger/wrecharger
 	flags = WALL_ITEM
 
 CAPABILITIES(/obj/machinery/recharger/wallcharger)
 	configure(uses_power(active = 60000))
 	without(CAP_ANCHOR)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/recharger/wrecharger))
 
 /obj/machinery/recharger/RefreshParts()
 	var/E = get_part_rating(/obj/item/stock_parts/capacitor)
@@ -131,9 +130,9 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 
 // ---- the slot's conditions ----
 
-/// Whether the held item is a device this recharger (or wall charger) takes.
+/// Whether the held (or dragged) item is a device this recharger (or wall charger) takes: insert and insert_drag ask it.
 /obj/machinery/recharger/proc/takes_device(datum/act/op/A)
-	var/obj/item/held = A.held
+	var/obj/item/held = A.held_provider()
 	if(!held)
 		return MSG(req_failed)
 	for(var/type in (small ? GLOB.allowed_wallcharger_devices : GLOB.allowed_recharger_devices))
@@ -143,7 +142,7 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 
 /// Why this device cannot go in now, or null.
 /obj/machinery/recharger/proc/device_refusal(datum/act/op/A)
-	var/obj/item/G = A.held
+	var/obj/item/G = A.held_provider()
 	if(charging)
 		return /datum/msg/recharger/occupied
 	// Checks to make sure he's not in space doing it, and that the area got proper power.
@@ -199,7 +198,7 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 
 /// A device dragged onto it goes in (no luck involved).
 /obj/machinery/recharger/proc/drag_in_device(datum/act/op/A)
-	return put_device(A.actor, A.held)
+	return put_device(A.actor, A.dragged)
 
 /obj/machinery/recharger/proc/put_device(mob/user, obj/item/G)
 	if(!varslot_insert(src, nameof(charging), G, user))

@@ -18,17 +18,21 @@
 	icon_state = "toilet"
 	density = FALSE
 	anchored = TRUE
-	var/open = FALSE			//if the lid is up
-	var/cistern = FALSE			//if the cistern bit is open
+	var/open = FALSE as num			//if the lid is up
+	var/cistern = FALSE as num			//if the cistern bit is open
 
 	/// Used to both track the crystal needed to upgrade the toilet, and to tell if the toilet is teleplumbed. Set to True in subtypes or mapping if you'd like it to be teleplumbed on init.
 	var/obj/item/teleplumb_crystal = null
+	/// Whether it starts teleplumbed (make_teleplumb_crystal() puts a crystal in).
+	var/starts_teleplumbed = FALSE as num
 	/// Bin used to upgrade this toilet. Turned into a real object on init.
-	var/obj/item/stock_parts/matter_bin/bin	= /obj/item/stock_parts/matter_bin
+	var/obj/item/stock_parts/matter_bin/bin
+	/// The type bin starts as (owns_one(starts = nameof(bin_type))).
+	var/bin_type = /obj/item/stock_parts/matter_bin //: path /obj/item/stock_parts/matter_bin|null
 
 	//Flushing stuff
-	var/panic_mult = 1
-	var/refilling = FALSE
+	var/panic_mult = 1 as num
+	var/refilling = FALSE as num
 	/// Relation view: the mob being given a swirlie.
 	var/mob/living/swirlie_mob
 	/// Relation view: the destination of this toilet if it's teleplumbed.
@@ -49,7 +53,7 @@ CAPABILITIES(/obj/structure/toilet)
 	slot(CONTAINER_SLOT_CISTERN, fits = part_make(/datum/entry/part/req/storage/cells))
 	setup(PROC_REF(connect_initial_plumbing))
 	hose_sockets(list(/datum/hose_connector/endless_drain))
-	owns_one(nameof(bin), /obj/item/stock_parts/matter_bin, starts = nameof(bin))
+	owns_one(nameof(bin), /obj/item/stock_parts/matter_bin, starts = nameof(bin_type))
 	owns_one(nameof(teleplumb_crystal), /obj/item, starts = PROC_REF(make_teleplumb_crystal))
 	ref_one(nameof(swirlie_mob), /mob/living)
 	ref_one(nameof(teleplumb_dest))
@@ -58,12 +62,12 @@ CAPABILITIES(/obj/structure/toilet)
 	rolls(nameof(open), range_of(0, 1))   // the lid starts up or down
 	// the old attack_hand: slam the swirlie victim, loot the cistern (a person may take the teleplumbing crystal from an empty one, after a yes), or the lid
 	op("use", hand(), label("Use"),
-		asks(/datum/prompt/yes_no, fields = list("title" = "Toilet Crystal", "question" = "You see a glimmering crystal attached to parts of the toilet's components... Do you want to take it?", "yes_text" = "Take it!", "no_text" = "Leave it.", "timeout" = 0), step = "crystal", when = PROC_REF(offers_crystal)),
+		asks(/datum/prompt/yes_no, fields = list("title" = "Toilet Crystal", "question" = "You see a glimmering crystal attached to parts of the toilet's components... Do you want to take it?", "yes_text" = "Take it!", "no_text" = "Leave it.", "timeout" = 0), step = "crystal", when_proc = PROC_REF(offers_crystal)),
 		then(PROC_REF(interaction_hand)))
 	// the old attack_ai: the hand's Use for a silicon, except a cyborg that is remote viewing or has no player
 	op("silicon_use", remote(), label("Use"), needs(any_of(req_actor_kind(/mob/living/silicon/robot, not = TRUE, because = /datum/msg/req_silent), req(PROC_REF(silicon_at_hand), silent = TRUE))), then(PROC_REF(interaction_hand)))
-	op("swirlie", item(/obj/item/grab), label("Give a swirlie"), priority(OP_PRIORITY_DEFAULT), when(PROC_REF(swirlie_possible)), starts(PROC_REF(swirlie_started)), begins(PROC_REF(swirlie_begins)), wait(3 SECONDS), then(PROC_REF(swirlie_done)))
-	op("insert_crystal", item(/obj/item/bluespace_crystal), label("Insert"), priority(OP_PRIORITY_DEFAULT), when(PROC_REF(crystal_slot_free)), begins(MSG(toilet/inserting_crystal)), wait(2 SECONDS), then(PROC_REF(crystal_inserted)))
+	op("swirlie", item(/obj/item/grab), label("Give a swirlie"), priority(OP_PRIORITY_DEFAULT), when_proc(PROC_REF(swirlie_possible)), starts(PROC_REF(swirlie_started)), begins(PROC_REF(swirlie_begins)), wait(3 SECONDS), then(PROC_REF(swirlie_done)))
+	op("insert_crystal", item(/obj/item/bluespace_crystal), label("Insert"), priority(OP_PRIORITY_DEFAULT), when_proc(PROC_REF(crystal_slot_free)), begins(MSG(toilet/inserting_crystal)), wait(2 SECONDS), then(PROC_REF(crystal_inserted)))
 	op("replace_bin", item(/obj/item/stock_parts/matter_bin), label("Replace the bin"), priority(OP_PRIORITY_DEFAULT), when(nameof(cistern)), begins(PROC_REF(bin_begins)), wait(2 SECONDS), then(PROC_REF(bin_replaced)))
 	op("item", item(/obj/item), label("Use"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), then(PROC_REF(interaction_item)))
 	op("item_cyborg", item(/obj/item), label("Use"), when(req_actor_kind(/mob/living/silicon/robot)), then(PROC_REF(interaction_item_cyborg)))
@@ -252,7 +256,7 @@ MSG_DEF_SELF(toilet/lid_closed, "You need to open the lid before flushing it.")
 			MSG_BLIND("You hear a toilet flushing."))
 		if(!GM.internal)
 			GM.body?.add_restriction(src, STAT_AIRWAY, 0, 5 SECONDS) // a faceful of water
-		if(GM.size_multiplier <= 0.75)
+		if(GM.get_effective_size(TRUE) <= 0.75)
 			act_message(GM, src, MSG_SELF(span_userdanger("You get sucked into %T%!")), \
 				MSG_OTHERS(span_danger("%U% gets sucked into %T% due to their small size!")), chat_type = MESSAGE_TYPE_WARNING)
 			GM.forceMove(get_turf(src))
@@ -341,7 +345,7 @@ MSG_DEF_SELF(toilet/inserting_crystal, span_notice("You begin to insert %I% into
 		var/bin_bonus = 0.15
 		if(bin)
 			bin_bonus *= bin.rating
-		if(L.size_multiplier <= 0.6 + bin_bonus)
+		if(L.get_effective_size(TRUE) <= 0.6 + bin_bonus)
 			bowl_contents += L
 
 	if(!length(bowl_contents)) //Reduced recharge if nothing is being flushed
@@ -400,7 +404,7 @@ MSG_DEF_SELF(toilet/inserting_crystal, span_notice("You begin to insert %I% into
 			weight_value = I.w_class
 		if(isliving(flushed))
 			var/mob/living/L = flushed
-			weight_value = L.size_multiplier * 10
+			weight_value = L.get_effective_size(FALSE) * 10
 
 		if(flush_weight + weight_value <= max_flush_weight)
 			taken_contents += flushed
@@ -482,7 +486,7 @@ MSG_DEF_SELF(toilet/inserting_crystal, span_notice("You begin to insert %I% into
 		. *= 2
 
 /obj/structure/toilet/teleplumbed
-	teleplumb_crystal = TRUE
+	starts_teleplumbed = TRUE
 
 /obj/structure/toilet/prison
 	name = "prison toilet"
@@ -541,10 +545,10 @@ CAPABILITIES(/obj/structure/urinal)
 	anchored = TRUE
 	use_power = USE_POWER_OFF
 	on = 0
-	var/current_temperature = SHOWER_NORMAL		//SHOWER_FREEZING, SHOWER_NORMAL, or SHOWER_BOILING
+	var/current_temperature = SHOWER_NORMAL as text		//SHOWER_FREEZING, SHOWER_NORMAL, or SHOWER_BOILING
 	var/datum/looping_sound/showering/soundloop
-	var/reagent_id = REAGENT_ID_WATER
-	var/reaction_volume = 200
+	var/reagent_id = REAGENT_ID_WATER as text
+	var/reaction_volume = 200 as num
 
 CAPABILITIES(/obj/machinery/shower)
 	reagents(nameof(reaction_volume), starts_from = list(nameof(reagent_id) = nameof(reaction_volume)))
@@ -759,7 +763,7 @@ MSG_DEF_SELF(toilet/refilling, span_notice("Wait for %T% to finish refilling..."
 	icon_state = "rubberducky_red"
 	item_state = "rubberducky_red"
 	honk_sound = SFX_EFFECTS_ADMINHELP
-	var/honk_count = 0
+	var/honk_count = 0 as num
 	special_handling = TRUE
 
 CAPABILITIES(/obj/item/bikehorn/rubberducky/red)
@@ -824,7 +828,7 @@ CAPABILITIES(/obj/item/bikehorn/rubberducky/pink)
 /obj/item/bikehorn/rubberducky/pink/proc/duck_pink_self(datum/act/op/A)
 	var/mob/user = A.actor
 	if(COOLDOWN_FINISHED(src, cooldown))
-		if(!user.vore_prefs.devourable)
+		if(!pref_allowed(user, user, PREF_DEVOUR))
 			to_chat(user, span_vnotice("You can't bring yourself to squeeze it..."))
 			return OP_OK
 		COOLDOWN_START(src, cooldown, 2 SECONDS)
@@ -1038,7 +1042,7 @@ CAPABILITIES(/obj/item/bikehorn/rubberducky/galaxy)
 /// Old MouseDrop_T: an open container dragged onto the sink is tipped out into it.
 /obj/structure/sink/proc/interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/obj/item/thing = A.held
+	var/obj/item/thing = A.dragged
 	if(!istype(thing) || !thing.is_open_container())
 		return OP_DECLINE
 	if(!user.Adjacent(src))
@@ -1232,7 +1236,7 @@ CAPABILITIES(/obj/structure/toilet/item)
 	desc = "It appears to be a massive sealed container attached to some heavy machinery and thick tubes containing a whole network of interdimensional pipeworks. It appears whatever vanished down the station's toilets ends up in this thing."
 	anchored = TRUE
 	density = TRUE
-	var/muffin_mode = FALSE
+	var/muffin_mode = FALSE as num
 	var/mob/living/simple_mob/vore/aggressive/corrupthound/muffinmonster
 	var/obj/machinery/recycling/crusher/crusher //Bluespace connection for recyclables
 
@@ -1323,7 +1327,7 @@ CAPABILITIES(/obj/structure/biowaste_tank)
 	owns_one(nameof(muffinmonster), /mob/living/simple_mob/vore/aggressive/corrupthound/muffinmonster, starts = /mob/living/simple_mob/vore/aggressive/corrupthound/muffinmonster)
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE)
 	op("eject", hand(), label("Use"),
-		asks(/datum/prompt/choice, fields = list("title" = "Item Retrieval Console", "question" = "It appears the machine has caught some items in the lost-and-found filter system. Would you like to eject something?", "choices" = computed(PROC_REF(caught_items)), "timeout" = 0), when = PROC_REF(has_caught)),
+		asks(/datum/prompt/choice, fields = list("title" = "Item Retrieval Console", "question" = "It appears the machine has caught some items in the lost-and-found filter system. Would you like to eject something?", "choices" = computed(PROC_REF(caught_items)), "timeout" = 0), when_proc = PROC_REF(has_caught)),
 		then(PROC_REF(eject_chosen)))
 
 /// The sequencer shorts the grinder's safety: a muffin monster at work is let out.
@@ -1363,7 +1367,9 @@ CAPABILITIES(/obj/structure/biowaste_tank)
 /obj/structure/biowaste_tank/proc/crusher() as /obj/machinery/recycling/crusher
 	return crusher
 
-/// A bluespace toilet (teleplumb_crystal set true on the map) starts with its crystal (owns_one(starts =)).
+/// A bluespace toilet (starts_teleplumbed) starts with its crystal (owns_one(starts =)).
 /obj/structure/toilet/proc/make_teleplumb_crystal(current)
-	if(current)
+	if(isdatum(current))
+		return current
+	if(starts_teleplumbed)
 		return /obj/item/bluespace_crystal

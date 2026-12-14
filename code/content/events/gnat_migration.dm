@@ -2,7 +2,7 @@
 	startWhen		= 0		// Start immediately
 	announceWhen	= 45	// Adjusted by setup
 	endWhen			= 75	// Adjusted by setup
-	var/gnat_cap	= 10
+	var/gnat_cap	= 10 as num
 	var/list/spawned_gnat
 
 CAPABILITIES(/datum/event/gnat_migration)
@@ -71,7 +71,7 @@ CAPABILITIES(/datum/event/gnat_migration)
 		i++
 
 // Spawn a single gnat at given location.
-/datum/event/gnat_migration/proc/spawn_one_gnat(loc)
+/datum/event/gnat_migration/proc/spawn_one_gnat(loc) as /mob/living/simple_mob/animal
 	var/mob/living/simple_mob/animal/M = new /mob/living/simple_mob/animal/space/gnat(loc)
 	observe(M, /datum/notice/qdeleting, src, then(PROC_REF(on_gnat_destruction)))
 	rel_add(src, nameof(spawned_gnat), M)

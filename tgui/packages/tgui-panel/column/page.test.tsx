@@ -9,6 +9,8 @@ import { userDataAtom } from '../game/atoms';
 
 const { Column } = await import('./Column');
 const { columnHost } = await import('./host');
+const { bus } = await import('../events/listeners');
+const { lastShownSequence } = await import('../chat/handlers');
 
 const byond = (globalThis as any).Byond;
 const saved = {
@@ -62,8 +64,9 @@ const msg = (type: string, payload: unknown) => ({ type, payload });
 
 /** The server opens the stat panel as a docked tgui window (stat_panel_window.dm): a column window whose first update names it. */
 function openStatPanel() {
-  if (columnHost.backends.has('col-stat')) return;
-  columnHost.receive('col/open', { wid: 'col-stat', kind: 'tgui' });
+  if (!columnHost.backends.has('col-stat')) {
+    columnHost.receive('col/open', { wid: 'col-stat', kind: 'tgui' });
+  }
   columnHost.receive('col/msg', {
     wid: 'col-stat',
     ...msg('update', {
@@ -73,6 +76,7 @@ function openStatPanel() {
         status: 2,
         user: { name: 'Nick Price', observer: 0 },
       },
+      static_data: { initial_status: ['Map: Southern Cross'] },
       data: {},
     }),
   });
@@ -121,8 +125,17 @@ describe('the column page', () => {
       Array.from(page.container.querySelectorAll('[data-column-group]'));
     expect(groups()).toHaveLength(2);
     // The stat panel (the real StatPanel interface) docks first; the chat fills the rest below.
-    // Its header is titled from its first update; its body is the real interface, loaded on demand (as its chunk would be).
+    // The resident routes render from the first payload without a chunk or tab request.
     expect(groups()[0].textContent).toContain('Status');
+    expect(groups()[0].textContent).toContain('Map: Southern Cross');
+    expect(groups()[1].querySelector('.ChatTabs')).toBeTruthy();
+    act(() => {
+      columnHost.receive('col/msg', {
+        wid: 'col-stat',
+        ...msg('update_stat', { global_data: ['Round Time: 2'] }),
+      });
+    });
+    expect(groups()[0].textContent).toContain('Round Time: 2');
     await waitFor(
       () =>
         expect(
@@ -148,7 +161,29 @@ describe('the column page', () => {
     expect(groups()[1].className).toContain('column-group--fill');
     // It starts with the draft the server kept, and asks for what it has not shown.
     expect(input!.value).toBe('half a sente');
-    // The page's own config (its `update` sets who the player is) loads the stored log; then it asks for what follows.
+    act(() => input!.focus());
+    expect(sent.filter((m) => m.type === 'open')).toHaveLength(1);
+    act(() => input!.blur());
+    // The real page bus can receive the welcome before telemetry has supplied
+    // the player, so no saved log can have finished loading yet.
+    act(() => {
+      bus.dispatch({
+        type: 'chat/message',
+        payload: JSON.stringify({
+          sequence: (lastShownSequence() ?? -1) + 1,
+          content: { html: '<span class="notice">Welcome to the station</span>' },
+        }),
+      });
+    });
+    expect(groups()[1].querySelector('.Chat')?.textContent).toContain(
+      'Welcome to the station',
+    );
+    // Replay is already underway before telemetry allows storage to load.
+    expect(
+      sent.filter(
+        (m) => m.payload?.wid === 'col-chat' && m.payload.type === 'chat/ready',
+      ),
+    ).toHaveLength(1);
     act(() => store.set(userDataAtom, { ckey: 'nick', token: '' }));
     await waitFor(
       () =>
@@ -160,8 +195,10 @@ describe('the column page', () => {
       { timeout: 6000 },
     );
     // A docked PDA: opened by the server, named and drawn from its own update.
+    act(() => columnHost.receive('col/open', { wid: 'col-7', kind: 'tgui' }));
+    // Opening the transport must not insert an empty frame above the chat.
+    expect(groups()).toHaveLength(2);
     act(() => {
-      columnHost.receive('col/open', { wid: 'col-7', kind: 'tgui' });
       columnHost.receive('col/msg', {
         wid: 'col-7',
         ...msg('update', {

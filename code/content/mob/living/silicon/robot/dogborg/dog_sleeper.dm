@@ -11,44 +11,44 @@
 	w_class = ITEMSIZE_TINY
 	var/mob/living/carbon/patient = null
 	var/mob/living/silicon/robot/hound = null
-	var/inject_amount = 10
+	var/inject_amount = 10 as num
 	/// Below this vitality the patient is too unstable for anything but inaprovaline.
-	var/min_vitality = 0
-	var/cleaning = 0
-	var/working = FALSE
-	var/patient_laststat = null
-	var/eject_port = "ingestion"
+	var/min_vitality = 0 as num
+	var/cleaning = 0 as num
+	var/working = FALSE as num
+	var/patient_laststat = null as num|null
+	var/eject_port = "ingestion" as text
 	/// Things in our contents spared from digestion.
 	var/list/items_preserved
-	var/stabilizer = TRUE
-	var/compactor = FALSE
-	var/analyzer = FALSE
-	var/decompiler = FALSE
-	var/delivery = FALSE
-	var/delivery_tag = "Fuel"
+	var/stabilizer = TRUE as num
+	var/compactor = FALSE as num
+	var/analyzer = FALSE as num
+	var/decompiler = FALSE as num
+	var/delivery = FALSE as num
+	var/delivery_tag = "Fuel" as text
 	var/list/list/deliverylists = list() // ALLOW(instance_list): d: nested per-slot lists created with the sleeper and edited in place
 	var/list/deliveryslot_1
 	var/list/deliveryslot_2
 	var/list/deliveryslot_3
-	var/synced = FALSE
-	var/startdrain = 500
-	var/max_item_count = 1
-	var/upgraded_capacity = FALSE
-	var/gulpsound = SFX_VORE_GULP
+	var/synced = FALSE as num
+	var/startdrain = 500 as num
+	var/max_item_count = 1 as num
+	var/upgraded_capacity = FALSE as num
+	var/gulpsound = SFX_VORE_GULP as text
 	var/datum/matter_synth/metal/metal = null
 	var/datum/matter_synth/glass/glass = null
 	var/datum/matter_synth/wood/wood = null
 	var/datum/matter_synth/plastic/plastic = null
 	var/datum/matter_synth/water = null
-	var/digest_brute = 2
+	var/digest_brute = 2 as num
 	/// world.time of the last digestion pass (0: none yet).
-	var/tmp/last_digest_time = 0
-	var/digest_burn = 3
-	var/digest_multiplier = 1
-	var/recycles = FALSE
-	var/medsensor = TRUE //Does belly sprite come with patient ok/dead light?
+	var/tmp/last_digest_time = 0 as num
+	var/digest_burn = 3 as num
+	var/digest_multiplier = 1 as num
+	var/recycles = FALSE as num
+	var/medsensor = TRUE as num //Does belly sprite come with patient ok/dead light?
 	var/obj/item/healthanalyzer/med_analyzer = null
-	var/ore_storage = FALSE
+	var/ore_storage = FALSE as num
 	var/obj/item/ore_bag/sleeper/ore_bag //Used by supply compactor
 	flags = NOBLUDGEON
 
@@ -71,10 +71,10 @@ CAPABILITIES(/obj/item/dogborg/sleeper)
 	ref_one(nameof(water), /datum/matter_synth)
 	ref_many(nameof(items_preserved))
 	// ingestion: the plain sleeper takes a person (5 seconds), the compactor an item, a mouse or a person (3 seconds)
-	op("sleeper_take_patient", at_target(/mob/living/carbon/human), priority(OP_PRIORITY_NORMAL), answers(INTENT_USE, INTENT_ATTACK), when(PROC_REF(sleeper_is_plain)), needs(req(PROC_REF(sleeper_target_free), silent = TRUE), req(PROC_REF(sleeper_has_room), because = MSG(sleeper/full)), req(PROC_REF(sleeper_target_loose), because = MSG(sleeper/buckled)), req(PROC_REF(sleeper_vacant), because = MSG(sleeper/occupied))), starts(PROC_REF(sleeper_started)), begins(PROC_REF(sleeper_ingest_text)), wait(5 SECONDS), then(PROC_REF(intake_patient_done)))
-	op("sleeper_compact_item", at_target(/obj/item), at_target(/obj/effect/decal/remains), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), when(PROC_REF(sleeper_is_compactor)), needs(req(PROC_REF(sleeper_target_free), silent = TRUE), req(PROC_REF(sleeper_has_room), because = MSG(sleeper/full)), req(PROC_REF(sleeper_may_ingest), because = MSG(sleeper/blacklisted)), req(PROC_REF(sleeper_fits), because = MSG(sleeper/too_large))), starts(PROC_REF(sleeper_started)), begins(PROC_REF(sleeper_ingest_text)), wait(3 SECONDS), then(PROC_REF(sleeper_ingested_thing)))
-	op("sleeper_compact_mouse", at_target(/mob/living/simple_mob/animal/passive/mouse), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), when(PROC_REF(sleeper_is_compactor)), needs(req(PROC_REF(sleeper_target_free), silent = TRUE), req(PROC_REF(sleeper_has_room), because = MSG(sleeper/full)), req(PROC_REF(sleeper_may_ingest), because = MSG(sleeper/blacklisted))), starts(PROC_REF(sleeper_started)), begins(PROC_REF(sleeper_ingest_text)), wait(3 SECONDS), then(PROC_REF(sleeper_ingested_thing)))
-	op("sleeper_compact_person", at_target(/mob/living/carbon/human), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), when(PROC_REF(sleeper_is_compactor)), needs(req(PROC_REF(sleeper_target_free), silent = TRUE), req(PROC_REF(sleeper_has_room), because = MSG(sleeper/full)), req(PROC_REF(sleeper_may_ingest), because = MSG(sleeper/blacklisted)), req(PROC_REF(sleeper_vacant), because = MSG(sleeper/occupied)), req(PROC_REF(sleeper_target_loose), because = MSG(sleeper/buckled))), starts(PROC_REF(sleeper_started)), begins(PROC_REF(sleeper_ingest_text)), wait(3 SECONDS), then(PROC_REF(sleeper_ingested_person)))
+	op("sleeper_take_patient", at_target(/mob/living/carbon/human), priority(OP_PRIORITY_NORMAL), answers(INTENT_USE, INTENT_ATTACK), when_proc(PROC_REF(sleeper_is_plain)), needs(req(PROC_REF(sleeper_target_free), silent = TRUE), req(PROC_REF(sleeper_has_room), because = MSG(sleeper/full)), req(PROC_REF(sleeper_target_loose), because = MSG(sleeper/buckled)), req(PROC_REF(sleeper_vacant), because = MSG(sleeper/occupied))), starts(PROC_REF(sleeper_started)), begins(PROC_REF(sleeper_ingest_text)), wait(5 SECONDS), then(PROC_REF(intake_patient_done)))
+	op("sleeper_compact_item", at_target(/obj/item), at_target(/obj/effect/decal/remains), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), when_proc(PROC_REF(sleeper_is_compactor)), needs(req(PROC_REF(sleeper_target_free), silent = TRUE), req(PROC_REF(sleeper_has_room), because = MSG(sleeper/full)), req(PROC_REF(sleeper_may_ingest), because = MSG(sleeper/blacklisted)), req(PROC_REF(sleeper_fits), because = MSG(sleeper/too_large))), starts(PROC_REF(sleeper_started)), begins(PROC_REF(sleeper_ingest_text)), wait(3 SECONDS), then(PROC_REF(sleeper_ingested_thing)))
+	op("sleeper_compact_mouse", at_target(/mob/living/simple_mob/animal/passive/mouse), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), when_proc(PROC_REF(sleeper_is_compactor)), needs(req(PROC_REF(sleeper_target_free), silent = TRUE), req(PROC_REF(sleeper_has_room), because = MSG(sleeper/full)), req(PROC_REF(sleeper_may_ingest), because = MSG(sleeper/blacklisted))), starts(PROC_REF(sleeper_started)), begins(PROC_REF(sleeper_ingest_text)), wait(3 SECONDS), then(PROC_REF(sleeper_ingested_thing)))
+	op("sleeper_compact_person", at_target(/mob/living/carbon/human), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), when_proc(PROC_REF(sleeper_is_compactor)), needs(req(PROC_REF(sleeper_target_free), silent = TRUE), req(PROC_REF(sleeper_has_room), because = MSG(sleeper/full)), req(PROC_REF(sleeper_may_ingest), because = MSG(sleeper/blacklisted)), req(PROC_REF(sleeper_vacant), because = MSG(sleeper/occupied)), req(PROC_REF(sleeper_target_loose), because = MSG(sleeper/buckled))), starts(PROC_REF(sleeper_started)), begins(PROC_REF(sleeper_ingest_text)), wait(3 SECONDS), then(PROC_REF(sleeper_ingested_person)))
 	every(2 SECONDS, then(PROC_REF(sleeper_step)), when = nameof(working))
 	// kept in nullspace: it only needs a reference to them
 	owns_one(nameof(med_analyzer), /obj/item/healthanalyzer, starts = /obj/item/healthanalyzer, starts_args = NO_LOC)
@@ -98,7 +98,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 /obj/item/dogborg/sleeper/proc/setup_destructive_analysis()
 	if(analyzer) //Destructive analysis
 		var/static/list/destructive_events = list(
-			/datum/notice/machinery_destructive_scan = TYPE_PROC_REF(/datum/experiment_handler, try_run_destructive_experiment),
+			/datum/notice/machinery_destructive_scan = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_destructive_experiment)),
 		)
 		new /datum/experiment_handler(src, \
 			config_mode = EXPERIMENT_CONFIG_ALTCLICK, \
@@ -245,7 +245,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 		log_admin("VORE: [hound] used their [src] to swallow [to_eat].")
 
 /obj/item/dogborg/sleeper/proc/ingest_living(mob/living/victim, obj/belly/belly)
-	if (victim.vore_prefs.devourable && is_vore_predator(hound))
+	if (pref_allowed(victim, hound, PREF_DEVOUR, PREF_ROLE_PREY) && is_vore_predator(hound))
 		belly.nom_atom(victim, hound)
 		add_attack_logs(hound, victim, "Eaten via [belly.name]")
 		return TRUE
@@ -568,7 +568,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 
 /// One digestion pass on a living occupant; indigestible ones are preserved.
 /obj/item/dogborg/sleeper/proc/digest_occupant(mob/living/T, delta_factor)
-	if(in_godmode(T) || !T.vore_prefs.digestable)
+	if(in_godmode(T) || !pref_allowed(T, hound, PREF_DIGEST, PREF_ROLE_PREY))
 		rel_add(src, nameof(items_preserved), T)
 		return
 	var/damage_gain = T.injure(INJURY_DIGESTION, digest_brute * digest_multiplier * delta_factor, null, hound, flags = INJURE_CONTINUOUS)
@@ -606,7 +606,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	var/volume = 0
 	if(ishuman(T))
 		var/mob/living/carbon/human/Prey = T
-		volume = (Prey.bloodstr.total_volume + Prey.ingested.total_volume + Prey.touching.total_volume + STATE_GET(Prey, bodyweight, weight)) * Prey.size_multiplier
+		volume = (Prey.bloodstr.total_volume + Prey.ingested.total_volume + Prey.touching.total_volume + STATE_GET(Prey, bodyweight, weight)) * Prey.get_effective_size(FALSE)
 	if(water)
 		water.add_charge(volume)
 	if(T.reagents)
@@ -689,10 +689,9 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 			set_working(FALSE)
 			return
 
-/obj/item/dogborg/sleeper/proc/get_experiment_handler()
+/obj/item/dogborg/sleeper/proc/get_experiment_handler() as /datum/experiment_handler
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
-	RETURN_TYPE(/datum/experiment_handler)
 	if(!analyzer)
 		return null
 	return experiment_handler

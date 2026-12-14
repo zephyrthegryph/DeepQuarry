@@ -25,8 +25,7 @@
 /// The declaration table for D's type, or null when the type declares nothing.
 /// Hot (every update_icon() asks), so a type with no declarations caches its table too (with
 /// work = 0) rather than FALSE: a falsy entry would miss the cache's fast path.
-/proc/lifecycle_decls_of(datum/D)
-	RETURN_TYPE(/datum/lifecycle_decls)
+/proc/lifecycle_decls_of(datum/D) as /datum/lifecycle_decls
 	var/datum/lifecycle_decls/decls = CACHED_KEY(lifecycle_decls, D.type, D)
 	return decls.work ? decls : null
 
@@ -47,7 +46,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 /datum/lifecycle_decls
 	var/owner_type
 	/// DECL_WORK_* bits: which lifecycle points have anything to do.
-	var/work = 0
+	var/work = 0 as num
 
 	/// list(var, volume, temperature, list(gas = kPa)), or null.
 	var/list/gas
@@ -99,7 +98,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 /// A declared value that may be a var name: the instance's value for a string.
 /proc/lifecycle_decl_value(datum/D, value)
 	if(istext(value))
-		return D.vars[value]
+		return D.get_var_by_name(value)
 	return value
 
 
@@ -112,7 +111,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
  * `starts = nameof(cell_type)` follows a map or subtype override). A list var takes a list of paths or
  * list(path = count). Children are created with `new type(D)` and adopted through rel_set() / rel_add().
  */
-/proc/own_init_starts(datum/D, datum/own_table/T, mapload = FALSE, early_pass = FALSE)
+/proc/own_init_starts(datum/D, datum/own_table/T, mapload = FALSE as num, early_pass = FALSE as num)
 	if(!T)
 		T = own_table_of(D)
 	var/list/starts = T.start_vars
@@ -122,7 +121,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 	for(var/var_name in starts)
 		if(!!early?[var_name] != !!early_pass)
 			continue // the early occupants are built before the Initialize() chain (InitAtom()), the others at its root
-		var/current = D.vars[var_name]
+		var/current = D.get_var_by_name(var_name)
 		var/default = starts[var_name]
 		var/list/start_args = null
 		if(istype(default, /datum/entry)) // pick_one(), when(), a proc, or starts_args = (code/engine/declare/relations.dm)
@@ -131,16 +130,16 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 			start_args = starts_args_resolve(D, resolved[2]) // OWNER is the holder (code/engine/lifeforms/contents.dm)
 		else if(istext(default))
 			if(default in D.vars)
-				default = D.vars[default] // a var holding the type
+				default = D.get_var_by_name(default) // a var holding the type
 			else
 				// A PROC_REF decides everything: it is called with the var's current value (and whether the holder is map-loaded) and returns
 				// what the var starts with (a type, a list of types, instances it made, or key = instance for an associative owns_many), which
 				// replaces that value.
-				own_start_from_proc(D, var_name, call(D, default)(current, mapload))
+				own_start_from_proc(D, var_name, call_named(D, default, current, mapload))
 				continue
 		if(islist(current) || (isnull(current) && islist(default)))
 			var/list/spec = islist(current) ? current : default
-			D.vars[var_name] = null // ALLOW(api): starting-occupant plumbing replaces the spec with owned children
+			D.set_var_by_name(var_name, null)
 			for(var/datum/child as anything in lifecycle_decl_child_list(D, spec, start_args))
 				lifecycle_decl_adopt_child(D, var_name, child, TRUE)
 			continue
@@ -148,7 +147,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 			continue
 		var/path = ispath(current) ? current : default
 		if(ispath(path))
-			D.vars[var_name] = null // ALLOW(api): the type path placeholder is replaced by the owned child
+			D.set_var_by_name(var_name, null)
 			lifecycle_decl_adopt_child(D, var_name, starts_construct(path, D, start_args), FALSE)
 	if(T.start_sets)
 		for(var/var_name in T.start_sets)
@@ -163,7 +162,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 	return entry_make("holder_var", null, list("var" = var_name))
 
 /proc/own_apply_starts_set(datum/D, var_name, list/settings)
-	var/value = D.vars[var_name]
+	var/value = D.get_var_by_name(var_name)
 	var/list/children = islist(value) ? value : list(value)
 	for(var/datum/child as anything in children)
 		if(!isdatum(child))
@@ -173,12 +172,12 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 			if(istype(setting, /datum/entry))
 				var/datum/entry/E = setting
 				if(E.kind == "holder_var")
-					setting = D.vars[E.args["var"]]
-			var/setter = "set_[key]"
-			if(hascall(child, setter))
-				call(child, setter)(setting)
+					setting = D.get_var_by_name(E.args["var"])
+			if(hascall(child, "set_[key]"))
+				call(child, "set_[key]")(setting)
 			else if(key in child.vars)
-				child.vars[key] = setting // ALLOW(api): the declared post-build setting of an occupant that has no setter for it
+				if(!child.set_var_by_name(key, setting))
+					declare_report("lifecycle.dm: [child.type].[key] refused the engine's value: it does not fit the var's declared type")
 			else
 				OWN_REPORT("[D.type].[var_name]: starts_set names '[key]', which [child.type] doesn't have")
 
@@ -192,7 +191,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 /// Adopts what a starts = PROC_REF returned: one value (a type or an instance) for a one var; for a many var a list of types and instances,
 /// or an associative list of key = instance, adopted under the keys.
 /proc/own_start_from_proc(datum/D, var_name, result)
-	D.vars[var_name] = null // ALLOW(api): starting-occupant plumbing replaces the spec with owned children
+	D.set_var_by_name(var_name, null)
 	if(isnull(result))
 		return
 	if(!islist(result))

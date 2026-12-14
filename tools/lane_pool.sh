@@ -49,7 +49,7 @@
 #
 # State: LANE_POOL_STATE (default E:/fluff-cache/lane-pool): one <slot>.lease file per held slot and a lock directory. Override
 # LANE_POOL_DIR (where pool-N lives) and LANE_POOL_REPO (the repository) for tests. tools/ci/test_lane_pool.sh runs this in a scratch repo.
-# Exit status: 0 ok, 1 error, 3 pool full, 4 a queued lease was cancelled (stuck: 1 when any lease is stuck).
+# Exit status: 0 ok, 1 error, 3 pool full, 4 a queued lease was cancelled, 5 a queued lease whose caller is gone left the queue (stuck: 1 when any lease is stuck).
 set -uo pipefail
 _dir="${BASH_SOURCE[0]%/*}"; [ "$_dir" = "${BASH_SOURCE[0]}" ] && _dir=.   # no dirname fork: a fork costs a few hundred ms on a loaded host
 # One rule set for every caller. Agents run `bash tools/lane_pool.sh` from whatever checkout they stand in, and an old worktree carries an
@@ -67,12 +67,14 @@ if [ "${LANE_POOL_NO_DELEGATE:-}" != 1 ] && [ "${LANE_POOL_DELEGATED:-}" != 1 ];
 				&& git -C "$_repo" show origin/master:tools/lib/lockfile.sh >"$_cdir/tools/lib.tmp$$/lockfile.sh" \
 				&& git -C "$_repo" show origin/master:tools/lib/detach_process.sh >"$_cdir/tools/lib.tmp$$/detach_process.sh" \
 				&& git -C "$_repo" show origin/master:tools/lib/detach_run.sh >"$_cdir/tools/lib.tmp$$/detach_run.sh" \
+				&& git -C "$_repo" show origin/master:tools/lib/zero_fill_repair.sh >"$_cdir/tools/lib.tmp$$/zero_fill_repair.sh" \
 				&& git -C "$_repo" show origin/master:tools/lane_pool.sh >"$_cdir/tools/lib.tmp$$/lane_pool.sh" \
 				&& mkdir -p "$_cdir/tools/lib" \
 				&& mv -f "$_cdir/tools/lib.tmp$$/git_safe.sh" "$_cdir/tools/git_safe.sh" \
 				&& mv -f "$_cdir/tools/lib.tmp$$/lockfile.sh" "$_cdir/tools/lib/lockfile.sh" \
 				&& mv -f "$_cdir/tools/lib.tmp$$/detach_process.sh" "$_cdir/tools/lib/detach_process.sh" \
 				&& mv -f "$_cdir/tools/lib.tmp$$/detach_run.sh" "$_cdir/tools/lib/detach_run.sh" \
+				&& mv -f "$_cdir/tools/lib.tmp$$/zero_fill_repair.sh" "$_cdir/tools/lib/zero_fill_repair.sh" \
 				&& mv -f "$_cdir/tools/lib.tmp$$/lane_pool.sh" "$_cdir/tools/lane_pool.sh"   # last: its presence means the set is whole
 			rm -rf "$_cdir/tools/lib.tmp$$"
 		fi
@@ -148,6 +150,19 @@ if [ ! -f "$_dir/lib/detach_run.sh" ] || [ ! -f "$_dir/lib/detach_process.sh" ];
 	done
 fi
 if [ -f "$_dir/lib/detach_process.sh" ]; then . "$_dir/lib/detach_process.sh"; else detach_process() { local l="$1"; shift; ( trap '' HUP; exec "$@" >>"$l" 2>&1 </dev/null ) & }; fi
+# The zero-fill repair (tools/lib/zero_fill_repair.sh, shared with tools/post_push_check.sh) runs on a slot at lease and at release. A copy
+# without the file (an older extraction) fetches it from origin/master; without it the repair is skipped with a warning, never the lease.
+if [ ! -f "$_dir/lib/zero_fill_repair.sh" ]; then
+	git -C "$REPO" show "origin/master:tools/lib/zero_fill_repair.sh" >"$_dir/lib/zero_fill_repair.sh.tmp$$" 2>/dev/null && mv -f "$_dir/lib/zero_fill_repair.sh.tmp$$" "$_dir/lib/zero_fill_repair.sh"
+	rm -f "$_dir/lib/zero_fill_repair.sh.tmp$$"
+fi
+if [ -f "$_dir/lib/zero_fill_repair.sh" ]; then . "$_dir/lib/zero_fill_repair.sh"; else zero_fill_repair() { echo "lane_pool: WARNING: tools/lib/zero_fill_repair.sh is missing; zero-filled files are not checked" >&2; }; fi
+slot_repair() { # <worktree> <slot name>: zero-filled tracked files get the index's bytes back (each one is printed and logged)
+	local out
+	out="$(zero_fill_repair "$1" "$2" 2>&1)"
+	[ -z "$out" ] || printf '%s\n' "$out" >&2
+	return 0
+}
 # The pool lock (tools/lib/lockfile.sh): broken only when its recorded holder is dead (pid gone or reused); a lock with no owner record (an
 # older copy of this script took it) after 120 s. The one long section, the first checkout of a slot, also keeps the directory fresh.
 lock_take() {
@@ -302,6 +317,7 @@ release_slot() { # <slot> <force> <keep_outputs>
 		retire_daemon "$wt"
 		[ "$keep" -eq 1 ] || drop_outputs "$wt"
 		git -C "$wt" switch -q --detach origin/master || die "could not move $wt to a detached origin/master"
+		slot_repair "$wt" "pool-$i"
 	fi
 	rm -f "$STATE_DIR/pool-$i.lease"
 	if [ -n "$branch" ] && git -C "$REPO" show-ref -q --verify "refs/heads/$branch"; then
@@ -735,8 +751,12 @@ since=%s
 ' "$$" "$branch" "$NOW_UTC" >"$ticket"
 	trap 'rm -f "${ticket:-}"' EXIT
 	start="$EPOCHSECONDS"
+	# a queued lease never outlives the shell that asked for it: it would run git (a native program) later with no console, and Git's bash
+	# then opens a visible window (tools/lib/lockfile.sh "the caller watch"); an older lockfile.sh without the watch is tolerated
+	command -v caller_watch_init >/dev/null 2>&1 && caller_watch_init
 	while :; do
 		[ -f "$ticket" ] || { say "cancelled: the queue ticket for $branch was withdrawn (lane_pool.sh cancel)"; return 4; }
+		if command -v caller_alive >/dev/null 2>&1 && ! caller_alive; then say "the shell that asked for this lease is gone; leaving the queue for $branch"; rm -f "$ticket"; return 5; fi
 		queue_prune
 		queue_position "$ticket"; pos="$QPOS"
 		if [ "$pos" = 1 ]; then
@@ -863,6 +883,7 @@ lease_once() {
 		echo "start=$tip"
 	} >"$STATE_DIR/pool-$i.lease"
 	lock_drop
+	slot_repair "$wt" "pool-$i"   # after the lock: it hashes every tracked file (about 12 s) and the slot is already this lane's
 	say "leased pool-$i ($class) to $branch (${tip:0:10} = $base); release with: bash tools/lane_pool.sh release $branch"
 	echo "$wt"
 }

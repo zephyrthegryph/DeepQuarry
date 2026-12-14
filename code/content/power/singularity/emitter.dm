@@ -24,29 +24,29 @@ MSG_DEF(emitter/shorted, "You short out the lock.", "%U% emags %T%.")
 	anchored = FALSE
 	density = TRUE
 	req_access = list(ACCESS_ENGINE_EQUIP)
-	var/id = null
+	var/id = null as text|null
 
 	use_power = USE_POWER_OFF	//uses grid power, not APC power
 
 	active = 0
 	/// It had the energy for its last shot (the beam overlay shows while it has).
-	var/powered = 0
-	var/fire_delay = 100
-	var/max_burst_delay = 100
-	var/min_burst_delay = 20
-	var/burst_shots = 3
+	var/powered = 0 as num
+	var/fire_delay = 100 as num
+	var/max_burst_delay = 100 as num
+	var/min_burst_delay = 20 as num
+	var/burst_shots = 3 as num
 	COOLDOWN_DECLARE(shot_cooldown)
-	var/shot_number = 0
-	var/state = 0
+	var/shot_number = 0 as num
+	var/state = 0 as num
 
 	// Anomaly harvesting stuff
-	var/anomalous = FALSE
-	var/particle = ANOMALY_PARTICLE_SIGMA
+	var/anomalous = FALSE as num
+	var/particle = ANOMALY_PARTICLE_SIGMA as text
 
-	var/burst_delay = 2
-	var/initial_fire_delay = 100
+	var/burst_delay = 2 as num
+	var/initial_fire_delay = 100 as num
 	/// The rung the sprite last showed, for the flick between rungs.
-	var/previous_state = 0
+	var/previous_state = 0 as num
 
 	max_integrity = 80
 
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/machinery/power/emitter)
 	floor_weld(busy = nameof(active), changed = PROC_REF(rung_moved))
 	lock(powered = FALSE, alt = FALSE)
 	emag(then(PROC_REF(on_emag)), say = MSG(emitter/shorted), powered = FALSE)
-	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(emitter_step)), when = PROC_REF(firing))
+	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(emitter_step)), when_proc = PROC_REF(firing))
 	op("toggle", hand(), when(req_empty_hand()), label("Use"), ungated(), wait(0), global.tag(TAG_CONTROL),
 		needs(req(PROC_REF(is_welded))),
 		then(PROC_REF(toggled)))

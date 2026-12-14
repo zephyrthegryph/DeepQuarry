@@ -9,7 +9,7 @@
 	activates = FALSE //It is automatic in emergencies, not manually controllable.
 	tick_flags = NIF_ALWAYSTICK
 	applies_to = NIF_ORGANIC
-	var/mode = 0
+	var/mode = 0 as num
 	health_flags = (NIF_H_ORGREPAIR)
 
 	//These self-activate on their own, these aren't user-settable to on/off.
@@ -87,7 +87,7 @@
 	activates = FALSE //It is automatic in emergencies, not manually controllable.
 	tick_flags = NIF_ALWAYSTICK
 	applies_to = NIF_SYNTHETIC
-	var/mode = 0
+	var/mode = 0 as num
 	health_flags = (NIF_H_SYNTHREPAIR)
 
 
@@ -160,7 +160,7 @@
 	wear = 2
 	tick_flags = NIF_ALWAYSTICK
 	applies_to = NIF_ORGANIC
-	var/filled = 100 //Tracks the internal tank 'refilling', which still uses power
+	var/filled = 100 as num //Tracks the internal tank 'refilling', which still uses power
 	health_flags = (NIF_H_SPAREBREATH)
 
 /datum/nifsoft/spare_breath/activate()
@@ -198,7 +198,7 @@
 			else if(nif().use_charge(0.1) && ++filled == 100)
 				nif().notify("Respirocytes now fully saturated.")
 
-/datum/nifsoft/spare_breath/proc/resp_breath()
+/datum/nifsoft/spare_breath/proc/resp_breath() as /datum/gas_mixture
 	if(!active) return null
 	var/datum/gas_mixture/breath = new(BREATH_VOLUME)
 	breath.adjust_gas(GAS_O2, BREATH_MOLES)

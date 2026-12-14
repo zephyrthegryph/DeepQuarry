@@ -1,14 +1,14 @@
 // This is used to make things that are supposed to move while buckled more consistant and easier to handle code-wise.
 
 /datum/riding
-	var/next_vehicle_move = 0			// Used for move delays
-	var/vehicle_move_delay = 2 			// Decisecond delay between movements, lower = faster, higher = slower
+	var/next_vehicle_move = 0 as num			// Used for move delays
+	var/vehicle_move_delay = 2 as num 			// Decisecond delay between movements, lower = faster, higher = slower
 	var/keytype = null					// Can give this a type to require the rider to hold the item type inhand to move the ridden atom.
-	var/nonhuman_key_exemption = FALSE	// If true, nonhumans who can't hold keys don't need them, like borgs and simplemobs.
-	var/key_name = "the keys"			// What the 'keys' for the thing being rided on would be called.
+	var/nonhuman_key_exemption = FALSE as num	// If true, nonhumans who can't hold keys don't need them, like borgs and simplemobs.
+	var/key_name = "the keys" as text			// What the 'keys' for the thing being rided on would be called.
 	var/atom/movable/ridden	// The thing that the datum is attached to.
-	var/only_one_driver = FALSE			// If true, only the person in 'front' (first on list of riding mobs) can drive.
-	var/rider_size = 1 // to figure out offsets for rider.
+	var/only_one_driver = FALSE as num			// If true, only the person in 'front' (first on list of riding mobs) can drive.
+	var/rider_size = 1 as num // to figure out offsets for rider.
 
 CAPABILITIES(/datum/riding)
 	ref_one(nameof(ridden))

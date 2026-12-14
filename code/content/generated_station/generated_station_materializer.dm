@@ -4,7 +4,7 @@
 	var/x
 	var/y
 	var/dir = SOUTH
-	var/score = 0
+	var/score = 0 as num
 	var/list/reserved_frontage
 
 CAPABILITIES(/datum/generated_room_placement)
@@ -18,16 +18,16 @@ CAPABILITIES(/datum/generated_room_placement)
 /// Complete, inspectable result of resolving one room definition.
 /datum/generated_room_solution
 	var/definition_id
-	var/module_id
-	var/floor_type = /turf/simulated/floor/tiled
-	var/accent_color = COLOR_WHITE
-	var/aesthetic_id = "general"
-	var/trim_density = 0
-	var/decoration_density = 0
-	var/valid = FALSE
-	var/score = 0
-	var/floor_tiles = 0
-	var/occupied_tiles = 0
+	var/module_id as text|null
+	var/floor_type = /turf/simulated/floor/tiled //: path
+	var/accent_color = COLOR_WHITE as text
+	var/aesthetic_id = "general" as text
+	var/trim_density = 0 as num
+	var/decoration_density = 0 as num
+	var/valid = FALSE as num
+	var/score = 0 as num
+	var/floor_tiles = 0 as num
+	var/occupied_tiles = 0 as num
 	var/list/placements
 	var/list/circulation
 	var/list/door_circulation
@@ -60,7 +60,7 @@ CAPABILITIES(/datum/generated_room_solution)
 	name = "Remote station"
 	icon_state = "unknown"
 	var/station_id
-	var/department_id
+	var/department_id //: text
 
 /area/generated_station/command
 	name = "Remote Station Command"
@@ -144,12 +144,12 @@ CAPABILITIES(/obj/item/card/id/generated_station_master)
 	var/z_level
 	var/origin_x
 	var/origin_y
-	var/floor_count = 0
-	var/wall_count = 0
-	var/corridor_count = 0
-	var/door_count = 0
-	var/styled_floor_count = 0
-	var/accent_decal_count = 0
+	var/floor_count = 0 as num
+	var/wall_count = 0 as num
+	var/corridor_count = 0 as num
+	var/door_count = 0 as num
+	var/styled_floor_count = 0 as num
+	var/accent_decal_count = 0 as num
 	/// The arrival landmark, created and owned by the materialization.
 	var/tmp/obj/effect/landmark/generated_station_entry/entry
 	var/area/generated_station/transit/transit_area
@@ -242,7 +242,7 @@ CAPABILITIES(/datum/generated_station_materialization)
 /// creates no machinery: utility and room-content passes can safely follow it.
 /datum/generated_station_materializer
 	var/tmp/datum/generated_station_spec/spec
-	var/z_level
+	var/z_level as num|null
 	var/min_x
 	var/min_y
 	var/max_x
@@ -258,14 +258,14 @@ CAPABILITIES(/datum/generated_station_materialization)
 	var/tmp/list/synthesis_rooms
 	var/tmp/list/synthesis_solutions
 	var/last_failure_details
-	var/last_yield_count = 0
-	var/last_elapsed_seconds = 0
-	var/last_peak_tick_usage = 0
-	var/last_peak_phase
+	var/last_yield_count = 0 as num
+	var/last_elapsed_seconds = 0 as num
+	var/last_peak_tick_usage = 0 as num
+	var/last_peak_phase as text|null
 	/// CI and focused diagnostics default to a fail-closed authored-room contract.
 	/// Live expedition generation disables this: aesthetic shortfalls must degrade
 	/// the affected room, never discard an otherwise playable station.
-	var/strict_room_contracts = TRUE
+	var/strict_room_contracts = TRUE as num
 
 CAPABILITIES(/datum/generated_station_materializer)
 	owns_one(nameof(active_job), /datum/generated_station_materialization_job)
@@ -285,6 +285,7 @@ CAPABILITIES(/datum/generated_station_materializer)
 /// a time and resume by cursor, so the live game keeps its ticks and nothing sleeps. once it ends,
 /// after(owner, 0, then, with = with + the materialization (or null when it failed)) runs.
 /datum/generated_station_materializer/proc/materialize_async(datum/generated_station_spec/new_spec, new_z, origin_x = 1, origin_y = 1, datum/flight_plan/flight_plan = null, fast_mode = FALSE, then = null, datum/owner = null, list/with = null)
+	PROC_SLOT(then)
 	var/datum/generated_station_materialization_job/job = new(src, flight_plan, fast_mode)
 	job.execute_async(new_spec, new_z, origin_x, origin_y, then, owner, with)
 
@@ -353,29 +354,49 @@ CAPABILITIES(/datum/generated_station_materializer)
 		generation_checkpoint("Allocating station areas", 25)
 	return TRUE
 
-/// The phases of a materialization, in order: procs on the materializer called as (cursor), each
-/// returning null when it is done, GENERATED_STATION_PHASE_FAILED, or the cursor it resumes from.
-TYPE_TABLE_DECLARE(/datum/generated_station_materializer, materialize_phases, list( \
-		/datum/generated_station_materializer/proc/phase_tile_grid, \
-		/datum/generated_station_materializer/proc/phase_tile_nodes, \
-		/datum/generated_station_materializer/proc/phase_tile_circulation, \
-		/datum/generated_station_materializer/proc/phase_tile_maintenance, \
-		/datum/generated_station_materializer/proc/phase_tile_structure, \
-		/datum/generated_station_materializer/proc/phase_tile_hull, \
-		/datum/generated_station_materializer/proc/phase_tile_seal, \
-		/datum/generated_station_materializer/proc/phase_modules, \
-		/datum/generated_station_materializer/proc/phase_utilities, \
-		/datum/generated_station_materializer/proc/phase_apply_turfs, \
-		/datum/generated_station_materializer/proc/phase_apply_doors, \
-		/datum/generated_station_materializer/proc/phase_floor_styling, \
-		/datum/generated_station_materializer/proc/phase_services, \
-		/datum/generated_station_materializer/proc/phase_synthesis, \
-		/datum/generated_station_materializer/proc/phase_emergency, \
-		/datum/generated_station_materializer/proc/phase_access, \
-		/datum/generated_station_materializer/proc/phase_walls, \
-		/datum/generated_station_materializer/proc/phase_air, \
-		/datum/generated_station_materializer/proc/phase_finalize, \
-	))
+/// Phase `index` of a materialization, in order, from `cursor`: null when it is done, GENERATED_STATION_PHASE_FAILED, or the cursor it
+/// resumes from.
+/datum/generated_station_materializer/proc/run_phase(index, cursor)
+	switch(index)
+		if(1)
+			return phase_tile_grid(cursor)
+		if(2)
+			return phase_tile_nodes(cursor)
+		if(3)
+			return phase_tile_circulation(cursor)
+		if(4)
+			return phase_tile_maintenance(cursor)
+		if(5)
+			return phase_tile_structure(cursor)
+		if(6)
+			return phase_tile_hull(cursor)
+		if(7)
+			return phase_tile_seal(cursor)
+		if(8)
+			return phase_modules(cursor)
+		if(9)
+			return phase_utilities(cursor)
+		if(10)
+			return phase_apply_turfs(cursor)
+		if(11)
+			return phase_apply_doors(cursor)
+		if(12)
+			return phase_floor_styling(cursor)
+		if(13)
+			return phase_services(cursor)
+		if(14)
+			return phase_synthesis(cursor)
+		if(15)
+			return phase_emergency(cursor)
+		if(16)
+			return phase_access(cursor)
+		if(17)
+			return phase_walls(cursor)
+		if(18)
+			return phase_air(cursor)
+		if(19)
+			return phase_finalize(cursor)
+	CRASH("run_phase(): no phase [index]")
 
 /// A phase failed: drop the partial result. Returns GENERATED_STATION_PHASE_FAILED.
 /datum/generated_station_materializer/proc/abort_materialization(stage, details)
@@ -1516,4 +1537,3 @@ TYPE_TABLE_DECLARE(/datum/generated_station_materializer, materialize_phases, li
 /// Accessor for the transit_area var.
 /datum/generated_station_materializer/proc/transit_area() as /area/generated_station/transit
 	return transit_area
-SCHEMA(/area/generated_station, department_id, schema_text())

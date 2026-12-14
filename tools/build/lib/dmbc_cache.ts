@@ -144,22 +144,40 @@ export function compilerSourcesDirty(root: string = process.env.CHECKOUT_BUILD_R
 }
 
 /**
- * The cargo profile of a checkout's private compiler build (tools/dmb/README.md "Build profiles"). `DMBC_PROFILE=dev-fast`: release
- * optimisation without LTO, 256 codegen units and incremental, so a one-line edit rebuilds in a fraction of the release time. Only a
- * private build (uncommitted compiler sources) takes it; the published compiler every other checkout runs is always `release`.
+ * The cargo profiles of the compiler (tools/dmb/README.md "Build profiles"). `dev-fast`: release optimisation without LTO, 256 codegen
+ * units and incremental, so a one-line edit rebuilds in seconds; `release`: thin LTO, about 30% less CPU per compile, a cold rebuild of
+ * every crate it reaches on any edit.
+ *
+ * The published compiler (the one `current` names, which every checkout, focused test, lane and the local server runs) is `dev-fast`:
+ * the compiler's profile changes how fast it compiles, never what it writes (the .dmb is the same, see tools/dmb/README.md), and a
+ * publish that waits for a thin-LTO relink of the whole compiler on every one-line edit held master's compiler behind for 10 to 30 minutes.
+ * CI (`CI` set) builds `release`, as it does verdigris. `DMBC_PROFILE` picks another profile on purpose (a compiler benchmark:
+ * DMBC_PROFILE=release); a profile other than the published one is a private build, like uncommitted compiler sources: it runs in this
+ * checkout only and never moves `current`.
  */
 export const DMBC_PROFILES = ['release', 'dev-fast'] as const;
 export type DmbcProfile = (typeof DMBC_PROFILES)[number];
-export function privateDmbcProfile(): DmbcProfile {
-  const want = process.env.DMBC_PROFILE || 'release';
-  return (DMBC_PROFILES as readonly string[]).includes(want) ? (want as DmbcProfile) : 'release';
+export function publishedDmbcProfile(env: NodeJS.ProcessEnv = process.env): DmbcProfile {
+  return env.CI ? 'release' : 'dev-fast';
+}
+function requestedDmbcProfile(env: NodeJS.ProcessEnv = process.env): DmbcProfile | null {
+  const want = env.DMBC_PROFILE;
+  return want && (DMBC_PROFILES as readonly string[]).includes(want) ? (want as DmbcProfile) : null;
+}
+export function privateDmbcProfile(env: NodeJS.ProcessEnv = process.env): DmbcProfile {
+  return requestedDmbcProfile(env) ?? publishedDmbcProfile(env);
+}
+/** True when this checkout runs a compiler of its own: uncommitted compiler sources, or DMBC_PROFILE asks for a profile `current` is not. */
+export function privateCompilerBuild(root: string = process.env.CHECKOUT_BUILD_ROOT ?? process.cwd(), env: NodeJS.ProcessEnv = process.env): boolean {
+  const want = requestedDmbcProfile(env);
+  return compilerSourcesDirty(root) || (want !== null && want !== publishedDmbcProfile(env));
 }
 
 /** `cargo build` arguments that select a profile. */
 export const cargoProfileArgs = (profile: DmbcProfile): string[] => (profile === 'release' ? ['--release'] : ['--profile', profile]);
 
 export function sharedDmbcExe(name: 'dmbc' | 'dmbd' = 'dmbc'): string {
-  if (compilerSourcesDirty()) {
+  if (privateCompilerBuild()) {
     const own = `${devCompilerDir()}/${privateDmbcProfile()}/${name}${EXE_SUFFIX}`;
     if (fs.existsSync(own)) return own;
   }
@@ -199,7 +217,7 @@ export function dmbcCacheKey(root: string): CacheKey {
   const ids = inputLines(root, listing, (l) => l.split('\t')[1] ?? '').join('\n');
   if (!ids) return { bypass: 'cannot resolve compiler inputs at HEAD' };
   const key = createHash('sha256')
-    .update([`v${CACHE_VERSION}`, process.platform, process.arch, 'release', ids].join('\0'))
+    .update([`v${CACHE_VERSION}`, process.platform, process.arch, publishedDmbcProfile(), ids].join('\0'))
     .digest('hex')
     .slice(0, 32);
   return { key, commit };
@@ -299,6 +317,27 @@ export function mayAdvanceCurrent(root: string, commit: string, binDir: string =
     return same;
   }
   return isAncestor(root, recorded, pub);
+}
+
+/**
+ * The analyzer sources (compiler inputs under tools/analyze) this checkout committed that the `current` compiler was not built with: the
+ * files changed between the merge base of `current.commit` and HEAD, and HEAD. `dmbc analyze` runs the analyzer built into the compiler, so a
+ * lane whose committed analyzer changes are not merged yet (its tree may not become `current`, see `mayAdvanceCurrent`) would lint with the
+ * published analyzer, not its own, and say nothing. Empty when there is nothing to compare (no `current.commit`, or it is not in this
+ * repository), when the changes are uncommitted (the private build runs those) or when `current` already has them.
+ */
+export function analyzerChangesMissingFromCurrent(root: string, binDir: string = sharedDmbcBinDir()): string[] {
+  let recorded = '';
+  try {
+    recorded = fs.readFileSync(`${binDir}/current.commit`, 'utf8').trim();
+  } catch {
+    return [];
+  }
+  if (!/^[0-9a-f]{40}$/.test(recorded) || !revParse(root, `${recorded}^{commit}`)) return [];
+  const base = git(root, ['merge-base', recorded, 'HEAD'])?.trim();
+  if (!base) return [];
+  const out = git(root, ['-c', 'core.quotepath=off', 'diff', '--name-only', base, 'HEAD', '--', 'tools/analyze']);
+  return out === null ? [] : inputLines(root, out, (l) => l.trim());
 }
 
 /** True when `current` was built from `commit` itself: a checkout at that commit has nothing to build or restore. */

@@ -19,11 +19,10 @@
 	anchored = FALSE
 	layer = ABOVE_WINDOW_LAYER
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/chem_hot_plate)
 	/// The temperature the dial is set to, K.
-	var/target_temp = T0C + 60
+	var/target_temp = T0C + 60 as num
 	/// The element is on.
-	var/heating = FALSE
+	var/heating = FALSE as num
 	/// The container standing on the plate.
 	var/obj/item/reagent_containers/glass/held_container
 
@@ -31,7 +30,7 @@
 CAPABILITIES(/obj/machinery/chem_hot_plate)
 	cell_grid(w = 1, h = 2, holds = nameof(held_container))
 	tabletop(carry = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/chem_hot_plate), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(movable_motion(unacidable = TRUE))
 	configure(uses_power(idle = 5, active = HOT_PLATE_POWER))
 	owns_one(nameof(held_container), /obj/item/reagent_containers/glass)

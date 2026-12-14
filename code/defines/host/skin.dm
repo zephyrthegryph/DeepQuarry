@@ -15,6 +15,7 @@
 #define SKIN_BELLY_OVERLAY "mapwindow.belly_overlay"
 #define SKIN_LOBBY_BROWSER "lobby_browser"
 #define SKIN_LEGACY_OUTPUT_SELECTOR "outputwindow.legacy_output_selector"
+#define SKIN_MEDIA_BROWSER "rpane.mediapanel"
 #define SKIN_CHAT_BROWSER "browseroutput"
 #define SKIN_COMMANDBAR_SPY "commandbar_spy"
 

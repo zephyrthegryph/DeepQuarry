@@ -5,7 +5,7 @@
 	icon_state = "wheelchair_folded"
 	item_state = "wheelchair"
 	w_class = ITEMSIZE_HUGE // Can't be put in backpacks. Oh well.
-	var/unfolded_type = /obj/structure/bed/chair/wheelchair
+	var/unfolded_type = /obj/structure/bed/chair/wheelchair //: path
 
 CAPABILITIES(/obj/item/wheelchair)
 	op("unfold", in_hand(), label("Unfold"), then(PROC_REF(unfolded)))

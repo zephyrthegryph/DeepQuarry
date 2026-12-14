@@ -7,12 +7,12 @@
 	anchored = TRUE
 
 	var/obj/item/tank/tank
-	var/obj/item/clothing/mask/breath/contained
+	var/obj/item/clothing/mask/contained // a breath mask, or the mobile pumps' clear gas mask
 
-	var/spawn_type = /obj/item/tank/emergency/oxygen/engi
-	var/mask_type = /obj/item/clothing/mask/breath/emergency
-	var/icon_state_open = "oxygen_tank_open"
-	var/icon_state_closed = "oxygen_tank"
+	var/spawn_type = /obj/item/tank/emergency/oxygen/engi //: path /obj/item/tank
+	var/mask_type = /obj/item/clothing/mask/breath/emergency //: path /obj/item/clothing/mask
+	var/icon_state_open = "oxygen_tank_open" as text
+	var/icon_state_closed = "oxygen_tank" as text
 
 
 CAPABILITIES(/obj/machinery/oxygen_pump)
@@ -24,7 +24,7 @@ CAPABILITIES(/obj/machinery/oxygen_pump)
 	owns_one(nameof(contained), starts = nameof(mask_type))
 	interface("Tank")
 	ui_shape(connected = bool(), showToggle = bool(), maskConnected = bool(), tankPressure = int(), releasePressure = int(), defaultReleasePressure = int(), minReleasePressure = int(), maxReleasePressure = int())
-	op("oxygen_place", at_target(/mob/living/carbon/human), gesture(GESTURE_DRAG), label("Place mask"), when(PROC_REF(placement_actor)), needs(req(PROC_REF(placement_reason))), starts(PROC_REF(placement_started)), wait(2.5 SECONDS, keeps = TARGET_PRESENT | STAY | ADJACENT), then(PROC_REF(placement_finished)))
+	op("oxygen_place", at_target(/mob/living/carbon/human), gesture(GESTURE_DRAG), label("Place mask"), when_proc(PROC_REF(placement_actor)), needs(req(PROC_REF(placement_reason))), starts(PROC_REF(placement_started)), wait(2.5 SECONDS, keeps = TARGET_PRESENT | STAY | ADJACENT), then(PROC_REF(placement_finished)))
 	op("pressure", ui_act("pressure", arg("pressure")), then(PROC_REF(ui_act_pressure)))
 	op("oxygen_pump_hand", hand(), ungated(), needs(req(PROC_REF(can_use_pump))), then(PROC_REF(oxygen_pump_interaction_hand)))
 	op("oxygen_pump_item", item(/obj/item), then(PROC_REF(oxygen_pump_interaction_item)))

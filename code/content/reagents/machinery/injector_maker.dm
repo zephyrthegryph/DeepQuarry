@@ -13,21 +13,20 @@
 	density = FALSE
 	layer = ABOVE_WINDOW_LAYER
 	vis_flags = VIS_HIDE
-	circuit = VARIANT(/obj/item/circuitboard/injector_maker)
 	var/obj/item/reagent_containers/beaker = null
 	var/list/beaker_reagents_list
 
 
-	var/count_large_injector = 0
-	var/count_small_injector = 0
-	var/capacity_large_injector = 40
-	var/capacity_small_injector = 40
+	var/count_large_injector = 0 as num
+	var/count_small_injector = 0 as num
+	var/capacity_large_injector = 40 as num
+	var/capacity_small_injector = 40 as num
 
-	var/count_plastic = 0 //Given in "units", not sheets
-	var/value_plastic = 2000 //1 sheet translates to 2000 units
-	var/cost_plastic_small = 25
-	var/cost_plastic_large = 250
-	var/capacity_plastic = 60000 // 30 sheets of plastic
+	var/count_plastic = 0 as num //Given in "units", not sheets
+	var/value_plastic = 2000 as num //1 sheet translates to 2000 units
+	var/cost_plastic_small = 25 as num
+	var/cost_plastic_large = 250 as num
+	var/capacity_plastic = 60000 as num // 30 sheets of plastic
 
 
 MSG_DEF_SELF(injector_maker/rack_full, "Storage is full.")
@@ -49,9 +48,10 @@ CAPABILITIES(/obj/machinery/injector_maker)
 		then(PROC_REF(large_injector_added)))
 	op("add_plastic", item(/obj/item/stack/material), label("Add plastic"), then(PROC_REF(plastic_added)))
 	op("drag_plastic", item(/obj/item/stack/material/plastic), gesture(GESTURE_DRAG), label("Add plastic"), then(PROC_REF(plastic_dragged)))
-	op("eject_beaker", hand(), ungated(), gesture(GESTURE_ALT), when(PROC_REF(has_beaker)), label("Eject beaker"), then(PROC_REF(beaker_ejected)))
+	op("eject_beaker", hand(), ungated(), gesture(GESTURE_ALT), when_proc(PROC_REF(has_beaker)), label("Eject beaker"), then(PROC_REF(beaker_ejected)))
 	op("use", hand(), ungated(), label("Use"), then(PROC_REF(touched)))
 	default_parts()
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/injector_maker)))
 
 /// What it holds: a beaker, injectors, plastic, in every combination.
 /obj/machinery/injector_maker/draw(datum/look/look)
@@ -137,7 +137,7 @@ CAPABILITIES(/obj/machinery/injector_maker)
 
 /// The old adjacency/consciousness checks were silent (no message), so they stay in the effect.
 /obj/machinery/injector_maker/proc/plastic_dragged(datum/act/op/A)
-	return maker_drag_stage(A.actor, A.held, list())
+	return maker_drag_stage(A.actor, A.dragged, list())
 
 /obj/machinery/injector_maker/proc/maker_drag_stage(mob/user, obj/item/stack/material/plastic/plastic_stack, list/maker_answers)
 	if(!isliving(user) || user.stat || !Adjacent(user) || !Adjacent(plastic_stack))
@@ -443,9 +443,9 @@ CAPABILITIES(/obj/machinery/injector_maker)
 	var/maker_key
 	var/maker_route
 	var/mob/maker_operator
-	var/maker_operator_expected = FALSE
+	var/maker_operator_expected = FALSE as num
 	var/obj/item/stack/maker_stack
-	var/maker_stack_expected = FALSE
+	var/maker_stack_expected = FALSE as num
 	var/maker_size
 	var/maker_amount
 	var/maker_name
@@ -478,9 +478,9 @@ CAPABILITIES(/datum/prompt/text/injector_maker_review)
 	var/maker_key
 	var/maker_route
 	var/mob/maker_operator
-	var/maker_operator_expected = FALSE
+	var/maker_operator_expected = FALSE as num
 	var/obj/item/stack/maker_stack
-	var/maker_stack_expected = FALSE
+	var/maker_stack_expected = FALSE as num
 	var/maker_size
 	var/maker_amount
 	var/maker_name
@@ -513,15 +513,15 @@ CAPABILITIES(/datum/prompt/choice/injector_maker_review)
 	var/maker_key
 	var/maker_route
 	var/mob/maker_operator
-	var/maker_operator_expected = FALSE
+	var/maker_operator_expected = FALSE as num
 	var/obj/item/stack/maker_stack
-	var/maker_stack_expected = FALSE
+	var/maker_stack_expected = FALSE as num
 	var/maker_size
 	var/maker_amount
 	var/maker_name
 	var/maker_material
-	var/maker_min = 0
-	var/maker_max = INFINITY
+	var/maker_min = 0 as num
+	var/maker_max = INFINITY as num
 
 CAPABILITIES(/datum/prompt/number/injector_maker_review)
 	ref_one(nameof(maker_operator), /mob)

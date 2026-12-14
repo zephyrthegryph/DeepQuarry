@@ -4,7 +4,7 @@
 	offer_kind = CONTRACT_OFFER_STANDING
 	auto_replace = TRUE
 	max_simultaneous = 2
-	var/followup_reputation_threshold = REPUTATION_ALLIED
+	var/followup_reputation_threshold = REPUTATION_ALLIED as num
 	contract_type = /datum/contract/outcome
 
 /datum/contract_definition/outcome/prepare_accept(datum/contract/outcome/contract, datum/money_account/accepting_account, mob/living/user, atom/source)

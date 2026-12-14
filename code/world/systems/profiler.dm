@@ -18,16 +18,16 @@ SYSTEM_DEF(profiler)
 	init_stage = INITSTAGE_FIRST
 	periodic_runlevels = RUNLEVELS_DEFAULT | RUNLEVEL_LOBBY
 	wait = 1 MINUTES
-	var/fetch_cost = 0
-	var/write_cost = 0
+	var/fetch_cost = 0 as num
+	var/write_cost = 0 as num
 	/// Monotonic identifier for compact diagnostic snapshots. This profiler is
 	/// intentionally independent of BYOND's expensive full proc serializer.
-	var/diagnostic_sequence = 0
+	var/diagnostic_sequence = 0 as num
 	/// The sample being built across ticks (sample_advance()).
 	var/datum/profile_sample/building
 	/// The last finished sample's record (the JSON of PERF_PROFILE) and how many turns it took.
-	var/last_record
-	var/last_turns = 0
+	var/last_record as text|null
+	var/last_turns = 0 as num
 
 /datum/system/profiler/stat_entry(msg)
 	msg += "F:[round(fetch_cost,1)]ms"
@@ -69,7 +69,7 @@ SYSTEM_DEF(profiler)
 /// interval at boot and on a config reload).
 /datum/system/profiler/reactions()
 	. = ..()
-	. += every(1 MINUTES, PROC_REF(sample), phase = KERNEL_PHASE_K, when = PROC_REF(work_ready), lane = LANE_URGENT)
+	. += work_every(1 MINUTES, PROC_REF(sample), phase = KERNEL_PHASE_K, when_proc = PROC_REF(work_ready), lane = LANE_URGENT)
 
 /// Applies the configured sample interval to the work item.
 /datum/system/profiler/proc/apply_interval()
@@ -80,12 +80,12 @@ SYSTEM_DEF(profiler)
 /// ledger, then the JSON of each section. The whole of it held one tick for 80-500 ms every minute (debug.log PROFILER SAMPLE, 2026-11-13), so each stage runs
 /// in its own tick and the two table walks take a few ms a tick (km_attr.walk_step(), km_ledger.walk_step()).
 /datum/profile_sample
-	var/stage = PROFILE_STAGE_NATIVES
-	var/started_real = 0
+	var/stage = PROFILE_STAGE_NATIVES as num
+	var/started_real = 0 as num
 	/// Ms spent in the turns added up, the dearest single turn, and how many turns there were.
-	var/build_ms = 0
-	var/max_turn_ms = 0
-	var/turns = 0
+	var/build_ms = 0 as num
+	var/max_turn_ms = 0 as num
+	var/turns = 0 as num
 	var/list/atmos_arena
 	var/list/rust_allocator
 	var/list/rust_metrics
@@ -97,18 +97,18 @@ SYSTEM_DEF(profiler)
 	/// The sections still to encode (key -> value), and the JSON pieces so far ("key":<json>).
 	var/list/sections
 	var/list/encoded
-	var/atmos_json
-	var/alloc_json
-	var/sequence = 0
-	var/native_ms = 0
-	var/walk_ms = 0
-	var/write_ms = 0
-	var/encode_ms = 0
+	var/atmos_json as text|null
+	var/alloc_json as text|null
+	var/sequence = 0 as num
+	var/native_ms = 0 as num
+	var/walk_ms = 0 as num
+	var/write_ms = 0 as num
+	var/encode_ms = 0 as num
 	/// The turns past PROFILE_TURN_CAP_MS (and the stage of the dearest), the turns put off to a calmer tick, and the part of a stage already done (a stage of several native calls runs one a turn).
-	var/over_cap_turns = 0
-	var/max_turn_stage = 0
-	var/deferrals = 0
-	var/substep = 1
+	var/over_cap_turns = 0 as num
+	var/max_turn_stage = 0 as num
+	var/deferrals = 0 as num
+	var/substep = 1 as num
 
 CAPABILITIES(/datum/system/profiler)
 	owns_one(nameof(building), /datum/profile_sample)
@@ -379,7 +379,7 @@ GLOBAL_LIST_INIT(profiler_missing_diagnostics, list("missing" = TRUE))
 	world.Profile(PROFILE_STOP)
 	world.Profile(PROFILE_STOP, type = "sendmaps")
 
-/datum/system/profiler/proc/DumpFile(allow_yield = TRUE)
+/datum/system/profiler/proc/DumpFile(allow_yield = TRUE as num)
 	var/timer = TICK_USAGE_REAL
 	var/current_profile_data = world.Profile(PROFILE_REFRESH, format = "json")
 	var/current_sendmaps_data = world.Profile(PROFILE_REFRESH, type = "sendmaps", format="json")

@@ -260,6 +260,7 @@ fn run_build_attempt(
         no_daemon: _,
         trace_path,
         warnings: _,
+        emit_image,
     } = request;
     let publishable_artifacts = command == BuildCommand::Compile;
     let project = std::fs::canonicalize(project)?;
@@ -440,7 +441,7 @@ fn run_build_attempt(
         None
     };
     let mut shared_proofs = None;
-    let mut rejected_contents: Vec<(PathBuf, u128)> = Vec::new();
+    let mut rejected_contents: Vec<(PathBuf, Option<u128>)> = Vec::new();
     if command == BuildCommand::Compile && !no_cache {
         let compiler = compiler.expect("configured compiler identity");
         let configuration = runner_configuration::session(
@@ -467,7 +468,8 @@ fn run_build_attempt(
         // first and counts them (`Validation::restamped`).
         let base_image = host.patch_base_image_hash();
         let mut restamped = 0usize;
-        for id in configured.latest(if verification_capture { 0 } else { 4 })? {
+        // An image request needs the whole-program units, which a stored session hit does not have: no record answers it.
+        for id in configured.latest(if verification_capture || emit_image.is_some() { 0 } else { 4 })? {
             let _record_timer = progress_enabled.then(|| RecordTimer(id, Instant::now()));
             let other_images = restamped > 1;
             if let Some(mut validated) = configured
@@ -640,6 +642,18 @@ fn run_build_attempt(
             Arc::new(move |records: Vec<dm_cache::Record>| cache.append_records(records))
                 as Arc<dmbc::lowering_memo::CachePublisher>
         });
+    // The variant's stored link session (`dmbc::link_session_store`), in the same directory and under the same variant key
+    // as the stored patch base; read by a host without a link session of this policy, written when the session is dropped.
+    let link_store_target = (!no_cache && !verification_capture)
+        .then(|| cache_root.clone().map_or_else(dm_cache::Cache::default_root, Ok).ok())
+        .flatten()
+        .map(|root| {
+            (
+                dmbc::variant_spill::directory(&root),
+                dmbc::variant_spill::key(&project, &defines, memo_policy),
+            )
+        });
+    host.restore_link_session(memo_policy, link_store_target);
     let procedure_memo = host
         .procedure_memo(memo_policy, facts_policy, cache_snapshot.clone(), publishable_artifacts)
         .map(|memo| {
@@ -852,10 +866,11 @@ fn run_build_attempt(
         }
         dm_profile::request_mark("frontend.source_checks");
         // Source inputs the retained output is compared with (`dmbc::retained_output`): the
-        // program text outside bodies, positions and per-body digests of this frontend.
+        // program text outside bodies, positions and per-body digests of this frontend. Only the patchers read them (and the
+        // patch base built from them at publication), so with the patchers off none is captured.
         let patch_shape = generation
             .as_ref()
-            .filter(|_| !verification_capture)
+            .filter(|_| !verification_capture && dmbc::retained_output::patchers_enabled())
             .map(|_| Arc::new(dmbc::retained_output::SourceShape::capture(&frontend, executor)));
         dm_profile::request_mark("patch.source_shape");
         let mut frontend_report = runner_report::FrontendReport::capture(&frontend);
@@ -1042,7 +1057,10 @@ fn run_build_attempt(
         let linking_inputs_started = Instant::now();
         let linking_inputs_profile = dm_profile::stage("linking_inputs");
         let mut links = retained_engine.link_overlay()?;
+        // Base sections (`LinkInventory::close_section`): the link session diffs only a producer whose rows changed.
+        links.inventory.close_section("engine");
         nontext.extend_inventory(&mut links.inventory)?;
+        links.inventory.close_section("nontext");
         let artifacts = std::mem::take(&mut nontext.artifacts);
         let linking_inputs_seconds = linking_inputs_started.elapsed().as_secs_f64();
         drop(linking_inputs_profile);
@@ -1099,8 +1117,9 @@ fn run_build_attempt(
                     .unwrap_or(2_097_152),
             );
             // The retained output this request may build on incrementally.
+            // An image request builds from the whole program's units, which a patch of the retained output does not hold.
             let retained = match (&generation, &patch_shape) {
-                (Some(generation), Some(shape)) => snapshot_memo
+                (Some(generation), Some(shape)) if emit_image.is_none() => snapshot_memo
                     .get(&inputs_capture, nontext.retained_resource_inputs())
                     .ok()
                     .map(|inputs| dmbc::retained_output::RetainedOutput {
@@ -1129,6 +1148,11 @@ fn run_build_attempt(
             )?;
             let mut prepared = match prepared {
                 dmbc::cold::Prepared::Full(prepared) => prepared,
+                dmbc::cold::Prepared::Incremental(_) if emit_image.is_some() => {
+                    return Err(dmbc::cold::ColdError::InitializerInvariant(
+                        "--emit-image needs a whole-program compile, but this request was patched from a retained output (an image request must not take the patch path)".into(),
+                    ));
+                }
                 dmbc::cold::Prepared::Incremental(patched) => {
                     incremental.set(true);
                     dmbc::retained_output::note_applied(&project);
@@ -1175,6 +1199,34 @@ fn run_build_attempt(
             let patch_records = patch_shape.as_ref().and_then(|_| prepared.take_patch_records()).map(|(records, warnings)| {
                 (dmbc::retained_output::OutputBase::unit_digests(records), warnings)
             });
+            if let Some(path) = &emit_image {
+                // The runtime's image, straight from the pre-link units (no table assignment, no `.dmb`).
+                let started = std::time::Instant::now();
+                let (image, notes) = prepared
+                    .to_image(bytes, owned_values.as_ref(), Some(&output_stage), Some(executor))
+                    .map_err(|e| dmbc::cold::ColdError::InitializerInvariant(format!("program image: {e}")))?;
+                let built = started.elapsed();
+                let file = std::fs::File::create(path).map_err(|e| {
+                    dmbc::cold::ColdError::InitializerInvariant(format!("program image {}: {e}", path.display()))
+                })?;
+                let mut out = std::io::BufWriter::with_capacity(1 << 20, file);
+                image
+                    .save(&mut out)
+                    .and_then(|()| std::io::Write::flush(&mut out))
+                    .map_err(|e| dmbc::cold::ColdError::InitializerInvariant(format!("program image {}: {e}", path.display())))?;
+                dmbc::daemon_eprintln!(
+                    "program image: {} types, {} procs, {} instructions, built from units in {:.3}s, written in {:.3}s to {}",
+                    image.types.len(),
+                    image.procs.len(),
+                    image.instruction_count(),
+                    built.as_secs_f64(),
+                    (started.elapsed() - built).as_secs_f64(),
+                    path.display()
+                );
+                for part in &notes {
+                    dmbc::daemon_eprintln!("program image: {part}");
+                }
+            }
             let composition = prepared.seal(
                 &frontend,
                 Arc::clone(bytes),
@@ -1279,8 +1331,13 @@ fn run_build_attempt(
                 let summary = db.answer_diff().summary();
                 let (resolved, carried, _) = db.answer_counts();
                 dmbc::daemon_eprintln!("native answer diff: {summary}, resolved={resolved} carried={carried} ({:.4}s)", started.elapsed().as_secs_f64());
+                dmbc::daemon_eprintln!("native answer kinds (resolved/carried): {}", db.answer_kind_summary());
+                let (held, reached) = db.reader_counts();
+                dmbc::daemon_eprintln!("native answer readers: {held} leaves held, {reached} reached by a change since the daemon started");
             }
             dmbc::daemon_eprintln!("native accumulated: {}", dm_profile::take_accumulated());
+            dmbc::daemon_eprintln!("native {}", dmbc::body_digest_report());
+            dmbc::daemon_eprintln!("native {}", dmbc::input_snapshot::take_merge_report());
             for outcome in dm_tree::change_set::take_outcomes() {
                 dmbc::daemon_eprintln!("native change set: {outcome}");
             }
@@ -1488,7 +1545,7 @@ fn run_build_attempt(
             if built_on_retained {
                 memo.publish_after_patch();
             } else {
-                memo.publish_successful();
+                memo.publish_successful(Some(executor));
             }
         }
         dm_profile::request_mark("finalization.procedure_memo_published");

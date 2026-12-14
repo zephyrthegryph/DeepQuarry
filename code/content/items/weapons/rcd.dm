@@ -8,16 +8,16 @@
 	flags = NOBLUDGEON
 	w_class = ITEMSIZE_NORMAL
 	MATERIAL_BULK(DEFAULT_WALL_MATERIAL, 50000)
-	var/stored_matter = 0
-	var/max_stored_matter = RCD_MAX_CAPACITY
-	var/ranged = FALSE
-	var/allow_concurrent_building = FALSE // If true, allows for multiple RCD builds at the same time.
-	var/mode_index = 1
-	var/can_remove_rwalls = FALSE
-	var/airlock_type = /obj/machinery/door/airlock
-	var/window_type = /obj/structure/window/reinforced/full
-	var/material_to_use = DEFAULT_WALL_MATERIAL // So badmins can make RCDs that print diamond walls.
-	var/make_rwalls = FALSE // If true, when building walls, they will be reinforced.
+	var/stored_matter = 0 as num
+	var/max_stored_matter = RCD_MAX_CAPACITY as num
+	var/ranged = FALSE as num
+	var/allow_concurrent_building = FALSE as num // If true, allows for multiple RCD builds at the same time.
+	var/mode_index = 1 as num
+	var/can_remove_rwalls = FALSE as num
+	var/airlock_type = /obj/machinery/door/airlock //: path
+	var/window_type = "rglass" as text // the window it builds: a key of the switch in the wall rcd code
+	var/material_to_use = DEFAULT_WALL_MATERIAL as text // So badmins can make RCDs that print diamond walls.
+	var/make_rwalls = FALSE as num // If true, when building walls, they will be reinforced.
 
 TYPE_TABLE_DECLARE(/obj/item/rcd, rcd_modes, list(RCD_FLOORWALL, RCD_AIRLOCK, RCD_WINDOWGRILLE, RCD_DECONSTRUCT, RCD_WINDOOR, RCD_FIRELOCK, RCD_FRAME, RCD_WALLFRAME, RCD_CONVEYOR, RCD_TURRET))
 
@@ -52,7 +52,7 @@ TYPE_TABLE_DECLARE(/obj/item/rcd, rcd_modes, list(RCD_FLOORWALL, RCD_AIRLOCK, RC
 	use_rcd(A, user)
 
 // Used to call rcd_act() on the atom hit.
-/obj/item/rcd/proc/use_rcd(atom/A, mob/living/user)
+/obj/item/rcd/proc/use_rcd(atom/A, mob/living/user) as num
 	if(!allow_concurrent_building && op_claimed(src)) // an operation in progress claims the RCD
 		to_chat(user, span_warning("\The [src] is busy finishing its current operation, be patient."))
 		return FALSE
@@ -160,8 +160,8 @@ TYPE_TABLE(/obj/item/rcd/advanced/loaded, rcd_start_loaded, TRUE)
 	desc = "A device used to rapidly build and deconstruct. It runs directly off of electricity, no matter cartridges needed."
 	icon_state = "electric_rcd"
 	var/obj/item/cell/cell = null
-	var/make_cell = TRUE // If false, initialize() won't spawn a cell for this.
-	var/electric_cost_coefficent = 83.33 // Higher numbers make it less efficent. 86.3... means it should matche the standard RCD capacity on a 10k cell.
+	var/make_cell = TRUE as num // If false, initialize() won't spawn a cell for this.
+	var/electric_cost_coefficent = 83.33 as num // Higher numbers make it less efficent. 86.3... means it should matche the standard RCD capacity on a 10k cell.
 
 CAPABILITIES(/obj/item/rcd/electric)
 	owns_one(nameof(cell), /obj/item/cell, starts = when(nameof(make_cell), /obj/item/cell/high))
@@ -288,7 +288,7 @@ MATERIAL_MIX(/obj/item/rcd_ammo, list(DEFAULT_WALL_MATERIAL = 30000,MAT_GLASS = 
 	icon_state = "rcd"
 	item_state = "rcdammo"
 	w_class = ITEMSIZE_SMALL
-	var/remaining = RCD_MAX_CAPACITY / 0.75
+	var/remaining = RCD_MAX_CAPACITY / 0.75 as num
 
 MATERIAL_MIX(/obj/item/rcd_ammo/large, list(DEFAULT_WALL_MATERIAL = 30000,MAT_GLASS = 15000))
 /obj/item/rcd_ammo/large
@@ -326,9 +326,9 @@ CAPABILITIES(/obj/item/rcd)
 	op("rcd_item", item(/obj/item), label("Load"), then(PROC_REF(rcd_item)))
 	op("rcd_self", in_hand(), label("Select mode"),
 		asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(rcd_mode_choices)), "anchor" = computed(PROC_REF(rcd_mode_anchor)), "radius" = 42, "tooltips" = TRUE, "radial" = TRUE, "autopick_single_option" = TRUE, "timeout" = 0), step = "mode"),
-		asks(/datum/prompt/choice/rcd_option_review, fields = list("choices" = computed(PROC_REF(rcd_girder_choices)), "anchor" = computed(PROC_REF(rcd_ring_anchor)), "require_near" = TRUE, "tooltips" = TRUE), step = "girder", when = PROC_REF(rcd_mode_is_walls), optional = TRUE),
-		asks(/datum/prompt/choice/rcd_option_review, fields = list("choices" = computed(PROC_REF(rcd_wall_frame_choices)), "anchor" = computed(PROC_REF(rcd_ring_anchor)), "require_near" = TRUE, "tooltips" = TRUE), step = "frame", when = PROC_REF(rcd_mode_is_wallframes), optional = TRUE),
-		asks(/datum/prompt/choice/rcd_option_review, fields = list("choices" = computed(PROC_REF(rcd_turret_choices)), "anchor" = computed(PROC_REF(rcd_ring_anchor)), "require_near" = computed(PROC_REF(rcd_ring_near)), "tooltips" = TRUE), step = "faction", when = PROC_REF(rcd_mode_is_turrets), optional = TRUE),
+		asks(/datum/prompt/choice/rcd_option_review, fields = list("choices" = computed(PROC_REF(rcd_girder_choices)), "anchor" = computed(PROC_REF(rcd_ring_anchor)), "require_near" = TRUE, "tooltips" = TRUE), step = "girder", when_proc = PROC_REF(rcd_mode_is_walls), optional = TRUE),
+		asks(/datum/prompt/choice/rcd_option_review, fields = list("choices" = computed(PROC_REF(rcd_wall_frame_choices)), "anchor" = computed(PROC_REF(rcd_ring_anchor)), "require_near" = TRUE, "tooltips" = TRUE), step = "frame", when_proc = PROC_REF(rcd_mode_is_wallframes), optional = TRUE),
+		asks(/datum/prompt/choice/rcd_option_review, fields = list("choices" = computed(PROC_REF(rcd_turret_choices)), "anchor" = computed(PROC_REF(rcd_ring_anchor)), "require_near" = computed(PROC_REF(rcd_ring_near)), "tooltips" = TRUE), step = "faction", when_proc = PROC_REF(rcd_mode_is_turrets), optional = TRUE),
 		then(PROC_REF(rcd_self)))
 	op("close", topic("close"), then(PROC_REF(topic_close)))
 	op("access", topic("access", arg("access", schema_text(16), optional = TRUE)), then(PROC_REF(topic_access)))

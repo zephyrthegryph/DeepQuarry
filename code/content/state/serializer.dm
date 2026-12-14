@@ -24,7 +24,7 @@
 		if(STATE_REGISTRY_MATERIAL)
 			return GLOB.name_to_material[id]
 		if(STATE_REGISTRY_DECL)
-			return GET_DECL(text2path(id))
+			return GET_DECL(text2type(id))
 		if(STATE_REGISTRY_SPECIES)
 			return GLOB.all_species[id]
 		if(STATE_REGISTRY_REAGENT)

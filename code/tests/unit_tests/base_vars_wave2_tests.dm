@@ -265,3 +265,21 @@
 	TEST_ASSERT_EQUAL(STATE_PEEK(target, item_clean, cleanname), "pen", "while the blob's are set")
 
 #endif
+
+/// Input from the player ends AFK at once, a hand-set mark included, and takes the indicator down.
+/datum/unit_test/afk_cleared_by_input
+
+/datum/unit_test/afk_cleared_by_input/Run()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human)
+	var/turf/target = get_step(H, NORTH)
+	H.toggle_afk()
+	TEST_ASSERT_EQUAL(STATE_GET(H, connection, away_from_keyboard), TRUE, "marked away by hand")
+	TEST_ASSERT(H.get_status_indicator("afk"), "the indicator shows")
+	input_submit(new /datum/input_event/click(H, target, null, null, "left=1"))
+	TEST_ASSERT_EQUAL(STATE_GET(H, connection, away_from_keyboard), FALSE, "a click brings it back")
+	TEST_ASSERT_EQUAL(STATE_GET(H, connection, manual_afk), FALSE, "and drops the hand mark")
+	TEST_ASSERT(!H.get_status_indicator("afk"), "and the indicator is gone")
+	H.toggle_afk()
+	H.input_activity()
+	TEST_ASSERT_EQUAL(STATE_GET(H, connection, away_from_keyboard), FALSE, "a step (input_activity) does the same")
+	TEST_ASSERT(!H.get_status_indicator("afk"), "with no indicator")

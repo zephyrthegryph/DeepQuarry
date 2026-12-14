@@ -5,25 +5,25 @@
 	icon_state = "component"
 	w_class = ITEMSIZE_HUGE
 
-	var/component_type = null
+	var/component_type = null as text|null
 
 	var/obj/mecha/chassis = null
-	var/start_damaged = FALSE
+	var/start_damaged = FALSE as num
 
-	var/emp_resistance = 0	// Amount of emp 'levels' removed.
+	var/emp_resistance = 0 as num	// Amount of emp 'levels' removed.
 
 	var/list/required_type = null	// List, if it exists. Exosuits meant to use the component (Unique var changes / effects)
 
 	// A component's condition is its integrity. At zero it is wrecked but stays
 	// installed (efficiency 0) until it is repaired or replaced.
 	max_integrity = 100
-	var/integrity_danger_mod = 0.5	// Multiplier for comparison to max_integrity before problems start.
+	var/integrity_danger_mod = 0.5 as num	// Multiplier for comparison to max_integrity before problems start.
 
-	var/step_delay = 0
+	var/step_delay = 0 as num
 
-	var/relative_size = 30	// Percent chance for the component to be hit.
+	var/relative_size = 30 as num	// Percent chance for the component to be hit.
 
-	var/internal_damage_flag	// If set, the component will toggle the flag on or off if it is destroyed / severely damaged.
+	var/internal_damage_flag as num|null	// If set, the component will toggle the flag on or off if it is destroyed / severely damaged.
 
 /obj/item/mecha_parts/component/examine(mob/user)
 	. = ..()

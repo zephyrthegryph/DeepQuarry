@@ -275,7 +275,9 @@ fn ordered_roster_reassembly_preserves_tokens_groups_and_modifier_error_preceden
             .map(|g| (&g.receiver, &g.writes))
             .collect::<Vec<_>>()
     );
-    assert_eq!(store.hits.load(Ordering::Relaxed), 2);
+    // The replay takes both writes from the rows by key, without visiting the store.
+    assert_eq!(store.rows_reused.load(Ordering::Relaxed), 2);
+    assert_eq!(store.hits.load(Ordering::Relaxed), 0);
     assert_eq!(store.token_roster_reuse_counts(), (1, 1));
     let census_before = crate::heap_census::initializer_artifacts::inspect(&store);
     let mut repeated = crate::heap_census::HeapCensus::new("initializer_dedup");
@@ -536,20 +538,21 @@ fn current_roster_skips_full_weight_but_bounded_admission_preserves_unknown_decl
 }
 
 #[test]
-fn published_preparation_survives_failed_and_analysis_requests() {
+fn published_rows_survive_failed_and_analysis_requests() {
     let owner = InitializerArtifacts::default();
     let first = owner.for_request(true);
-    let original = first.roster.preparation(&[]);
+    let original = Arc::new(super::keyed_rows::KeyedRows::new(Default::default()));
+    first.roster.set_rows(Arc::clone(&original));
     assert!(first.publish_successful());
     let failed = owner.for_request(true);
     failed.roster.clear();
     drop(failed);
     let next = owner.for_request(true);
-    assert!(Arc::ptr_eq(&original, &next.roster.preparation(&[])));
+    assert!(Arc::ptr_eq(&original, &next.roster.rows().unwrap()));
     let analysis = owner.for_request(false);
     analysis.roster.clear();
     assert!(!analysis.publish_successful());
     assert!(next.publish_successful());
     let current = owner.for_request(true);
-    assert!(Arc::ptr_eq(&original, &current.roster.preparation(&[])));
+    assert!(Arc::ptr_eq(&original, &current.roster.rows().unwrap()));
 }

@@ -11,17 +11,17 @@
 	anchored = TRUE
 	flags = ON_BORDER
 	max_integrity = 14
-	var/maximal_heat = T0C + 100 		// Maximal heat before this window begins taking damage from fire
-	var/damage_per_fire_tick = 2.0 		// Amount of damage per fire tick. Regular windows are not fireproof so they might as well break quickly.
-	var/force_threshold = 0
+	var/maximal_heat = T0C + 100 as num 		// Maximal heat before this window begins taking damage from fire
+	var/damage_per_fire_tick = 2.0 as num 		// Amount of damage per fire tick. Regular windows are not fireproof so they might as well break quickly.
+	var/force_threshold = 0 as num
 	var/ini_dir = null
-	var/state = 2
-	var/reinf = 0
-	var/basestate
-	var/shardtype = /obj/item/material/shard
+	var/state = 2 as num
+	var/reinf = 0 as num
+	var/basestate as text|null
+	var/shardtype = /obj/item/material/shard //: path|null
 	var/glasstype = null // Set this in subtypes. Null is assumed strange or otherwise impossible to dismantle, such as for shuttle glass.
-	var/silicate = 0 // number of units of silicate
-	var/fulltile = FALSE // Set to true on full-tile variants.
+	var/silicate = 0 as num // number of units of silicate
+	var/fulltile = FALSE as num // Set to true on full-tile variants.
 
 /obj/structure/window/examine(mob/user)
 	. = ..()
@@ -265,7 +265,7 @@ CAPABILITIES(/obj/structure/window)
 	param(nameof(constructed), pos = 2)
 	op("bang", hand(), stance(I_HURT), label("Bang on"), then(PROC_REF(interaction_bang)))
 	op("knock", hand(), stance(I_HELP, I_DISARM, I_GRAB), label("Knock"), then(PROC_REF(interaction_hand)))
-	op("polarize", stack(/obj/item/stack/cable_coil, 1), priority(OP_PRIORITY_PART + 1), label("Wire for tinting"), when(PROC_REF(can_polarize)), plays(SFX_EFFECTS_SPARKS1, at_start = TRUE), begins(MSG(window/wiring)), wait(2 SECONDS), then(PROC_REF(attackby_tool_done)))
+	op("polarize", stack(/obj/item/stack/cable_coil, 1), priority(OP_PRIORITY_PART + 1), label("Wire for tinting"), when_proc(PROC_REF(can_polarize)), plays(SFX_EFFECTS_SPARKS1, at_start = TRUE), begins(MSG(window/wiring)), wait(2 SECONDS), then(PROC_REF(attackby_tool_done)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	window_construction()
 	op("tk_knock", tk(), label("Knock"), then(PROC_REF(interaction_tk)))
@@ -274,7 +274,7 @@ CAPABILITIES(/obj/structure/window)
 		needs(req_welder_lit(), req(PROC_REF(is_damaged), because = MSG(window/undamaged))), begins(MSG(start/interaction/window_repair)), says(MSG(interaction/window_repair)), then(PROC_REF(weld_repair)))
 
 /// A window a player built (its constructor param).
-/obj/structure/window/var/constructed = FALSE
+/obj/structure/window/var/constructed = FALSE as num
 
 /// Setup: a window insulates, and a player-built one starts loose.
 /obj/structure/window/proc/window_setup()
@@ -313,7 +313,7 @@ CAPABILITIES(/obj/structure/window)
 	return ..()
 
 /// Which way the sprite of a slim window leans as it takes damage, rolled once (1 or -1).
-/obj/structure/window/var/tilt_sign = 1
+/obj/structure/window/var/tilt_sign = 1 as num
 
 /// The glass: a slim one leans as it takes damage, a full tile joins its neighbours; silicate lays a white sheen over either.
 /obj/structure/window/draw(datum/look/look)
@@ -508,7 +508,7 @@ DECLARE_SHARED_CACHE(window_overlay_sets, GLOBAL_PROC_REF(build_window_overlay_s
 CAPABILITIES(/obj/structure/window/reinforced/polarized)
 	// a multitool programs the tint id while the window is loose: from a buffered tint button, else as asked
 	op("program", tool(TOOL_MULTITOOL), wait(0), label("Program"), when(not(nameof(anchored))),
-		asks(/datum/prompt/text, fields = list("title" = "name", "question" = computed(PROC_REF(id_question)), "default" = "id", "encode" = FALSE, "timeout" = 0), when = PROC_REF(asks_id)),
+		asks(/datum/prompt/text, fields = list("title" = "name", "question" = computed(PROC_REF(id_question)), "default" = "id", "encode" = FALSE, "timeout" = 0), when_proc = PROC_REF(asks_id)),
 		then(PROC_REF(window_id_entered)))
 
 /obj/structure/window/reinforced/polarized/proc/toggle()
@@ -526,9 +526,8 @@ CAPABILITIES(/obj/structure/window/reinforced/polarized)
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "light0"
 	desc = "A remote control switch for polarized windows."
-	circuit = VARIANT(/obj/item/circuitboard/electrochromic)
 	flags = WALL_ITEM
-	var/range = 7
+	var/range = 7 as num
 
 /// Old attack_hand: tint or clear the polarized windows in range that share its id.
 /obj/machinery/button/windowtint/proc/interaction_toggle(datum/act/op/A)
@@ -584,7 +583,7 @@ CAPABILITIES(/obj/structure/window/reinforced/polarized)
 MSG_DEF(windowtint/wires_cut, "You have cut the wires inside %T%.", "%U% has cut the wires inside %T%!")
 
 CAPABILITIES(/obj/machinery/button/windowtint)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_PANEL))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/electrochromic), maintenance_flags = MACHINE_MAINT_PANEL))
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), label("Cut the wires"), wait(0), says(MSG(windowtint/wires_cut)), then(PROC_REF(wires_cut)))
 	op("toggle", hand(), label("Toggle"), then(PROC_REF(interaction_toggle)))
 	op("set_id", tool(TOOL_MULTITOOL), wait(0), label("Set ID"), when(not(nameof(id))),

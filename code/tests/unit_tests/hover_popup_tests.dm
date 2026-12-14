@@ -32,8 +32,8 @@
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/obj/item/fixture_input_probe/P = allocate(/obj/item/fixture_input_probe, T)
 	input_force_room(FALSE)
-	with_actor(user, P, "MouseEntered", T, null, "")
-	with_actor(user, P, "MouseExited", T, null, "")
+	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_MouseEntered), list(P, T, null, ""))
+	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_MouseExited), list(P, T, null, ""))
 	for(var/source in SSinput.inboxes)
 		for(var/datum/input_event/E as anything in SSinput.inboxes[source])
 			E.arrived_clock -= 5 SECONDS

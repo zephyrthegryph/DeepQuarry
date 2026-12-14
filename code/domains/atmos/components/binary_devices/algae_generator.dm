@@ -3,7 +3,6 @@
 	desc = "An oxygen generator using algae to convert carbon dioxide to oxygen."
 	icon = 'icons/obj/machines/algae_vr.dmi'
 	icon_state = "algae-off"
-	circuit = VARIANT(/obj/item/circuitboard/algae_farm)
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
@@ -14,28 +13,28 @@
 	// Capacity increases with matter bin quality
 	var/list/storage_capacity
 	// Speed at which we convert CO2 to O2.  Increases with manipulator quality
-	var/moles_per_tick = 1
+	var/moles_per_tick = 1 as num
 	// Power required to convert one mole of CO2 to O2 (this is powering the grow lights).  Improves with capacitors
-	var/power_per_mole = 1000
-	var/algae_per_mole = 2
-	var/carbon_per_mole = 2
+	var/power_per_mole = 1000 as num
+	var/algae_per_mole = 2 as num
+	var/carbon_per_mole = 2 as num
 
-	var/recent_moles_transferred = 0
-	var/ui_error = null // For error messages to show up in nano ui.
+	var/recent_moles_transferred = 0 as num|null
+	var/ui_error = null as text|null // For error messages to show up in nano ui.
 
 	/// The farm's own working mixture (owned).
 	var/datum/gas_mixture/internal
 	var/const/input_gas = GAS_CO2
 	var/const/output_gas = GAS_O2
 	/// It has work each service interval: switched on and working, with algae, room for graphite and CO2 to convert (reconsider()).
-	var/working = FALSE
+	var/working = FALSE as num
 
 
 
 CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 	per_type(nameof(storage_capacity), PROC_REF(build_storage_capacity), copy_on_write = TRUE)
 	per_type(nameof(stored_material), PROC_REF(build_stored_material), copy_on_write = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/algae_farm), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(configure_outlet))
 	configure(uses_power(channel = EQUIP, idle = 100, active = 5000))
 	owns_one(nameof(internal), /datum/gas_mixture, starts = /datum/gas_mixture, starts_args = NO_LOC)
@@ -157,7 +156,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 	. = ..()
 	. += drawn_from(nameof(use_power), nameof(anchored), nameof(recent_moles_transferred))
 
-/obj/machinery/atmospherics/binary/algae_farm/proc/materials_loaded(datum/act/op/A)
+/obj/machinery/atmospherics/binary/algae_farm/proc/materials_loaded(datum/act/op/A) as num
 	try_load_materials(A.actor, A.held)
 	reconsider()
 	return OP_OK
@@ -231,7 +230,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/algae_farm)
 		set_use_power(USE_POWER_IDLE)
 	return OP_OK
 
-/obj/machinery/atmospherics/binary/algae_farm/proc/ui_act_ejectmaterial(datum/act/op/A, mat)
+/obj/machinery/atmospherics/binary/algae_farm/proc/ui_act_ejectmaterial(datum/act/op/A, mat) as num
 	if(!(mat in stored_material))
 		return OP_OK
 	eject_materials(mat, 0)

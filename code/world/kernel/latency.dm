@@ -12,23 +12,23 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_latency)
 /datum/kernel_latency
 	/// Shedding only acts when enabled (unit-test builds leave it off so a slow test boot cannot change lane behaviour).
-	var/enabled = TRUE
-	var/overrun_streak = 0
-	var/calm_streak = 0
-	var/shedding = FALSE
-	var/overruns_total = 0
+	var/enabled = TRUE as num
+	var/overrun_streak = 0 as num
+	var/calm_streak = 0 as num
+	var/shedding = FALSE as num
+	var/overruns_total = 0 as num
 	/// key (a lane number or a system type) -> world.time of that key's last L3 pass admitted while shedding
 	/// (its floor). One floor per key, so a slow L3 system is not starved by a busy one.
 	var/list/floor_pass = list() // ALLOW(instance_list): one kernel latency datum; an assoc table written on every admitted pass
 	/// Per class (index = LATENCY_L0 + 1): times L3 work was refused.
 	var/list/shed_by_class = list(0, 0, 0, 0) // ALLOW(instance_list): one kernel latency datum; a fixed per-class counter table mutated on every shed
-	var/shed_events = 0
+	var/shed_events = 0 as num
 	/// Input latency: ticks an input waited before it ran (the inbox, code/engine/kernel/inbox.dm). Bin i counts i ticks; the last bin is "or more".
 	var/list/input_bins
-	var/input_immediate = 0
-	var/input_queued = 0
-	var/input_dropped = 0
-	var/input_over_cap = 0
+	var/input_immediate = 0 as num
+	var/input_queued = 0 as num
+	var/input_dropped = 0 as num
+	var/input_over_cap = 0 as num
 
 /datum/kernel_latency/New()
 	..()
@@ -36,8 +36,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_latency)
 	for(var/i in 1 to KERNEL_LATENCY_BINS)
 		input_bins[i] = 0
 
-/proc/kernel_latency()
-	RETURN_TYPE(/datum/kernel_latency)
+/proc/kernel_latency() as /datum/kernel_latency
 	var/static/datum/kernel_latency/state = new
 	return state
 
@@ -69,7 +68,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_latency)
 
 /// TRUE when work of `latency_class` may run this pass. L0-L2 always run. L3 is refused while shedding,
 /// except once per KERNEL_SHED_FLOOR for each `key` (a lane, a system) so none starves and each can catch up.
-/datum/kernel_latency/proc/admit(latency_class, key = "l3")
+/datum/kernel_latency/proc/admit(latency_class, key = "l3" as text)
 	if(latency_class < LATENCY_L3 || !enabled || !shedding)
 		return TRUE
 	if(world.time - (floor_pass[key] || -1e9) >= KERNEL_SHED_FLOOR)

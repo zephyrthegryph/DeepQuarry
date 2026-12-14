@@ -104,8 +104,8 @@
 	timeout = 0
 	var/obj/item/uplink/payment_uplink
 	var/mob/payment_operator
-	var/payment_uplink_expected = FALSE
-	var/payment_operator_expected = FALSE
+	var/payment_uplink_expected = FALSE as num
+	var/payment_operator_expected = FALSE as num
 	var/headline
 
 CAPABILITIES(/datum/prompt/text/uplink_announcement)

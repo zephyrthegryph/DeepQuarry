@@ -1,24 +1,24 @@
 /datum/tgui_module/email_client
 	name = "Email Client"
 
-	var/stored_login = ""
-	var/stored_password = ""
-	var/error = ""
+	var/stored_login = "" as text
+	var/stored_password = "" as text
+	var/error = "" as text
 
-	var/msg_title = ""
-	var/msg_body = ""
-	var/msg_recipient = ""
+	var/msg_title = "" as text
+	var/msg_body = "" as text
+	var/msg_recipient = "" as text
 	var/datum/computer_file/msg_attachment = null
-	var/folder = "Inbox"
-	var/addressbook = FALSE
-	var/new_message = FALSE
+	var/folder = "Inbox" as text
+	var/addressbook = FALSE as num
+	var/new_message = FALSE as num
 
-	var/last_message_count = 0	// How many messages were there during last check.
-	var/read_message_count = 0	// How many messages were there when user has last accessed the UI.
+	var/last_message_count = 0 as num	// How many messages were there during last check.
+	var/read_message_count = 0 as num	// How many messages were there when user has last accessed the UI.
 
 	var/datum/computer_file/downloading = null
-	var/download_progress = 0
-	var/download_speed = 0
+	var/download_progress = 0 as num
+	var/download_speed = 0 as num
 
 	var/tmp/datum/computer_file/data/email_account/current_account
 	var/tmp/datum/computer_file/data/email_message/current_message
@@ -49,8 +49,8 @@ CAPABILITIES(/datum/tgui_module/email_client)
 	op("reply", ui_act("reply", arg("reply", schema_text(64))), then(PROC_REF(ui_act_reply)))
 	op("view", ui_act("view", arg("view", schema_text(64))), then(PROC_REF(ui_act_view)))
 	op("changepassword", ui_act("changepassword"), asks(/datum/prompt/text, fields = list("title" = "Password Change", "question" = "Please enter your old password:", "max_len" = 100), step = "old"), asks(/datum/prompt/text, fields = list("title" = "Password Change", "question" = "Please enter your new password:", "max_len" = 100), step = "new1"), asks(/datum/prompt/text, fields = list("title" = "Password Change", "question" = "Please re-enter your new password:", "max_len" = 100), step = "new2"), then(PROC_REF(ui_act_changepassword)))
-	op("save", ui_act("save", arg("save", schema_text(64))), asks(/datum/prompt/text, fields = list("title" = "Message export", "question" = "Please specify file name:", "max_len" = 100), when = PROC_REF(drive_ok)), then(PROC_REF(ui_act_save)))
-	op("addattachment", ui_act("addattachment"), asks(/datum/prompt/choice, fields = list("title" = "Select Attachment", "question" = "Please pick a file to send as attachment (max 32GQ)", "choices" = computed(PROC_REF(attachable_files))), when = PROC_REF(drive_ok)), then(PROC_REF(ui_act_addattachment)))
+	op("save", ui_act("save", arg("save", schema_text(64))), asks(/datum/prompt/text, fields = list("title" = "Message export", "question" = "Please specify file name:", "max_len" = 100), when_proc = PROC_REF(drive_ok)), then(PROC_REF(ui_act_save)))
+	op("addattachment", ui_act("addattachment"), asks(/datum/prompt/choice, fields = list("title" = "Select Attachment", "question" = "Please pick a file to send as attachment (max 32GQ)", "choices" = computed(PROC_REF(attachable_files))), when_proc = PROC_REF(drive_ok)), then(PROC_REF(ui_act_addattachment)))
 	op("downloadattachment", ui_act("downloadattachment"), then(PROC_REF(ui_act_downloadattachment)))
 	ref_one(nameof(current_account))
 	ref_one(nameof(current_message))

@@ -4,13 +4,12 @@
 	/// Identity for without(): defaults to the type. Two entries with one key cannot coexist.
 	var/key
 
-/datum/capability/proc/owned()
-	RETURN_TYPE(/list)
+/datum/capability/proc/owned() as /list
 	return list()
 
 /proc/cap_intern(datum/capability/C)
 	var/signature = datum_signature(C)
-	var/datum/capability/known = GLOB.caps_interned[signature]
+	var/datum/capability/known = GLOB.caps_interned[signature] || declare_tables_interned(signature, "caps")
 	if(known)
 		return known
 	GLOB.caps_interned[signature] = C

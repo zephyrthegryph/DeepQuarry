@@ -6,16 +6,16 @@
 	w_class = ITEMSIZE_NORMAL
 	var/tmp/obj/structure/extraction_point/beacon
 	var/static/list/beacon_networks = list("station")
-	var/uses_left = 3
-	var/can_use_indoors = TRUE // Can be used anywhere.
-	var/safe_for_living_creatures = 1
+	var/uses_left = 3 as num
+	var/can_use_indoors = TRUE as num // Can be used anywhere.
+	var/safe_for_living_creatures = 1 as num
 
 /obj/item/extraction_pack/examine()
 	. = ..()
 	. += "It has [uses_left] use\s remaining."
 
 CAPABILITIES(/obj/item/extraction_pack)
-	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), asks(/datum/prompt/choice, fields = list("question" = "Select a beacon to connect to", "title" = "Balloon Extraction Pack", "choices" = computed(PROC_REF(possible_beacon_choices)), "timeout" = 0), step = "beacon", when = PROC_REF(has_possible_beacons)), then(PROC_REF(interaction_self)))
+	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), asks(/datum/prompt/choice, fields = list("question" = "Select a beacon to connect to", "title" = "Balloon Extraction Pack", "choices" = computed(PROC_REF(possible_beacon_choices)), "timeout" = 0), step = "beacon", when_proc = PROC_REF(has_possible_beacons)), then(PROC_REF(interaction_self)))
 
 	op("attach", at_target(/atom/movable), label("Attach"), needs(req(PROC_REF(attach_refusal))), begins(PROC_REF(attach_begins)), wait(5 SECONDS, keeps = TARGET_PRESENT | STAY | ADJACENT), then(PROC_REF(attach_done)))
 	ref_one(nameof(beacon))
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/item/extraction_pack)
 /// What carries the extracted thing: its picture, and the balloon over it while it is out.
 /obj/effect/extraction_holder
 	/// The balloon's icon_state ("fulton_expand", "fulton_balloon", "fulton_retract"), null when it is not out.
-	var/balloon_state
+	var/balloon_state as text|null
 
 /obj/effect/extraction_holder/draw(datum/look/look)
 	..()
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/item/fulton_core)
 	icon_state = "extraction_point"
 	anchored = TRUE
 	density = FALSE
-	var/beacon_network = "station"
+	var/beacon_network = "station" as text
 
 REGISTRY_MEMBERSHIP(/obj/structure/extraction_point, REGISTRY_EXTRACTION_BEACONS)
 

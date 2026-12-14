@@ -2,8 +2,8 @@
 // its other settings; the vore save used to hold them (/datum/vore_preferences/proc/migrate_flavor_to_character() takes an old save's text across).
 
 /datum/preference/text/living/vore_taste
-	category = "game"
-	group = "roleplay"
+	category = "identity"
+	group = "taste_smell"
 	savefile_key = "vore_taste"
 	savefile_identifier = PREFERENCE_CHARACTER
 	applies_live = TRUE
@@ -17,8 +17,8 @@
 	target.vore_prefs.vore_taste = value
 
 /datum/preference/text/living/vore_smell
-	category = "game"
-	group = "roleplay"
+	category = "identity"
+	group = "taste_smell"
 	savefile_key = "vore_smell"
 	savefile_identifier = PREFERENCE_CHARACTER
 	applies_live = TRUE

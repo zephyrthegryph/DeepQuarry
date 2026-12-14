@@ -2,10 +2,10 @@
 	name = "emp grenade"
 	icon_state = "emp"
 	item_state = "empgrenade"
-	var/emp_heavy = 2
-	var/emp_med = 4
-	var/emp_light = 7
-	var/emp_long = 10
+	var/emp_heavy = 2 as num
+	var/emp_med = 4 as num
+	var/emp_light = 7 as num
+	var/emp_long = 10 as num
 
 /obj/item/grenade/empgrenade/detonate()
 	..()

@@ -10,13 +10,13 @@ SYSTEM_DEF(pois)
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 	VAR_PRIVATE/list/obj/effect/landmark/poi_loader/poi_queue = list()
 	/// TRUE while drain_queue() is loading the queue.
-	VAR_PRIVATE/loading = FALSE
+	VAR_PRIVATE/loading = FALSE as num
 	/// The items spawned for allocated gamma loot (code/datums/loot/loot.dm; a relation list: a deleted item leaves it).
 	VAR_PRIVATE/list/obj/item/allocated_gamma_items
 
 /datum/system/pois/reactions()
 	. = ..()
-	. += every(1 SECOND, PROC_REF(place_pois), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1 SECOND, PROC_REF(place_pois), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 CAPABILITIES(/datum/system/pois)
 	ref_many(nameof(allocated_gamma_items))
@@ -93,7 +93,7 @@ CAPABILITIES(/datum/system/pois)
 					spent(AM)
 
 /// Picks the template a POI loader places and clears its footprint. Null when there is nothing to place.
-/datum/system/pois/proc/prepare_poi(obj/effect/landmark/poi_loader/poi_to_load)
+/datum/system/pois/proc/prepare_poi(obj/effect/landmark/poi_loader/poi_to_load) as /datum/map_template
 	if(!poi_to_load)
 		return null
 	var/turf/T = get_turf(poi_to_load)

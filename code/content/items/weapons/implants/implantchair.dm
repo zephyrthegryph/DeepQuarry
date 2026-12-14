@@ -10,14 +10,14 @@
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
 
-	var/ready = 1
-	var/malfunction = 0
+	var/ready = 1 as num
+	var/malfunction = 0 as num
 	var/list/obj/item/implant/loyalty/implant_list
-	var/max_implants = 5
-	var/injection_cooldown = 600
-	var/replenish_cooldown = 6000
-	var/replenishing = 0
-	var/injecting = 0
+	var/max_implants = 5 as num
+	var/injection_cooldown = 600 as num
+	var/replenish_cooldown = 6000 as num
+	var/replenishing = 0 as num
+	var/injecting = 0 as num
 
 CAPABILITIES(/obj/machinery/implantchair)
 	setup(PROC_REF(add_implants))
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/machinery/implantchair)
 	op("get_out", inputs(hand(), menu(), ui_act("get_out")), ungated(), answers(INTENT_EJECT), label("Eject occupant"), needs(req_conscious()), then(PROC_REF(interaction_get_out)))
 	op("move_inside", menu(inspect_only = TRUE), label("Move Inside"), needs(req_conscious()), then(PROC_REF(interaction_move_inside)))
 	// a person dragging themselves onto the chair sits in it, as "Move Inside" does (the occupant cannot let themselves out: go_out())
-	op("climb_in", item(/mob/living/carbon), gesture(GESTURE_DRAG), label("Move Inside"), when(PROC_REF(self_dragged)), needs(req_conscious()), then(PROC_REF(interaction_move_inside)))
+	op("climb_in", item(/mob/living/carbon), gesture(GESTURE_DRAG), label("Move Inside"), when_proc(PROC_REF(self_dragged)), needs(req_conscious()), then(PROC_REF(interaction_move_inside)))
 	op("open_ui_impl", hand(), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 
 /// Sealed occupant slot (C8a, containment.md §10).
@@ -145,7 +145,7 @@ CAPABILITIES(/obj/machinery/implantchair)
 
 /// The mob dragged onto the chair is the one dragging: climbing in.
 /obj/machinery/implantchair/proc/self_dragged(datum/act/op/A)
-	return isliving(A.held) && A.held == A.actor
+	return isliving(A.dragged) && A.dragged == A.actor
 
 /obj/machinery/implantchair/proc/interaction_move_inside(datum/act/op/A)
 	var/mob/user = A.actor

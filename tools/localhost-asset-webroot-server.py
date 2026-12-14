@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 import gzip
 import io
+import json
+import struct
+from urllib.parse import parse_qsl
 import mimetypes
 import os
 import re
@@ -16,8 +19,10 @@ DEFAULT_PORT = 18715  # outside Windows' dynamic range (49152-65535), where WinN
 BIND_FAILED = 3  # exit code the server watcher in tools/build/build.ts reads
 
 
-def configured_port():
-    # One source: the port of ASSET_CDN_URL in the server's resources.txt.
+def configured_endpoint():
+    # One source: ASSET_CDN_URL in the server's resources.txt gives the port, and its host decides who may connect:
+    # a loopback host (the default) binds loopback only; any other host (tools/test_server.sh --lan writes the
+    # machine's LAN address) binds every interface, since clients on other machines fetch from that address.
     config = os.path.join(
         os.path.dirname(__file__), '..',
         os.environ.get('SERVER_CONFIG_DIR') or 'config/example', 'resources.txt',
@@ -25,12 +30,13 @@ def configured_port():
     try:
         with open(config) as f:
             for line in f:
-                m = re.match(r'\s*ASSET_CDN_URL\s+https?://[^/:\s]+:(\d+)', line)
+                m = re.match(r'\s*ASSET_CDN_URL\s+https?://([^/:\s]+):(\d+)', line)
                 if m:
-                    return int(m.group(1))
+                    loopback = m.group(1).lower() in ('localhost', '127.0.0.1')
+                    return ('127.0.0.1' if loopback else '0.0.0.0'), int(m.group(2))
     except OSError:
         pass
-    return DEFAULT_PORT
+    return '127.0.0.1', DEFAULT_PORT
 
 
 COMPRESSIBLE_EXTENSIONS = {
@@ -55,6 +61,25 @@ class AssetHTTPServer(ThreadingHTTPServer):
         return request, address
 
 
+def session_snapshot(port):
+    """Ask the Rust connection task. No login, DM callback or log scraping."""
+    body = bytes(5) + b'?rustydream/session\0'
+    with socket.create_connection(('127.0.0.1', port), timeout=1) as conn:
+        conn.sendall(struct.pack('!HH', 0x83, len(body)) + body)
+        with conn.makefile('rb') as stream:
+            header = stream.read(4)
+            if len(header) != 4:
+                raise ValueError('missing session reply')
+            kind, size = struct.unpack('!HH', header)
+            if kind != 0x83 or not 3 <= size <= 512:
+                raise ValueError('invalid session reply')
+            data = stream.read(size)
+            if len(data) != size or data[0] != 6 or data[-1] != 0:
+                raise ValueError('invalid session snapshot')
+            fields = dict(parse_qsl(data[1:-1].decode('ascii'), strict_parsing=True))
+            return {key: int(fields[key]) for key in ('revision', 'phase', 'accepting', 'players')}
+
+
 class CORSRequestHandler(SimpleHTTPRequestHandler):
     # The old helper inherited HTTP/1.0, forcing a fresh TCP connection for every
     # code-split UI chunk. Persistent HTTP/1.1 matches production webroot hosting.
@@ -68,7 +93,7 @@ class CORSRequestHandler(SimpleHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS')
         self.send_header('Timing-Allow-Origin', '*')
-        self.send_header('Cache-Control', 'public, max-age=31536000, immutable')
+        self.send_header('Cache-Control', 'no-store' if self.path in ('/session.json', '/session.html') else 'public, max-age=31536000, immutable')
         return super().end_headers()
 
     def do_OPTIONS(self):
@@ -77,6 +102,24 @@ class CORSRequestHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def send_head(self):
+        if HOST == '127.0.0.1' and os.environ.get('BWORLD_SESSION_GATE') == '1' and self.path in ('/session.json', '/session.html'):
+            port = int(os.environ['BWORLD_PORT'])
+            if self.path == '/session.html':
+                with open(os.path.join(os.path.dirname(__file__), 'session.html'), 'rb') as page:
+                    data = page.read().replace(b'__PORT__', str(port).encode('ascii'))
+                media = 'text/html; charset=utf-8'
+            else:
+                try:
+                    state = session_snapshot(port)
+                except (OSError, ValueError, KeyError):
+                    state = {'accepting': 0, 'phase': 0, 'players': 0, 'revision': 0}
+                data = json.dumps(state).encode('ascii')
+                media = 'application/json'
+            self.send_response(200)
+            self.send_header('Content-Type', media)
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            return io.BytesIO(data)
         path = self.translate_path(self.path)
         accepts_gzip = 'gzip' in self.headers.get('Accept-Encoding', '').lower()
         extension = os.path.splitext(path)[1].lower()
@@ -105,11 +148,12 @@ class CORSRequestHandler(SimpleHTTPRequestHandler):
 
 os.makedirs(ROOT, exist_ok=True)
 os.chdir(ROOT)
-PORT = configured_port()
+HOST, PORT = configured_endpoint()
+print(f'asset webroot: serving {ROOT} on {HOST}:{PORT}', flush=True)
 try:
-    httpd = AssetHTTPServer(('127.0.0.1', PORT), CORSRequestHandler)
+    httpd = AssetHTTPServer((HOST, PORT), CORSRequestHandler)
 except OSError as error:
-    print(f'asset webroot: cannot bind 127.0.0.1:{PORT}: {error}', flush=True)
+    print(f'asset webroot: cannot bind {HOST}:{PORT}: {error}', flush=True)
     sys.exit(BIND_FAILED)
 try:
     httpd.serve_forever()

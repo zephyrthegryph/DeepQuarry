@@ -40,16 +40,16 @@
 	maxbodytemp = 99999
 	heat_resist = 1
 
-	var/flames
-	var/charge_warmup = 3 SECOND
-	var/tf_warmup = 2 SECOND
+	var/flames as num|null
+	var/charge_warmup = 3 SECOND as num
+	var/tf_warmup = 2 SECOND as num
 
 	special_attack_min_range = 2
 	special_attack_max_range = 6
 	special_attack_cooldown = 15 SECONDS
 
-	var/leap_warmup = 2 SECOND // How long the leap telegraphing is.
-	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE
+	var/leap_warmup = 2 SECOND as num // How long the leap telegraphing is.
+	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE as text
 
 	status_flags = null
 
@@ -148,7 +148,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 	if(!isliving(A))
 		return FALSE
 	var/mob/living/L = A
-	if(!L.vore_prefs.devourable || !L.vore_prefs.allowmobvore || !L.vore_prefs.can_be_drop_prey || !L.vore_prefs.throw_vore || motion_of(L).unacidable)
+	if(!pref_allowed(L, src, PREF_DEVOUR) || !pref_allowed(L, src, PREF_MOB_VORE) || !pref_allowed(L, src, PREF_SPONT_PREY) || !pref_allowed(L, src, PREF_THROW_VORE) || motion_of(L).unacidable)
 		return FALSE
 
 	ai_busy_begin()
@@ -233,7 +233,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 	if(!istype(M))
 		return
 	if(target != firer)	//If you shot yourself, you probably want to be TFed so don't bother with prefs.
-		if(!M.vore_prefs.allow_spontaneous_tf && !tf_admin_pref_override)
+		if(!pref_allowed(M, firer, PREF_TRANSFORM) && !tf_admin_pref_override)
 			return
 	if(M.tf_mob_holder)
 		M.revert_mob_tf()

@@ -5,27 +5,27 @@
 	anchored = TRUE
 	var/initial_sleep
 	var/initial_blind
-	var/initial_is_shifted
-	var/initial_lying
-	var/initial_lying_prev
-	var/wagging
-	var/flapping
+	var/initial_is_shifted as num|null
+	var/initial_lying as num|null
+	var/initial_lying_prev as num|null
+	var/wagging as num|null
+	var/flapping as num|null
 	max_integrity = 100
 	// The integrity the statue started at when the mob was petrified (= mob vitality * endurance + 100).
 	// Damage taken below this is transferred back to the mob on release; this is NOT
 	// max_integrity, because a wounded mob petrifies into an already-weakened statue.
-	var/original_int = 100
+	var/original_int = 100 as num
 	var/list/stored_examine
-	var/identifier = "statue"
-	var/material = "stone"
-	var/adjective = "hardens"
+	var/identifier = "statue" as text
+	var/material = "stone" as text
+	var/adjective = "hardens" as text
 	var/list/tail_lower_dirs
 	var/image/tail_image
 	/// The tinted snapshot of the petrified mob's layers, drawn as overlays (the tail is drawn from tail_image, its layer follows the facing).
 	var/list/statue_layers
 
-	var/can_revert = TRUE
-	var/was_rayed = FALSE
+	var/can_revert = TRUE as num
+	var/was_rayed = FALSE as num
 
 /// The petrified mob (a relation view); the statue watches it every second while it holds one.
 /obj/structure/gargoyle/var/mob/living/carbon/human/WR_gargoyle
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/structure/gargoyle)
 /obj/structure/gargoyle/var/tmp/mat_ovr
 /obj/structure/gargoyle/var/tmp/adj_ovr
 /obj/structure/gargoyle/var/tmp/tint_ovr
-/obj/structure/gargoyle/var/tmp/discard_clothes = FALSE
+/obj/structure/gargoyle/var/tmp/discard_clothes = FALSE as num
 
 /// Applying the constructor subject petrifies it before that transient parameter is dropped.
 /obj/structure/gargoyle/proc/petrify_human(mob/living/carbon/human/H)
@@ -338,13 +338,12 @@ CAPABILITIES(/obj/structure/gargoyle)
 	else if(isliving(source))
 		var/mob/living/L = source
 		if(can_throw_vore(gargoyle, L))
-			var/drop_prey_temp = FALSE
-			if(gargoyle.vore_prefs.can_be_drop_prey)
-				drop_prey_temp = TRUE
-				gargoyle.vore_prefs.can_be_drop_prey = FALSE//Making sure the original gargoyle body is not the one getting throwvored instead.
+			var/drop_prey_setting = pref_setting(gargoyle, PREF_SPONT_PREY)
+			if(drop_prey_setting != PREF_NO)
+				pref_set(gargoyle, PREF_SPONT_PREY, PREF_NO)//Making sure the original gargoyle body is not the one getting throwvored instead.
 			gargoyle.hitby(L, throwingdatum)
-			if(drop_prey_temp)
-				gargoyle.vore_prefs.can_be_drop_prey = TRUE
+			if(drop_prey_setting != PREF_NO)
+				pref_set(gargoyle, PREF_SPONT_PREY, drop_prey_setting)
 			return
 	return ..()
 

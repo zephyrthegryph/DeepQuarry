@@ -14,11 +14,11 @@
 
 	can_remove_ammo = FALSE	// Interferes with batteries
 
-	var/production_time = 6 SECONDS		// Delay in between bullets forming
+	var/production_time = 6 SECONDS as num		// Delay in between bullets forming
 	COOLDOWN_DECLARE(production_cooldown)		// When the next bullet may form (production_time after the last)
 	var/production_cost = null			// Set when an ammo type is scanned in
-	var/production_modifier = 2			// Multiplier on the ammo_casing's matter cost
-	var/production_delay = 75			// If we're in a gun, how long since it last shot do we need to wait before making bullets?
+	var/production_modifier = 2 as num			// Multiplier on the ammo_casing's matter cost
+	var/production_delay = 75 as num			// If we're in a gun, how long since it last shot do we need to wait before making bullets?
 	/// Started by the holding gun's note_shot() for production_delay.
 	COOLDOWN_DECLARE(gun_fired_cooldown)
 
@@ -26,7 +26,7 @@
 
 	var/tmp/obj/item/cell/device/attached_cell	// What cell are we using, if any?
 
-	var/emagged = 0		// If you emag the smart mag, you can get the bullets out by clicking it
+	var/emagged = 0 as num		// If you emag the smart mag, you can get the bullets out by clicking it
 
 CAPABILITIES(/obj/item/ammo_magazine/smart)
 	ref_one(nameof(attached_cell), /obj/item/cell/device)

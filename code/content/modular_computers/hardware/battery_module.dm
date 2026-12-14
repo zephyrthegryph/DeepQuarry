@@ -6,7 +6,7 @@
 	icon_state = "battery_normal"
 	critical = 1
 	malfunction_probability = 1
-	var/battery_rating = 750
+	var/battery_rating = 750 as num
 	var/obj/item/cell/battery = null
 
 CAPABILITIES(/obj/item/computer_hardware/battery_module)
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/item/computer_hardware/battery_module)
 	to_chat(user, "Internal battery charge: [battery.charge]/[battery.maxcharge] CU")
 
 /// The cell type the module is made with (its constructor param), or null for a basic cell.
-/obj/item/computer_hardware/battery_module/var/cell_type
+/obj/item/computer_hardware/battery_module/var/cell_type //: path|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The module's cell, empty, at the module's rating.
 /obj/item/computer_hardware/battery_module/proc/fit_cell(path)

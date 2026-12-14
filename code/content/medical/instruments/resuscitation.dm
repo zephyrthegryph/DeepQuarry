@@ -61,7 +61,7 @@ CAPABILITIES(/obj/item/bag_valve_mask)
 	icon_state = "hemostat"
 	w_class = ITEMSIZE_SMALL
 	/// Airway treatment delivered per use.
-	var/airway_amount = 60
+	var/airway_amount = 60 as num
 
 MSG_DEF(airway_kit/working, span_notice("You start working %I% into %T%'s airway."), span_notice("%U% starts working %I% into %T%'s airway."))
 MSG_DEF_SELF(airway_kit/aim, span_warning("Aim for %T%'s mouth."))
@@ -106,8 +106,8 @@ CAPABILITIES(/obj/item/airway_kit)
 	icon_state = "0"
 	w_class = ITEMSIZE_TINY
 	/// Decompression delivered.
-	var/decompression_amount = 70
-	var/used = FALSE
+	var/decompression_amount = 70 as num
+	var/used = FALSE as num
 
 MSG_DEF(decompression_needle/lining_up, span_notice("You line %I% up between %T%'s ribs."), span_warning("%U% lines %I% up between %T%'s ribs."))
 

@@ -4,30 +4,30 @@ GLOBAL_LIST_INIT(viral_trait_types, subtypesof(/datum/viral_trait))
 
 /datum/viral_trait
 	// Buffs/Debuffs the symptom has to the overall engineered disease.
-	var/name = ""
-	var/desc = "ERR://355. PanDEMIC was not able to initialize description!" // Someone forgot the description
+	var/name = "" as text
+	var/desc = "ERR://355. PanDEMIC was not able to initialize description!" as text // Someone forgot the description
 	var/list/threshold_descs
-	var/stealth = 0
-	var/resistance = 0
-	var/stage_speed = 0
-	var/transmission = 0
+	var/stealth = 0 as num
+	var/resistance = 0 as num
+	var/stage_speed = 0 as num
+	var/transmission = 0 as num
 	// The type level of the symptom. Higher is harder to generate.
-	var/level = 0
+	var/level = 0 as num
 	// The threat level of the symptom. Higher is more dangerous.
-	var/threat = 0
+	var/threat = 0 as num
 	// The hash tag for our diseases, we will add it up with our other symptoms to get a unique id! ID MUST BE UNIQUE!!!
-	var/id = ""
-	var/supress_warning = FALSE
-	var/next_activaction = 0
-	var/symptom_delay_min = 1 SECONDS
-	var/symptom_delay_max = 1 SECONDS
-	var/naturally_occuring = TRUE // If this symptom can roll from random diseases
+	var/id = "" as text
+	var/supress_warning = FALSE as num
+	var/next_activaction = 0 as num
+	var/symptom_delay_min = 1 SECONDS as num
+	var/symptom_delay_max = 1 SECONDS as num
+	var/naturally_occuring = TRUE as num // If this symptom can roll from random diseases
 
-	var/base_message_chance = 10
-	var/power = 1
+	var/base_message_chance = 10 as num
+	var/power = 1 as num
 	// If the symptom is neutered or not. If it is, it will only affect stats
-	var/neutered = FALSE
-	var/stopped = FALSE // Used for Viral Suspended Animaton, stops a symptom but doesn't neuter it.
+	var/neutered = FALSE as num
+	var/stopped = FALSE as num // Used for Viral Suspended Animaton, stops a symptom but doesn't neuter it.
 
 	var/list/prefixes = list() // ALLOW(instance_list): d: reset with initial() in severityset(); few symptom datums
 	var/list/bodies = list() // ALLOW(instance_list): d: reset with initial() in severityset(); few symptom datums

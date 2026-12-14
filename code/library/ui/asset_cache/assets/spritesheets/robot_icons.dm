@@ -3,7 +3,7 @@ GLOBAL_LIST_EMPTY(robot_sprite_sheets)
 /datum/asset/spritesheet_batched/robot_icons
 	_abstract = /datum/asset/spritesheet_batched/robot_icons
 	name = "robot_icons"
-	var/module_type
+	var/module_type as text|null
 
 /datum/asset/spritesheet_batched/robot_icons/standard
 	name = "robot_icons_standard"

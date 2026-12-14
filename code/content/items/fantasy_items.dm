@@ -64,7 +64,7 @@ CAPABILITIES(/obj/item/surgical/bone_clamp/alien/magic)
 	icon_state = "bath"
 	base_icon = "bath"
 	flags = OPENCONTAINER
-	var/amount_per_transfer_from_this = 5
+	var/amount_per_transfer_from_this = 5 as num
 
 /obj/structure/bed/bath/look_parts(datum/look/look)
 	if(reagents.total_volume < 1)

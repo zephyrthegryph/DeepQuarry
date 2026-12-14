@@ -6,15 +6,15 @@
 	var/obj/machinery/atmospherics/pipe/target
 	var/list/pipes_on_turf
 	anchored = TRUE
-	var/frequency = 0
+	var/frequency = 0 as num
 	var/id
-	var/open = FALSE
+	var/open = FALSE as num
 	use_power = USE_POWER_IDLE
 	/// The mixture it reads (its pipe's, or a turf meter's turf's): what its gas watch is on.
 	var/datum/gas_mixture/watched_air
 	/// What the needle shows (an icon state of meter.dmi) and the kPa it last sent, so a change below the display's resolution is not a change.
-	var/needle = "meterX"
-	var/sent_kpa
+	var/needle = "meterX" as text
+	var/sent_kpa as num|null
 
 
 MSG_DEF(meter/unfastened, "You have unfastened %T%.", "%U% unfastens %T%.")
@@ -125,7 +125,7 @@ CAPABILITIES(/obj/machinery/meter)
 	)
 	radio_connection.post_signal(src, signal)
 
-/obj/machinery/meter/proc/pressure_icon_state(datum/gas_mixture/environment)
+/obj/machinery/meter/proc/pressure_icon_state(datum/gas_mixture/environment) as text
 	if(!environment)
 		return "meterX"
 	var/env_pressure = environment.return_pressure()

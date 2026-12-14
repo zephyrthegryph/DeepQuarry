@@ -86,8 +86,8 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 
 /// The cardinal borders and inner corners of this tile's flooring (packed as the draw reads them), the edges that spill onto it, and whether the
 /// open space above shows through: written by the adjacency index when this tile or a neighbour changed (code/game/turfs/turf_edges.dm).
-/turf/simulated/floor/var/edge_mask = 0
-/turf/simulated/floor/var/no_ceiling = FALSE
+/turf/simulated/floor/var/edge_mask = 0 as num
+/turf/simulated/floor/var/no_ceiling = FALSE as num
 /// The edge overlays the stronger turfs around spill onto this one (null for none): floors and open space draw them.
 /turf/simulated/var/list/edge_spill
 
@@ -240,7 +240,7 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 						var/match = TRUE
 						for (var/d_var in d_vars)
 							//For each variable we want to check
-							if (AM.vars[d_var] != d_vars[d_var])
+							if (AM.get_var_by_name(d_var) != d_vars[d_var])
 								//We get a var of the same name from the atom's vars list.
 								//And check if it equals our desired value
 								match = FALSE
@@ -282,7 +282,7 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 						var/match = TRUE
 						for (var/d_var in d_vars)
 							//For each variable we want to check
-							if (AM.vars[d_var] != d_vars[d_var])
+							if (AM.get_var_by_name(d_var) != d_vars[d_var])
 								//We get a var of the same name from the atom's vars list.
 								//And check if it equals our desired value
 								match = FALSE

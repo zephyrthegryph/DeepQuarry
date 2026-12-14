@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/robotic_multibelt)
 		. += span_notice("\The [src] is currently set to \the [selected_item].")
 		. += selected_item.examine(user)
 
-/obj/item/robotic_multibelt/proc/get_module()
+/obj/item/robotic_multibelt/proc/get_module() as /obj/item/robot_module
 	var/obj/item/robot_module/module
 	if(isrobot(loc)) //We're in a robot (in hands)
 		var/mob/living/silicon/robot/our_robot = loc
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/item/robotic_multibelt)
 
 /// The tool under `key` in cyborg_integrated_tools: the value put under a type path, or the
 /// member itself (a made-in-place tool such as a material stack is its own key).
-/obj/item/robotic_multibelt/proc/integrated_tool_at(key)
+/obj/item/robotic_multibelt/proc/integrated_tool_at(key) as /obj/item
 	var/obj/item/tool = cyborg_integrated_tools[key]
 	if(!tool && isitem(key))
 		tool = key
@@ -599,7 +599,7 @@ MSG_DEF_SELF(robot/synth_installed, "That synthesizer is already installed.")
 	/// The item it is wrapping (ref_one: the item being deleted lets go of it). Use get_wrapped_item when possible.
 	var/tmp/obj/item/held_item
 
-	var/total_pockets = 5 //How many total inventory slots we want to have in the gripper
+	var/total_pockets = 5 as num //How many total inventory slots we want to have in the gripper
 
 	// ALLOW(instance_list): d: gripper pockets are created in Initialize and always present
 	var/list/pockets = list() //List of the pockets we have. This is used to store the items inside of the gripper.
@@ -610,13 +610,13 @@ MSG_DEF_SELF(robot/synth_installed, "That synthesizer is already installed.")
 	var/list/photo_images
 
 	/// If we're currently using the gripper on something.
-	var/gripper_in_use = FALSE
+	var/gripper_in_use = FALSE as num
 
 	var/mob/living/silicon/robot/our_robot
 
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 /// A gripper is a provider (doc/rewrite/final_api.html 16.8): selected, it handles things for its cyborg within arm's reach, and what it carries is the
 /// held item of the cyborg's ops (/mob/living/silicon/robot/held_for_ops()), so it puts a cell into an APC through the APC's own insert op and takes

@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
+import { FormatButtons } from 'tgui/kit';
 import { Window } from 'tgui/layouts';
 import { Section, Stack, TextArea } from 'tgui-core/components';
-import { isEscape, KEY } from 'tgui-core/keys';
+import { isEscape } from 'tgui-core/keys';
+import { enterSubmits } from './common/enterSubmits';
 import { InputButtons } from './common/InputButtons';
 import { Loader } from './common/Loader';
 import type {
@@ -14,11 +16,11 @@ import type {
 type TextInputData = TextInputModalData;
 
 export const sanitizeMultiline = (toSanitize: string) => {
-  return toSanitize.replace(/(\n|\r\n){3,}/, '\n\n');
+  return toSanitize.replace(/(\n|\r\n){3,}/g, '\n\n');
 };
 
 export const removeAllSkiplines = (toSanitize: string) => {
-  return toSanitize.replace(/[\r\n]+/, '');
+  return toSanitize.replace(/[\r\n]+/g, '');
 };
 
 /** The narrowest the entry field is drawn: a prompt for text opens wide enough to type in, whatever the message. */
@@ -34,6 +36,7 @@ export const TextInputModal = (props) => {
   const placeholder = data.placeholder ?? '';
 
   const [input, setInput] = useState(placeholder || '');
+  const box = useRef<HTMLDivElement>(null);
 
   function onType(value: string) {
     if (value === input) {
@@ -48,13 +51,13 @@ export const TextInputModal = (props) => {
   const visualMultiline = multiline || input.length >= 30;
   // Dynamically changes the window height based on the message.
   const windowHeight =
-    135 +
+    157 +
     (message.length > 30 ? Math.ceil(message.length / 2.7) : 0) +
     (visualMultiline ? 75 : 0) +
     (message.length && large_buttons ? 5 : 0);
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key === KEY.Enter && (!visualMultiline || !event.shiftKey)) {
+    if (enterSubmits(event, visualMultiline)) {
       act('submit', { entry: input });
     }
     if (isEscape(event.key)) {
@@ -67,7 +70,7 @@ export const TextInputModal = (props) => {
   const char_length = [...input].length;
 
   return (
-    <Window fitContent title={title} width={325} height={windowHeight}>
+    <Window fitPerOpen focusInput title={title} width={325} height={windowHeight}>
       {!!timeout && <Loader value={timeout} />}
       <Window.Content onKeyDown={handleKeyDown}>
         <Section fill>
@@ -75,7 +78,15 @@ export const TextInputModal = (props) => {
             <Stack.Item>
               <Label>{message}</Label>
             </Stack.Item>
+            <Stack.Item>
+              <FormatButtons
+                value={input}
+                field={() => box.current?.querySelector('textarea, input') ?? null}
+                onEdit={(edit) => onType(edit.value)}
+              />
+            </Stack.Item>
             <Stack.Item grow minWidth={TEXT_FIELD_MIN_WIDTH}>
+              <div ref={box} style={{ height: '100%' }}>
               <TextArea
                 autoFocus
                 autoSelect
@@ -90,6 +101,7 @@ export const TextInputModal = (props) => {
                 placeholder="Type something..."
                 value={input}
               />
+              </div>
             </Stack.Item>
             <Stack.Item>
               <InputButtons

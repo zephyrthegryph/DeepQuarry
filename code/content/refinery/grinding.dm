@@ -8,27 +8,23 @@ CAPABILITIES(/transformation/grinding)
 	transformation(medium = MEDIUM_CONTENTS, regime = REGIME_GRINDING)
 
 /// The grinding rule for an item of exactly this type, or null.
-/proc/grinding_rule_for(item_type)
-	RETURN_TYPE(/datum/xform)
+/proc/grinding_rule_for(item_type) as /datum/xform
 	var/list/candidates = xform_candidates(MEDIUM_CONTENTS, REGIME_GRINDING, item_type)
 	return candidates?[1]
 
 /// The rule for a sheet (a stack) of exactly this type, or null.
-/proc/grinding_sheet_rule_for(item_type)
-	RETURN_TYPE(/datum/xform)
+/proc/grinding_sheet_rule_for(item_type) as /datum/xform
 	var/datum/xform/rule = grinding_rule_for(item_type)
 	return (rule && rule.takes[1][1] == XCUR_STACK) ? rule : null
 
 /// The rule for an ore of exactly this type, or null.
-/proc/grinding_ore_rule_for(item_type)
-	RETURN_TYPE(/datum/xform)
+/proc/grinding_ore_rule_for(item_type) as /datum/xform
 	var/datum/xform/rule = grinding_rule_for(item_type)
 	return (rule && rule.takes[1][1] == XCUR_ITEM && ispath(item_type, /obj/item/ore)) ? rule : null
 
 /// The rule for an ordinary item (not a sheet, not an ore): the hand-written row of the item's own type, or of the nearest type above it (a row for the light tubes
 /// covers every kind of tube), or null.
-/proc/grinding_item_rule_for(item_type)
-	RETURN_TYPE(/datum/xform)
+/proc/grinding_item_rule_for(item_type) as /datum/xform
 	var/path = item_type
 	while(ispath(path, /obj/item))
 		var/datum/xform/rule = grinding_rule_for(path)
@@ -38,16 +34,14 @@ CAPABILITIES(/transformation/grinding)
 	return null
 
 /// The reagent ids a grinding rule makes, in order, a reagent named twice twice.
-/datum/xform/proc/grind_ids()
-	RETURN_TYPE(/list)
+/datum/xform/proc/grind_ids() as /list
 	. = list()
 	for(var/list/row as anything in makes)
 		. += row[2]
 
 /// reagent id => weight for an item row: the amounts of its terms, summed per reagent (the share of the item's feedstock that reagent is; a trace it carries is a small
 /// weight beside the rest).
-/datum/xform/proc/grind_weights()
-	RETURN_TYPE(/list)
+/datum/xform/proc/grind_weights() as /list
 	. = list()
 	for(var/list/row as anything in makes)
 		.[row[2]] = (.[row[2]] || 0) + row[3]
@@ -66,8 +60,7 @@ CAPABILITIES(/transformation/grinding)
 /// What an ordinary item grinds into, as reagent id => units. Any item grinds into the feedstock of what it is made of: each of its materials, sheet for sheet, into what a
 /// sheet of it grinds into (a sheet is REAGENTS_PER_SHEET units, so an item never grinds into more than it cost to make). An item with a hand-written row grinds into the
 /// row's reagents, by weight, in that same volume (or, when it records no materials, GRIND_ITEM_UNITS_PER_SIZE a point of size, a stack that for each of its units).
-/proc/item_feedstock(obj/item/O)
-	RETURN_TYPE(/list)
+/proc/item_feedstock(obj/item/O) as /list
 	var/list/result = list()
 	var/obj/item/stack/stack = O
 	var/is_stack = istype(stack)

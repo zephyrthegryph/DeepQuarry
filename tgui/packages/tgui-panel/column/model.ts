@@ -751,7 +751,8 @@ export function serializeSaved(saved: Record<string, Placement>): string {
  * The column's spacing (Column.scss): a header, the seam between entries, the padding round the list. The seam is negative: neighbouring
  * entries overlap by one border width so two frames collapse into one.
  */
-export const COLUMN_HEAD = 24;
+// A collapsed group retains its 26px header and two 3px frame edges.
+export const COLUMN_HEAD = 32;
 export const COLUMN_GAP = -3;
 export const COLUMN_PAD = 6;
 /** The least an expanded entry shows, and the least the filling entry (the chat) keeps. */
@@ -787,22 +788,28 @@ export function fitHeights(
   groups: DockGroup[],
   fillAt: number,
   available: number,
+  collapsed: (group: DockGroup) => boolean = (group) => group.collapsed,
 ): number[] {
   const heights = groups.map((g) => g.height);
   const expanded = groups
     .map((g, i) => i)
-    .filter((i) => i !== fillAt && !groups[i].collapsed);
+    .filter((i) => i !== fillAt && !collapsed(groups[i]));
+  // Both saved and minimum heights are border-box heights, including
+  // headers. Only collapsed groups need a separate header allowance.
   const reserved =
     COLUMN_PAD +
     COLUMN_GAP * Math.max(0, groups.length - 1) +
-    COLUMN_HEAD * groups.filter((g, i) => g.collapsed || i === fillAt).length +
+    COLUMN_HEAD * groups.filter(collapsed).length +
     (fillAt >= 0 ? fillHeight(groups[fillAt]) : 0);
   const budget = Math.max(0, available - reserved);
   const wanted = expanded.reduce((sum, i) => sum + heights[i], 0);
   if (wanted <= budget || wanted === 0) return heights;
-  const scale = budget / wanted;
+  // Scale only the room above each minimum. Clamping after scaling would
+  // push the column into overflow when one entry was already at its floor.
+  const floor = expanded.length * FIT_MIN;
+  const scale = budget <= floor ? 0 : (budget - floor) / (wanted - floor);
   for (const i of expanded) {
-    heights[i] = Math.max(FIT_MIN, Math.floor(heights[i] * scale));
+    heights[i] = FIT_MIN + Math.floor((heights[i] - FIT_MIN) * scale);
   }
   return heights;
 }

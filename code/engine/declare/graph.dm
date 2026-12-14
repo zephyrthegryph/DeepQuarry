@@ -95,10 +95,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/graph_edge)
 	/// The edge's key suffix ("kit" for door_finished.kit), or null.
 	var/key
 	/// The build op key ("construction.build:door_finished").
-	var/op_key
+	var/op_key as text|null
 	var/list/parts
 	/// TRUE when the graph names an undo for this edge (undo = list(...) or undo = NO_UNDO).
-	var/has_undo = FALSE
+	var/has_undo = FALSE as num
 	var/list/undo_parts
 	/// protrudes(...) among the stage's parts: list("space", "because"): while the instance is at this stage its space's door can't close.
 	var/list/protrudes
@@ -123,15 +123,13 @@ GLOBAL_VAR_INIT(state_graphs_built, FALSE)
 			GLOB.state_graphs["[id]"] = G
 
 /// The graph a GRAPH_X id names (null when none is declared).
-/proc/state_graph_of(id)
-	RETURN_TYPE(/datum/state_graph)
+/proc/state_graph_of(id) as /datum/state_graph
 	if(!GLOB.state_graphs_built)
 		state_graphs_build()
 	return GLOB.state_graphs["[id]"]
 
 /// Compiles graph entries into a /datum/state_graph, reporting every error found. `prefix` is the op prefix ("construction" or "deployment").
-/proc/graph_compile(id, list/entries, origin, prefix)
-	RETURN_TYPE(/datum/state_graph)
+/proc/graph_compile(id, list/entries, origin, prefix) as /datum/state_graph
 	var/datum/state_graph/G = new
 	G.id = id
 	G.edges = list()
@@ -312,14 +310,14 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 	/// The transitions taken, oldest first: each list(edge key, from stage, to stage, ledger entry).
 	var/list/history
 	/// TRUE once the history has been seeded along the path to a part-built start.
-	var/seeded = FALSE
+	var/seeded = FALSE as num
 
 /datum/capability/construction/cap_data_type()
 	return /datum/cap_data/graph_state
 
 /// The graph state of E for a graph capability, made on first use. `create` makes the activation if E has none yet.
-/proc/graph_state(datum/E, cap_id = CAP_CONSTRUCTION, create = TRUE)
-	var/datum/activation/A = cap_activation(E, cap_id, null, create)
+/proc/graph_state(datum/E, cap_id = CAP_CONSTRUCTION, create = TRUE as num)
+	var/datum/activation/A = create ? cap_activation_make(E, cap_id, null) : cap_activation(E, cap_id, null)
 	if(!A)
 		return null
 	var/datum/cap_data/graph_state/S = cap_data(A)
@@ -340,7 +338,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 
 /// The history, seeded first when the instance was placed part-built: along the unique path from the graph's start, or the path `via` names.
 /// Seeded entries carry empty ledger entries, so undoing past the seed refunds nothing.
-/proc/graph_history(datum/E, cap_id = CAP_CONSTRUCTION, create = TRUE)
+/proc/graph_history(datum/E, cap_id = CAP_CONSTRUCTION, create = TRUE as num)
 	var/datum/cap_data/graph_state/S = graph_state(E, cap_id, create)
 	if(!S)
 		// A read of an instance that has taken no step yet: the seeded path of its placed stage, built without making the activation (a read never grants).

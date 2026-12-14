@@ -14,9 +14,9 @@
 	movement_cooldown = 0.5
 	color = "#ccff4a"
 	projectilesound = SFX_WEAPONS_WAVE
-	var/grenade_type = /obj/item/grenade/shooter/energy/tesla
-	var/grenade_timer = 10
-	var/grenade_type2 = /obj/item/grenade/shooter/rubber
+	var/grenade_type = /obj/item/grenade/shooter/energy/tesla //: path
+	var/grenade_timer = 10 as num
+	var/grenade_type2 = /obj/item/grenade/shooter/rubber //: path
 	size_multiplier = 1.75
 	shock_resist = 3
 	water_resist = 3
@@ -84,9 +84,9 @@
 	icon = 'icons/obj/grenade.dmi'
 	icon_state = "delivery"
 	item_state = "flashbang"
-	var/banglet = 0
+	var/banglet = 0 as num
 	var/spawner_type = null // must be an object path
-	var/deliveryamt = 1 // amount of type to deliver
+	var/deliveryamt = 1 as num // amount of type to deliver
 
 /obj/item/grenade/spawnergrenade/detonate()
 

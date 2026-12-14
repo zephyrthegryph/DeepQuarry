@@ -44,7 +44,7 @@
 
 /datum/ai_brain
 	/// The faction and ai_attack_on_sight the faction rows were placed for; disposition_to() re-places them when either changed.
-	var/standings_faction = null
+	var/standings_faction = null as text|null
 	var/standings_aggro = null
 	/// The subjects the faction rows are toward (so they can be released).
 	var/list/standings_keys = null
@@ -54,7 +54,7 @@
 	var/list/disposition_memo = null
 	/// null: not known yet; TRUE when the mob holds a standing row of any provider but the faction tables and its pack (a grudge, an effect, a lord's, an
 	/// admin's): its answers differ from its faction's, so a pack asks it for itself.
-	var/standings_custom = null
+	var/standings_custom = null as num|null
 
 /// TRUE when the mob's faction or hostile-on-sight flag is not what the faction rows were placed for.
 /datum/ai_brain/proc/standings_stale()

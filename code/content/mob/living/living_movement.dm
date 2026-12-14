@@ -151,7 +151,7 @@ default behaviour is:
 				now_pushing = FALSE
 				return
 		// Handle grabbing, stomping, and such of micros!
-		if(vore_prefs.step_mechanics_pref && tmob.vore_prefs.step_mechanics_pref)
+		if(pref_allowed(src, tmob, PREF_STEP))
 			if(handle_micro_bump_other(tmob, 0, stance)) return
 		else
 			if(handle_micro_bump_other(tmob, 1, stance)) return
@@ -287,6 +287,8 @@ default behaviour is:
 	MOVE_COST_BEGIN(air_started)
 	air_check_moved()
 	MOVE_COST_END(MOVE_COST_LIVING_AIR, air_started)
+	// The flat light takes the light of the turf it now stands on, or goes while it is in a container (client_flat_light.dm).
+	client_flat_light_update(src)
 	// A low-priority mob placed after it was made in nullspace joins its z-level's presence
 	// (z-level changes after that come through onTransitZ()).
 	if(low_priority && !STATE_GET(src, living_misc, life_z))
@@ -312,8 +314,8 @@ default behaviour is:
 			stop_pulling()
 
 		else if(get_dist(src, pulling) > 1 || (moving_diagonally != SECOND_DIAG_STEP && ((pull_dir - 1) & pull_dir))) // puller and pullee more than one tile away or in diagonal position
-			// If it is too far away or across z-levels from old location, stop pulling.
-			if(get_dist(pulling.loc, oldloc) > 1 || pulling.loc.z != oldloc?.z)
+			// A valid pull can cross levels only through a still-open movement edge.
+			if(get_dist(pulling.loc, oldloc) > 1 || (pulling.loc.z != oldloc?.z && !pulling.loc.Adjacent(oldloc)))
 				stop_pulling()
 
 			// living might take damage from drags
@@ -334,9 +336,9 @@ default behaviour is:
 		MOVE_COST_END(MOVE_COST_LIVING, living_started)
 		return
 	else if(lastarea?.get_gravity() == 0)
-		inertial_drift()
+		inertial_drift(oldloc, direct)
 	else if(flying)
-		inertial_drift()
+		inertial_drift(oldloc, direct)
 		make_floating(1)
 	else if(!isspace(loc))
 		STATE_SET(src, mob_misc, inertia_dir, 0)
@@ -353,25 +355,50 @@ default behaviour is:
 	MOVE_COST_END(MOVE_COST_LIVING_AFTER, after_started)
 	MOVE_COST_END(MOVE_COST_LIVING, living_started)
 
-/mob/living/proc/inertial_drift()
+/mob/living/proc/inertial_drift(atom/from, direct)
 	if(x > 1 && x < (world.maxx) && y > 1 && y < (world.maxy))
 		if(Process_Spacemove(1))
+			if(!throwing && world.params[MERCHANT_GRID_PARAMETER] == "1")
+				flight_drift_stop(body = src)
 			STATE_SET(src, mob_misc, inertia_dir, 0)
 			return
 
-		after(src, 0.5 SECONDS, PROC_REF(handle_inertial_drift), with = list(loc))
+		var/delay = 0.5 SECONDS
+		var/stride_dir = 0
+		if(isturf(from) && direct && !throwing && world.params[MERCHANT_GRID_PARAMETER] == "1")
+			var/list/stride = flight_drift_stride(body = src, departure = from, direction = direct, tiles_per_second = (1 SECOND) / delay)
+			if(length(stride))
+				stride_dir = stride[1]
+				if(!stride_dir)
+					return
+				delay = max(world.tick_lag, stride[2])
+		after(src, delay, PROC_REF(handle_inertial_drift), with = list(loc, stride_dir, delay), key = "space_drift")
 
-/mob/living/proc/handle_inertial_drift(locthen)
+/mob/living/proc/handle_inertial_drift(locthen, stride_dir, delay)
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
-	if(!anchored && !src?.pulled_by_mob() && loc == locthen)
-		var/stepdir = STATE_GET(src, mob_misc, inertia_dir) || STATE_PEEK(src, movement_log, last_move)
+	if(!anchored && !src?.pulled_by_mob() && loc == locthen && !throwing)
+		var/stepdir = stride_dir || STATE_GET(src, mob_misc, inertia_dir) || STATE_PEEK(src, movement_log, last_move)
 		if(!stepdir)
 			return
 		var/turf/T = get_step(src, stepdir)
 		if(!T)
+			if(stride_dir)
+				flight_drift_stop(body = src)
 			return
-		Move(T, stepdir, 5)
+		// Keep normal admission, bump, pulling and post-move callbacks.
+		var/facing = dir
+		var/drifting = isspace(loc) || lastarea?.get_gravity() == 0
+		if(stride_dir)
+			flight_drift_commit(body = src, arrival = T)
+		Move(T, stepdir, delay)
+		if(stride_dir && !QDELETED(src) && (loc != T || (!isspace(T) && lastarea?.get_gravity())))
+			flight_drift_stop(body = src)
+		if(drifting && !QDELETED(src) && (loc == locthen || loc == T) && canface() && !buckled_to())
+			if(loc == T && stride_dir && isturf(locthen))
+				facing = flight_frame_dir(departure = locthen, arrival = T, direction = facing)
+			if(dir != facing)
+				set_dir(facing)
 
 /// The step's sound, played by the footstep capability (code/content/behaviours/footstep.dm) when the mob has it, type-declared or granted: a direct call, no moved notice per step.
 /mob/living/proc/handle_footstep(turf/T)

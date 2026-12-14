@@ -12,7 +12,7 @@
 	response_disarm = "pushes away"
 	response_harm   = "punches"
 	harm_intent_damage = 3
-	friendly = "hugs"
+	friendly = list("hugs")
 
 	organ_names = /datum/decl/mob_organ_names/golem
 
@@ -31,7 +31,7 @@
 	var/obj/item/technomancer_core/golem/core = null
 	var/obj/item/spell/active_spell = null // Shield and ranged spells
 	var/mob/living/master = null
-	var/casting = FALSE // Used to ensure the correct animation is played. Testing if a spell exists won't always work as some spells delete themselves upon use.
+	var/casting = FALSE as num // Used to ensure the correct animation is played. Testing if a spell exists won't always work as some spells delete themselves upon use.
 
 	var/static/list/known_spells = list(
 		"beam"				= /obj/item/spell/projectile/beam,

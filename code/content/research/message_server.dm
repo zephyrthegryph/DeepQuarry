@@ -2,9 +2,9 @@
 #define MESSAGE_SERVER_DEFAULT_SPAM_LIMIT 10
 
 /datum/data_pda_msg
-	var/recipient = "Unspecified" //name of the person
-	var/sender = "Unspecified" //name of the sender
-	var/message = "Blank" //transferred message
+	var/recipient = "Unspecified" as text //name of the person
+	var/sender = "Unspecified" as text //name of the sender
+	var/message = "Blank" as text //transferred message
 
 /datum/data_pda_msg/New(param_rec = "",param_sender = "",param_message = "")
 
@@ -16,12 +16,12 @@
 		message = param_message
 
 /datum/data_rc_msg
-	var/rec_dpt = "Unspecified" //name of the person
-	var/send_dpt = "Unspecified" //name of the sender
-	var/message = "Blank" //transferred message
-	var/stamp = "Unstamped"
-	var/id_auth = "Unauthenticated"
-	var/priority = "Normal"
+	var/rec_dpt = "Unspecified" as text //name of the person
+	var/send_dpt = "Unspecified" as text //name of the sender
+	var/message = "Blank" as text //transferred message
+	var/stamp = "Unstamped" as text
+	var/id_auth = "Unauthenticated" as text
+	var/priority = "Normal" as text
 
 /datum/data_rc_msg/New(param_rec = "",param_sender = "",param_message = "",param_stamp = "",param_id_auth = "",param_priority)
 	if(param_rec)
@@ -53,24 +53,23 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/message_server)
 
 	var/list/datum/data_pda_msg/pda_msgs
 	var/list/datum/data_rc_msg/rc_msgs
 	active = 1
-	var/decryptkey = "password"
+	var/decryptkey = "password" as text
 
 	//Spam filtering stuff
 	var/list/spamfilter
 			//Messages having theese tokens will be rejected by server. Case sensitive
-	var/spamfilter_limit = MESSAGE_SERVER_DEFAULT_SPAM_LIMIT	//Maximal amount of tokens
+	var/spamfilter_limit = MESSAGE_SERVER_DEFAULT_SPAM_LIMIT as num	//Maximal amount of tokens
 
 	var/datum/looping_sound/tcomms/soundloop
-	var/noisy = FALSE
+	var/noisy = FALSE as num
 
 CAPABILITIES(/obj/machinery/message_server)
 	per_type(nameof(spamfilter), PROC_REF(build_spamfilter), copy_on_write = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/message_server), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(movable_motion(unacidable = TRUE))
 	rolls(nameof(decryptkey), PROC_REF(roll_decryptkey))
 	setup(PROC_REF(send_startup_message))
@@ -190,7 +189,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 /datum/feedback_variable
 	var/variable
 	var/value
-	var/details
+	var/details as text|null
 
 /datum/feedback_variable/vv_edit_var(var_name, var_value)
 	if(var_name == NAMEOF(src, variable) || var_name == NAMEOF(src, value) || var_name == NAMEOF(src, details))
@@ -276,7 +275,7 @@ GLOBAL_DATUM(blackbox, /obj/machinery/blackbox_recorder)
 	var/list/msg_service
 	var/list/msg_explorer
 
-	var/list/datum/feedback_variable/feedback = new() // ALLOW(instance_list): d: blackbox singleton; feedback datums fill it every round
+	var/list/datum/feedback_variable/feedback = list() // ALLOW(instance_list): d: blackbox singleton; feedback datums fill it every round
 
 	//Only one can exist in the world!
 
@@ -318,7 +317,7 @@ CAPABILITIES(/obj/machinery/blackbox_recorder)
 		BR.messages_admin = messages_admin
 	return ..()
 
-/obj/machinery/blackbox_recorder/proc/find_feedback_datum(variable)
+/obj/machinery/blackbox_recorder/proc/find_feedback_datum(variable) as /datum/feedback_variable
 	for(var/datum/feedback_variable/FV in feedback)
 		if(FV.get_variable() == variable)
 			return FV
@@ -362,8 +361,10 @@ CAPABILITIES(/obj/machinery/blackbox_recorder)
 	var/static/list/blocked_vars		//hacky as fuck kill me
 	if(!blocked_vars)
 		var/obj/machinery/M = new
-		var/list/parent_vars = M.vars.Copy()
-		blocked_vars = vars.Copy() - parent_vars
+		blocked_vars = list()
+		for(var/name in vars)
+			if(!(name in M.vars))
+				blocked_vars += name
 	if(var_name in blocked_vars)
 		return FALSE
 	return ..()

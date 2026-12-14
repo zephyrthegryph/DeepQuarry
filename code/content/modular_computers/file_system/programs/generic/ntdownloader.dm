@@ -14,11 +14,11 @@
 	ui_header = "downloader_finished.gif"
 
 	var/datum/computer_file/program/downloaded_file = null
-	var/hacked_download = 0
+	var/hacked_download = 0 as num
 	///GQ of downloaded data.
-	var/download_completion = 0
-	var/download_netspeed = 0
-	var/downloaderror = ""
+	var/download_completion = 0 as num
+	var/download_netspeed = 0 as num
+	var/downloaderror = "" as text
 	var/list/downloads_queue
 
 	var/server

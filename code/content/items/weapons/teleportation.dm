@@ -12,9 +12,9 @@
 	desc = "Used to track those with locater implants."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "locator"
-	var/frequency = TRACK_IMP_FREQ
+	var/frequency = TRACK_IMP_FREQ as num
 	var/broadcasting = null
-	var/listening = 1.0
+	var/listening = 1.0 as num
 	w_class = ITEMSIZE_SMALL
 	item_state = "electronic"
 	MATERIAL_BULK(MAT_STEEL, 400)
@@ -22,7 +22,7 @@
 	// HTML blob with structured data.
 	var/list/last_beacons = null
 	var/list/last_implants = null
-	var/last_location = null
+	var/last_location = null as text|null
 
 // attack_self opens Locator.tsx.
 CAPABILITIES(/obj/item/locator)

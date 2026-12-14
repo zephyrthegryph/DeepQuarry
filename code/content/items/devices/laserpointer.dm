@@ -5,15 +5,15 @@ MATERIAL_MIX(/obj/item/laser_pointer, list(MAT_GLASS = 75, MAT_STEEL = 75))
 	icon = 'icons/obj/device.dmi'
 	icon_state = "pointer"
 	item_state = "pen"
-	var/pointer_icon_state
+	var/pointer_icon_state as text|null
 	w_class = ITEMSIZE_SMALL //Increased to 2, because diodes are w_class 2. Conservation of matter.
 	var/turf/pointer_loc
-	var/energy = 8
-	var/max_energy = 8
-	var/effectchance = 20
-	var/cooldown = 10
-	var/last_used_time = 0
-	var/recharge_locked = 0
+	var/energy = 8 as num
+	var/max_energy = 8 as num
+	var/effectchance = 20 as num
+	var/cooldown = 10 as num
+	var/last_used_time = 0 as num
+	var/recharge_locked = 0 as num
 	var/obj/item/stock_parts/micro_laser/diode //used for upgrading!
 
 
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/item/laser_pointer)
 				act_message(C, null, MSG_SELF(span_warning("You pounce on the light!")), MSG_OTHERS(span_warning("%U% pounces on the light!")))
 				step_towards(C, targloc)
 				C.lay_down()
-				after(C, 1 SECOND, "lay_down")
+				after(C, 1 SECOND, TYPE_VERB_REF(/mob/living, lay_down))
 			else
 				C.set_dir(get_dir(C,targloc))
 				act_message(C, null, MSG_SELF(span_notice("Your attention is drawn to the mysterious glowing dot.")), MSG_OTHERS(span_notice("%U% watches the light.")))
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/item/laser_pointer)
 			recharge_locked = FALSE
 
 
-/obj/item/laser_pointer/var/recharging = 0
+/obj/item/laser_pointer/var/recharging = 0 as num
 
 /// Relation view: pointer loc (reads null once it is gone).
 /obj/item/laser_pointer/proc/pointer_loc() as /turf

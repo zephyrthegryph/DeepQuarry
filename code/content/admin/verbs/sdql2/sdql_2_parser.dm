@@ -47,7 +47,7 @@
 	/// The mob receiving diagnostics for the current parse; a relation view.
 	var/mob/requester
 	var/query_type
-	var/error = 0
+	var/error = 0 as num
 
 	var/list/query
 	var/list/tree
@@ -387,7 +387,7 @@ CAPABILITIES(/datum/SDQL_parser)
 	if (copytext(token(i), 1, 2) != "/")
 		return parse_error("Expected type, but it didn't begin with /")
 
-	var/path = text2path(token(i))
+	var/path = text2type(token(i))
 	if (path == null)
 		return parse_error("Nonexistant type path: [token(i)]")
 

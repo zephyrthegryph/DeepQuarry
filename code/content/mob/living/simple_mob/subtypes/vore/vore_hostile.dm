@@ -85,7 +85,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/vore_hostile/abyss_lurker)
 	var/mob/living/user = A.actor
 	if(client || !user.client || !ai_brain || !isliving(user))
 		return OP_DECLINE
-	if(!user.vore_prefs.devourable || !user.vore_prefs.allowmobvore || !user.vore_prefs.can_be_drop_prey)
+	if(!pref_allowed(user, src, PREF_DEVOUR) || !pref_allowed(user, src, PREF_MOB_VORE) || !pref_allowed(user, src, PREF_SPONT_PREY))
 		return OP_DECLINE
 	ai_brain?.give_target(user, TRUE)
 	return TRUE
@@ -150,8 +150,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/vore_hostile/abyss_lurker)
 	special_attack_max_range = 6
 	special_attack_cooldown = 10 SECONDS
 
-	var/leap_warmup = 1 SECOND // How long the leap telegraphing is.
-	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE
+	var/leap_warmup = 1 SECOND as num // How long the leap telegraphing is.
+	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE as text
 
 CAPABILITIES(/mob/living/simple_mob/vore/vore_hostile/leaper)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/leaper)))
@@ -182,7 +182,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/vore_hostile/leaper)
 	if(!isliving(A))
 		return FALSE
 	var/mob/living/L = A
-	if(!L.vore_prefs.devourable || !L.vore_prefs.allowmobvore || !L.vore_prefs.can_be_drop_prey || !L.vore_prefs.throw_vore || motion_of(L).unacidable)
+	if(!pref_allowed(L, src, PREF_DEVOUR) || !pref_allowed(L, src, PREF_MOB_VORE) || !pref_allowed(L, src, PREF_SPONT_PREY) || !pref_allowed(L, src, PREF_THROW_VORE) || motion_of(L).unacidable)
 		return FALSE
 
 	ai_busy_begin()

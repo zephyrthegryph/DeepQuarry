@@ -29,6 +29,9 @@ pub struct RequiredTypeArtifacts {
     >,
     pub hits: AtomicU64,
     pub recomputed: AtomicU64,
+    /// The class rows the last request added to its link inventory (`class_inventory::contribute_retained`), shared by
+    /// every request's copy of these artifacts.
+    pub(crate) class_rows: Arc<std::sync::Mutex<Option<Arc<crate::class_inventory::ClassRows>>>>,
 }
 impl Default for RequiredTypeArtifacts {
     fn default() -> Self {
@@ -40,6 +43,7 @@ impl Default for RequiredTypeArtifacts {
             values: crate::initializer_lowering::receipts::publication_store::PublicationStore::shared_current_revision("required_types.ancestry"),
             hits: AtomicU64::new(0),
             recomputed: AtomicU64::new(0),
+            class_rows: Default::default(),
         }
     }
 }
@@ -53,6 +57,7 @@ impl RequiredTypeArtifacts {
             values: self.values.for_request(publishable),
             hits: AtomicU64::new(0),
             recomputed: AtomicU64::new(0),
+            class_rows: Arc::clone(&self.class_rows),
         })
     }
     pub(crate) fn publish_successful(&self) -> bool {
@@ -72,6 +77,7 @@ impl RequiredTypeArtifacts {
         self.allocations.clear();
         self.parents.clear();
         self.values.retain_current_keys(std::iter::empty::<&[u8]>());
+        *self.class_rows.lock().unwrap_or_else(|error| error.into_inner()) = None;
     }
     pub(crate) fn visit_storage(
         &self,

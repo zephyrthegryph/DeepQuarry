@@ -1,9 +1,9 @@
-// Value schemas (doc/rewrite/final_api.html, section 4 "Value schemas (X5)"; section 19 "E1, declarations": "value schemas (TRACKED(schema =),
-// SCHEMA)").
+// Value schemas (doc/rewrite/final_api.html, section 4 "Value schemas (X5)"). A field's schema is its `//:` annotation (doc/rewrite/proposals/
+// typed_fields.md section 11), compiled into one table by `analyze gen field_types`; schemas_build() reads it.
 //
 // A schema is the declared kind of a value: range, normaliser, default and persistence. One schema drives every place the value is
 // checked, shown or stored, so none of them is written by hand beside a setter, an arg or a column. This file is the schema itself and the
-// checks (a setter's write, a boundary's input); the places that use one are the TRACKED_SCHEMA setter, E2's arg(), E6's prompts and
+// checks (a setter's write, a boundary's input); the places that use one are a `checked` field's setter (TRACKED_CHECKED), vars_write(), E2's arg(), E6's prompts and
 // requests, and the UI-type generator, which prints schema_range_text().
 //
 // The kinds are written bool(), int(min, max), num(min, max, step), enum(list), flags(list), schema_text(max_len, sanitize =), schema_ref(type),
@@ -16,7 +16,7 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/schema)
 /// One declared kind of value. Immutable once built.
 /datum/schema
-	var/kind
+	var/kind as text|null
 	var/min
 	var/max
 	var/step
@@ -25,19 +25,23 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/schema)
 	/// flags: the declared flag values.
 	var/list/flag_values
 	var/max_len
-	var/sanitize = SANITIZE_NONE
+	var/sanitize = SANITIZE_NONE as num
 	/// ref / path / row: the type the value must be (or descend from).
 	var/type_of
 	/// list_of / map_of: the member schemas.
 	var/datum/schema/member
+	/// one_of: the schemas a value may fit (the first that takes it wins).
+	var/list/alternatives
+	/// TRUE when null is also a value (a `|null` in the field's annotation).
+	var/allow_null = FALSE as num
 	var/datum/schema/key_schema
 	var/default
-	var/has_default = FALSE
+	var/has_default = FALSE as num
 	/// normalize = a holder proc name (x(datum/act/A, value)): run after validation, returns the value to store.
 	var/normalize
 	var/on_invalid
 	var/reason
-	var/persist = FALSE
+	var/persist = FALSE as num
 	/// The source text the declaration macro kept ("num(0, MAX_PUMP_PRESSURE, step = 1)"), for the range text.
 	var/source_text
 
@@ -90,7 +94,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/schema)
 	return S
 
 /// A string no longer than max_len; sanitize = names a rule from the closed list.
-/proc/schema_text(max_len = null, sanitize = SANITIZE_NONE, default = null)
+/proc/schema_text(max_len = null, sanitize = SANITIZE_NONE as num, default = null)
 	var/datum/schema/S = new
 	S.kind = SCHEMA_TEXT
 	S.max_len = max_len
@@ -176,6 +180,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/schema)
 	schema_default(S, default)
 	return S
 
+/// A value that fits one of several schemas: a union of a field annotation (`//: path|text`).
+/proc/schema_one_of(...)
+	var/datum/schema/S = new
+	S.kind = SCHEMA_ONE_OF
+	S.alternatives = args.Copy()
+	S.on_invalid = ON_INVALID_REJECT
+	return S
+
+/// The schema, null also allowed (a `|null` in a field annotation).
+/proc/schema_nullable(datum/schema/S)
+	S.allow_null = TRUE
+	return S
+
 /proc/schema_default(datum/schema/S, default)
 	if(!isnull(default))
 		S.default = default
@@ -183,30 +200,26 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/schema)
 
 // ---- the declarations ----
 
-/// Registration rows of SCHEMA / TRACKED_SCHEMA: list(type, the proc that returns the row).
-/datum/schema_decl/proc/spec()
-	return null
-
 GLOBAL_LIST_EMPTY(schemas) // type -> list(var -> /datum/schema); built on first use
 GLOBAL_VAR_INIT(schemas_built, FALSE)
 
+/// Builds the schemas from the field annotations (`//:` on a var's declaration line), compiled into one table by `analyze gen
+/// field_types` (code/engine/_generated/field_types.dm): each row is list(declaring type, var name, schema, options, source text).
 /proc/schemas_build()
 	GLOB.schemas_built = TRUE
-	for(var/decl_type in subtypesof(/datum/schema_decl))
-		var/datum/schema_decl/D = new decl_type
-		var/list/row = D.spec()
-		if(!length(row))
-			continue
+	var/list/rows = field_type_rows()
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
+	rows = rows + field_type_test_rows()
+#endif
+	for(var/list/row as anything in rows)
 		var/type = row[1]
-		var/list/made = call(row[2])()
-		var/var_name = made[1]
-		var/datum/schema/S = made[2]
-		var/list/opts = made[3]
+		var/var_name = row[2]
+		var/datum/schema/S = row[3]
 		if(!istype(S))
-			declare_report("SCHEMA([type], [var_name]): the schema expression did not build a schema")
+			declare_report("[type].[var_name]: the field annotation did not build a schema")
 			continue
-		S.source_text = made[4]
-		schema_apply_options(S, opts, type, var_name)
+		S.source_text = row[5]
+		schema_apply_options(S, row[4], type, var_name)
 		var/list/by_var = GLOB.schemas[type]
 		if(!by_var)
 			by_var = list()
@@ -230,15 +243,14 @@ GLOBAL_VAR_INIT(schemas_built, FALSE)
 			if("reason")
 				S.reason = value
 			else
-				declare_report("SCHEMA([type], [var_name]): unknown option '[name]'")
+				declare_report("[type].[var_name]: unknown annotation option '[name]'")
 	if(S.has_default)
 		var/list/problem = schema_check(S, S.default)
 		if(problem[1] == SCHEMA_REJECT || problem[2])
-			declare_report("SCHEMA([type], [var_name]): the default [S.default] does not satisfy the schema ([problem[2] || "rejected"])")
+			declare_report("[type].[var_name]: the annotation's default [S.default] does not satisfy the schema ([problem[2] || "rejected"])")
 
 /// The schema of `type`'s var (the nearest ancestor that declares it), or null.
-/proc/schema_of(type, var_name)
-	RETURN_TYPE(/datum/schema)
+/proc/schema_of(type, var_name) as /datum/schema
 	if(!islist(GLOB?.schemas))
 		return null
 	if(!GLOB.schemas_built)
@@ -263,8 +275,18 @@ GLOBAL_VAR_INIT(schemas_built, FALSE)
  * request: an int refuses a fractional number there instead of rounding it.
  */
 PROC_SUMMARY(/proc/schema_check) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/schema_check(datum/schema/S, value, boundary = FALSE, datum/holder = null)
+/proc/schema_check(datum/schema/S, value, boundary = FALSE as num, datum/holder = null)
+	if(S.allow_null && isnull(value))
+		return list(null, null)
 	switch(S.kind)
+		if(SCHEMA_ONE_OF)
+			var/first_reason = null
+			for(var/datum/schema/alternative as anything in S.alternatives)
+				var/list/fit = schema_check(alternative, value, boundary, holder)
+				if(fit[1] != SCHEMA_REJECT)
+					return fit
+				first_reason = first_reason || fit[2]
+			return list(SCHEMA_REJECT, "[value] fits none of the alternatives ([first_reason])")
 		if(SCHEMA_BOOL)
 			if(value == TRUE || value == FALSE)
 				return list(value ? TRUE : FALSE, null)
@@ -300,7 +322,7 @@ PROC_SUMMARY(/proc/schema_check) // vars[] / call() dispatcher: the walk cannot 
 		if(SCHEMA_ENUM)
 			var/list/choices = S.choices
 			if(istext(choices) && holder)
-				choices = call(holder, choices)()
+				choices = call_named(holder, choices)
 			if(islist(choices) && !(value in choices))
 				return list(SCHEMA_REJECT, "[value] is not one of the choices")
 			return list(value, null)
@@ -335,7 +357,7 @@ PROC_SUMMARY(/proc/schema_check) // vars[] / call() dispatcher: the walk cannot 
 			return list(SCHEMA_REJECT, "[value] is not a [S.type_of]")
 		if(SCHEMA_PATH)
 			if(boundary && istext(value))
-				value = text2path(value) // a window sends a type as its text
+				value = text2type(value) // a window sends a type as its text
 			if(ispath(value) && (!S.type_of || ispath(value, S.type_of)))
 				return list(value, null)
 			return list(SCHEMA_REJECT, "[value] is not a path under [S.type_of]")
@@ -431,7 +453,7 @@ GLOBAL_VAR(schema_log_capture)
 		return value
 	var/datum/act/eval/A = take(/datum/act/eval)
 	A.holder = holder // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
-	. = call(holder, S.normalize)(A, value)
+	. = call_named(holder, S.normalize, A, value)
 	A.release()
 
 /// Writes one line about a clamp or a refusal: the first for a (type, var) in full, then one summary per SCHEMA_LOG_INTERVAL with a count.
@@ -533,3 +555,38 @@ GLOBAL_VAR(schema_log_capture)
 	if(length(last))
 		out += last
 	return out
+
+// ---- the by-name writer's refusals ----
+
+/// Every (type, var) the by-name writer has refused this round, "type:var" -> the logged line. A refusal is a bug (a declared type that does
+/// not tell the truth, or a writer handing the wrong kind): the unit-test runner fails the test during which one first appears.
+GLOBAL_LIST_EMPTY(by_name_refusals)
+
+/// A generated set_var_by_name() branch refused `value` for `name` (code/engine/_generated/var_setters.dm): the value is not of the var's declared
+/// kind (an object of its type, a list, a number, a text, or null). Logs the first refusal per type and var, and returns FALSE for the writer.
+/proc/var_write_refused(datum/D, name, value)
+	// Each (type, var) refused once already, so the log names it once (the writers retry the same values: a trait, a firemode, a decoder).
+	var/key = "[D.type]:[name]"
+	if(GLOB.by_name_refusals[key] && !islist(GLOB.declare_report_capture))
+		return FALSE
+	var/kind = "another value"
+	if(isdatum(value))
+		var/datum/as_datum = value
+		kind = "a [as_datum.type]"
+	else if(ispath(value))
+		kind = "a type path"
+	else if(islist(value))
+		kind = "a list"
+	else if(isnum(value))
+		kind = "a number"
+	else if(istext(value))
+		kind = "a text"
+	var/line = "BY-NAME WRITE: [D.type].[name] refused [value] ([kind]): not of the declared kind"
+	// A test that writes wrong kinds on purpose takes the refusals as declaration reports (declare_report()'s capture), not as bugs.
+	var/list/capture = GLOB.declare_report_capture
+	if(islist(capture))
+		capture += line
+		return FALSE
+	GLOB.by_name_refusals[key] = line
+	log_world(line)
+	return FALSE

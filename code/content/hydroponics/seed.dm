@@ -5,19 +5,19 @@
 
 /datum/plantgene
 	var/genetype    // Label used when applying trait.
-	var/list/list/values // Values to copy into the target seed datum.
+	var/list/values // Values to copy into the target seed datum (numbers, texts, paths and lists, by trait).
 
 /datum/seed
 	//Tracking.
 	var/uid                        // Unique identifier.
 	var/name                       // Index for global list.
 	var/seed_name                  // Plant name for seed packet.
-	var/seed_noun = "seeds"        // Descriptor for packet.
+	var/seed_noun = "seeds" as text        // Descriptor for packet.
 	var/display_name               // Prettier name.
 	var/roundstart                 // If set, seed will not display variety number.
-	var/mysterious                 // Only used for the random seed packets.
-	var/can_self_harvest = 0       // Mostly used for living mobs.
-	var/growth_stages = 0          // Number of stages the plant passes through before it is mature.
+	var/mysterious as num|null                 // Only used for the random seed packets.
+	var/can_self_harvest = 0 as num       // Mostly used for living mobs.
+	var/growth_stages = 0 as num          // Number of stages the plant passes through before it is mature.
 	var/list/trait_values // Built by default_traits() when the seed is made (the param below)
 	var/list/mutants               // Possible predefined mutant varieties, if any.
 	var/list/chems                 // Chemicals that plant produces in products/injects into victim.
@@ -27,18 +27,19 @@
 	var/trash_type                 // Garbage item produced when eaten.
 	var/splat_type = /obj/effect/decal/cleanable/fruit_smudge // Graffiti decal.
 	var/has_mob_product            // Mob products. (Dionaea, Walking Mushrooms, Angry Tomatoes)
-	var/apply_color_to_mob = TRUE  // Do we color the mob to match the plant?
-	var/has_item_product           // Item products. (Eggy)
-	var/force_layer
-	var/harvest_sound = null // sound the plant makes when harvested
-	var/wiki_flag = 0
+	var/apply_color_to_mob = TRUE as num  // Do we color the mob to match the plant?
+	/// Item products. (Eggy)
+	var/has_item_product //: path /obj
+	var/force_layer as num|null
+	var/harvest_sound = null as text|null // sound the plant makes when harvested
+	var/wiki_flag = 0 as num
 
 // Making the assumption anything in HYDRO-ponics is capable of processing water, and nutrients commonly associated with it, leaving us with the below to be tweaked.
 	var/list/beneficial_reagents   // Reagents considered uniquely 'beneficial' by a plant.
 	var/list/mutagenic_reagents    // Reagents considered uniquely 'mutagenic' by a plant.
 	var/list/toxic_reagents        // Reagents considered uniquely 'toxic' by a plant.
 
-	var/ai_mob_product = 0 //This variable determines whether or not a mob product is meant to be ai-controlled. If set to 0, mob products die without a player to control them.
+	var/ai_mob_product = 0 as num //This variable determines whether or not a mob product is meant to be ai-controlled. If set to 0, mob products die without a player to control them.
 
 CAPABILITIES(/datum/seed)
 	param(nameof(trait_values), default = PROC_REF(default_traits))
@@ -706,11 +707,14 @@ CAPABILITIES(/datum/seed)
 				for(var/gas in exude_gasses)
 					set_exude_gasses_at(gas, max(1,round(exude_gasses[gas]*0.8)))
 
-			set_trait(TRAIT_BENEFICIAL_REAG, gene.values["[TRAIT_BENEFICIAL_REAG]"]?.Copy() || list())
+			var/list/beneficial = gene.values["[TRAIT_BENEFICIAL_REAG]"]
+			set_trait(TRAIT_BENEFICIAL_REAG, beneficial?.Copy() || list())
 
-			set_trait(TRAIT_MUTAGENIC_REAG, gene.values["[TRAIT_MUTAGENIC_REAG]"]?.Copy() || list())
+			var/list/mutagenic = gene.values["[TRAIT_MUTAGENIC_REAG]"]
+			set_trait(TRAIT_MUTAGENIC_REAG, mutagenic?.Copy() || list())
 
-			set_trait(TRAIT_TOXIC_REAG, gene.values["[TRAIT_TOXIC_REAG]"]?.Copy() || list())
+			var/list/toxic = gene.values["[TRAIT_TOXIC_REAG]"]
+			set_trait(TRAIT_TOXIC_REAG, toxic?.Copy() || list())
 
 			gene.values["[TRAIT_EXUDE_GASSES]"] = null
 			gene.values["[TRAIT_CHEMS]"] = null
@@ -871,7 +875,7 @@ CAPABILITIES(/datum/seed)
 // When the seed in this machine mutates/is modified, the tray seed value
 // is set to a new datum copied from the original. This datum won't actually
 // be put into the global datum list until the product is harvested, though.
-/datum/seed/proc/diverge(modified)
+/datum/seed/proc/diverge(modified) as /datum/seed
 
 	if(get_trait(TRAIT_IMMUTABLE) > 0) return
 
@@ -901,7 +905,7 @@ CAPABILITIES(/datum/seed)
 
 /// An exact, unregistered copy of this seed (same name and traits): a private copy for a holder
 /// (proto_copy()), or the registered instance register_line() files.
-/datum/seed/proc/copy_line()
+/datum/seed/proc/copy_line() as /datum/seed
 	var/datum/seed/new_seed = make(/datum/seed)
 	new_seed.name =             name
 	new_seed.set_uid(uid)
@@ -935,7 +939,7 @@ CAPABILITIES(/datum/seed)
 /// Points dest.dest_var (a PROTO seed var) at source.source_var's seed. A registered seed is shared; a
 /// private copy moves over (source is left empty), since a private copy has exactly one holder.
 /proc/seed_hand_over(datum/source, source_var, datum/dest, dest_var)
-	var/datum/seed/S = source.vars[source_var]
+	var/datum/seed/S = source.get_var_by_name(source_var)
 	if(!S || is_registered(S))
 		return proto_set(dest, dest_var, S)
 	return proto_set(dest, dest_var, proto_replace(source, source_var, null))
@@ -945,5 +949,3 @@ CAPABILITIES(/datum/seed)
 		set_growth_stages(SSplants.plant_sprites[get_trait(TRAIT_PLANT_ICON)])
 	else
 		set_growth_stages(0)
-
-SCHEMA(/datum/seed, has_item_product, schema_path(/obj))

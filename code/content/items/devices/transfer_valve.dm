@@ -7,7 +7,7 @@
 	var/obj/item/tank/tank_two
 	var/obj/item/assembly/attached_device
 	var/mob/attacher
-	var/valve_open = 0
+	var/valve_open = 0 as num
 	COOLDOWN_DECLARE(toggle)
 
 /// Old attackby: attach a tank (two at most) or an unsecured assembly to the valve controls.
@@ -149,7 +149,7 @@ CAPABILITIES(/obj/item/transfer_valve)
 	if(.)
 		add_fingerprint(user)
 
-/obj/item/transfer_valve/proc/process_activation(obj/item/D)
+/obj/item/transfer_valve/process_activation(obj/item/assembly/D, normal = 1)
 	if(COOLDOWN_FINISHED(src, toggle))
 		COOLDOWN_START(src, toggle, 5 SECONDS)
 		toggle_valve()

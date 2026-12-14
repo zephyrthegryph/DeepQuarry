@@ -565,11 +565,33 @@ function dmSource(root: string): string {
   return dmSourceCache;
 }
 
+/**
+ * What the checks below ask of the DM source, indexed in one pass over its lines. They used to run a regular expression over the whole
+ * source (every .dm file joined) per question, several per generated accessor: 60-70 s of every run, check_ratchets.sh's first step
+ * included. The answers are the same: a line that starts with the type and then whitespace or its end (`types`), a line that starts with
+ * `T/proc/name(` (`procs` holds the text before the line's first `(`), and the OM_FIELD lines, kept as text for their own expression.
+ */
+let dmIndexCache: { types: Set<string>; procs: Set<string>; omLines: string } | null = null;
+function dmIndex(root: string): { types: Set<string>; procs: Set<string>; omLines: string } {
+  if (dmIndexCache === null) {
+    const types = new Set<string>();
+    const procs = new Set<string>();
+    const om: string[] = [];
+    for (const line of dmSource(root).split('\n')) {
+      const token = /^\S+/.exec(line);
+      if (token) types.add(token[0]);
+      const paren = line.indexOf('(');
+      if (paren > 0 && line.includes('/proc/')) procs.add(line.slice(0, paren));
+      if (line.startsWith('OM_')) om.push(line);
+    }
+    dmIndexCache = { types, procs, omLines: om.join('\n') };
+  }
+  return dmIndexCache;
+}
+
 /** Generator check (§12): the DM type a component names must exist. */
 function checkDmTypeExists(root: string, comp: Component) {
-  const escaped = comp.dmType.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`(^|\\n)${escaped}(\\s|\\r?\\n|$)`);
-  if (!re.test(dmSource(root))) {
+  if (!dmIndex(root).types.has(comp.dmType)) {
     throw new Error(
       `${comp.file}: #[vg::component] names DM type \`${comp.dmType}\`, which no .dm file declares`,
     );
@@ -599,14 +621,14 @@ function dmAncestors(dmType: string): string[] {
  * `proc/` of the same name on the type itself is a real clash: error.
  */
 function procHeader(root: string, dmType: string, name: string, args: string): string {
-  const src = dmSource(root);
+  const { procs, omLines } = dmIndex(root);
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // An OM_FIELD()-family declaration (code/__defines/om.dm) generates `T/proc/set_F()` too.
   const field = name.startsWith('set_') ? name.slice(4) : null;
   const declaresField = (t: string) =>
     field !== null &&
-    new RegExp(`(^|\\n)OM_(?:FLAG_)?FIELD(?:_TYPED|_BITS)?\\(\\s*${esc(t)}\\s*,(?:\\s*[\\w/]+\\s*,)?\\s*${esc(field)}\\s*,`).test(src);
-  const declares = (t: string) => new RegExp(`(^|\\n)${esc(t)}/proc/${esc(name)}\\(`).test(src) || declaresField(t);
+    new RegExp(`(^|\\n)OM_(?:FLAG_)?FIELD(?:_TYPED|_BITS)?\\(\\s*${esc(t)}\\s*,(?:\\s*[\\w/]+\\s*,)?\\s*${esc(field)}\\s*,`).test(omLines);
+  const declares = (t: string) => procs.has(`${t}/proc/${name}`) || declaresField(t);
   if (declares(dmType)) {
     throw new Error(`${dmType}/proc/${name}() is hand-written in DM but also generated from a #[vg::component] field; remove one`);
   }
@@ -650,9 +672,9 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
   // case below) binds a bare, non-atom `/datum` instead; declaring the
   // base plumbing on `/datum` lets both kinds share it, with atoms
   // inheriting it exactly as before.
-  dm += `/datum\n\t/// The entity handle (rust_bindings.md §1). 0: unbound.\n\tvar/tmp/vg_entity = 0\n`;
+  dm += `/datum\n\t/// The entity handle (rust_bindings.md §1). 0: unbound.\n\tvar/tmp/vg_entity = 0 as num\n`;
   for (const domain of [...byDomain.keys()].sort()) {
-    dm += `\t/// Which ${domain} component kind (a VG_${domain.toUpperCase()}_* define), or 0.\n\tvar/tmp/vg_${domain} = 0\n`;
+    dm += `\t/// Which ${domain} component kind (a VG_${domain.toUpperCase()}_* define), or 0.\n\tvar/tmp/vg_${domain} = 0 as num\n`;
   }
   dm += '\n';
 
@@ -734,7 +756,9 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
     for (const f of configFields) {
       if (f.array) continue;
       const dmDefault = f.default === 'true' ? 'TRUE' : f.default === 'false' ? 'FALSE' : f.default;
-      dm += `${dmType}/var/tmp/init_${f.name} = ${dmDefault}\n`;
+      // A number or boolean default declares the var `as num`.
+      const dmKind = /^(TRUE|FALSE|-?[0-9.]+(e-?[0-9]+)?)$/.test(String(dmDefault)) ? ' as num' : '';
+      dm += `${dmType}/var/tmp/init_${f.name} = ${dmDefault}${dmKind}\n`;
     }
     if (configFields.length) dm += '\n';
 
@@ -953,7 +977,8 @@ function domainEventsCanonical(d: DomainEvents): string {
 
 function abiOf(binds: Bind[], defines: Define[], components: Component[], domainEvents: DomainEvents[]): string {
   const canonical = [
-    ...binds.map((b) => `${b.name}(${b.args === null ? '...' : b.args.length})${b.signature}`),
+    // HostValue is ByondValue under the DLL (verdigris/host): the hash names the one DM-visible value type, so renaming it is not an ABI change.
+    ...binds.map((b) => `${b.name}(${b.args === null ? '...' : b.args.length})${b.signature.replace(/\bHostValue\b/g, 'ByondValue')}`),
     ...defines.map((d) => `${d.name}=${d.value}`),
     ...components.map(componentCanonical),
     ...domainEvents.map(domainEventsCanonical),

@@ -134,7 +134,7 @@ window "outputwindow"
 		anchor1 = 0,0
 		anchor2 = 100,100
 		saved-params = "splitter"
-		left = "output_legacy"
+		left = "output_browser"
 		is-vert = false
 
 window "output_legacy"
@@ -199,8 +199,200 @@ window "popupwindow"
 // Hidden native template for reusable, flicker-free TGUI browser shells. Runtime pool
 // windows are cloned from this instead of being created by browse(), because
 // browse-created popup windows are visible before their page can hide itself.
-window "tgui_window_template"
-	elem "tgui_window_template"
+window "tgui-window-1"
+	elem "tgui-window-1"
+		type = MAIN
+		pos = 0,0
+		size = 400x600
+		anchor1 = -1,-1
+		anchor2 = -1,-1
+		is-visible = false
+		alpha = 0
+		saved-params = ""
+		statusbar = false
+		can-minimize = false
+		can-resize = true
+		titlebar = true
+	elem "browser"
+		type = BROWSER
+		pos = 0,0
+		size = 400x600
+		anchor1 = 0,0
+		anchor2 = 100,100
+		is-visible = true
+		background-color = none
+		saved-params = ""
+
+window "tgui-window-2"
+	elem "tgui-window-2"
+		type = MAIN
+		pos = 0,0
+		size = 400x600
+		anchor1 = -1,-1
+		anchor2 = -1,-1
+		is-visible = false
+		alpha = 0
+		saved-params = ""
+		statusbar = false
+		can-minimize = false
+		can-resize = true
+		titlebar = true
+	elem "browser"
+		type = BROWSER
+		pos = 0,0
+		size = 400x600
+		anchor1 = 0,0
+		anchor2 = 100,100
+		is-visible = true
+		background-color = none
+		saved-params = ""
+
+window "tgui-window-3"
+	elem "tgui-window-3"
+		type = MAIN
+		pos = 0,0
+		size = 400x600
+		anchor1 = -1,-1
+		anchor2 = -1,-1
+		is-visible = false
+		alpha = 0
+		saved-params = ""
+		statusbar = false
+		can-minimize = false
+		can-resize = true
+		titlebar = true
+	elem "browser"
+		type = BROWSER
+		pos = 0,0
+		size = 400x600
+		anchor1 = 0,0
+		anchor2 = 100,100
+		is-visible = true
+		background-color = none
+		saved-params = ""
+
+window "tgui-window-4"
+	elem "tgui-window-4"
+		type = MAIN
+		pos = 0,0
+		size = 400x600
+		anchor1 = -1,-1
+		anchor2 = -1,-1
+		is-visible = false
+		alpha = 0
+		saved-params = ""
+		statusbar = false
+		can-minimize = false
+		can-resize = true
+		titlebar = true
+	elem "browser"
+		type = BROWSER
+		pos = 0,0
+		size = 400x600
+		anchor1 = 0,0
+		anchor2 = 100,100
+		is-visible = true
+		background-color = none
+		saved-params = ""
+
+window "tgui-window-5"
+	elem "tgui-window-5"
+		type = MAIN
+		pos = 0,0
+		size = 400x600
+		anchor1 = -1,-1
+		anchor2 = -1,-1
+		is-visible = false
+		alpha = 0
+		saved-params = ""
+		statusbar = false
+		can-minimize = false
+		can-resize = true
+		titlebar = true
+	elem "browser"
+		type = BROWSER
+		pos = 0,0
+		size = 400x600
+		anchor1 = 0,0
+		anchor2 = 100,100
+		is-visible = true
+		background-color = none
+		saved-params = ""
+
+window "tgui-window-6"
+	elem "tgui-window-6"
+		type = MAIN
+		pos = 0,0
+		size = 400x600
+		anchor1 = -1,-1
+		anchor2 = -1,-1
+		is-visible = false
+		alpha = 0
+		saved-params = ""
+		statusbar = false
+		can-minimize = false
+		can-resize = true
+		titlebar = true
+	elem "browser"
+		type = BROWSER
+		pos = 0,0
+		size = 400x600
+		anchor1 = 0,0
+		anchor2 = 100,100
+		is-visible = true
+		background-color = none
+		saved-params = ""
+
+window "tgui-window-7"
+	elem "tgui-window-7"
+		type = MAIN
+		pos = 0,0
+		size = 400x600
+		anchor1 = -1,-1
+		anchor2 = -1,-1
+		is-visible = false
+		alpha = 0
+		saved-params = ""
+		statusbar = false
+		can-minimize = false
+		can-resize = true
+		titlebar = true
+	elem "browser"
+		type = BROWSER
+		pos = 0,0
+		size = 400x600
+		anchor1 = 0,0
+		anchor2 = 100,100
+		is-visible = true
+		background-color = none
+		saved-params = ""
+
+window "tgui-window-8"
+	elem "tgui-window-8"
+		type = MAIN
+		pos = 0,0
+		size = 400x600
+		anchor1 = -1,-1
+		anchor2 = -1,-1
+		is-visible = false
+		alpha = 0
+		saved-params = ""
+		statusbar = false
+		can-minimize = false
+		can-resize = true
+		titlebar = true
+	elem "browser"
+		type = BROWSER
+		pos = 0,0
+		size = 400x600
+		anchor1 = 0,0
+		anchor2 = 100,100
+		is-visible = true
+		background-color = none
+		saved-params = ""
+
+window "tgui-window-9"
+	elem "tgui-window-9"
 		type = MAIN
 		pos = 0,0
 		size = 400x600

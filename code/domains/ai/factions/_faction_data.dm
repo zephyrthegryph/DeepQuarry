@@ -17,30 +17,30 @@ GLOBAL_DATUM_INIT(faction_data_default, /datum/faction_data, new())
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/faction_data)
 /datum/faction_data
 	/// The mob.faction string this data is keyed by. Subclasses set this; if null, the subtype is abstract and isn't registered.
-	var/faction_key = null
+	var/faction_key = null as text|null
 
 	/// Default disposition toward any faction not in the get_relationships table.
-	var/default_disposition = DISPOSITION_NEUTRAL
+	var/default_disposition = DISPOSITION_NEUTRAL as num
 
 	/// Disposition toward client-controlled mobs (humans).
-	var/player_disposition = DISPOSITION_NEUTRAL
+	var/player_disposition = DISPOSITION_NEUTRAL as num
 
 	/// Disposition toward mobs without a brain or with no recognised faction.
-	var/unknown_disposition = DISPOSITION_NEUTRAL
+	var/unknown_disposition = DISPOSITION_NEUTRAL as num
 
 	// --- Packs (pack/pack.dm). Per faction: 0 radius is "everyone fights alone" (a pack of one). ---
 	/// Tiles within which another pack's leader makes this one merge into it (and a lone brain join it); 0 forms no packs.
-	var/pack_join_radius = 0
+	var/pack_join_radius = 0 as num
 	/// A member farther than this from its leader leaves the pack (the gap to pack_join_radius is the hysteresis).
-	var/pack_leave_radius = 9
+	var/pack_leave_radius = 9 as num
 	/// Deciseconds before pack members other than the spotter learn of a sighting.
-	var/alert_delay = 0.75 SECONDS
+	var/alert_delay = 0.75 SECONDS as num
 	/// Tiles within which a spotter's alert reaches a packmate.
-	var/comm_radius = 12
+	var/comm_radius = 12 as num
 	/// PACK_SPREAD or PACK_FOCUS.
-	var/pack_doctrine = PACK_SPREAD
+	var/pack_doctrine = PACK_SPREAD as text
 	/// Members per target under PACK_SPREAD.
-	var/spread_cap = 2
+	var/spread_cap = 2 as num
 	/// This faction's own set of brain states (states/states.dm): list("calm", "alert", "engaged", "fleeing", "regroup" => state capability type); null is the default set.
 	var/list/states = null
 
@@ -72,8 +72,7 @@ TYPE_TABLE_DECLARE(/datum/faction_data, get_relationships, list())
 		GLOB.faction_data_row[key] = new T()
 
 /// Convenience lookup used by the brain.
-/proc/faction_data_for(faction_string)
-	RETURN_TYPE(/datum/faction_data)
+/proc/faction_data_for(faction_string) as /datum/faction_data
 	if(!length(GLOB.faction_data_row))
 		build_faction_registry()
 	if(!faction_string)

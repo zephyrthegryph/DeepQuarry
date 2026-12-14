@@ -1,7 +1,7 @@
 GLOBAL_LIST_EMPTY(suit_cycler_typecache)
 
 /// If this is > 0, the cycler is decontaminating whatever is inside it (steps left).
-/obj/machinery/suit_cycler/var/irradiating = 0
+/obj/machinery/suit_cycler/var/irradiating = 0 as num
 /// Shocks the hand at it: the shock wire cut (until mended) or pulsed (30 s); live only while operable (shock_live()).
 STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 /// Derived field: a UV cycle is running.
@@ -20,10 +20,10 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	req_access = list(ACCESS_CAPTAIN,ACCESS_HEADS)
 
 	active = 0          // PLEASE HOLD.
-	var/radiation_level = 2 // 1 is removing germs, 2 is removing blood, 3 is removing phoron.
-	var/model_text = ""     // Some flavour text for the topic box.
+	var/radiation_level = 2 as num // 1 is removing germs, 2 is removing blood, 3 is removing phoron.
+	var/model_text = "" as text     // Some flavour text for the topic box.
 	locked = 1          // If locked, nothing can be taken from or added to the cycler.
-	var/can_repair          // If set, the cycler can repair voidsuits.
+	var/can_repair as num|null          // If set, the cycler can repair voidsuits.
 
 	/// Departments that the cycler can paint suits to look like. Null assumes all except specially excluded ones.
 	/// No idea why these particular suits are the default cycler's options.
@@ -283,7 +283,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	per_type(nameof(limit_departments), PROC_REF(build_limit_departments), copy_on_write = TRUE)
 	setup(PROC_REF(compile_cycler_choices))
 	op("cycler_insert_grab", inputs(item(/obj/item/grab), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Put in cycler"), needs(req(/obj/item/grab, because = MSG(suit_cycler/needs_grab)), req_adjacent(), req_capable(), req(PROC_REF(can_insert_grabbed))), starts(PROC_REF(insertion_shock)), begins(PROC_REF(insertion_message)), wait(2 SECONDS), then(PROC_REF(interaction_insert_grab)))
-	op("cycler_insert_helmet", inputs(item(/obj/item/clothing/head/helmet/space/void), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Fit helmet"), when(PROC_REF(cycler_helmet_offered)), needs(req(/obj/item/clothing/head/helmet/space/void, because = MSG(suit_cycler/needs_helmet)), req_adjacent(), req_capable(), req(PROC_REF(can_insert_helmet))), then(PROC_REF(interaction_insert_helmet)))
+	op("cycler_insert_helmet", inputs(item(/obj/item/clothing/head/helmet/space/void), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Fit helmet"), when_proc(PROC_REF(cycler_helmet_offered)), needs(req(/obj/item/clothing/head/helmet/space/void, because = MSG(suit_cycler/needs_helmet)), req_adjacent(), req_capable(), req(PROC_REF(can_insert_helmet))), then(PROC_REF(interaction_insert_helmet)))
 	op("cycler_insert_suit", inputs(item(/obj/item/clothing/suit/space/void), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Fit voidsuit"), needs(req(/obj/item/clothing/suit/space/void, because = MSG(suit_cycler/needs_suit)), req_adjacent(), req_capable(), req(PROC_REF(can_insert_suit))), then(PROC_REF(interaction_insert_suit)))
 	op("cycler_use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
 	op("cycler_leave", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Cycler"), needs(req_adjacent(), req_capable(), req(PROC_REF(cycler_actor_can_act), because = MSG(suit_cycler/cannot_leave))), then(PROC_REF(interaction_leave)))

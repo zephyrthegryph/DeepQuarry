@@ -5,9 +5,9 @@
 	mouse_opacity = 0
 	density = FALSE
 	anchored = TRUE
-	var/ore_key
+	var/ore_key as text|null
 	var/image/scanner_image
-	var/ore_reagent	// Reagent from pumping water near this ore.
+	var/ore_reagent as text|null	// Reagent from pumping water near this ore.
 
 CAPABILITIES(/obj/effect/mineral)
 	setup(PROC_REF(take_ore), mapload = TRUE)

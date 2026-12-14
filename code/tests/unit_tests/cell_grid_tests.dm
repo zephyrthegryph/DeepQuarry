@@ -31,6 +31,21 @@
 	var/list/declared = cell_footprint(pack)
 	TEST_ASSERT_EQUAL("[declared[1]]x[declared[2]]", "8x2", "a declared footprint (item_rules(footprint =)) wins over w_class")
 
+/datum/unit_test/cell_grid_rectangular_growth/Run()
+	var/turf/T = containment_floor()
+	var/obj/item/storage/box/B = cell_box(T, 8, 1)
+	var/obj/item/big = cell_item(T, ITEMSIZE_HUGE)
+	var/datum/capability/lib/cell_grid/G = cell_grid_of(B)
+	TEST_ASSERT_EQUAL(G.rows_short(B, list(big)), 1, "A rotated 2x3 footprint fits in two rows")
+	for(var/i in 1 to 8)
+		cell_item(B, ITEMSIZE_SMALL)
+	B.calibrate_size()
+	TEST_ASSERT_EQUAL(G.rows_short(B, list(big)), 2, "A full row needs two new rows for the rectangle even though six cells fit in one row")
+	TEST_ASSERT_EQUAL(B.grid_h, 1, "Sizing does not change the holder")
+	TEST_ASSERT(!cell_placement(big, B), "Sizing does not assign a proposed item a cell")
+	B.set_grid_h(CELL_GRID_MAX_H)
+	TEST_ASSERT_EQUAL(G.rows_short(B, list(big)), 0, "Sizing respects the height limit")
+
 /datum/unit_test/cell_grid_placement_and_refusal/Run()
 	var/turf/T = containment_floor()
 	var/obj/item/storage/box/B = cell_box(T, 3, 2)
@@ -242,6 +257,19 @@
 /// Roundstart census (run it with --full-map): every item a storage starts with has a cell (calibrate_size() grew whatever started fuller than its
 /// grid), and how many movable_misc lazy rows the placements cost: the rows that hold nothing but a placement exist only because of the grid.
 /datum/unit_test/cell_grid_roundstart_census/Run()
+	// Exercise nested spawn-list adoption even on maps with no emergency closets.
+	var/obj/item/storage/firstaid/o2/kit = allocate(/obj/item/storage/firstaid/o2, containment_floor())
+	TEST_ASSERT_NULL(kit.starts_with, "the kit's spawn list was consumed")
+	TEST_ASSERT_EQUAL(length(kit.contents), 7, "the complete kit was created")
+	var/bottles = 0
+	for(var/obj/item/I in kit.contents)
+		TEST_ASSERT(cell_placement(I, kit), "each starting item has a placement")
+		if(istype(I, /obj/item/storage/pill_bottle))
+			bottles++
+			TEST_ASSERT_EQUAL(length(I.contents), 14, "each bottle has its complete starting contents")
+			for(var/obj/item/P in I.contents)
+				TEST_ASSERT(cell_placement(P, I), "each bottle's contents have placements")
+	TEST_ASSERT_EQUAL(bottles, 3, "the kit retains all three bottles")
 	var/holders = 0
 	var/placed = 0
 	var/unplaced = 0
@@ -261,9 +289,9 @@
 			rows_total++
 			var/other = FALSE
 			for(var/field in row.vars)
-				if(field == "grid_cell" || field == "grid_holder" || !issaved(row.vars[field]))
+				if(field == "grid_cell" || field == "grid_holder" || !row.saved_var_by_name(field))
 					continue
-				if(row.vars[field] != initial(row.vars[field]))
+				if(row.get_var_by_name(field) != row.initial_var_by_name(field))
 					other = TRUE
 					break
 			if(!other)

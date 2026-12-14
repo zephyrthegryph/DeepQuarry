@@ -17,8 +17,8 @@
 		/area/solar
 	)
 
-	var/electrify = FALSE
-	var/releaseWhen
+	var/electrify = FALSE as num
+	var/releaseWhen as num|null
 
 /datum/event/hostile_runtime/setup()
 	var/list/area/affected_areas = get_station_areas(excluded)

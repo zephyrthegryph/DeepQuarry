@@ -8,14 +8,13 @@
 	//Consider making this powered by the room at some point.
 	use_power = 0 //is powered directly from cables
 
-	circuit = null
 	/*
 	null so people can not deconstruct them and remake them to normal Regulators,
 	probably should just make a circuit for it but this is pretty much just a proof of concept at the moment.
 	*/
 
 CAPABILITIES(/obj/machinery/power/thermoregulator/cryogaia)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = TRAIT_NONE, maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(active = 25 KILOWATTS, idle = 250))
 
 
@@ -32,7 +31,6 @@ CAPABILITIES(/obj/machinery/power/thermoregulator/cryogaia)
 	//Consider making this powered by the room at some point.
 	use_power = 0 //is powered directly from cables
 
-	circuit = null
 	/*
 	null so people can not deconstruct them and remake them to normal Regulators,
 	probably should just make a circuit for it but this is pretty much just a proof of concept at the moment.
@@ -40,6 +38,7 @@ CAPABILITIES(/obj/machinery/power/thermoregulator/cryogaia)
 
 CAPABILITIES(/obj/machinery/power/thermoregulator/southerncross)
 	configure(uses_power(active = 250, idle = 250))
+	configure(machine_rules(circuit_type = TRAIT_NONE))
 
 /// Powered straight from its cables with no metering: the pump works while it is on a network.
 /obj/machinery/power/thermoregulator/southerncross/regulator_step(datum/act/A)
@@ -76,26 +75,25 @@ CAPABILITIES(/obj/machinery/power/thermoregulator/southerncross)
 
 	use_power = USE_POWER_OFF //is powered directly from cables
 
-	circuit = VARIANT(/obj/item/circuitboard/thermoregulator)
 
 	on = 0
-	var/target_temp = T20C
+	var/target_temp = T20C as num
 	mode = MODE_IDLE
 	/// Fraction of the Carnot COP this unit's pump achieves (H4, the
 	/// generic vg_heat_regulator_step -- rust_core.md §15's "the heat
 	/// regulator" row). Was a bespoke `removed.return_temperature()/TN60C`
 	/// formula per subtype; the real Carnot-bounded model lives once in
 	/// Rust now.
-	var/regulator_carnot_fraction = 0.4
+	var/regulator_carnot_fraction = 0.4 as num
 	/// Upper bound on the pump's COP (a pump across a tiny gap is not free).
-	var/regulator_max_cop = 25
+	var/regulator_max_cop = 25 as num
 	/// The heat pump's electrical rating, W.
-	var/heat_pump_watts = 150 KILOWATTS
+	var/heat_pump_watts = 150 KILOWATTS as num
 	/// TRUE while it works the room's air: its heat pump exists exactly while this is set.
-	var/pumping = FALSE
+	var/pumping = FALSE as num
 
 	/// It has work each service interval: on, on the grid, and the room a degree or more off its target (reconsider()).
-	var/regulating = FALSE
+	var/regulating = FALSE as num
 
 
 MSG_DEF(thermoregulator/bolted, "You bolt %T% to the floor.", "%U% bolts %T% to the floor.")
@@ -105,7 +103,7 @@ MSG_DEF(thermoregulator/deactivated, "You deactivate %T%.", "%U% deactivates %T%
 MSG_DEF_SELF(thermoregulator/loose, "It must be bolted down first.")
 
 CAPABILITIES(/obj/machinery/power/thermoregulator)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/thermoregulator), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(active = 150 KILOWATTS, idle = 500))
 	climb()
 	// A heat pump on the room's air toward the target, against the station's heat-rejection loop at 20 C: a Carnot-bounded COP both

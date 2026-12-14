@@ -58,7 +58,7 @@ GLOBAL_LIST_INIT(pet_panel_settings, list(
 		if(PET_SET_SIZE)
 			if(pet.picked_size)
 				return "You have already picked a size. Ask an admin to reset it if you must."
-			if(!pet.vore_prefs?.resizable)
+			if(!pref_allowed(pet, pet, PREF_RESIZE))
 				return "You are immune to resizing."
 		if(PET_SET_RECOLOUR)
 			if(pet.has_recoloured)
@@ -110,7 +110,7 @@ GLOBAL_LIST_INIT(pet_panel_settings, list(
 			continue
 		if(!pet.pet_setting_granted(setting) || setting_refusal(setting))
 			return FALSE
-		call(pet, setting[5])()
+		call_named(pet, setting[5])
 		SStgui.update_uis(src)
 		return TRUE
 	return FALSE

@@ -36,11 +36,11 @@
 /datum/artifact_master
 	var/list/my_effects
 
-	var/effect_generation_chance = 100
+	var/effect_generation_chance = 100 as num
 
 	var/list/make_effects
 
-	var/artifact_id
+	var/artifact_id as text|null
 
 	var/static/list/water_reagents = list(HYDROGEN_PATH, WATER_PATH)
 	var/static/list/acid_reagents = list(ACID_PATH, DIETHYLAMINE_PATH)

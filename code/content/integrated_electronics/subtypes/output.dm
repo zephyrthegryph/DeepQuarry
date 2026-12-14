@@ -66,12 +66,11 @@
 	outputs = list()
 	activators = list("toggle light" = IC_PINTYPE_PULSE_IN)
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
-	var/light_toggled = 0
-	var/light_brightness = 3
-	var/light_rgb = "#FFFFFF"
+	var/light_toggled = 0 as num
+	var/light_brightness = 3 as num
+	var/light_rgb = "#FFFFFF" as text //: text
 	power_draw_idle = 0 // Adjusted based on brightness.
 
-SCHEMA(/obj/item/integrated_circuit/output/light, light_rgb, schema_text())
 
 /obj/item/integrated_circuit/output/light/do_work()
 	light_toggled = !light_toggled
@@ -268,7 +267,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/sound)
 	activators = list()
 	power_draw_idle = 0 // Raises to 1 when lit.
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
-	var/led_color
+	var/led_color as text|null
 
 /obj/item/integrated_circuit/output/led/on_data_written()
 	set_power_draw_idle(get_pin_data(IC_INPUT, 1) ? 1 : 0)
@@ -362,8 +361,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/sound)
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
 	var/obj/effect/overlay/holographic/hologram = null // Reference to the hologram effect, and also used to see if component is active.
 	/// The colour pin when the hologram was made (its picture lands later and is toned to it).
-	var/hologram_color
-SCHEMA(/obj/item/integrated_circuit/output/holographic_projector, hologram_color, schema_text())
+	var/hologram_color //: text
 //	var/datum/beam/holo_beam = null // A visual effect, to make it easy to know where a hologram is coming from.
 	// It is commented out due to picking up the assembly killing the beam.
 
@@ -477,4 +475,3 @@ CAPABILITIES(/obj/item/integrated_circuit/output/holographic_projector)
 	if(hologram)
 		destroy_hologram()
 		set_pin_data(IC_INPUT, 1, FALSE)
-

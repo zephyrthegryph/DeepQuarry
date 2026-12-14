@@ -20,14 +20,13 @@ MSG_DEF(autolathe/uploading, "You begin to upload %I% into %T%.", "%U% begins to
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 
-	circuit = VARIANT(/obj/item/circuitboard/autolathe)
 
 	/// A map's word that the lathe starts hacked: its hack wire starts cut (mending it unhacks the lathe).
-	var/hacked_at_start = FALSE
+	var/hacked_at_start = FALSE as num
 	///Coefficient applied to consumed materials. Lower values result in lower material consumption.
-	var/creation_efficiency = 1
+	var/creation_efficiency = 1 as num
 	///modifier for lathe build speed. Lower values are faster.
-	var/lathe_build_rate = 0.8
+	var/lathe_build_rate = 0.8 as num
 	///Designs related to the autolathe
 	var/datum/techweb/autounlocking/stored_research_static
 	///Designs imported from technology disks that we can print.
@@ -35,7 +34,7 @@ MSG_DEF(autolathe/uploading, "You begin to upload %I% into %T%.", "%U% begins to
 	///The container to hold materials
 	var/datum/material_container/materials
 	///direction we output onto (if 0, on top of us)
-	var/drop_direction = 0
+	var/drop_direction = 0 as num
 	//looping sound for printing items
 	var/datum/looping_sound/lathe_print/print_sound
 	/// The print run under way (fabricator()), owned while it runs.
@@ -75,13 +74,14 @@ CAPABILITIES(/obj/machinery/autolathe)
 		needs(req_closed(SPACE_PANEL), req_operable(), req_is(FABRICATOR_PRINTING, FALSE, because = MSG(fabricator/busy))),
 		wait(1.5 SECONDS), begins(MSG(autolathe/uploading)), then(PROC_REF(disk_loaded)))
 	// a live shock wire shocks the hand that touches the shut lathe, in place of its window
-	op("touch", hand(), label("Touch"), priority(OP_PRIORITY_NORMAL + 1), when(PROC_REF(touch_shocks)), then(PROC_REF(toucher_shocked)))
+	op("touch", hand(), label("Touch"), priority(OP_PRIORITY_NORMAL + 1), when_proc(PROC_REF(touch_shocks)), then(PROC_REF(toucher_shocked)))
 
 	section(window, "The window: its designs, its materials and the print button (fabricator())")
 	interface("Autolathe")
 	ui_shape(materialtotal = num(), materialsmax = num(), active = bool(), materials = list_of(lathe_material()), materialChoices = list_of(lathe_material_choice()), SHEET_MATERIAL_AMOUNT = num(), designs = list_of(fabricator_design()))
 	extend("ui_open", needs(req_is(STAT_DISABLED, FALSE, because = MSG(autolathe/voltage))))
 	extend(TAG_UI, needs(req_is(STAT_DISABLED, FALSE, because = MSG(autolathe/voltage))))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/autolathe)))
 
 /obj/machinery/autolathe/proc/load_autolathe_research()
 	stored_research_static = SSresearch.autounlock_techweb(/datum/techweb/autounlocking/autolathe)
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 /// Its material store: every material, listed on examine; a sheet put in plays the loading animation.
 /obj/machinery/autolathe/proc/make_materials(current)
 	return new /datum/material_container(src, subtypesof(/datum/material), 0, MATCONTAINER_EXAMINE, \
-		container_events = list((/datum/notice/matcontainer_item_consumed) = TYPE_PROC_REF(/obj/machinery/autolathe, material_inserted)))
+		container_events = list((/datum/notice/matcontainer_item_consumed) = then(TYPE_PROC_REF(/obj/machinery/autolathe, material_inserted))))
 
 /obj/machinery/autolathe/proc/make_print_sound(current)
 	return new /datum/looping_sound/lathe_print(list(src), FALSE, TRUE)
@@ -122,7 +122,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 	return hacked || !(RND_CATEGORY_HACKED in D.category)
 
 /// One item of `D` takes this long: faster with better manipulators.
-/obj/machinery/autolathe/proc/design_build_time(datum/design_techweb/D)
+/obj/machinery/autolathe/proc/design_build_time(datum/design_techweb/D) as num
 	return (D.construction_time * D.lathe_time_factor) ** lathe_build_rate
 
 // ---- the window ----

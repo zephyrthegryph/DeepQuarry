@@ -5,16 +5,16 @@
 	icon_state = "spirit_board"
 	var/static/list/possible_results = list("A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z","Yes","No","1","2","3","4","5","6","7","8","9","0","Nothing")
 	///What the next letter/number will be.
-	var/next_result = 0
+	var/next_result = 0 as num
 	///If ghosts can interact with it.
-	var/ghost_enabled = 1
+	var/ghost_enabled = 1 as num
 	///If the board will always display what ghosts put
-	var/accurate = FALSE
+	var/accurate = FALSE as num
 
 CAPABILITIES(/obj/item/entrepreneur/spirit_board)
 	op("item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), needs(req(PROC_REF(can_slide_holds))), wait(3 SECONDS), then(PROC_REF(spirit_slide_done)))
-	op("alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), asks(/datum/prompt/choice, fields = list("question" = "What should it land on next?", "title" = "Next result", "choices" = nameof(possible_results), "timeout" = 0), step = "k451", when = PROC_REF(alt_asks)), then(PROC_REF(interaction_alt)))
-	op("spirit_board_ghost_guide", observer(), label("Guide"), needs(req(PROC_REF(can_ghost_guide_holds))), asks(/datum/prompt/choice, fields = list("question" = "What should it land on next?", "title" = "Next result", "choices" = nameof(possible_results), "timeout" = 0), step = "k459", when = PROC_REF(ghost_asks)), then(PROC_REF(spirit_board_ghost_guide)))
+	op("alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), asks(/datum/prompt/choice, fields = list("question" = "What should it land on next?", "title" = "Next result", "choices" = nameof(possible_results), "timeout" = 0), step = "k451", when_proc = PROC_REF(alt_asks)), then(PROC_REF(interaction_alt)))
+	op("spirit_board_ghost_guide", observer(), label("Guide"), needs(req(PROC_REF(can_ghost_guide_holds))), asks(/datum/prompt/choice, fields = list("question" = "What should it land on next?", "title" = "Next result", "choices" = nameof(possible_results), "timeout" = 0), step = "k459", when_proc = PROC_REF(ghost_asks)), then(PROC_REF(spirit_board_ghost_guide)))
 
 /// Requirement: a drink container to slide across the board (a non-living user is ignored silently by the effect).
 /obj/item/entrepreneur/spirit_board/proc/can_slide_holds(datum/act/op/A)

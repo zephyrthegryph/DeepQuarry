@@ -3,7 +3,7 @@
 // (preferences/features/base.tsx); this decides the order and drops what a search does not match.
 
 /** The tabs, left to right. A category not listed follows them alphabetically. */
-export const TAB_ORDER = ['Interface', 'Sound', 'Adult content', 'Admin'];
+export const TAB_ORDER = ['Interface', 'Sound', 'Admin'];
 
 /** The panels, top to bottom, on whichever tab they sit. A group not listed follows them alphabetically. */
 export const GROUP_ORDER = [
@@ -15,7 +15,6 @@ export const GROUP_ORDER = [
   'Music and media',
   'Volume',
   'Alerts',
-  'Visibility and interaction',
 ];
 
 export type OptionEntry<T> = {

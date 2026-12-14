@@ -6,15 +6,17 @@ import { BellyOptionsRight } from './OptionTab/BellyOptionsRight';
 
 export const VoreSelectedBellyOptions = (props: {
   editMode: boolean;
+  bellyName: string;
   bellyOptionData: BellyOptionData;
 }) => {
-  const { editMode, bellyOptionData } = props;
+  const { editMode, bellyName, bellyOptionData } = props;
 
   return (
     <Stack fill>
       <Stack.Item basis="49%" grow>
         <BellyOptionsLeft
           editMode={editMode}
+          bellyName={bellyName}
           bellyOptionData={bellyOptionData}
         />
       </Stack.Item>

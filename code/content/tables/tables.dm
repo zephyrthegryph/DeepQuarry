@@ -18,18 +18,18 @@ DECLARE_SHARED_CACHE_EX(table_icon, GLOBAL_PROC_REF(build_table_icon), SC_NEVER,
 	anchored = TRUE
 	layer = TABLE_LAYER
 	/// 0: standing; 1: flipped on its side; -1: a kind that is never flipped or stood on (a rack, a bench).
-	var/flipped = 0
+	var/flipped = 0 as num
 	max_integrity = 10
 
 	// For racks.
-	var/can_reinforce = 1
-	var/can_plate = 1
+	var/can_reinforce = 1 as num
+	var/can_plate = 1 as num
 	/// FALSE on the tables nobody can take apart: the alien, dark glass and fancy tables, the pod table, a holo rack.
-	var/can_dismantle = TRUE
+	var/can_dismantle = TRUE as num
 
 	/// A preset's layers: the id of the material it starts plated with, and the one it starts reinforced with (null: none).
-	var/plating_id
-	var/reinforcement_id
+	var/plating_id as text|null
+	var/reinforcement_id as text|null
 
 	/// Transient hand-off: shards produced by the most recent break_to_parts(), read
 	/// by callers (e.g. tableslam) that previously consumed take_damage()'s return.
@@ -37,7 +37,7 @@ DECLARE_SHARED_CACHE_EX(table_icon, GLOBAL_PROC_REF(build_table_icon), SC_NEVER,
 
 	// Gambling tables. I'd prefer reinforced with carpet/felt/cloth/whatever, but AFAIK it's either harder or impossible to get /obj/item/stack/material of those.
 	// Convert if/when you can easily get stacks of these.
-	var/carpeted = 0
+	var/carpeted = 0 as num
 	var/carpeted_type = /obj/item/stack/tile/carpet
 
 
@@ -78,7 +78,7 @@ CAPABILITIES(/obj/structure/table)
 	climb(landing = PROC_REF(flipped_landing))
 	extend("construction.dismantle", when(req_graph_at(list(STAGE_TABLE_FRAME))), needs(req(PROC_REF(dismantle_allowed))))
 	click_order(BIND_ITEM, "construction.build:table_reinforced", "place_dragged")
-	op("repair", tool(TOOL_WELDER), wait(2 SECONDS), label("Repair"), when(PROC_REF(is_damaged)),
+	op("repair", tool(TOOL_WELDER), wait(2 SECONDS), label("Repair"), when_proc(PROC_REF(is_damaged)),
 		then(PROC_REF(repaired)), says(MSG(table/repaired)))
 	op("carpet", stack(/obj/item/stack/tile/carpet, 1), wait(0), label("Carpet"), when(req(PROC_REF(can_carpet))),
 		then(PROC_REF(carpet_laid)), says(MSG(table/carpeted)))
@@ -116,12 +116,12 @@ CAPABILITIES(/obj/structure/table)
 /proc/table_frame()
 	return construction(start(STAGE_TABLE_FRAME), \
 		stage(STAGE_TABLE_PLATED, stack(/obj/item/stack/material, 1), wait(2 SECONDS), \
-			when(TYPE_PROC_REF(/obj/structure/table, plating_open)), \
+			when_proc(TYPE_PROC_REF(/obj/structure/table, plating_open)), \
 			undo = list(tool(TOOL_WRENCH), wait(2 SECONDS), \
 				needs(req(TYPE_PROC_REF(/obj/structure/table, carpet_off)), \
 					req(TYPE_PROC_REF(/obj/structure/table, plating_removable))))), \
 		stage(STAGE_TABLE_REINFORCED, stack(/obj/item/stack/material, 1), gesture(GESTURE_DRAG), wait(2 SECONDS), \
-			when(TYPE_PROC_REF(/obj/structure/table, reinforcement_open)), \
+			when_proc(TYPE_PROC_REF(/obj/structure/table, reinforcement_open)), \
 			needs(req(TYPE_PROC_REF(/obj/structure/table, standing_up))), \
 			undo = list(tool(TOOL_SCREWDRIVER), wait(4 SECONDS), \
 				needs(req(TYPE_PROC_REF(/obj/structure/table, reinforcement_removable))))), \

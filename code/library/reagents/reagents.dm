@@ -14,30 +14,31 @@
 //       without(CAP_REAGENTS)                                             // no holder at all
 //
 // Params:
-//   volume       units: a number, or nameof(var) read from the holder at init (a mapped or edited volume), or a PROC_REF of a holder proc
-//                answering it.
+//   volume       units: a number, or nameof(var) read from the holder at init (a mapped or edited volume).
+//   volume_proc  PROC_REF(x): a holder proc answering the units at init, in place of `volume`.
 //   starts       list(REAGENT_ID_X = amount): the contents. Under configure() it REPLACES what was inherited (and drops inherited `add`s).
 //   add          list(REAGENT_ID_X = amount): more contents. Under configure() it MERGES into what was inherited, amounts summing, the way
 //                every DECLARE_REAGENTS line added to its parent's.
 //   tint         colour the holder from its starting contents (pills, patches). Only when it starts with declared contents.
 //   holder       the /datum/reagents subtype of the holder (the distillery's /datum/reagents/distilling), or nameof(var) holding it.
 //   starts_from  list(nameof(id var) = amount): a reagent named by a holder var (a shower's spray, a blood pack's blood), put in first. The
-//                amount is a number, nameof(var) or a PROC_REF; its data is keyed by nameof(id var) in `data` (or by the id).
-//   contents_from  nameof(var) or PROC_REF(x): a list(REAGENT_ID_X = amount) the holder answers at init, added after `add` (a rolled recipe:
-//                rolls() runs before this, so a proc reading a rolled var sees its value). Data as for the other contents.
+//                amount is a number, nameof(var) or proc_value(PROC_REF(x)); its data is keyed by nameof(id var) in `data` (or by the id).
+//   contents_from  nameof(var): a holder var holding a list(REAGENT_ID_X = amount), added after `add`. Data as for the other contents.
+//   contents_proc  PROC_REF(x): a holder proc answering that list at init, in place of `contents_from` (a rolled recipe: rolls() runs before
+//                this, so a proc reading a rolled var sees its value).
 //   last         list(REAGENT_ID_X = amount): contents added after everything else, so they take what room the rest left (a snack's own
 //                nutriment tops up after its recipe's reagents). Amounts and configure() merging as for `add`.
 //   data         list(REAGENT_ID_X = data): the data the reagent is added with (a food's taste list, a culture's blood data). The value is a
-//                list, nameof(var) read from the holder at init (a type's `nutriment_desc`), or a PROC_REF of a holder proc answering it
-//                (made per instance). Under configure() it merges per reagent id.
-// An amount in `starts` or `add` may also be nameof(var) or a PROC_REF answered at init (a food's `nutriment_amt`); an amount of 0 or
-// less adds nothing. Under configure() a computed amount and a number both count: their sum is added.
+//                list, nameof(var) read from the holder at init (a type's `nutriment_desc`), or proc_value(PROC_REF(x)), a holder proc
+//                answering it (made per instance). Under configure() it merges per reagent id.
+// An amount in `starts` or `add` may also be nameof(var) or proc_value(PROC_REF(x)) answered at init (a food's `nutriment_amt`); an amount
+// of 0 or less adds nothing. Under configure() a computed amount and a number both count: their sum is added. Text is always a var name.
 //
 // Timing: the holder is made in the capability's preinit hook, which runs at the root of /atom/Initialize() where the old declaration table
 // ran: a subtype's Initialize() sees the filled holder right after `. = ..()`, and reagent_container()'s init (later) finds it made.
 // Memory: one interned definition per distinct declaration; an instance owns only its /datum/reagents.
 
-CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NONE, volume = 0, starts = null, add = null, tint = FALSE, holder = null, starts_from = null, data = null, last = null, contents_from = null)
+CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NONE, volume = 0, starts = null, add = null, tint = FALSE, holder = null, starts_from = null, data = null, last = null, contents_from = null, volume_proc = null, contents_proc = null)
 
 /datum/capability/lib/reagents
 	holder_hooks = HOLDER_HOOK_PREINIT
@@ -45,7 +46,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 	var/tmp/template_cache
 	var/tmp/template_regime
 	/// The template's units: a holder smaller than this is filled add by add (each add clamps to the space left).
-	var/tmp/template_total = 0
+	var/tmp/template_total = 0 as num
 
 /// configure(reagents(...)): `add` merges into the inherited adds (amounts sum), `starts` replaces the contents and drops inherited adds.
 /datum/capability/lib/reagents/reconfigure_ctor(list/ctor, list/changes)
@@ -63,8 +64,8 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 					else if(isnum(had) && isnum(amount))
 						merged[id] = had + amount
 					else
-						// A computed amount (nameof() or PROC_REF) and another part: keep both, summed at init.
-						merged[id] = (islist(had) ? had.Copy() : list(had)) + list(amount)
+						// A computed amount (nameof() or proc_value()) and another part: keep both, summed at init.
+						merged[id] = (islist(had) && !proc_value_handler(had) ? had.Copy() : list(had)) + list(amount)
 				ctor[name] = merged
 			if("data")
 				var/list/inherited_data = ctor["data"]
@@ -75,6 +76,19 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 			if("starts")
 				ctor["starts"] = value
 				ctor -= "add"
+			// A volume (or contents) given either way replaces the inherited one given the other way.
+			if("volume")
+				ctor["volume"] = value
+				ctor -= "volume_proc"
+			if("volume_proc")
+				ctor["volume_proc"] = value
+				ctor -= "volume"
+			if("contents_from")
+				ctor["contents_from"] = value
+				ctor -= "contents_proc"
+			if("contents_proc")
+				ctor["contents_proc"] = value
+				ctor -= "contents_from"
 			else
 				ctor[name] = value
 
@@ -84,7 +98,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 		stack_trace("reagents(): [holder] ([holder?.type]) is not an atom; only atoms have reagents")
 		return
 	var/max_volume = reagents_volume_of(holder)
-	var/holder_type = (istext(src.holder) && (src.holder in holder.vars)) ? holder.vars[src.holder] : src.holder // nameof(var): the holder's own type var
+	var/holder_type = (istext(src.holder) && (src.holder in holder.vars)) ? holder.get_var_by_name(src.holder) : src.holder // nameof(var): the holder's own type var
 	holder.create_reagents(max_volume, ispath(holder_type, /datum/reagents) ? holder_type : /datum/reagents)
 	// A starting set no transformation can take (every rule needs a reagent or catalyst it lacks) settles to nothing: each add skips its settle.
 	var/list/template = starting_template(holder, max_volume)
@@ -95,7 +109,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 	var/inert = !isnull(ids) && reagents_set_inert(holder.reagents.xform_regime(), ids)
 	var/total = 0
 	for(var/id_var in starts_from)
-		var/id = holder.vars[id_var]
+		var/id = holder.get_var_by_name(id_var)
 		var/amount = reagents_amount_of(holder, starts_from[id_var])
 		if(!id || amount <= 0)
 			continue
@@ -117,8 +131,8 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 		total += amount
 		declared = TRUE
 		holder.reagents.add_reagent(id, amount, reagents_data_of(holder, id), inert)
-	if(contents_from)
-		var/list/rolled = istext(contents_from) && (contents_from in holder.vars) ? holder.vars[contents_from] : holder_call(holder, contents_from)
+	if(contents_from || contents_proc)
+		var/list/rolled = contents_proc ? call_named(holder, contents_proc) : holder.get_var_by_name(contents_from) // contents_proc: a callback field
 		for(var/id in rolled)
 			var/amount = reagents_amount_of(holder, rolled[id])
 			if(amount <= 0)
@@ -142,7 +156,7 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 /// proc amounts, no data, no starts_from or contents_from), fit this holder's volume and settle to nothing; else null and the holder is filled
 /// add by add. Worked out once per declaration and regime, and shared: fill_from_template() only reads it.
 /datum/capability/lib/reagents/proc/starting_template(atom/holder, max_volume)
-	if(starts_from || contents_from || data)
+	if(starts_from || contents_from || contents_proc || data)
 		return null
 	var/regime = holder.reagents.xform_regime()
 	if(template_regime != regime || isnull(template_cache))
@@ -194,45 +208,53 @@ CAPABILITY_TYPE(reagents, CAP_REAGENTS, /datum/capability/lib/reagents, key = NO
 /datum/capability/lib/reagents/proc/declared_ids(atom/holder)
 	. = list()
 	for(var/id_var in starts_from)
-		var/id = holder.vars[id_var]
+		var/id = holder.get_var_by_name(id_var)
 		if(id)
 			. |= id
 	for(var/id in starts)
 		. |= id
 	for(var/id in add)
 		. |= id
-	if(contents_from)
+	if(contents_from || contents_proc)
 		return null // a recipe answered at init is read once, by the add: such a holder settles after every add as it always did
 	for(var/id in last)
 		. |= id
 
-/// The volume the declaration gives this holder: a number, a holder var named by nameof(), or a holder proc's answer.
+/// The volume the declaration gives this holder: a number, a holder var named by nameof(), or its volume_proc's answer.
 /datum/capability/lib/reagents/proc/reagents_volume_of(atom/holder)
 	var/value = volume
-	if(istext(value))
-		value = (value in holder.vars) ? holder.vars[value] : holder_call(holder, value)
+	if(volume_proc)
+		value = call_named(holder, volume_proc) // a callback field
+	else if(istext(value))
+		value = holder.get_var_by_name(value)
 	return isnum(value) ? value : 0
 
-/// One declared amount: a number (null means 1), nameof(var) or a PROC_REF read from the holder, or a list of such parts summed.
+/// One declared amount: a number (null means 1), nameof(var) or proc_value(PROC_REF(x)) read from the holder, or a list of such parts summed.
 /datum/capability/lib/reagents/proc/reagents_amount_of(atom/holder, value)
 	if(isnull(value))
 		return 1
-	if(islist(value))
+	var/handler = proc_value_handler(value)
+	if(handler)
+		value = call_named(holder, handler) // a proc_value() leaf of the declaration
+	else if(islist(value))
 		var/sum = 0
 		for(var/part in value)
 			sum += reagents_amount_of(holder, part)
 		return sum
-	if(istext(value))
-		value = (value in holder.vars) ? holder.vars[value] : holder_call(holder, value)
+	else if(istext(value))
+		value = holder.get_var_by_name(value)
 	return isnum(value) ? value : 0
 
-/// The data reagent `id` is added with: `data[id]`, a list as written, or read from the holder (nameof(var) or a PROC_REF).
+/// The data reagent `id` is added with: `data[id]`, a list as written, or read from the holder (nameof(var) or proc_value(PROC_REF(x))).
 /datum/capability/lib/reagents/proc/reagents_data_of(atom/holder, id)
 	if(!data)
 		return null
 	var/value = data[id]
+	var/handler = proc_value_handler(value)
+	if(handler)
+		return call_named(holder, handler) // a proc_value() leaf of the declaration
 	if(istext(value))
-		value = (value in holder.vars) ? holder.vars[value] : holder_call(holder, value)
+		return holder.get_var_by_name(value)
 	return value
 
 /// A mob that does not take what a belly made refuses a holder whose contents came from one (a dose, a drink, an injection, a feeding).

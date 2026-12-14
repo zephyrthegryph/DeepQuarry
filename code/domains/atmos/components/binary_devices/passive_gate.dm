@@ -20,16 +20,16 @@
 
 	use_power = USE_POWER_OFF
 
-	var/unlocked = 0	//If 0, then the valve is locked closed, otherwise it is open(-able, it's a one-way valve so it closes if gas would flow backwards).
+	var/unlocked = 0 as num	//If 0, then the valve is locked closed, otherwise it is open(-able, it's a one-way valve so it closes if gas would flow backwards).
 	// The settings are the gate's Rust component's (get_/set_ over native_write()): there is no var for them.
 	init_target_pressure = ONE_ATMOSPHERE
-	var/max_pressure_setting = 15000	//kPa
+	var/max_pressure_setting = 15000 as num	//kPa
 	init_set_flow_rate = ATMOS_DEFAULT_VOLUME_PUMP * 2.5
 	init_regulate_mode = REGULATE_OUTPUT
 
-	var/flowing = 0	//for icons - becomes zero if the valve closes itself due to regulation mode
+	var/flowing = 0 as num	//for icons - becomes zero if the valve closes itself due to regulation mode
 
-	var/frequency = ZERO_FREQ
+	var/frequency = ZERO_FREQ as num
 	var/id = null
 	var/datum/radio_frequency/radio_connection
 
@@ -95,7 +95,7 @@
 
 //Radio remote control
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/set_frequency(new_frequency)
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_frequency(new_frequency as num)
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)
@@ -163,10 +163,10 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 	op("regulate_mode", ui_act("regulate_mode", arg("mode", schema_text(16))), then(PROC_REF(ui_set_regulate_mode)))
 	// "set" asks for the value; "min" and "max" set it at once
 	op("set_press", ui_act("set_press", arg("press", schema_text(16))),
-		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_press_question)), "title" = "Pressure Control", "default" = computed(PROC_REF(set_press_default)), "max_value" = nameof(max_pressure_setting), "timeout" = 0), step = "gate_press", when = PROC_REF(press_is_set)),
+		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_press_question)), "title" = "Pressure Control", "default" = computed(PROC_REF(set_press_default)), "max_value" = nameof(max_pressure_setting), "timeout" = 0), step = "gate_press", when_proc = PROC_REF(press_is_set)),
 		then(PROC_REF(ui_set_press)))
 	op("set_flow_rate", ui_act("set_flow_rate", arg("press", schema_text(16))),
-		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_flow_question)), "title" = "Flow Rate Control", "default" = computed(PROC_REF(set_flow_default)), "max_value" = computed(PROC_REF(flow_limit)), "timeout" = 0), step = "gate_flow", when = PROC_REF(press_is_set)),
+		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_flow_question)), "title" = "Flow Rate Control", "default" = computed(PROC_REF(set_flow_default)), "max_value" = computed(PROC_REF(flow_limit)), "timeout" = 0), step = "gate_flow", when_proc = PROC_REF(press_is_set)),
 		then(PROC_REF(ui_set_flow_rate)))
 
 /// A regulator runs while its valve is open: the wrench waits for it to be shut.
@@ -190,11 +190,11 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 		"last_flow_rate" = round(last_flow_rate*10),
 	)
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/valve_switched(datum/act/op/A)
+/obj/machinery/atmospherics/binary/passive_gate/proc/valve_switched(datum/act/op/A) as num
 	set_unlocked(!unlocked)
 	return OP_OK
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_regulate_mode(datum/act/op/A, mode)
+/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_regulate_mode(datum/act/op/A, mode) as num
 	switch(mode)
 		if("off")
 			set_regulate_mode(REGULATE_NONE)
@@ -223,7 +223,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 /obj/machinery/atmospherics/binary/passive_gate/proc/flow_limit(datum/act/A)
 	return air1.return_volume()
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_press(datum/act/op/A, press)
+/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_press(datum/act/op/A, press) as num
 	switch(press)
 		if("min")
 			set_target_pressure(0)

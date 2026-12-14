@@ -11,11 +11,11 @@
 	usage_flags = PROGRAM_ALL
 
 	var/datum/computer_file/data/news_article/loaded_article
-	var/download_progress = 0
-	var/download_netspeed = 0
-	var/downloading = FALSE
-	var/message = ""
-	var/show_archived = FALSE
+	var/download_progress = 0 as num
+	var/download_netspeed = 0 as num
+	var/downloading = FALSE as num
+	var/message = "" as text
+	var/show_archived = FALSE as num
 
 CAPABILITIES(/datum/computer_file/program/newsbrowser)
 	op("PRG_reset", ui_act("PRG_reset"), then(PROC_REF(ui_act_prg_reset)))

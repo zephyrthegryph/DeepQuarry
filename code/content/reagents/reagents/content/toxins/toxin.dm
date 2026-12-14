@@ -11,10 +11,10 @@
 	metabolism = REM * 0.25 // 0.05 by default. Hopefully enough to get some help, or die horribly, whatever floats your boat
 	filtered_organs = list(O_LIVER, O_KIDNEYS)
 	scannable = SCANNABLE_DIFFICULT
-	var/strength = 4 // How much damage it deals per unit
+	var/strength = 4 as num // How much damage it deals per unit
 	/// Affliction this poison causes instead of generic toxic poisoning
 	/// (typepath; null = the body's default response). See toxicology.dm.
-	var/poison_affliction
+	var/poison_affliction //: path|null
 	dermal_absorption = 0
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_PRECURSOR
@@ -24,7 +24,6 @@
 /datum/reagent/toxin/affect_blood(mob/living/carbon/M, alien, removed)
 	var/poison_strength = strength * M.species.chem_strength_tox
 	if(strength && !inert_for(M))
-		if(issmall(M)) removed *= 2 // Small bodymass, more effect from lower volume.
 		removed *= species_mult(M)
 		// Kept: a Promethean dose-gated behaviour (nourishment or repair), not a strength.
 		if(alien == IS_SLIME)

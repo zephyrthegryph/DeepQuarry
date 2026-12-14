@@ -44,18 +44,11 @@ GLOBAL_VAR_INIT(draw_drain_ms_max, 0)
 GLOBAL_ALIST_EMPTY(draw_filed_types)
 
 /// The `top` types filed most, as one line for the look log.
-/proc/draw_filed_types_text(top = 12)
-	var/list/ranked = GLOB.draw_filed_types.Copy()
+/proc/draw_filed_types_text(top = 12 as num)
+	var/list/ranked = GLOB.draw_filed_types
 	var/text = "filed by type"
-	for(var/n in 1 to top)
-		var/best
-		for(var/name in ranked)
-			if(isnull(best) || ranked[name] > ranked[best])
-				best = name
-		if(isnull(best))
-			break
+	for(var/best in look_report_top(ranked, top))
 		text += "; [best] x[ranked[best]]"
-		ranked -= best
 	return text
 
 /// Atoms filed and waiting.
@@ -110,6 +103,16 @@ GLOBAL_ALIST_EMPTY(draw_filed_types)
 		var/turf/T = GLOB.gaze_at[token]
 		if(T)
 			LAZYADD(eyes, list(list(T.z, GAZE_CHUNK_OF(T.x), GAZE_CHUNK_OF(T.y))))
+	// Before anyone enters the map every chunk has the same priority.
+	// Skip sorting and coordinate decoding on every budgeted boot pass.
+	if(!eyes)
+		. = list()
+		for(var/key in GLOB.draw_buckets)
+			if(key != DRAW_ANYWHERE)
+				. += key
+		if(GLOB.draw_buckets[DRAW_ANYWHERE])
+			. += DRAW_ANYWHERE
+		return
 	var/list/rings = list()
 	rings.len = DRAW_RINGS
 	var/list/nowhere

@@ -4,17 +4,16 @@
 	name = "pod launch control console"
 	desc = "A control console for launching pods. Some people prefer firing Mechas."
 	icon_screen = "mass_driver"
-	circuit = VARIANT(/obj/item/circuitboard/pod)
-	var/id = 1.0
+	var/id = null as text|null // a text tag: the maps and the keyed drivers, doors and buttons use one
 	var/obj/machinery/mass_driver/connected
-	var/time = 30.0
-	var/title = "Mass Driver Controls"
+	var/time = 30.0 as num
+	var/title = "Mass Driver Controls" as text
 
 /// Blast doors and mass drivers sharing our id.
 /obj/machinery/computer/pod/var/list/obj/machinery/door/blast/pod_doors
 /obj/machinery/computer/pod/var/list/obj/machinery/mass_driver/pod_drivers
 
-/obj/machinery/computer/pod/var/timing = FALSE
+/obj/machinery/computer/pod/var/timing = FALSE as num
 // Keyed by id: linked when either end materializes (replaces the LateInitialize and per-use scans).
 
 /obj/machinery/computer/pod/proc/alarm()
@@ -65,6 +64,7 @@ CAPABILITIES(/obj/machinery/computer/pod)
 	op("adjust_power", ui_act("adjust_power", arg("value", num())), then(PROC_REF(ui_act_adjust_power)))
 	op("adjust_time", ui_act("adjust_time", arg("value", num())), then(PROC_REF(ui_act_adjust_time)))
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/pod)))
 
 /obj/machinery/computer/pod/ui_title(mob/user)
 	return title

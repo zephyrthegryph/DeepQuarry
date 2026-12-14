@@ -25,7 +25,7 @@ CAPABILITIES(/mob/living/simple_mob/vox)
 	harm_intent_damage = 0
 	melee_damage_lower = 30
 	melee_damage_upper = 40
-	attacktext = "slammed its enormous claws into"
+	attacktext = list("slammed its enormous claws into")
 	movement_cooldown = 2
 	attack_sound = SFX_WEAPONS_BLADESLICE
 	status_flags = 0
@@ -33,7 +33,7 @@ CAPABILITIES(/mob/living/simple_mob/vox)
 
 	var/armour = null
 	var/amp = null
-	var/quills = 3
+	var/quills = 3 as num
 
 /mob/living/simple_mob/vox/armalis
 
@@ -112,7 +112,8 @@ CAPABILITIES(/datum/armalis_commune_review)
 /datum/armalis_commune_review/proc/start_step()
 	open_request(src, /datum/prompt/choice/armalis_commune_target, PROC_REF(recipient_entered), answerer = actor, asker = actor)
 
-/datum/armalis_commune_review/proc/run_step(step, datum/act/request/A)
+/datum/armalis_commune_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	if(!A.answer || QDELETED(actor))
 		retire()
 		return
@@ -122,14 +123,14 @@ CAPABILITIES(/datum/armalis_commune_review)
 		retire()
 
 /datum/armalis_commune_review/proc/recipient_entered(datum/act/request/A)
-	run_step(PROC_REF(recipient_step), A)
+	run_review_step(PROC_REF(recipient_step), A)
 
 /datum/armalis_commune_review/proc/recipient_step(datum/act/request/A)
 	recipient = A.answer.value
 	open_request(src, /datum/prompt/text/armalis_commune_text, PROC_REF(text_entered), answerer = actor, asker = actor)
 
 /datum/armalis_commune_review/proc/text_entered(datum/act/request/A)
-	run_step(PROC_REF(text_step), A)
+	run_review_step(PROC_REF(text_step), A)
 
 /datum/armalis_commune_review/proc/text_step(datum/act/request/A)
 	actor.message_mob_answered(recipient, A.answer.value)
@@ -151,7 +152,7 @@ CAPABILITIES(/datum/armalis_commune_review)
 		if(H.species.name == "Vox")
 			return
 		to_chat(H, span_warning("Your nose begins to bleed..."))
-		H.drip(1)
+		H.drip(H.blood_share(1))
 
 CAPABILITIES(/mob/living/simple_mob/vox/armalis)
 	op("fire_quill", menu(button = "Fire Quill", bind = "ability_fire_quill", desc = "Fires a viciously pointed quill at a high speed."), label("Fire quill"), needs(req_self(), req(PROC_REF(fire_quill_ready))), asks(/datum/prompt/choice, fields = list("question" = "Fire at whom?", "title" = "Fire quill", "choices" = computed(PROC_REF(fire_quill_targets)), "timeout" = 0), step = "target"), then(PROC_REF(fire_quill_op)))

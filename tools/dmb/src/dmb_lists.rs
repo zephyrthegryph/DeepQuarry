@@ -9,7 +9,16 @@ pub(super) use encoding::ListEncoding;
 #[derive(Default)]
 pub struct WordLists(Vec<Arc<Vec<u32>>>, Mutex<Option<Arc<ListEncoding>>>);
 /// Private canonical-writer issuance; bytes and word bindings cannot be replaced.
+#[derive(Clone)]
 pub struct EncodedListRows(Arc<ListEncoding>);
+impl EncodedListRows {
+    pub(super) fn new(encoding: ListEncoding) -> Self {
+        Self(Arc::new(encoding))
+    }
+    pub(super) fn encoding(&self) -> &ListEncoding {
+        &self.0
+    }
+}
 impl Clone for WordLists {
     fn clone(&self) -> Self {
         Self(
@@ -35,14 +44,22 @@ impl WordLists {
     pub(super) fn encoding(&self) -> Option<Arc<ListEncoding>> {
         self.1.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
+    /// The retained certificate of this table's last canonical encoding, kept apart from the rows: a caller that edits
+    /// rows in place (which clears the certificate) encodes again reusing the unchanged rows' bytes
+    /// (`Dmb::encode_reusing_rows`), or reinstalls it after restoring the rows (`retain_encoded_rows`).
+    pub fn encoded_rows(&self) -> Option<EncodedListRows> {
+        self.encoding().map(EncodedListRows)
+    }
     pub(super) fn issue_encoding(
         &self,
         image: &crate::dmb::EncodedDmb,
         ranges: Vec<std::ops::Range<usize>>,
         width: usize,
+        order: crate::dmb::ClassOrder,
+        sites: Vec<Option<Arc<[u32]>>>,
     ) -> std::io::Result<EncodedListRows> {
         Ok(EncodedListRows(Arc::new(ListEncoding::capture(
-            &self.0, image, ranges, width,
+            &self.0, image, ranges, width, order, sites,
         )?)))
     }
     /// Install the canonical producer's certificate only after output validation.
@@ -122,6 +139,16 @@ impl WordLists {
     pub fn push_shared(&mut self, words: Arc<Vec<u32>>) {
         self.clear_encoding();
         self.0.push(words);
+    }
+    /// Replace row `index` with a shared payload (the row must exist).
+    pub fn set_shared(&mut self, index: usize, words: Arc<Vec<u32>>) {
+        self.clear_encoding();
+        self.0[index] = words;
+    }
+    /// Grow or shrink to `len` rows; new rows share `words`.
+    pub fn resize_shared(&mut self, len: usize, words: Arc<Vec<u32>>) {
+        self.clear_encoding();
+        self.0.resize(len, words);
     }
     pub fn get(&self, index: usize) -> Option<&Vec<u32>> {
         self.0.get(index).map(Arc::as_ref)

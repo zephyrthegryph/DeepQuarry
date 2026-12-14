@@ -16,8 +16,10 @@ import { Label } from 'tgui/components/Label';
 import { Box, Button, Section } from 'tgui-core/components';
 import type { EditorDataCache, EditorStaticCache } from './editors';
 import { PrefEditor } from './editors/PrefEditor';
+import { PreferencesTab } from './editors/prefsTab/PreferencesTab';
 import { LooksPage, looksHasBody } from './LooksPage';
 import { labelForGroup, labelForKey } from './labels';
+import { PageExtrasContext } from './PageExtras';
 import { isInlineWidget, PrefWidget, resolveWidget } from './PrefWidget';
 import { type SwitcherEntry, TextSwitcher } from './TextSwitcher';
 import type {
@@ -37,6 +39,16 @@ type Props = {
   fillHeight?: boolean;
 };
 
+/// Editors that fill their page and manage their own internal scrolling: the page gets the full height of the window
+/// instead of its content's height, and its other groups, if any, are handed to the editor as extras (PageExtrasContext).
+export const FULL_HEIGHT_EDITORS = new Set<string>([
+  'loadout',
+  'mind_body',
+  'faction_affiliations',
+  'trait_picker',
+  'vore_bellies',
+]);
+
 /// Editors whose own UI is wide enough that a half-column grid cell can't
 /// host them comfortably. Groups containing one of these get
 /// `gridColumn: '1 / -1'` so they fill the full content width.
@@ -46,7 +58,6 @@ const FULL_WIDTH_EDITORS = new Set<string>([
   'organs',
   'body_markings',
   'flavor',
-  'vore_messages',
   'language',
 ]);
 
@@ -68,19 +79,48 @@ export const CategoryPage = ({
     );
   }
 
+  // The Preferences tab is one page of its own: the vore preferences, the consent rules and the backup settings as rows.
+  if (page.category === 'preferences') {
+    return (
+      <PreferencesTab page={page} values={values} editorData={editorData} />
+    );
+  }
+
   if (fillHeight) {
+    // The one big editor fills the page; the page's other groups (the Loadout tab's suit sensors and NIF) go to it as extras.
+    const fillGroup =
+      page.groups.find((g) =>
+        g.items.some(
+          (i) => i.type === 'editor' && FULL_HEIGHT_EDITORS.has(i.key),
+        ),
+      ) ?? page.groups[0];
+    const extras = page.groups.filter((g) => g !== fillGroup);
     return (
       <Box style={{ height: '100%' }}>
-        {page.groups.map((group, gi) => (
+        <PageExtrasContext.Provider
+          value={
+            extras.length > 0
+              ? extras.map((group, gi) => (
+                  <Box key={`${gi}-${group.group}`} mt={0.5}>
+                    <GroupBlock
+                      group={group}
+                      staticData={staticData}
+                      values={values}
+                      editorData={editorData}
+                    />
+                  </Box>
+                ))
+              : null
+          }
+        >
           <GroupBlock
-            key={`${gi}-${group.group}`}
-            group={group}
+            group={fillGroup}
             staticData={staticData}
             values={values}
             editorData={editorData}
             fillHeight
           />
-        ))}
+        </PageExtrasContext.Provider>
       </Box>
     );
   }
@@ -133,6 +173,12 @@ export const DEPENDENT_ROWS: Record<
   string,
   (values: Record<string, unknown>) => boolean
 > = {
+  hair_color: (v) =>
+    !['bald', ''].includes(
+      String(v.hair_style_name ?? '')
+        .trim()
+        .toLowerCase(),
+    ),
   grad_color: (v) => !noStyle(v.grad_style_name),
   facial_color: (v) =>
     !['shaved', ''].includes(String(v.facial_style_name ?? '').toLowerCase()),

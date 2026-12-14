@@ -121,9 +121,9 @@ UI_SCHEMA(pref_editor_occupation_static, row(departments = map_of(schema_text(),
 	return list(
 		"departments" = dept_buckets,
 		"alt_options" = list(
-			list("value" = 0, "label" = "Return to lobby"),
-			list("value" = 1, "label" = "Be assigned as Visitor / Assistant"),
-			list("value" = 2, "label" = "Be assigned a random job"),
+			list("value" = 0, "label" = "Back to lobby"),
+			list("value" = 1, "label" = "Visitor"),
+			list("value" = 2, "label" = "Random job"),
 		),
 		"alt_titles_by_job" = alt_titles_by_job,
 	)

@@ -4,22 +4,21 @@
 
 STATIC_ENTRY(mob_kind)
 
-/proc/mob_kind(mob_class = null, attack_cooldown = null, self_surgery = null, inventory_panel = null, can_be_antagged = null, use_me = null, emote_type = null, death_message = null, attack_icon = null, attack_icon_state = null, voice_name = null)
-	RETURN_TYPE(/datum/entry)
+/proc/mob_kind(mob_class = null, attack_cooldown = null, self_surgery = null, inventory_panel = null, can_be_antagged = null, use_me = null, emote_type = null, death_message = null, attack_icon = null, attack_icon_state = null, voice_name = null) as /datum/entry
 	return entry_make(ENTRY_MOB_KIND, null, list("mob_class" = mob_class, "attack_cooldown" = attack_cooldown, "self_surgery" = self_surgery, "inventory_panel" = inventory_panel, "can_be_antagged" = can_be_antagged, "use_me" = use_me, "emote_type" = emote_type, "death_message" = death_message, "attack_icon" = attack_icon, "attack_icon_state" = attack_icon_state, "voice_name" = voice_name))
 
 /datum/type_trait/mob_kind
 	var/mob_class	// MOB_CLASS_*: human, mechanical, animal, ... (projectile effects)
-	var/attack_cooldown = DEFAULT_ATTACK_COOLDOWN	// its unarmed click delay
-	var/self_surgery = FALSE	// can operate on itself
+	var/attack_cooldown = DEFAULT_ATTACK_COOLDOWN as num	// its unarmed click delay
+	var/self_surgery = FALSE as num	// can operate on itself
 	var/inventory_panel = /datum/inventory_panel	// the inventory window it opens
-	var/can_be_antagged = FALSE	// auto-antag modes may pick it
-	var/use_me = 1	// may use the me verb
-	var/emote_type = 1	// 1: seen emotes, 2: heard
-	var/death_message = "seizes up and falls limp..."	// what others see when it dies
+	var/can_be_antagged = FALSE as num	// auto-antag modes may pick it
+	var/use_me = 1 as num	// may use the me verb
+	var/emote_type = 1 as num	// 1: seen emotes, 2: heard
+	var/death_message = "seizes up and falls limp..." as text	// what others see when it dies
 	var/attack_icon	// the icon of its unarmed attack animation
 	var/attack_icon_state	// its state
-	var/voice_name = "unidentifiable voice"	// the name shown for it when its voice is not understood (radio, holopads)
+	var/voice_name = "unidentifiable voice" as text	// the name shown for it when its voice is not understood (radio, holopads)
 
 /datum/type_trait/mob_kind/copy_values(datum/type_trait/mob_kind/into)
 	into.mob_class = mob_class

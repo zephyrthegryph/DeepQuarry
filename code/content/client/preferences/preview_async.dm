@@ -19,8 +19,9 @@
 // Final size scaling still happens in DM, on the PNG rust-g wrote, so the
 // size slider uses BYOND's Scale() exactly as before.
 
-/// Where iconforge writes preview sheets. Each file is deleted once read.
-#define PREVIEW_JOB_DIR "data/previews/"
+/// Embedded IconForge retains completed sheets for icon(file(...)) and fdel().
+/// DreamDaemon uses the same PNG format and paths on disk.
+#define PREVIEW_JOB_DIR (world.params["rustydream-session"] == "1" ? "iconforge://previews/" : "data/previews/")
 /// Content-addressed copies of runtime-generated icons, so iconforge can read them.
 #define PREVIEW_RUNTIME_ICON_DIR "tmp/preview_icons/"
 /// A job that hasn't finished by then is treated as failed (sync fallback).
@@ -31,20 +32,21 @@
 
 /datum/preferences
 	/// Bumped for every preview render. Only the latest generation's result is applied.
-	var/preview_generation = 0
+	var/preview_generation = 0 as num
 	/// Number of async preview renders whose poller hasn't finished yet.
-	var/preview_jobs_in_flight = 0
+	var/preview_jobs_in_flight = 0 as num
 	/// Set after an async render failed: the next render uses getFlatIcon for every direction.
-	var/preview_force_sync = FALSE
+	var/preview_force_sync = FALSE as num
 	/// Why the most recent direction fell back to getFlatIcon, for debugging.
-	var/last_preview_fallback
+	var/last_preview_fallback as text|null
 
 /// rust-g won't create output directories, so make sure ours exist.
 /proc/preview_ensure_dirs()
 	var/static/done = FALSE
 	if(done)
 		return
-	rustg_file_write("", "[PREVIEW_JOB_DIR].keep")
+	if(world.params["rustydream-session"] != "1")
+		rustg_file_write("", "[PREVIEW_JOB_DIR].keep")
 	rustg_file_write("", "[PREVIEW_RUNTIME_ICON_DIR].keep")
 	done = TRUE
 
@@ -54,7 +56,7 @@ GLOBAL_LIST_EMPTY(preview_runtime_icon_paths)
 /// Translates an appearance tree into an iconforge sprite, following getFlatIcon exactly.
 /datum/preview_flattener
 	/// Set to a reason string when the appearance can't be expressed exactly.
-	var/unsupported
+	var/unsupported as text|null
 	/// runtime icon file -> on-disk DMI copy, shared by every direction of one render.
 	var/list/runtime_paths
 
@@ -153,27 +155,25 @@ GLOBAL_LIST_EMPTY(preview_runtime_icon_paths)
 /// when `done` its `result` is what flatten() returns. The portrait cache steps it one layer per job step (portrait_cache.dm), so a dressed human
 /// is translated over a few ticks instead of in one call.
 /datum/flatten_frame
-	var/done = FALSE
+	var/done = FALSE as num
 	var/list/result
 	var/image/appearance
 	/// The layers in draw order (the keys of getFlatIcon's `layers`), and the next one to draw.
 	var/list/layers
-	var/next_layer = 1
+	var/next_layer = 1 as num
 	var/image/copy
 	var/curicon
 	var/curstate
 	var/curdir
 	var/curblend
-	var/icon_key
+	var/icon_key //: text
 	var/base_icon_dir
 	var/list/flat
 	var/list/flat_transforms
-	var/flatX1 = 1
+	var/flatX1 = 1 as num|null
 	var/flatX2
-	var/flatY1 = 1
+	var/flatY1 = 1 as num|null
 	var/flatY2
-
-SCHEMA(/datum/flatten_frame, icon_key, schema_text())
 
 /datum/flatten_frame/proc/finish(list/with_result)
 	result = with_result
@@ -191,8 +191,7 @@ SCHEMA(/datum/flatten_frame, icon_key, schema_text())
 	return F.result
 
 /// The first part of flatten(): everything up to drawing the layers. The frame is `done` when the appearance needed none.
-/datum/preview_flattener/proc/flatten_open(image/appearance, defdir, deficon, defstate, defblend, start = TRUE)
-	RETURN_TYPE(/datum/flatten_frame)
+/datum/preview_flattener/proc/flatten_open(image/appearance, defdir, deficon, defstate, defblend, start = TRUE) as /datum/flatten_frame
 	var/datum/flatten_frame/F = new
 	F.appearance = appearance
 	// Same layer sort as getFlatIcon's PROCESS_OVERLAYS_OR_UNDERLAYS.
@@ -402,7 +401,8 @@ SERIAL_DEF(preview_sheet, 1, FALSE)
 		var/job_id = rustg_iconforge_generate_async(PREVIEW_JOB_DIR, sheet_name, json_encode(list("preview" = sprites[dir_key])), FALSE, FALSE, TRUE)
 		jobs[dir_key] = list(job_id, sheet_name)
 	preview_jobs_in_flight++
-	INVOKE_ASYNC(src, PROC_REF(poll_preview_jobs), generation, jobs, ready, scale_x, scale_y, !!client()) // ALLOW(scheduler): polls rust-g preview jobs (blocking external I/O)
+	// This registers the poll only. Iconforge is already running off-thread.
+	poll_preview_jobs(generation, jobs, ready, scale_x, scale_y, !!client())
 	return generation
 
 /// Waits for a render's iconforge jobs, then applies them unless the render went stale.
@@ -430,7 +430,7 @@ SERIAL_DEF(preview_sheet, 1, FALSE)
 	COOLDOWN_DECLARE(timeout_at)
 
 /// Jobs still outstanding: poll_step() runs once a tick while set.
-/datum/preview_poll/var/polling = FALSE
+/datum/preview_poll/var/polling = FALSE as num
 
 CAPABILITIES(/datum/preview_poll)
 	every(0.25 SECONDS, then(PROC_REF(poll_step)), when = nameof(polling)) // a render takes tens of ms: a poll each tick (40 a second) cost 12-97 ms a tick while one ran
@@ -492,7 +492,12 @@ CAPABILITIES(/datum/preview_poll)
 		// Don't show a half-rendered or wrong preview: redo it the old synchronous way.
 		last_preview_fallback = "iconforge job failed"
 		preview_force_sync = TRUE
-		update_preview_icon()
+		// A UI retry can collect a failed poll during a client action.
+		// Coalesce its fallback with any draft already awaiting a render.
+		if(length(open_tguis))
+			queue_creator_build("preview:render")
+		else
+			update_preview_icon()
 		return
 	apply_preview_result(generation, result)
 

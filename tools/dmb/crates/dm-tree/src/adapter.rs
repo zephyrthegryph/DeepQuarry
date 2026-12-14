@@ -257,6 +257,13 @@ fn walk(items: &[Item], owner: &str, context: &mut AdapterContext<'_>) {
                     } else {
                         absolute(owner, prefix.trim_end_matches('/'))?
                     };
+                    // DreamMaker: `var/x as /obj/item` is `input type (/obj/item) must be atomic`; only the input
+                    // type names (`num`, `text`, `obj`, ...) may follow `as` on a var.
+                    if let Some((_, annotation)) = declaration.split_once(" as ") {
+                        if let Some(part) = annotation.split('|').map(str::trim).find(|part| part.starts_with('/')) {
+                            return Err(format!("input type ({part}) must be atomic").into());
+                        }
+                    }
                     let tail = dm_syntax::normalize_declaration_type(tail)
                         .split_once(" as ")
                         .map_or(tail, |(declaration, _)| declaration)
@@ -894,7 +901,11 @@ pub(crate) fn projected_identity_indexed(
     index: &crate::declaration_contributions::KeyedDeclarations,
     seed: Option<&crate::frontend::EngineSeed>,
 ) -> Result<(u128, Option<crate::EngineHierarchy>), crate::TreeError> {
-    let hierarchy = seed_hierarchy_rows(index.skeletons(), seed)?;
+    // Parent clauses by owner (the conflict test is order-free): no lookup per row.
+    let hierarchy = seed_hierarchy_rows(
+        index.owners().flat_map(|(_, contribution)| contribution.rows().iter().map(|row| &row.skeleton)),
+        seed,
+    )?;
     let identity = crate::tree_identity::retained_projected_identity(
         hierarchy
             .as_ref()

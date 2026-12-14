@@ -9,13 +9,13 @@ SYSTEM_DEF(server_maint)
 	needs = list(/datum/system/garbage)
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 	/// TRUE while a pass that ran out of budget waits to resume.
-	VAR_PRIVATE/resuming = FALSE
+	VAR_PRIVATE/resuming = FALSE as num
 	var/list/currentrun
 	///Associated list of list names to lists to clear of nulls
 	var/list/lists_to_clear
 	///Delay between list clearings in ticks
-	var/delay = 5
-	var/cleanup_ticker = 0
+	var/delay = 5 as num
+	var/cleanup_ticker = 0 as num
 	/// Chat commands whose flow waits on a query: key -> its /datum/tgs_flow (the system owns them; code/modules/tgs_commands/vorestation.dm).
 	var/list/tgs_flows
 
@@ -25,14 +25,14 @@ CAPABILITIES(/datum/system/server_maint)
 /// A chat command whose flow is waiting on a query: who sent it and when it started. The system owns one per waiting flow, by key.
 /datum/tgs_flow
 	var/datum/tgs_chat_user/sender
-	var/started_at = 0
+	var/started_at = 0 as num
 
 CAPABILITIES(/datum/tgs_flow)
 	ref_one(nameof(sender), /datum/tgs_chat_user)
 
 /datum/system/server_maint/reactions()
 	. = ..()
-	. += every(SERVER_MAINT_INTERVAL, PROC_REF(maintain), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(SERVER_MAINT_INTERVAL, PROC_REF(maintain), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/server_maint/initialize()
 	initialized = TRUE
@@ -95,6 +95,13 @@ CAPABILITIES(/datum/tgs_flow)
 
 	for(var/I in currentrun)
 		var/client/C = I
+		// An idle login can have an entirely blank screen. Service only overdue
+		// page watches here, independently of the ping and its activity gate.
+		var/alist/windows = C?.session?.tgui_windows
+		for(var/window_id in windows)
+			var/datum/tgui_window/window = windows[window_id]
+			if(window?.status == TGUI_WINDOW_LOADING && !window.pooled)
+				window.recover_overdue_ready_watch()
 		//handle kicking inactive players
 
 		if (!(!C || ELAPSED(C, connection_time, CLOCK_WORLD) < PING_BUFFER_TIME || C.inactivity >= (SERVER_MAINT_INTERVAL - 1)))
@@ -121,6 +128,8 @@ CAPABILITIES(/datum/tgs_flow)
 			continue
 		var/client/C = thing
 		C?.tgui_panel?.send_roundrestart()
+		// The media panel page reconnects too (MediaPlayer.tsx): the chat column page may be the one that never loaded.
+		C?.media?.send_roundrestart()
 		if(server) //if you set a server location in config.txt, it sends you there instead of trying to reconnect to the same world address. -- NeoFite
 			C << link("byond://[server]")
 

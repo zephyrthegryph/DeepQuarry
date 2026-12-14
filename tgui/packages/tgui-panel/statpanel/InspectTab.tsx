@@ -206,6 +206,25 @@ export const InspectTab = memo(({ data }: { data: InspectData | null }) => {
           </div>
         </>
       )}
+      {!!data.staff?.length && (
+        <>
+          <div className="inspect__heading">&gt; STAFF</div>
+          <div className="inspect__ops">
+            {data.staff.map((verb) => (
+              <button
+                type="button"
+                className="inspect__op"
+                key={verb.id}
+                onClick={() =>
+                  act('staff', { id: verb.id, ref: data.staff_target })
+                }
+              >
+                <span className="inspect__opName">{verb.name}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {!!hidden && hidden.length > 0 && <HiddenList rows={hidden} />}
       {(!!flavor || !!has_ooc || !!primary) && (
         <div className="inspect__buttons">

@@ -9,19 +9,19 @@
 
 	MATERIAL_BULK(MAT_STEEL, 750)
 
-	var/drain_rate = 1500000		// amount of power to drain per tick
-	var/apc_drain_rate = 5000 		// Max. amount drained from single APC. In Watts.
-	var/dissipation_rate = 20000	// Passive dissipation of drained power. In Watts.
-	var/power_drained = 0 			// Amount of power drained.
-	var/max_power = 1e9				// Detonation point.
-	var/drained_this_tick = 0		// One drain per step, however many callers ask.
+	var/drain_rate = 1500000 as num		// amount of power to drain per tick
+	var/apc_drain_rate = 5000 as num 		// Max. amount drained from single APC. In Watts.
+	var/dissipation_rate = 20000 as num	// Passive dissipation of drained power. In Watts.
+	var/power_drained = 0 as num 			// Amount of power drained.
+	var/max_power = 1e9 as num				// Detonation point.
+	var/drained_this_tick = 0 as num		// One drain per step, however many callers ask.
 
-	var/PN = 0			// The power region we drain
+	var/PN = 0 as num			// The power region we drain
 	var/obj/structure/cable/attached		// the attached cable
 
 
 /// 0 = off, 1 = clamped (off), 2 = operating
-/obj/item/powersink/var/mode = 0
+/obj/item/powersink/var/mode = 0 as num
 
 /// Whether the sink drains (its every() gate, polled).
 /obj/item/powersink/proc/operating(datum/act/A)
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/item/powersink)
 	configure(item_thrown(force = 5))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	// Drains the attached powernet while operating.
-	every(2 SECONDS, then(PROC_REF(powersink_step)), when = PROC_REF(operating))
+	every(2 SECONDS, then(PROC_REF(powersink_step)), when_proc = PROC_REF(operating))
 	op("interaction_hand", hand(), then(PROC_REF(interaction_hand)))
 	// 0 loose, 1 attached to a cable, 2 draining (turned on by hand); the screwdriver attaches it and takes it off again
 	stages(nameof(mode),

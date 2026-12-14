@@ -14,7 +14,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 // from code/engine/actions/periodic_dispatch.dm
 /datum/work_item/every_dispatch/test_reset()
 	..()
-	pending = null
+	rel_clear(src, nameof(pending))
 	parked = TRUE
 
 
@@ -136,7 +136,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 			continue
 		if(!snap)
 			snap = list()
-		snap[key] = seq_snapshot_value(E.vars[key])
+		snap[key] = seq_snapshot_value(E.get_var_by_name(key))
 	if(!snap)
 		return
 	if(length(state.snaps) < S.pos)
@@ -159,7 +159,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 		return null
 	var/list/changed = list()
 	for(var/key in snap)
-		if(seq_snapshot_value(E.vars[key]) != snap[key])
+		if(seq_snapshot_value(E.get_var_by_name(key)) != snap[key])
 			changed += key
 	return length(changed) ? jointext(changed, ", ") : null
 
@@ -297,6 +297,8 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 /// The first time a second, different instance of a type asks for a list, rebuild it on that
 /// instance and compare: a per-type list that reads instance state fails the run.
 /proc/type_list_purity_check(datum/D, proc_ref, list/cached, post)
+	PROC_SLOT(post)
+	PROC_SLOT(proc_ref)
 	// A table built during global init (a GLOB datum's New() writing an owned var reads its type's
 	// declared entries) runs before these globals exist: that type is checked on a later instance.
 	if(!islist(GLOB.type_list_purity))
@@ -392,7 +394,7 @@ GLOBAL_LIST_EMPTY(def_freeze_snapshot)
 
 #endif
 
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// "holder.var <- value type" of each relation write that broke the var's declared type (DM does not check one). rel_var_types_hold fails on any.
 GLOBAL_LIST_EMPTY(rel_type_mismatches)
 

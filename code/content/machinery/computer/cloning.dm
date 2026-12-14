@@ -7,23 +7,22 @@
 	icon = 'icons/obj/computer.dmi'
 	icon_keyboard = "med_key"
 	icon_screen = "dna"
-	circuit = VARIANT(/obj/item/circuitboard/cloning)
 	req_access = list(ACCESS_HEADS) //Only used for record deletion right now.
 	var/obj/machinery/dna_scannernew/scanner //Linked scanner. For scanning.
 	var/list/pods = null //Linked cloning pods.
 	var/list/temp = null
 	var/list/scantemp = null
-	var/menu = MENU_MAIN //Which menu screen to display
+	var/menu = MENU_MAIN as num //Which menu screen to display
 	var/list/records = null
 	var/datum/transhuman/body_record/active_BR
 	/// A record loaded from a disk: the console is its only holder, so it owns it (active_BR is a handle).
 	var/datum/transhuman/body_record/loaded_BR
 	var/obj/item/disk/body_record/diskette = null // Traitgenes - Storing the entire body record
-	var/loading = 0 // Nice loading text
+	var/loading = 0 as num // Nice loading text
 	var/obj/machinery/clonepod/selected_pod
 	// 0: Standard body scan
 	// 1: The "Best" scan available
-	var/scan_mode = 1
+	var/scan_mode = 1 as num
 
 
 CAPABILITIES(/obj/machinery/computer/cloning)
@@ -58,6 +57,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	ref_one(nameof(active_BR), /datum/transhuman/body_record)
 	ref_one(nameof(selected_pod), /obj/machinery/clonepod)
 	owns_one(nameof(diskette), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/cloning)))
 
 // Linked pods (two-sided with each pod's connected; a pod leaves when either end dies).
 
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	set_scan_temp("Scanner ready.", "good")
 	updatemodules()
 
-/obj/machinery/computer/cloning/var/autoprocess = 0
+/obj/machinery/computer/cloning/var/autoprocess = 0 as num
 // its linked cloners are released.
 /obj/machinery/computer/cloning/on_destroy(force)
 	releasecloner()
@@ -279,7 +279,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 				unidentity = active_BR().mydna.dna.GetUniIdentity(),
 				strucenzymes = active_BR().mydna.dna.GetStrucEnzymes(),
 			)
-			tgui_modal_message(src, "view_rec", "", null, payload)
+			tgui_modal_message(src, "view_rec", "", payload)
 	else
 		rel_clear(src, nameof(/obj/machinery/computer/cloning::active_BR))
 		show_temp("Error: Record missing.", "danger")

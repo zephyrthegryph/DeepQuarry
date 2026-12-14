@@ -53,10 +53,10 @@
 	vore_default_item_mode = IM_DIGEST
 
 
-	var/succlet_move_chance = 2
-	var/succlet_eat_chance = 50
-	var/succlet_weaken_rate = 2
-	var/succlet_last_health = 1 // vitality() last tick
+	var/succlet_move_chance = 2 as num
+	var/succlet_eat_chance = 50 as num
+	var/succlet_weaken_rate = 2 as num
+	var/succlet_last_health = 1 as num // vitality() last tick
 
 /datum/say_list/succlet
 	speak = list("...")
@@ -157,7 +157,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/succlet)
 
 	if(isliving(target))
 		l = target
-		if(l.vore_prefs.devourable && l.vore_prefs.allowmobvore && l.vore_prefs.can_be_drop_prey)
+		if(pref_allowed(l, src, PREF_DEVOUR) && pref_allowed(l, src, PREF_MOB_VORE) && pref_allowed(l, src, PREF_SPONT_PREY))
 			target_turf = get_turf(l)
 		else
 			to_chat(src, span_warning("You can't move on to [l], they are watching..."))

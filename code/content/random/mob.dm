@@ -7,19 +7,19 @@
 	desc = "This is a random animal."
 	icon_state = "animal"
 
-	var/overwrite_hostility = 0
+	var/overwrite_hostility = 0 as num
 
-	var/mob_faction = null
-	var/mob_returns_home = 0
-	var/mob_wander = 1
-	var/mob_wander_distance = 3
-	var/mob_hostile = 0
-	var/mob_retaliate = 0
-	var/mob_ghostjoin = 0 //Should be a number between 0 and 100, dictates the probability of that mob being ghost joinable.
+	var/mob_faction = null as text|null
+	var/mob_returns_home = 0 as num
+	var/mob_wander = 1 as num
+	var/mob_wander_distance = 3 as num
+	var/mob_hostile = 0 as num
+	var/mob_retaliate = 0 as num
+	var/mob_ghostjoin = 0 as num //Should be a number between 0 and 100, dictates the probability of that mob being ghost joinable.
 
 CAPABILITIES(/obj/random/mob)
 	configure(map_resolver(
-		vars = list(
+		reads = list(
 			"drop_get_turf", "overwrite_hostility", "mob_faction", "mob_returns_home",
 			"mob_wander", "mob_wander_distance", "mob_hostile", "mob_ghostjoin")))
 	loot(
@@ -574,10 +574,10 @@ CAPABILITIES(/obj/random/trash_pile)
 	desc = "Eek!"
 	icon = 'icons/mob/screen1.dmi'
 	icon_state = "x"
-	var/faction = FACTION_WILD_ANIMAL
+	var/faction = FACTION_WILD_ANIMAL as text
 
 CAPABILITIES(/obj/random/outside_mob)
-	configure(map_resolver(vars = list("drop_get_turf", "faction")))
+	configure(map_resolver(reads = list("drop_get_turf", "faction")))
 	loot(
 		table = list(
 			/mob/living/simple_mob/animal/passive/gaslamp = 50,
@@ -674,7 +674,7 @@ CAPABILITIES(/obj/random/roguemineloot)
 
 CAPABILITIES(/obj/random/mob/wildscugs)
 	configure(map_resolver(
-		vars = list(
+		reads = list(
 			"drop_get_turf", "overwrite_hostility", "mob_faction", "mob_returns_home",
 			"mob_wander", "mob_wander_distance", "mob_hostile", "mob_ghostjoin",
 			"newname", "newdesc")))

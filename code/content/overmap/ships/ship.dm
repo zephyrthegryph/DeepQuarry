@@ -22,26 +22,26 @@
 	unknown_state = "ship"
 	known = TRUE // Ships start known by default because most of them should be transmitting ID codes at all times
 
-	var/vessel_mass = 10000             //tonnes, arbitrary number, affects acceleration provided by engines
-	var/vessel_size = SHIP_SIZE_LARGE	//arbitrary number, affects how likely are we to evade meteors
-	var/max_speed = 1/(1 SECOND)        //"speed of light" for the ship, in turfs/decisecond.
-	var/min_speed = 1/(2 MINUTES)       // Below this, we round speed to 0 to avoid math errors.
+	var/vessel_mass = 10000 as num             //tonnes, arbitrary number, affects acceleration provided by engines
+	var/vessel_size = SHIP_SIZE_LARGE as num	//arbitrary number, affects how likely are we to evade meteors
+	var/max_speed = 1/(1 SECOND) as num        //"speed of light" for the ship, in turfs/decisecond.
+	var/min_speed = 1/(2 MINUTES) as num       // Below this, we round speed to 0 to avoid math errors.
 
-	var/position_x = 0					// Pixel coordinates in the world
-	var/position_y = 0					// Pixel coordinates in the world.
+	var/position_x = 0 as num					// Pixel coordinates in the world
+	var/position_y = 0 as num					// Pixel coordinates in the world.
 	// ALLOW(instance_list): d: replaced per instance at runtime (13 assignments)
 	var/list/speed = list(0,0)          //speed in x,y direction; replaced (never edited in place) through set_speed()
 	COOLDOWN_DECLARE(burn_cooldown)                   //worldtime when ship last acceleated
-	var/burn_delay = 1 SECOND           //how often ship can do burns
+	var/burn_delay = 1 SECOND as num           //how often ship can do burns
 	var/fore_dir = NORTH                //what dir ship flies towards for purpose of moving stars effect procs
 
 	var/list/engines
-	var/engines_state = 0 //global on/off toggle for all engines
-	var/thrust_limit = 1  //global thrust limit for all engines, 0..1
-	var/halted = 0        //admin halt or other stop.
+	var/engines_state = 0 as num //global on/off toggle for all engines
+	var/thrust_limit = 1 as num  //global thrust limit for all engines, 0..1
+	var/halted = 0 as num        //admin halt or other stop.
 	// add
 	COOLDOWN_DECLARE(sound_cooldown_until) // The last time a ship sound was played // add
-	var/sound_cooldown = 10 SECONDS // add
+	var/sound_cooldown = 10 SECONDS as num // add
 
 	/// Vis contents overlay holding the ship's vector when in motion
 	var/tmp/obj/effect/overlay/vis/vector
@@ -79,7 +79,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/overmap/visitable/ship, REGISTRY_OVERMAP_SHIPS)
 	return !MOVING(speed[1]) && !MOVING(speed[2])
 
 /// Mirror of "not still": adjust_speed() (the only writer of speed) publishes the start/stop transition through this field.
-/obj/effect/overmap/visitable/ship/var/tmp/under_way = FALSE
+/obj/effect/overmap/visitable/ship/var/tmp/under_way = FALSE as num
 
 /// Under way (not still).
 CAPABILITIES(/obj/effect/overmap/visitable/ship)
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 	every(1 SECOND, then(PROC_REF(ship_step)), when = nameof(under_way))
 	op("offer_ingestion", at_target(/mob/living), gesture(GESTURE_DRAG), label("Eat the ship"), needs(req(PROC_REF(ingestion_possible), silent = TRUE)),
 		asks(/datum/prompt/choice, fields = list("question" = "You COULD eat this spaceship...", "title" = "Eat spaceship?", "choices" = list("Eat it!", "No, thanks."), "buttons" = TRUE, "timeout" = 0), step = "k285", answerer = PROC_REF(ingestion_eater)),
-		asks(/datum/prompt/choice, fields = list("question" = "Which belly?", "title" = "Select A Belly", "choices" = computed(PROC_REF(ingestion_bellies)), "timeout" = 0), step = "k287", answerer = PROC_REF(ingestion_eater), when = PROC_REF(ingestion_accepted)),
+		asks(/datum/prompt/choice, fields = list("question" = "Which belly?", "title" = "Select A Belly", "choices" = computed(PROC_REF(ingestion_bellies)), "timeout" = 0), step = "k287", answerer = PROC_REF(ingestion_eater), when_proc = PROC_REF(ingestion_accepted)),
 		then(PROC_REF(offer_ingestion)))
 	op("eat_ship", ai(), reach(REACH_ADJACENT), takes("belly"), wait(5 SECONDS), then(PROC_REF(eaten_by)))
 	ref_many(nameof(engines))

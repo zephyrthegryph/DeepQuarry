@@ -12,23 +12,23 @@
 /// Quantitative architectural qualities used by candidate diagnostics and the
 /// publication gate. Values describe the materialized map players actually see.
 /datum/generated_station_architecture_metrics
-	var/module_count = 0
-	var/unique_room_shapes = 0
-	var/largest_identical_room_shape_count = 0
-	var/identical_room_shape_ratio = 0
-	var/longest_straight_hall = 0
-	var/circulation_junction_count = 0
-	var/circulation_loop_rank = 0
-	var/direct_main_hall_room_ratio = 0
-	var/aligned_door_pair_count = 0
-	var/repeated_door_interval_ratio = 0
-	var/structural_signature
+	var/module_count = 0 as num
+	var/unique_room_shapes = 0 as num
+	var/largest_identical_room_shape_count = 0 as num
+	var/identical_room_shape_ratio = 0 as num
+	var/longest_straight_hall = 0 as num
+	var/circulation_junction_count = 0 as num
+	var/circulation_loop_rank = 0 as num
+	var/direct_main_hall_room_ratio = 0 as num
+	var/aligned_door_pair_count = 0 as num
+	var/repeated_door_interval_ratio = 0 as num
+	var/structural_signature as text|null
 
 /datum/generated_station_architecture_metrics/proc/summary()
 	return "room shapes [unique_room_shapes]/[module_count] unique (largest family [round(identical_room_shape_ratio * 100, 0.1)]%); longest hall [longest_straight_hall]; junctions [circulation_junction_count]; loop rank [circulation_loop_rank]; direct frontage [round(direct_main_hall_room_ratio * 100, 0.1)]%; repeated door interval [round(repeated_door_interval_ratio * 100, 0.1)]%"
 
 /// Computes topology and repetition metrics without deciding their severity.
-/datum/generated_station_materialization/proc/architecture_metrics()
+/datum/generated_station_materialization/proc/architecture_metrics() as /datum/generated_station_architecture_metrics
 	var/datum/generated_station_architecture_metrics/metrics = new
 	var/list/shape_counts = list()
 	var/list/shape_signature = list()
@@ -200,7 +200,7 @@
 
 /// Audits the materialized geometry rather than trusting the abstract plan. Every
 /// error here represents a station that must be discarded before publication.
-/datum/generated_station_materialization/proc/validate_architecture(datum/generated_station_spec/spec)
+/datum/generated_station_materialization/proc/validate_architecture(datum/generated_station_spec/spec) as /datum/generated_station_validation_result
 	var/datum/generated_station_validation_result/validation = new
 	var/list/station_turfs = list()
 	var/list/transit_floors = list()

@@ -5,11 +5,11 @@
 	anchored = TRUE
 	icon = 'icons/obj/weapons.dmi'
 	icon_state = "landmine"
-	var/triggered = FALSE
-	var/smoke_strength = 3
-	var/mineitemtype = /obj/item/mine
-	var/panel_open = FALSE
-	var/camo_net = FALSE	// Will the mine 'cloak' on deployment?
+	var/triggered = FALSE as num
+	var/smoke_strength = 3 as num
+	var/mineitemtype = /obj/item/mine //: path
+	var/panel_open = FALSE as num
+	var/camo_net = FALSE as num	// Will the mine 'cloak' on deployment?
 
 	// The trap item will be triggered in some manner when detonating. Default only checks for grenades.
 	var/obj/item/trap = null
@@ -162,7 +162,7 @@ CAPABILITIES(/obj/effect/mine)
 
 	if(istype(M, /mob/living/))
 		var/mob/living/mob = M
-		if(!(get_hovering(mob) || mob.flying || mob.is_incorporeal() || mob.mob_size <= MOB_TINY))
+		if(!(get_hovering(mob) || mob.flying || mob.is_incorporeal() || mob.get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_TINY)))
 			explode(M)
 
 /obj/effect/mine/proc/screwdriver_used(datum/act/op/A)

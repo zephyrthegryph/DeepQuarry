@@ -6,10 +6,10 @@
 	item_state = "empgrenade"
 	w_class = ITEMSIZE_SMALL
 	var/obj/item/bug_monitor/linkedmonitor
-	var/brokentype = /obj/item/brokenbug
+	var/brokentype = /obj/item/brokenbug //: path
 
 	var/obj/machinery/camera/bug/camera
-	var/camtype = /obj/machinery/camera/bug
+	var/camtype = /obj/machinery/camera/bug //: path
 
 
 CAPABILITIES(/obj/item/camerabug)
@@ -264,7 +264,7 @@ CAPABILITIES(/obj/item/bug_monitor)
 
 /obj/machinery/camera/bug
 	network = list(NETWORK_SECURITY)
-	var/name_series = "Camera"
+	var/name_series = "Camera" as text
 
 CAPABILITIES(/obj/machinery/camera/bug)
 	rolls(nameof(name), PROC_REF(roll_name))

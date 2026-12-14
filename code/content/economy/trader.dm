@@ -5,25 +5,25 @@
 	icon_state = "generic"
 	anchored = TRUE
 	density = TRUE
-	var/accepts = "coin"				// "coin" - "money" - "item" - determines the 'kind' of thing the machine will accept
+	var/accepts = "coin" as text				// "coin" - "money" - "item" - determines the 'kind' of thing the machine will accept
 	var/accepted_itemtype				//only for use with "item" mode - if set to a type path, it will count anything with that type path
-	var/accepted_item_worth = 1			//only for use with "item" mode - when counted, things of the appropriate type will add this much to the banked funds
+	var/accepted_item_worth = 1 as num			//only for use with "item" mode - when counted, things of the appropriate type will add this much to the banked funds
 	var/list/bank					//Anything accepted by "money" or "item" mode will be marked down here
-	var/coinbalance = 0					//only for use with coin mode - when you put a curious coin in, it adds the coins value to this number
+	var/coinbalance = 0 as num					//only for use with coin mode - when you put a curious coin in, it adds the coins value to this number
 	var/list/start_products	//Type paths entered here will spawn inside the trader and add themselves to the products list.
 	var/list/products			//Anything in this list will be listed for sale
 	var/list/prices			//Enter a type path with an associated number, and if the trader tries to sell something of that type, it will expect the number as the cost for that product
 	var/list/multiple			//Enter a type path with an associated number, and the trader will have however many of that type to sell as the number you entered
-	var/trading = FALSE					//'Busy' - Only one person can trade at a time.
-	var/welcome_msg = "This machine accepts"	//The first part of the welcome message
-	var/welcome_accepts_name = "curious coins"	//The name of the kind of thing the trader expects, automatically set except on "item" mode, where if you enter a value it will not change it.
-	var/welcome_msg_finish = ". Would you like to browse the wares?"	//The final part of the welcome message.
+	var/trading = FALSE as num					//'Busy' - Only one person can trade at a time.
+	var/welcome_msg = "This machine accepts" as text	//The first part of the welcome message
+	var/welcome_accepts_name = "curious coins" as text	//The name of the kind of thing the trader expects, automatically set except on "item" mode, where if you enter a value it will not change it.
+	var/welcome_msg_finish = ". Would you like to browse the wares?" as text	//The final part of the welcome message.
 	var/list/interact_sound	//The sounds that may play when you click it. It will pick one at random from this list. It only thinks about this if there's anything in the list.
-	var/sound_cooldown = 0				//The sound can only play this often in deciseconds. Use '10 SECONDS' format to make it easier to read
-	var/sound_lastplayed = 0 //Automatically set when the sound is played.
-	var/pick_inventory = FALSE			//If true, when initialized the trader will randomly pick things from its start products list to set up
-	var/pick_inventory_quantity = 0		//This is how many things will be picked if pick_inventory is TRUE
-	var/move_trader = FALSE
+	var/sound_cooldown = 0 as num				//The sound can only play this often in deciseconds. Use '10 SECONDS' format to make it easier to read
+	var/sound_lastplayed = 0 as num //Automatically set when the sound is played.
+	var/pick_inventory = FALSE as num			//If true, when initialized the trader will randomly pick things from its start products list to set up
+	var/pick_inventory_quantity = 0 as num		//This is how many things will be picked if pick_inventory is TRUE
+	var/move_trader = FALSE as num
 
 /obj/trader/proc/prepare_trader_inventory()
 	if(pick_inventory)
@@ -93,9 +93,9 @@ CAPABILITIES(/obj/trader)
 	var/mob/living/actor
 	var/obj/trader/trader
 	var/obj/product
-	var/product_selected = FALSE
+	var/product_selected = FALSE as num
 	/// The step waiting for an answer, for the old ending messages.
-	var/stage
+	var/stage as text|null
 
 CAPABILITIES(/datum/trader_review)
 	ref_one(nameof(actor), /mob/living)
@@ -138,9 +138,10 @@ CAPABILITIES(/datum/trader_review)
 	if(why_not())
 		retire()
 		return
-	run_step(PROC_REF(start_step))
+	run_review_step(PROC_REF(start_step))
 
-/datum/trader_review/proc/run_step(step, datum/act/request/A)
+/datum/trader_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	var/datum/result/result = safe_call(step, A)
 	if(!result.ok)
 		stack_trace("trader trade step [step]: [result.error]")
@@ -167,7 +168,7 @@ CAPABILITIES(/datum/trader_review)
 	open_request(src, /datum/prompt/choice/trader_review, PROC_REF(asked), answerer = actor, buttons = TRUE, title = "[trader]", question = "[trader.welcome_msg][trader.welcome_accepts_name][trader.welcome_msg_finish]", choices = list("Yes","No","Return banked funds"), timeout = 10 SECONDS)
 
 /datum/trader_review/proc/asked(datum/act/request/A)
-	run_step(PROC_REF(asked_step), A)
+	run_review_step(PROC_REF(asked_step), A)
 
 /datum/trader_review/proc/asked_step(datum/act/request/A)
 	if(!A.answer)
@@ -189,7 +190,7 @@ CAPABILITIES(/datum/trader_review)
 	open_request(src, /datum/prompt/choice/trader_review, PROC_REF(product_picked), answerer = actor, title = "Trader", question = "What would you like? You have [trader.get_value(trader.accepts)] banked with this trader.", choices = trader.products, timeout = 30 SECONDS)
 
 /datum/trader_review/proc/product_picked(datum/act/request/A)
-	run_step(PROC_REF(product_picked_step), A)
+	run_review_step(PROC_REF(product_picked_step), A)
 
 /datum/trader_review/proc/product_picked_step(datum/act/request/A)
 	if(!A.answer)
@@ -213,7 +214,7 @@ CAPABILITIES(/datum/trader_review)
 	open_request(src, /datum/prompt/yes_no/trader_review, PROC_REF(trade), answerer = actor, title = "Confirm", question = "Are you sure? This costs [p].")
 
 /datum/trader_review/proc/trade(datum/act/request/A)
-	run_step(PROC_REF(trade_answered_step), A)
+	run_review_step(PROC_REF(trade_answered_step), A)
 
 /datum/trader_review/proc/trade_answered_step(datum/act/request/A)
 	if(A.answer && A.request.value == FALSE)
@@ -257,7 +258,7 @@ CAPABILITIES(/datum/trader_review)
 	open_request(src, /datum/prompt/choice/trader_review, PROC_REF(change_answered), answerer = user, buttons = TRUE, title = "[trader]", question = "Would you like your change back, or would you like it to remain banked for later use? (Anyone can use banked funds)", choices = list("Keep it banked","I want my change"), timeout = 10 SECONDS)
 
 /datum/trader_review/proc/change_answered(datum/act/request/A)
-	run_step(PROC_REF(change_answered_step), A)
+	run_review_step(PROC_REF(change_answered_step), A)
 
 /datum/trader_review/proc/change_answered_step(datum/act/request/A)
 	if(!A.answer)

@@ -9,8 +9,8 @@
 	metabolism = REM * 2
 	dermal_absorption = 0
 	touch_met = 50 // It's acid!
-	var/power = 5
-	var/meltdose = 10 // How much is needed to melt
+	var/power = 5 as num
+	var/meltdose = 10 as num // How much is needed to melt
 	affects_robots = TRUE // it's acid! Still eats metal!
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_PRECURSOR
@@ -19,7 +19,6 @@
 	immune_species_blood = SPECIES_TAG_BIT(IS_GREY) // P2-S13
 
 /datum/reagent/acid/affect_blood(mob/living/carbon/M, alien, removed)
-	if(issmall(M)) removed *= 2
 	M.injure(INJURY_CORROSIVE, removed * power * 2, source = src)
 
 /datum/reagent/acid
@@ -64,7 +63,7 @@
 			return
 	if(isbelly(M.loc))
 		var/obj/belly/B = M.loc
-		if(!M.vore_prefs.digestable || B.digest_mode != DM_DIGEST)
+		if(!pref_allowed(M, B.owner, PREF_DIGEST, PREF_ROLE_PREY) || B.digest_mode != DM_DIGEST)
 			remove_self(volume)
 			return
 		if(B.owner)
@@ -121,7 +120,7 @@
 		return
 	if(isbelly(L.loc))
 		var/obj/belly/B = L.loc
-		if(B.digest_mode != DM_DIGEST || !L.vore_prefs.digestable)
+		if(B.digest_mode != DM_DIGEST || !pref_allowed(L, B.owner, PREF_DIGEST, PREF_ROLE_PREY))
 			remove_self(volume)
 			return
 		if(B.owner)

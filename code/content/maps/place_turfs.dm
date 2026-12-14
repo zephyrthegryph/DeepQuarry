@@ -30,32 +30,32 @@ GLOBAL_VAR_INIT(place_turfs_load_count, 0)
 	var/list/areas
 	var/list/things
 	/// Clear a turf's movables (not a player's mob) before it is replaced.
-	var/clear = TRUE
+	var/clear = TRUE as num
 	/// Keep a turf's outdoors flag across the replacement (ChangeTurf(preserve_outdoors =)).
-	var/preserve_outdoors = FALSE
+	var/preserve_outdoors = FALSE as num
 	/// ChangeTurf(tell_universe =): tell the universe state the turf changed (a placement of a few turfs in a running round, like a shuttle's ceiling).
-	var/tell_universe = FALSE
+	var/tell_universe = FALSE as num
 	/// ChangeTurf(force_lighting_update =): rebuild the turf's lighting even when it did not change its opacity.
-	var/force_lighting_update = FALSE
-	var/phase = PLACE_TURFS_PLACE
-	var/began = FALSE
-	var/failed = FALSE
+	var/force_lighting_update = FALSE as num
+	var/phase = PLACE_TURFS_PLACE as num
+	var/began = FALSE as num
+	var/failed = FALSE as num
 	/// The turfs still to place, and where the next one is.
 	var/tmp/list/queue
-	var/index = 1
+	var/index = 1 as num
 	/// The new turfs, in placement order, and the contents made: the frame initializes the turfs, then the contents.
 	var/tmp/list/placed
 	var/tmp/list/things_made
 	var/datum/atom_init_job/init_job
-	var/replaced = 0
-	var/kept = 0
-	var/made = 0
-	var/changes_at_start = 0
-	var/started_at = 0
+	var/replaced = 0 as num
+	var/kept = 0 as num
+	var/made = 0 as num
+	var/changes_at_start = 0 as num
+	var/started_at = 0 as num
 	var/then
 	var/datum/then_owner
 	var/list/then_with
-	var/label = "turfs"
+	var/label = "turfs" as text
 
 CAPABILITIES(/datum/turf_placement)
 	ref_one(nameof(then_owner))
@@ -81,6 +81,7 @@ CAPABILITIES(/datum/turf_placement)
 
 /// Starts the load, as lane work: then, owner and with run as after() does, with the new turfs added.
 /datum/turf_placement/proc/submit(then = null, datum/then_owner = null, list/then_with = null)
+	PROC_SLOT(then)
 	src.then = then
 	if(then_owner)
 		rel_set(src, nameof(then_owner), then_owner)
@@ -92,14 +93,11 @@ CAPABILITIES(/datum/turf_placement)
 	return advance(FALSE)
 
 /datum/turf_placement/proc/finished(datum/act/timer/A)
-	var/callback = then
-	var/datum/callback_owner = then_owner
-	var/list/callback_with = then_with
 	var/list/result = placed
+	if(then) // submit()'s proc-ref slot field
+		after(then_owner, 0, then, with = (then_with || list()) + list(result))
 	then = null
 	rel_clear(src, nameof(then_owner))
-	if(callback)
-		after(callback_owner, 0, callback, with = (callback_with || list()) + list(result))
 
 /// One chunk of the load. JOB_MORE until it is over (JOB_DONE). `sync` runs a chunk to its end without looking at the tick.
 /datum/turf_placement/proc/advance(sync = FALSE)
@@ -203,6 +201,7 @@ CAPABILITIES(/datum/turf_placement)
 
 /// place_turfs() as lane work; then(placed turfs) runs on `owner` when it ends.
 /proc/place_turfs_async(list/types, list/areas = null, list/things = null, then = null, datum/owner = null, list/with = null, clear = TRUE, label = "turfs", preserve_outdoors = FALSE, tell_universe = FALSE, force_lighting_update = FALSE)
+	PROC_SLOT(then)
 	var/datum/turf_placement/P = new(types, areas, things, clear, label, preserve_outdoors, tell_universe, force_lighting_update)
 	return P.submit(then, owner, with)
 

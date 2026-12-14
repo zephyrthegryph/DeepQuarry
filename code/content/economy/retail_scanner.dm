@@ -7,8 +7,8 @@
 	req_access = list(ACCESS_HEADS)
 	w_class = ITEMSIZE_SMALL
 
-	var/emagged = 0
-	var/account_to_connect = null
+	var/emagged = 0 as num
+	var/account_to_connect = null as text|null
 	/// The ticket, the sale and the window's buttons: one till the scanner owns.
 	var/datum/till/till
 	var/list/freight_form_paper

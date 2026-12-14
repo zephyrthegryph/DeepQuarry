@@ -110,7 +110,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced)
 	icon_state = "force_missile"
 	damage = 20
 
-/obj/item/projectile/energy/homing_bolt/launch_projectile(atom/target, target_zone, mob/user, params, angle_override, forced_spread = 0)
+/obj/item/projectile/energy/homing_bolt/launch_projectile(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread = 0)
 	..()
 	if(target)
 		set_homing_target(target)
@@ -237,8 +237,8 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced)
 	icon_state = "bhole3"
 	pulses_remaining = 10
 	pulse_delay = 0.5 SECONDS
-	var/pull_radius = 3
-	var/pull_strength = STAGE_THREE
+	var/pull_radius = 3 as num
+	var/pull_strength = STAGE_THREE as num
 
 CAPABILITIES(/obj/effect/temporary_effect/pulse/microsingulo)
 	configure(light_glow(range = 4, power = 5, color = "#2ECCFA"))

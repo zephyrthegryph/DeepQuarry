@@ -20,7 +20,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 /datum/entry/part/req/acceptance_leaf/proc/acceptance_reason(datum/act/op/A)
 	return /datum/msg/req_failed
 
-/proc/req_type(types, exclude = FALSE, because = null, fails = null)
+/proc/req_type(types, exclude = FALSE as num, because = null, fails = null)
 	var/list/paths = ispath(types) ? list(types) : types
 	if(!islist(paths))
 		CRASH("acceptance type must be a path or list of paths")
@@ -43,7 +43,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 		return null
 	return src.args["exclude"] ? "not that kind of thing" : "only takes certain things"
 
-/proc/fits(list/bodytypes, exclude = FALSE, because = null, negate = FALSE, fails = null)
+/proc/fits(list/bodytypes, exclude = FALSE as num, because = null, negate = FALSE as num, fails = null)
 	if(!islist(bodytypes))
 		CRASH("fits requires an explicit list of bodytype names")
 	var/list/names = bodytypes.Copy()
@@ -88,7 +88,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 		return null
 	return msg_reason("too big: [format_measure(current, PROP_UNIT_SIZE_CLASS)] > [format_measure(src.args["max_size"], PROP_UNIT_SIZE_CLASS)]")
 
-/proc/req_tag(tag_id, exclude = FALSE, because = null, fails = null)
+/proc/req_tag(tag_id, exclude = FALSE as num, because = null, fails = null)
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/property_tag, list("tag" = tag_id, "exclude" = exclude, "because" = because)), fails)
 
 /datum/entry/part/req/acceptance_leaf/property_tag

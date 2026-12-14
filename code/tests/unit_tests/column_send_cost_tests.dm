@@ -9,6 +9,16 @@
 	findtext(payload_json, HREF_TOKEN_PLACEHOLDER)
 	return "%7b%22type%22%3a%22[type]%22%2c%22payload%22%3a[url_encode(payload_json)]%7d"
 
+/datum/unit_test/column_initial_status
+
+/datum/unit_test/column_initial_status/Run()
+	var/datum/stat_panel_ui/panel = new(null)
+	var/list/snapshot = present_tgui_static_data(panel, null)
+	var/list/lines = snapshot?["initial_status"]
+	TEST_ASSERT(length(lines), "Status needs a station snapshot before its first update_stat")
+	TEST_ASSERT_EQUAL(lines[1], "Map: [using_map.name]", "Status must start with the current map")
+	qdel(panel)
+
 /datum/unit_test/column_send_cost
 
 /datum/unit_test/column_send_cost/Run()

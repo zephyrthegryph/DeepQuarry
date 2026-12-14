@@ -39,7 +39,7 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 
 	// Rate limiting: every topic counts against a budget the server picks from what it knows about the window, never from what the client says
 	if(topic_limited(topic_rate_class(href_list, src)))
-		tgui_topic_dropped(src, href_list, "per-minute topic budget")
+		tgui_topic_dropped(src, href_list, "per-second or per-minute topic budget")
 		return
 
 	//search the href for script injection
@@ -90,12 +90,12 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 	var/scale = 1
 	if(rate_class == TOPIC_RATE_STAT_PANEL)
 		if(!stat_topiclimiter)
-			stat_topiclimiter = new(LIMITER_SIZE)
+			stat_topiclimiter = new /list(LIMITER_SIZE)
 		limiter = stat_topiclimiter
 		scale = TOPIC_STAT_PANEL_LIMIT_SCALE
 	else
 		if(!topiclimiter)
-			topiclimiter = new(LIMITER_SIZE)
+			topiclimiter = new /list(LIMITER_SIZE)
 		limiter = topiclimiter
 	if(check_rights_for(src, R_HOLDER))
 		return FALSE
@@ -287,6 +287,10 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 	var/datum/admins/admin_datum = GLOB.admin_datums[ckey]
 	if (!isnull(admin_datum))
 		admin_datum.associate(src)
+		// mob.Login() opened the lobby before the admin rights were known.
+		// A loading page will receive the authorized snapshot on its ready.
+		if(holder && isnewplayer(mob))
+			SStgui.get_open_ui(mob, mob)?.send_update()
 		connecting_admin = TRUE
 	else if(GLOB.deadmins[ckey])
 		grant(src, granted_verb(/client/proc/readmin), GLOB.deadmins[ckey])
@@ -320,6 +324,12 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 		report_caught_exception(prefs_error, "client/New: sanitize_preferences runtimed for [key]; continuing login")
 	if(prefs)
 		prefs.selecting_slots = FALSE
+		// Loading defaults can enqueue a mannequin for both the temporary
+		// guest and the authenticated login. The first editor open already
+		// requests missing frames. Leave live editors and cached edits alone.
+		if(!length(prefs.open_tguis) && !prefs.character_preview_b64 && !prefs.preview_jobs_in_flight && after_pending(prefs, "preferences_preview_render"))
+			cancel_after(prefs, "preferences_preview_render")
+			log_world("preferences preview: deferred cold login render until the editor opens")
 
 	after(src, 30 SECONDS, PROC_REF(check_panel_loaded))
 
@@ -420,14 +430,14 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 #define LOGIN_GATE_TIMEOUT (90 SECONDS)
 
 /// TRUE while the login checks are outstanding.
-/client/var/login_pending = FALSE
+/client/var/login_pending = FALSE as num
 
 /// Counts login gates started. Every connection takes the next number, so an answer or the gate timer of an earlier connection of the same
 /// ckey and computer id can be told from the current one's.
 GLOBAL_VAR_INIT(login_seq, 0)
 
 /// This connection's number from GLOB.login_seq; 0 before its gate starts.
-/client/var/login_serial = 0
+/client/var/login_serial = 0 as num
 
 /// Holds the client and starts its login checks. Called once, from client/New().
 /client/proc/start_login_gate()
@@ -531,7 +541,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 		log_access("Login gate: dropped the stale answer to [answer] for [ckey]: it was asked for connection #[serial], the client is on #[C.login_serial]")
 		return
 	var/list/context = length(args) > 6 ? args.Copy(7) : list()
-	call(C, answer)(arglist(list(result, error) + context))
+	call_named_list(C, answer, list(result, error) + context)
 
 /// The database ban check (moved here from world/IsBanned(), which can't wait on a query): the first login step. A ban disconnects
 /// the client; no ban (or a read that failed) goes on to the player record.
@@ -999,10 +1009,13 @@ GLOBAL_VAR_INIT(login_seq, 0)
 		verblist[++verblist.len] = list(category, verb_to_init.name, verb_to_init.desc)
 	// The rest of the admin's verbs are not on the panel, but its search finds them (the browser's list: what their rights allow).
 	var/list/searchable = list()
+	var/list/pickers = list()
 	if(pinned_names)
 		for(var/datum/admin_verb/listed as anything in admin_verbs_listed_for(src))
 			searchable[++searchable.len] = list(listed.category, listed.name)
-	src.stat_panel.send_message("init_verbs", list(panel_tabs = panel_tabs, verblist = verblist, searchable = searchable))
+			if(listed.button_picker() || listed.target_picker())
+				pickers[listed.name] = listed.id
+	src.stat_panel.send_message("init_verbs", list(panel_tabs = panel_tabs, verblist = verblist, searchable = searchable, pickers = pickers))
 
 /client/proc/check_panel_loaded()
 	if(stat_panel && stat_panel.is_ready())
@@ -1014,6 +1027,9 @@ GLOBAL_VAR_INIT(login_seq, 0)
  */
 /client/proc/on_stat_panel_message(type, payload)
 	switch(type)
+		if("Admin-Picker")
+			if(islist(payload) && istext(payload["id"]) && length(payload["id"]) <= 96)
+				SSadmin_verbs.browser_run(src, payload["id"], TRUE)
 		if("Update-Verbs")
 			init_verbs()
 			SSstatpanels.mc_health_forget(src) // a reloaded page holds no MC Health sections

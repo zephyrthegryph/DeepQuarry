@@ -361,7 +361,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/vest/hoscoat/russofurcoat)
 	icon_state = "fedcoat"
 
 	blood_overlay_type = "coat"
-	var/unbuttoned = FALSE
+	var/unbuttoned = FALSE as num
 
 
 
@@ -1477,7 +1477,7 @@ CAPABILITIES(/obj/item/clothing/shoes/fluff/morthighs)
 	icon = 'icons/vore/custom_clothes_item.dmi'
 	icon_state = "fjacket"
 
-	var/unbuttoned = FALSE
+	var/unbuttoned = FALSE as num
 
 CAPABILITIES(/obj/item/clothing/suit/storage/fluff/jacket)
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
@@ -2127,7 +2127,7 @@ CAPABILITIES(/obj/item/clothing/suit/fluff/nikki)
 		slot_head_str = 'icons/vore/custom_onmob_32x48_vr.dmi'
 		)
 	w_class = ITEMSIZE_LARGE // THIS HAT IS FUCKIN HUGE YO
-	var/owner = "ryumi"
+	var/owner = "ryumi" as text
 	var/obj/item/perfect_tele/translocator = null // The translocator installed inside, if there is one. Gotta go out and get it first!
 
 CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
@@ -2142,7 +2142,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 	// Climbing into the hat (hat_warp()): five seconds beside the one going in.
 	op("nikki_hat_warp", ai(), takes("victim", "proximity", "from"), wait(5 SECONDS), then(PROC_REF(hat_warp_done)))
 	owns_one(nameof(translocator), /obj/item/perfect_tele)
-	op("nikki_hat_equip", item(/obj/item/perfect_tele), when(PROC_REF(hat_in_off_hand)), priority(OP_PRIORITY_NORMAL), label("Slip a translocator in"), begins(PROC_REF(equip_text)), wait(2 SECONDS), then(PROC_REF(translocator_equip_done)))
+	op("nikki_hat_equip", item(/obj/item/perfect_tele), when_proc(PROC_REF(hat_in_off_hand)), priority(OP_PRIORITY_NORMAL), label("Slip a translocator in"), begins(PROC_REF(equip_text)), wait(2 SECONDS), then(PROC_REF(translocator_equip_done)))
 	op("nikki_hat_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Nikki hat item"), then(PROC_REF(nikki_hat_item)))
 	op("nikki_hat_unload_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Nikki hat unload hand"), then(PROC_REF(nikki_hat_unload_hand)))
 	op("nikki_hat_unequip_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Remove translocator"), then(PROC_REF(nikki_hat_unequip_alt)))
@@ -2216,7 +2216,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 		return 0
 
 	// Because other mobs (i.e. monkeys) apparently have dropnom prey set to 0, we check SPECIFICALLY for humans' dropnom setting.
-	if (target.type == /mob/living/carbon/human && !target.vore_prefs.can_be_drop_prey)
+	if (target.type == /mob/living/carbon/human && !pref_allowed(target, user, PREF_SPONT_PREY, PREF_ROLE_PREY))
 		teleport_fail(user, target)
 		return 0
 
@@ -2390,7 +2390,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/memory_crown)
 
 	blood_overlay_type = "coat"
 	has_hood_sprite = FALSE //No need.
-	var/toggled = FALSE
+	var/toggled = FALSE as num
 	COOLDOWN_DECLARE(toggle_cooldown)
 
 

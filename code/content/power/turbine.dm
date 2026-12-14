@@ -29,33 +29,32 @@
 	anchored = TRUE
 	density = TRUE
 	can_atmos_pass = ATMOS_PASS_PROC
-	circuit = /obj/item/circuitboard/machine/power_compressor
 	var/tmp/obj/machinery/power/turbine/turbine
 	var/datum/gas_mixture/gas_contained
 	var/tmp/turf/simulated/inturf
-	var/starter = 0
-	var/rpm = 0
-	var/rpmtarget = 0
-	var/capacity = 1e6
-	var/comp_id = 0
+	var/starter = 0 as num
+	var/rpm = 0 as num
+	var/rpmtarget = 0 as num
+	var/capacity = 1e6 as num
+	var/comp_id = 0 as num
 	var/efficiency
 
 	/// The compressor overlay's stage (0 none, 1..4 by rpm).
-	var/rpm_stage = 0
+	var/rpm_stage = 0 as num
 
 
 // The gas turbine (doc/rewrite/final_api.html section 16): a compressor draws a tenth of the gas in front of it every machine service interval
 // while it is started (compressor_step(); a starter motor brings it to 1000 rpm), and its turbine turns the compressor's rpm into power
 // (turbine_step(): ((rpm / TURBGENQ) ^ TURBGENG) * TURBGENQ * productivity W for the next power step) and vents the gas behind it.
 CAPABILITIES(/obj/machinery/compressor)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/power_compressor, maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 2 SECONDS))
 	setup(PROC_REF(prepare_compressor_pair))
 	default_parts()
 	owns_one(nameof(gas_contained), /datum/gas_mixture, starts = /datum/gas_mixture, starts_args = NO_LOC)
 	ref_one(nameof(turbine), /obj/machinery/power/turbine)
 	ref_one(nameof(inturf), /turf/simulated)
-	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(compressor_step)), when = PROC_REF(running))
+	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(compressor_step)), when_proc = PROC_REF(running))
 	part_replacement()
 	op("set_ident", tool(TOOL_MULTITOOL), label("Set ident tag"), wait(0),
 		asks(/datum/prompt/text, fields = list("title" = "Compressor", "question" = "Enter a new ident tag.", "default" = nameof(comp_id), "max_len" = MAX_NAME_LEN)),
@@ -70,13 +69,12 @@ CAPABILITIES(/obj/machinery/compressor)
 	icon_state = "turbine"
 	anchored = TRUE
 	density = TRUE
-	circuit = /obj/item/circuitboard/machine/power_turbine
 	var/tmp/obj/machinery/compressor/compressor
 	var/tmp/turf/simulated/outturf
-	var/lastgen
-	var/productivity = 1
+	var/lastgen as num|null
+	var/productivity = 1 as num
 	/// It makes power (its "running" overlay shows).
-	var/generating_shown = FALSE
+	var/generating_shown = FALSE as num
 
 
 /obj/machinery/computer/turbine_computer
@@ -84,12 +82,11 @@ CAPABILITIES(/obj/machinery/compressor)
 	desc = "A computer to remotely control a gas turbine."
 	icon_keyboard = "tech_key"
 	icon_screen = "turbinecomp"
-	circuit = VARIANT(/obj/item/circuitboard/turbine_control)
 	var/tmp/obj/machinery/compressor/compressor
 	/// The vent blast doors found by locate_machinery() (relation list).
 	var/list/obj/machinery/door/blast/doors
-	var/id = 0
-	var/door_status = 0
+	var/id = 0 as num
+	var/door_status = 0 as num
 
 /obj/item/circuitboard/machine/power_compressor
 	name = T_BOARD("power compressor")
@@ -261,13 +258,13 @@ CAPABILITIES(/obj/machinery/compressor)
 		look.overlay(image('icons/obj/pipes.dmi', "turb-o", FLY_LAYER))
 
 CAPABILITIES(/obj/machinery/power/turbine)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/power_turbine, maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 2 SECONDS))
 	setup(PROC_REF(prepare_turbine_pair))
 	default_parts()
 	ref_one(nameof(compressor), /obj/machinery/compressor)
 	ref_one(nameof(outturf), /turf/simulated)
-	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(turbine_step)), when = PROC_REF(running))
+	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(turbine_step)), when_proc = PROC_REF(running))
 	part_replacement()
 	interface("Turbine")
 	ui_shape(display_power = num(), turbine_rpm = nullable(num()), starter = nullable(bool()))
@@ -328,6 +325,7 @@ CAPABILITIES(/obj/machinery/computer/turbine_computer)
 	op("power-off", ui_act("power-off"), then(PROC_REF(ui_act_power_off)))
 	op("reconnect", ui_act("reconnect"), then(PROC_REF(ui_act_reconnect)))
 	op("doors", ui_act("doors"), then(PROC_REF(ui_act_doors)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/turbine_control)))
 
 /// /obj/machinery/computer/turbine_computer's window data.
 /obj/machinery/computer/turbine_computer/ui_data(datum/act/eval/A)

@@ -4,7 +4,7 @@
 	density = TRUE
 	icon_state = "intake"
 	stat_tracking = FALSE
-	var/c_mode = FALSE
+	var/c_mode = FALSE as num
 
 /obj/machinery/disposal/deliveryChute/interact()
 	return

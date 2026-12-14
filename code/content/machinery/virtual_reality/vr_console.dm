@@ -5,32 +5,31 @@
 	icon_state = "body_scanner_0"
 	flags = REMOTEVIEW_ON_ENTER
 
-	var/base_state = "body_scanner_"
+	var/base_state = "body_scanner_" as text
 
 	density = TRUE
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/vr_sleeper)
 	// No view fields (relations step 3): `occupant` is still an ordinary
 	// var every reader here uses, but this slot's own on_link()/on_unlink()
 	// (below) are its only writer now.
 	var/mob/living/carbon/human/avatar
 	var/datum/effect/effect/system/smoke_spread/bad/smoke
 
-	var/eject_dead = TRUE
+	var/eject_dead = TRUE as num
 
-	var/mirror_first_occupant = TRUE	// Do we force the newly produced body to look like the occupant?
+	var/mirror_first_occupant = TRUE as num	// Do we force the newly produced body to look like the occupant?
 
-	var/spawn_with_clothing = TRUE		// Do we spawn the avatar with clothing?
+	var/spawn_with_clothing = TRUE as num		// Do we spawn the avatar with clothing?
 
 	/// If we have a perfect replica of the mob's species that is entering us!
 	/// Because of our player population, I have defaulted this to TRUE.
 	/// If you are a downstream and want to have people spawn as VR prometheans by default, change this to FALSE
-	var/perfect_replica = TRUE
+	var/perfect_replica = TRUE as num
 
 	use_power = USE_POWER_IDLE
 
 CAPABILITIES(/obj/machinery/vr_sleeper)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/vr_sleeper), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(light_glow(color = "#FF0000"))
 	configure(uses_power(idle = 15, active = 200))
 	default_parts()
@@ -114,16 +113,16 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 
 /// The old MouseDrop_T guard for the dragged mob.
 /obj/machinery/vr_sleeper/proc/drag_meant(datum/act/op/A)
-	if(isliving(A.held))
+	if(isliving(A.dragged))
 		return null
 	return /datum/msg/req_failed
 
 /obj/machinery/vr_sleeper/proc/interaction_enter(datum/act/op/A)
-	go_in_timed_done(A.held, A.actor)
+	go_in_timed_done(A.dragged, A.actor)
 	return OP_OK
 
 /obj/machinery/vr_sleeper/proc/vr_entry_target(datum/act/op/A)
-	return A.key == "vr_sleeper_enter" ? A.held : A.actor
+	return A.key == "vr_sleeper_enter" ? A.dragged : A.actor
 
 /obj/machinery/vr_sleeper/proc/vr_entry_reason(datum/act/op/A)
 	var/mob/M = vr_entry_target(A)
@@ -215,7 +214,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 
 /// The avatar is asked to leave; `handler` runs on a yes.
 /obj/machinery/vr_sleeper/proc/ask_leave_vr(handler)
-	open_request(src, /datum/prompt/yes_no, handler, valid = PROC_REF(asked_is_avatar), answerer = avatar(), title = "Leave VR?", question = "Someone wants to remove you from virtual reality. Do you want to leave?", timeout = 0)
+	open_request_valid(src, /datum/prompt/yes_no, handler, PROC_REF(asked_is_avatar), answerer = avatar(), title = "Leave VR?", question = "Someone wants to remove you from virtual reality. Do you want to leave?", timeout = 0)
 
 /// Re-checked on the answer: they are still this pod's avatar.
 /obj/machinery/vr_sleeper/proc/asked_is_avatar(datum/request/R)
@@ -284,7 +283,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	var/list/vr_landmarks = list()
 	for(var/obj/effect/landmark/virtual_reality/sloc in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))
 		vr_landmarks += sloc.name
-	open_request(src, /datum/prompt/choice, PROC_REF(location_chosen), valid = PROC_REF(occupant_inside), answerer = occupant, title = "Spawn location", question = "Please select a location to spawn your avatar at:", choices = vr_landmarks, timeout = 0)
+	open_request_valid(src, /datum/prompt/choice, PROC_REF(location_chosen), PROC_REF(occupant_inside), answerer = occupant, title = "Spawn location", question = "Please select a location to spawn your avatar at:", choices = vr_landmarks, timeout = 0)
 
 /// Re-checked on every answer of the avatar choice: the asked is still the one inside the pod.
 /obj/machinery/vr_sleeper/proc/occupant_inside(datum/request/R)
@@ -301,14 +300,14 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 /obj/machinery/vr_sleeper/proc/location_chosen(datum/act/request/A)
 	if(!A.answer)
 		return
-	open_request(src, /datum/prompt/yes_no/vr_avatar_mob, PROC_REF(as_mob_answered), valid = PROC_REF(occupant_inside), answerer = A.request.answerer, title = "Join as a mob?", question = "Would you like to play as a different creature?", location = A.answer.value, timeout = 0)
+	open_request_valid(src, /datum/prompt/yes_no/vr_avatar_mob, PROC_REF(as_mob_answered), PROC_REF(occupant_inside), answerer = A.request.answerer, title = "Join as a mob?", question = "Would you like to play as a different creature?", location = A.answer.value, timeout = 0)
 
 /obj/machinery/vr_sleeper/proc/as_mob_answered(datum/act/request/A)
 	if(!A.answer)
 		return
 	var/datum/prompt/yes_no/vr_avatar_mob/R = A.request
 	if(A.answer.value)
-		open_request(src, /datum/prompt/choice/vr_avatar_creature, PROC_REF(creature_chosen), valid = PROC_REF(occupant_inside), answerer = R.answerer, title = "Mob list", question = "Please select a creature:", choices = GLOB.vr_mob_tf_options, location = R.location, timeout = 0)
+		open_request_valid(src, /datum/prompt/choice/vr_avatar_creature, PROC_REF(creature_chosen), PROC_REF(occupant_inside), answerer = R.answerer, title = "Mob list", question = "Please select a creature:", choices = GLOB.vr_mob_tf_options, location = R.location, timeout = 0)
 		return
 	vr_avatar_chosen(R.answerer, R.location, null)
 
@@ -367,7 +366,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	avatar().status_at_least(STAT_SLEEPING, 1)
 
 	// Prompt for username after they've enterred the body.
-	open_request(src, /datum/prompt/text, PROC_REF(vr_avatar_named), valid = PROC_REF(asked_is_avatar), answerer = avatar(), title = "Name change", question = "You are entering virtual reality. Your username is currently [src.name]. Would you like to change it to something else?", max_len = MAX_NAME_LEN, timeout = 0)
+	open_request_valid(src, /datum/prompt/text, PROC_REF(vr_avatar_named), PROC_REF(asked_is_avatar), answerer = avatar(), title = "Name change", question = "You are entering virtual reality. Your username is currently [src.name]. Would you like to change it to something else?", max_len = MAX_NAME_LEN, timeout = 0)
 
 /obj/machinery/vr_sleeper/proc/vr_avatar_named(datum/act/request/A)
 	if(A.answer && A.answer.value)

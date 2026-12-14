@@ -1,12 +1,12 @@
 /datum/generated_station_knowledge_report
-	var/id
+	var/id as text|null
 	var/subject_id
 	var/category
 	var/details
 	var/source_department_id
-	var/confidence = 0
-	var/created_at = 0
-	var/expires_at = 0
+	var/confidence = 0 as num
+	var/created_at = 0 as num
+	var/expires_at = 0 as num
 	/// Relation view: the atom (or turf) this report is about.
 	var/atom/target
 
@@ -17,10 +17,10 @@ CAPABILITIES(/datum/generated_station_knowledge_report)
 	return expires_at > 0 && at_time >= expires_at
 
 /datum/generated_station_squad
-	var/id
+	var/id as text|null
 	var/department_id
 	var/list/member_ids
-	var/active_order_id
+	var/active_order_id as text|null
 
 /datum/generated_station_squad/New()
 	..()
@@ -33,13 +33,13 @@ CAPABILITIES(/datum/generated_station_knowledge_report)
 	return TRUE
 
 /datum/generated_station_order
-	var/id
-	var/squad_id
+	var/id as text|null
+	var/squad_id as text|null
 	var/report_id
 	var/kind
-	var/global_coordination = FALSE
-	var/state = GENERATED_STATION_ORDER_PENDING
-	var/created_at = 0
+	var/global_coordination = FALSE as num
+	var/state = GENERATED_STATION_ORDER_PENDING as num
+	var/created_at = 0 as num
 
 /// Event-driven strategic state for one station. Producers submit observations
 /// and capability changes directly; this layer never discovers state by polling mobs.
@@ -50,7 +50,7 @@ SERIAL_DEF(station_order, 1, FALSE)
 
 /datum/generated_station_director
 	var/tmp/datum/generated_station_simulation/simulation
-	var/alert_level = GENERATED_STATION_ALERT_GREEN
+	var/alert_level = GENERATED_STATION_ALERT_GREEN as num
 	var/list/local_alert_levels
 	var/list/department_connected
 	var/list/reports
@@ -60,8 +60,8 @@ SERIAL_DEF(station_order, 1, FALSE)
 	var/list/squads
 	var/list/orders
 	var/list/dirty_departments
-	var/strategic_dirty = TRUE
-	var/strategic_online = FALSE
+	var/strategic_dirty = TRUE as num
+	var/strategic_online = FALSE as num
 	var/tmp/datum/generated_station_defense_runtime/defense_runtime
 
 CAPABILITIES(/datum/generated_station_director)
@@ -129,7 +129,7 @@ CAPABILITIES(/datum/generated_station_director)
 	dirty_departments.Cut()
 	strategic_dirty = FALSE
 
-/datum/generated_station_director/proc/submit_report(source_department_id, subject_id, category, details, confidence = 50, lifetime = 5 MINUTES)
+/datum/generated_station_director/proc/submit_report(source_department_id, subject_id, category, details, confidence = 50, lifetime = 5 MINUTES) as /datum/generated_station_knowledge_report
 	if(!(source_department_id in local_knowledge) || !subject_id || !category)
 		return null
 	var/list/source_knowledge = local_knowledge[source_department_id]
@@ -203,7 +203,7 @@ CAPABILITIES(/datum/generated_station_director)
 		return TRUE
 	return FALSE
 
-/datum/generated_station_director/proc/create_squad(department_id)
+/datum/generated_station_director/proc/create_squad(department_id) as /datum/generated_station_squad
 	if(!(department_id in local_knowledge) || length(squads) >= GENERATED_STATION_MAX_SQUADS)
 		return null
 	var/datum/generated_station_squad/squad = new
@@ -212,7 +212,7 @@ CAPABILITIES(/datum/generated_station_director)
 	rel_add(src, nameof(squads), squad, squad.id)
 	return squad
 
-/datum/generated_station_director/proc/issue_order(squad_id, report_id, kind, global_coordination = FALSE)
+/datum/generated_station_director/proc/issue_order(squad_id, report_id, kind, global_coordination = FALSE) as /datum/generated_station_order
 	var/datum/generated_station_squad/squad = squads?[squad_id]
 	if(!squad || !kind || squad.active_order_id || length(orders) >= GENERATED_STATION_MAX_ORDERS)
 		return null

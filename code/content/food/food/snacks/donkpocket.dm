@@ -5,7 +5,7 @@
 	filling_color = "#DEDEAB"
 	nutriment_amt = 2
 	nutriment_desc = list("heartiness" = 1, "dough" = 2)
-	var/warm = FALSE
+	var/warm = FALSE as num
 
 TYPE_TABLE_DECLARE(/obj/item/reagent_containers/food/snacks/donkpocket, donkpocket_heated_reagents, list(REAGENT_ID_TRICORDRAZINE = 5))
 

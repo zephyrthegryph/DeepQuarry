@@ -7,11 +7,11 @@
 //list("data" = null, "owner" = null, "label" = null, "type" = null, "ue" = 0),
 /datum/dna2/record
 	var/datum/dna/dna = null
-	var/types=0
-	var/name="Empty"
+	var/types=0 as num
+	var/name="Empty" as text
 
 	// Stuff for cloners
-	var/id=null
+	var/id=null as text|null
 	var/implant=null
 	var/ckey=null
 	var/mind=null
@@ -49,11 +49,11 @@ CAPABILITIES(/datum/dna2/record)
 				own_clear(newrecord, nameof(newrecord.dna), OWN_DELETE)
 				rel_set(newrecord, nameof(newrecord.dna), dna.Clone())
 				continue
-		if(islist(vars[A]))
-			var/list/L = vars[A]
-			newrecord.vars[A] = L.Copy() // ALLOW(api): DNA record copy: every var of the record
+		if(islist(get_var_by_name(A)))
+			var/list/L = get_var_by_name(A)
+			newrecord.set_var_by_name(A, L.Copy())
 			continue
-		newrecord.vars[A] = vars[A] // ALLOW(api): DNA record copy: every var of the record
+		newrecord.set_var_by_name(A, get_var_by_name(A))
 	return newrecord
 
 /////////////////////////// DNA MACHINES
@@ -66,11 +66,10 @@ CAPABILITIES(/datum/dna2/record)
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/clonescanner)
 	locked = 0
 	VAR_PRIVATE/mob/living/occupant = null
 	var/obj/item/reagent_containers/glass/beaker = null
-	var/opened = 0
+	var/opened = 0 as num
 	var/damage_coeff
 	var/scan_level
 	var/precision_coeff
@@ -94,7 +93,7 @@ CAPABILITIES(/datum/dna2/record)
 
 // the occupant slot is holder-resolved: go_out() ejects and cleans up the occupant.
 CAPABILITIES(/obj/machinery/dna_scannernew)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/clonescanner), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(machine_usage(interact_offline = 1))
 	ref_one(nameof(occupant))
 	configure(uses_power(idle = 50, active = 300))
@@ -118,8 +117,7 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 		return
 	rel_set(src, nameof(occupant), L)
 
-/obj/machinery/dna_scannernew/proc/get_occupant()
-	RETURN_TYPE(/mob/living)
+/obj/machinery/dna_scannernew/proc/get_occupant() as /mob/living
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return occupant
 
@@ -161,13 +159,13 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 /// Old MouseDrop_T: allows borgs to clone people without external assistance.
 /obj/machinery/dna_scannernew/proc/dna_scanner_interaction_drag(datum/act/op/A)
 	// the legacy check, read when the op runs: its text is the refusal
-	var/allowed = can_drag_inside(A.actor, src, A.held)
+	var/allowed = can_drag_inside(A.actor, src, A.dragged)
 	if(allowed != TRUE)
 		if(istext(allowed))
 			to_chat(A.actor, span_warning(allowed))
 		return
 	var/mob/user = A.actor
-	var/atom/movable/dropped = A.held
+	var/atom/movable/dropped = A.dragged
 	var/mob/target = dropped
 	var/mob/living/carbon/WC = get_occupant()
 	if(!ismob(target) || user.stat || user.lying || !Adjacent(user) || !target.Adjacent(user)|| !ishuman(target) || WC)
@@ -328,23 +326,22 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 	icon_keyboard = "med_key"
 	icon_screen = "dna"
 	density = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/scan_consolenew)
-	var/selected_ui_block = 1.0
-	var/selected_ui_subblock = 1.0
-	var/selected_se_block = 1.0
-	var/selected_se_subblock = 1.0
-	var/selected_ui_target = 1
-	var/selected_ui_target_hex = 1
-	var/radiation_duration = 2.0
-	var/radiation_intensity = 1.0
+	var/selected_ui_block = 1.0 as num
+	var/selected_ui_subblock = 1.0 as num
+	var/selected_se_block = 1.0 as num
+	var/selected_se_subblock = 1.0 as num
+	var/selected_ui_target = 1 as num
+	var/selected_ui_target_hex = 1 as num
+	var/radiation_duration = 2.0 as num
+	var/radiation_intensity = 1.0 as num
 	// ALLOW(instance_list): d: fixed three buffer slots (list/x[3]) indexed by slot number
 	var/list/datum/transhuman/body_record/buffers[3] // Traitgenes Use bodyrecords
-	var/irradiating = 0
-	var/injector_ready = 0	//Quick fix for issue 286 (screwdriver the screen twice to restore injector)	-Pete
+	var/irradiating = 0 as num
+	var/injector_ready = 0 as num	//Quick fix for issue 286 (screwdriver the screen twice to restore injector)	-Pete
 	var/obj/machinery/dna_scannernew/connected
 	// Traitgenes body record disks are used instead of a unique disk
 	var/obj/item/disk/body_record/disk = null
-	var/selected_menu_key = PAGE_SE
+	var/selected_menu_key = PAGE_SE as text
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 
@@ -383,13 +380,14 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 	op("ejectBeaker", ui_act("ejectBeaker"), needs(req(PROC_REF(user_standing))), then(PROC_REF(ui_act_ejectbeaker)))
 	op("ejectOccupant", ui_act("ejectOccupant"), needs(req(PROC_REF(user_standing))), then(PROC_REF(ui_act_ejectoccupant)))
 	op("bufferOption", ui_act("bufferOption", arg("block", num(default = 0)), arg("id", num()), arg("option", schema_text(32))), needs(req(PROC_REF(user_standing))),
-		asks(/datum/prompt/text, fields = list("question" = "Please enter the new buffer label:", "default" = computed(PROC_REF(buffer_label_default)), "max_len" = TGUI_MODAL_INPUT_MAX_LENGTH_NAME, "modal_id" = "changeBufferLabel", "inline" = TRUE, "timeout" = 0), step = "label", when = PROC_REF(asks_buffer_label)),
-		asks(/datum/prompt/choice, fields = list("question" = "Please select the block to create an injector from:", "choices" = computed(PROC_REF(buffer_block_choices)), "modal_id" = "createInjectorBlock", "inline" = TRUE, "timeout" = 0), step = "block", when = PROC_REF(asks_injector_block)),
+		asks(/datum/prompt/text, fields = list("question" = "Please enter the new buffer label:", "default" = computed(PROC_REF(buffer_label_default)), "max_len" = TGUI_MODAL_INPUT_MAX_LENGTH_NAME, "modal_id" = "changeBufferLabel", "inline" = TRUE, "timeout" = 0), step = "label", when_proc = PROC_REF(asks_buffer_label)),
+		asks(/datum/prompt/choice, fields = list("question" = "Please select the block to create an injector from:", "choices" = computed(PROC_REF(buffer_block_choices)), "modal_id" = "createInjectorBlock", "inline" = TRUE, "timeout" = 0), step = "block", when_proc = PROC_REF(asks_injector_block)),
 		then(PROC_REF(ui_act_bufferoption)))
 	op("wipeDisk", ui_act("wipeDisk"), needs(req(PROC_REF(user_standing))), then(PROC_REF(ui_act_wipedisk)))
 	op("ejectDisk", ui_act("ejectDisk"), needs(req(PROC_REF(user_standing))), then(PROC_REF(ui_act_ejectdisk)))
 	op("dna_console_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT + 1), label("Use"), then(PROC_REF(dna_console_interaction_item)))
 	owns_one(nameof(disk), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/scan_consolenew)))
 
 /obj/machinery/computer/scan_consolenew/proc/dna_console_interaction_item(datum/act/op/A)
 	var/mob/user = A.actor
@@ -422,7 +420,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 		arr += "[i]:[EncodeDNABlock(buffer[i])]"
 	return arr
 
-/obj/machinery/computer/scan_consolenew/proc/setInjectorBlock(obj/item/dnainjector/I, blk, datum/transhuman/body_record/buffer) // Traitgenes Stores the entire body record
+/obj/machinery/computer/scan_consolenew/proc/setInjectorBlock(obj/item/dnainjector/I, blk, datum/transhuman/body_record/buffer) as num // Traitgenes Stores the entire body record
 	var/pos = findtext(blk,":")
 	if(!pos) return 0
 	var/id = text2num(copytext(blk,1,pos))
@@ -762,7 +760,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
  * * buffer_id - The ID of the buffer
  * * copy_buffer - Whether the injector should copy the buffer contents
  */
-/obj/machinery/computer/scan_consolenew/proc/create_injector(buffer_id, copy_buffer = FALSE)
+/obj/machinery/computer/scan_consolenew/proc/create_injector(buffer_id, copy_buffer = FALSE) as /obj/item/dnainjector
 	if(buffer_id < 1 || buffer_id > length(buffers))
 		return
 

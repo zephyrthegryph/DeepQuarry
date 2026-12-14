@@ -2,7 +2,7 @@
 	name = "dust anomaly"
 	icon_state = "dust"
 	density = FALSE
-	anomaly_core = /obj/item/assembly/signaler/anomaly/dust
+	anomaly_core_type = /obj/item/assembly/signaler/anomaly/dust
 	pass_flags = PASSTABLE | PASSGRILLE
 	layer = ABOVE_MOB_LAYER
 	lifespan = ANOMALY_COUNTDOWN_TIMER * 1.5
@@ -11,7 +11,7 @@
 	move_chance = 80
 
 	COOLDOWN_DECLARE(pulse_cooldown)
-	var/pulse_delay = 5 SECONDS
+	var/pulse_delay = 5 SECONDS as num
 
 /obj/effect/anomaly/dust/proc/start_dust_animation()
 	animate(src, transform = matrix()*0.85, time = 0.3 SECONDS, loop = -1)

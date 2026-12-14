@@ -147,7 +147,7 @@ CAPABILITIES(/transformation/kitchen/thecake_fifthlayer)
 	name = "A layer of cake"
 	desc = "a layer of cake, you can see your own reflection in it."
 	icon = 'icons/obj/food_ch.dmi'
-	var/layer_stage = 1
+	var/layer_stage = 1 as num
 	icon_state = "thecake_layer-1"
 
 /obj/item/thecake_layer/three
@@ -192,14 +192,14 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/thecakeslice)
 	icon_state = "thecake_onelayer"
 	pixel_x = -16
 
-	var/edible = 0
-	var/stage = 1
-	var/maxstages = 6
-	var/slices = 5
-	var/maxslices = 5
+	var/edible = 0 as num
+	var/stage = 1 as num
+	var/maxstages = 6 as num
+	var/slices = 5 as num
+	var/maxslices = 5 as num
 
-	var/regentime = 250 // considering the effort it takes to make this thing, 2000 meant it regenerated painfully slow.
-	var/interval = 0
+	var/regentime = 250 as num // considering the effort it takes to make this thing, 2000 meant it regenerated painfully slow.
+	var/interval = 0 as num
 	var/static/list/desclist = list(
 			"The lonely first layer of a magnificent cake. It looks tasty, just like momma used to bake.",
 			"The second layer of the cake is added, the reflection makes it strange to look at.",
@@ -388,14 +388,14 @@ CAPABILITIES(/transformation/kitchen/chaoscake_layernine)
 	icon_state = "chaoscake_unfinished-1"
 	pixel_x = -16
 
-	var/slices = 6
-	var/maxslices = 6
-	var/stage = 1
-	var/maxstages = 9
-	var/edible = 0
+	var/slices = 6 as num
+	var/maxslices = 6 as num
+	var/stage = 1 as num
+	var/maxstages = 9 as num
+	var/edible = 0 as num
 
-	var/regentime = 1000
-	var/interval = 0
+	var/regentime = 1000 as num
+	var/interval = 0 as num
 
 	var/static/list/desclist2 = list(
 			"The first layer of a strange cake, you can see the cherry paste ooze.",
@@ -414,7 +414,7 @@ CAPABILITIES(/transformation/kitchen/chaoscake_layernine)
 	desc = "a layer of cake, it is made out of colourful cream."
 	icon = 'icons/obj/food.dmi'
 	icon_state = "chaoscake_layer-2"
-	var/layer_stage = 1
+	var/layer_stage = 1 as num
 
 /obj/item/chaoscake_layer/three
 	desc = "a layer of cake, glazed in purple."
@@ -476,7 +476,7 @@ CAPABILITIES(/transformation/kitchen/chaoscake_layernine)
 
 /obj/item/reagent_containers/food/snacks/chaoscakeslice
 	/// Which of the six slices it is (rolls()).
-	var/slice_kind = 1
+	var/slice_kind = 1 as num
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/chaoscakeslice)
 	configure(item_handling(center_x = 16, center_y = 10))
@@ -485,7 +485,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/chaoscakeslice)
 	rolls(nameof(name), PROC_REF(roll_slice_name), from = list(nameof(slice_kind)))
 	rolls(nameof(desc), PROC_REF(roll_slice_desc), from = list(nameof(slice_kind)))
 	rolls(nameof(bitesize), PROC_REF(roll_slice_bitesize), from = list(nameof(slice_kind)))
-	configure(reagents(contents_from = PROC_REF(slice_contents), data = list(REAGENT_ID_NUTRIMENT = PROC_REF(slice_taste))))
+	configure(reagents(contents_proc = PROC_REF(slice_contents), data = list(REAGENT_ID_NUTRIMENT = proc_value(PROC_REF(slice_taste)))))
 
 TYPE_TABLE_DECLARE(/obj/item/reagent_containers/food/snacks/chaoscakeslice, chaos_slice_recipes, list(
 	list(REAGENT_ID_NEUROTOXIC_PROTEIN = 2, REAGENT_ID_SHOCKCHEM = 2, REAGENT_ID_AMATOXIN = 2, REAGENT_ID_CARPOTOXIN = 2, REAGENT_ID_SPIDERTOXIN = 2),
@@ -584,7 +584,7 @@ CAPABILITIES(/obj/structure/chaoscake)
 	pixel_x = -16
 	pixel_y = -16
 
-	var/slicetime = 15 SECONDS
+	var/slicetime = 15 SECONDS as num
 
 	var/slicelist = list(/obj/item/reagent_containers/food/snacks/sliceable/pizza/margherita/bigslice,
 							/obj/item/reagent_containers/food/snacks/sliceable/pizza/pineapple/bigslice,

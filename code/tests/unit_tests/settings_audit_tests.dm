@@ -4,7 +4,7 @@
 /datum/unit_test/retired_character_keys_migrate
 
 /datum/unit_test/retired_character_keys_migrate/Run()
-	var/datum/preferences/test_stub/P = test_load_character(list("species" = SPECIES_HUMAN, "equip_preview_mob" = 1, "vantag_volunteer" = 1, "custom_link" = "https://example.org", "ttone" = "beep", "custom_say" = "declares"))
+	var/datum/preferences/test_stub/P = test_load_character(list("species" = SPECIES_HUMAN, "equip_preview_mob" = 1, "vantag_volunteer" = 1, "custom_link" = "https://example.org", "ttone" = "beep", "persistence_settings" = 17, "vore_egg_type" = "Skrell", "custom_heat" = list("Warm."), "custom_cold" = list("Cold."), "custom_say" = "declares"))
 	var/list/save = P.get_save_data_for_savefile_identifier(PREFERENCE_CHARACTER)
 	for(var/key in GLOB.retired_character_pref_keys)
 		TEST_ASSERT(!(key in save), "[key] is dropped from the slot")
@@ -111,10 +111,8 @@
 		/datum/preference/numeric/living/flicker_time = 7,
 		/datum/preference/text/human/autohiss = "Off",
 		/datum/preference/text/human/blood_reagents = "milk",
-		/datum/preference/text/human/vore_egg_type = "Skrell",
 		/datum/preference/numeric/human/weight_gain = 77,
 		/datum/preference/numeric/human/weight_loss = 33,
-		/datum/preference/toggle/human/borg_petting = FALSE,
 		/datum/preference/toggle/human/resleeve_lock = TRUE,
 		/datum/preference/toggle/human/auto_backup_implant = TRUE,
 		/datum/preference/choiced/human/sensorpref = "Vitals",
@@ -123,7 +121,8 @@
 		/datum/preference/toggle/human/offset_override = FALSE,
 	)
 
-/// Each restored setting exists, is not a retired key, and is tagged to a tab (the flicker settings to the Game tab's Shadekin section); the settings that stay cut are still retired.
+/// Each restored setting exists, is not a retired key, and is tagged to a tab (the flicker settings to the Looks tab's Shadekin section) unless
+/// it has no button (ignore shoes: no tab, saved all the same); the settings that stay cut are still retired.
 /datum/unit_test/restored_character_settings_present
 
 /datum/unit_test/restored_character_settings_present/Run()
@@ -134,12 +133,15 @@
 		TEST_ASSERT(!(pref.savefile_key in GLOB.retired_character_pref_keys), "[pref.savefile_key] is not retired")
 		TEST_ASSERT_EQUAL(pref.savefile_identifier, PREFERENCE_CHARACTER, "[pref_type] is a character setting")
 		var/list/entry = GLOB.pref_metadata_table[pref_type]
+		if(entry?["widget"] == PREF_WIDGET_HIDDEN)
+			TEST_ASSERT_NULL(entry["category"], "[pref_type] has no button and no tab")
+			continue
 		TEST_ASSERT_NOTNULL(entry?["category"], "[pref_type] is tagged to a tab")
 		TEST_ASSERT_NOTNULL(entry?["group"], "[pref_type] is tagged to a section")
 	TEST_ASSERT_EQUAL(GLOB.pref_metadata_table[/datum/preference/numeric/living/flicker_time]["group"], "shadekin", "the flicker settings sit together")
 	for(var/key in list("antag_faction", "antag_vis", "bday_announce", "communicator_visibility", "custom_link", "exploit_record", "name_is_always_random", "ttone", "uplinklocation"))
 		TEST_ASSERT(key in GLOB.retired_character_pref_keys, "[key] stays cut")
-	TEST_ASSERT("shadekin" in GLOB.group_order["game"], "the Shadekin section is ordered on the Game tab")
+	TEST_ASSERT("shadekin" in GLOB.group_order["appearance"], "the Shadekin section is ordered on the Looks tab")
 
 /// Every restored setting keeps its value across a real save and load.
 /datum/unit_test/restored_character_settings_round_trip

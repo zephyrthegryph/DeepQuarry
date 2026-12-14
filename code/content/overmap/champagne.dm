@@ -10,9 +10,9 @@
 	desc = "Made from grapes grown in the champagne asteroid belt, the bubbly liquid inside is softly glowing.  Suitable for christening boats, not so much for drinking."
 	icon = 'icons/obj/drinks.dmi'
 	icon_state = "champagne"
-	var/min_name_len = 4		// Refuse if shuttle tag is shorter than this.
-	var/max_name_len = 32		// Refuse if shuttle tag is longer than this.
-	var/max_area_turfs = 256	// Refuse if area has more than this many turfs.
+	var/min_name_len = 4 as num		// Refuse if shuttle tag is shorter than this.
+	var/max_name_len = 32 as num		// Refuse if shuttle tag is longer than this.
+	var/max_area_turfs = 256 as num	// Refuse if area has more than this many turfs.
 
 CAPABILITIES(/obj/item/champagne)
 	configure(item_combat(attack_verbs = list("attacked", "bonked", "hit")))
@@ -74,7 +74,7 @@ CAPABILITIES(/obj/item/champagne)
 
 	return OP_OK
 
-/obj/item/champagne/proc/create_landable_shuttle(shuttle_name, turf/start_loc, area/shuttle_area)
+/obj/item/champagne/proc/create_landable_shuttle(shuttle_name, turf/start_loc, area/shuttle_area) as /datum/shuttle/autodock/overmap
 	// First things first, create the starting location landmark.
 	// WARNING - We can't figure out a good base_area or base_turf from inspecttion, as the shuttle is already built!
 	// For now its going to just do world.area and z level base turf. Beware!

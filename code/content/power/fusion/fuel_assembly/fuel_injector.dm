@@ -9,14 +9,13 @@
 	req_access = list(ACCESS_ENGINE)
 	use_power = USE_POWER_IDLE
 
-	circuit = VARIANT(/obj/item/circuitboard/fusion_injector)
 
-	var/fuel_usage = 30
+	var/fuel_usage = 30 as num
 	var/id_tag
 	var/obj/item/fuel_assembly/cur_assembly
 
 	/// It is firing its rod into the field (its console's switch).
-	var/injecting = FALSE
+	var/injecting = FALSE as num
 
 
 MSG_DEF_SELF(fuel_injector/running, "Shut it off before playing with the fuel rod.")
@@ -29,7 +28,7 @@ MSG_DEF(fuel_injector/rod_in, "You insert %I% into %T%.", "%U% inserts %I% into 
 
 CAPABILITIES(/obj/machinery/fusion_fuel_injector)
 	cell_grid(w = 1, h = 2, holds = nameof(cur_assembly), access = needs(req_is(nameof(injecting), FALSE, because = MSG(fuel_injector/running))))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/fusion_injector), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(uses_power(idle = 10, active = 500))
 	registry(REGISTRY_FUEL_INJECTORS, key = nameof(id_tag))
 	rotatable()

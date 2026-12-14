@@ -18,7 +18,7 @@
 // its typed fields are not available: read the state the trigger changed, not the trigger).
 
 /// coalesce(interval): the part. The interval is a positive number of deciseconds or a PROC_REF.
-/proc/coalesce(interval, leading = FALSE)
+/proc/coalesce(interval, leading = FALSE as num)
 	if(!(istext(interval) && length(interval)) && (!isnum(interval) || interval <= 0))
 		declare_report("coalesce(): the interval must be a positive number of deciseconds or a PROC_REF, got [isnull(interval) ? "null" : "[interval]"]")
 		return null
@@ -26,7 +26,7 @@
 
 /datum/hook
 	/// TRUE once the activation that brought the hook ended (hooks_detach / the on_change remove): a coalesced run still pending for it never happens.
-	var/detached = FALSE
+	var/detached = FALSE as num
 
 /// How many coalesce windows opened, and how many triggers one absorbed (what a test and the trace read).
 GLOBAL_VAR_INIT(coalesce_windows, 0)

@@ -17,25 +17,24 @@ MSG_DEF_SELF(exofab/processing, "It is currently processing! Please wait until c
 	anchored = TRUE
 	density = TRUE
 	req_access = list(ACCESS_ROBOTICS)
-	circuit = VARIANT(/obj/item/circuitboard/mechfab)
 
 	/// Type of designs to grab
-	var/fab_type = MECHFAB
+	var/fab_type = MECHFAB as num
 
 	/// Current items in the build queue.
 	var/list/datum/design_techweb/queue = list() // ALLOW(instance_list): d: the build queue; kept index-parallel with queue_producer_accounts
 	/// Producer account parallel to each queued design.
 	var/list/queue_producer_accounts = list() // ALLOW(instance_list): d: kept index-parallel with queue (Cut() by index)
-	var/current_producer_account = 0
+	var/current_producer_account = 0 as num
 
 	/// The job ID of the part currently being processed. This is used for ordering list items for the client UI.
-	var/top_job_id = 0
+	var/top_job_id = 0 as num
 
 	/// Coefficient for the speed of item building. Based on the installed parts.
-	var/time_coeff = 1
+	var/time_coeff = 1 as num
 
 	/// Coefficient for the efficiency of material usage in item building. Based on the installed parts.
-	var/component_coeff = 1
+	var/component_coeff = 1 as num
 
 	/// Reference to the techweb.
 	var/tmp/datum/techweb/stored_research_static
@@ -56,13 +55,13 @@ MSG_DEF_SELF(exofab/processing, "It is currently processing! Please wait until c
 	var/drop_direction = SOUTH
 
 	/// The queue is being built, one part after another.
-	var/process_queue = FALSE
+	var/process_queue = FALSE as num
 	/// A finished part held because its exit was blocked.
 	var/obj/item/stored_part
 	/// The design of the part being made now.
 	var/datum/design_techweb/being_built
 	/// How long the part being made takes in all (its timer is "exofab_part").
-	var/part_time = 0
+	var/part_time = 0 as num
 
 
 CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
@@ -88,10 +87,11 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 	op("clear_queue", ui_act(), then(PROC_REF(ui_act_clear_queue)))
 	op("build_queue", ui_act(), sets(nameof(process_queue), TRUE))
 	op("stop_queue", ui_act(), sets(nameof(process_queue), FALSE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/mechfab)))
 
 /// Its link to the ore silo (owns_one(starts =)): only a machine the map places links to the silo.
 /obj/machinery/mecha_part_fabricator_tg/proc/make_remote_materials(current, mapload)
-	return new /datum/remote_materials(src, mapload, mat_container_events = list((/datum/notice/matcontainer_item_consumed) = TYPE_PROC_REF(/obj/machinery/mecha_part_fabricator_tg, on_material_insert)))
+	return new /datum/remote_materials(src, mapload, mat_container_events = list((/datum/notice/matcontainer_item_consumed) = then(TYPE_PROC_REF(/obj/machinery/mecha_part_fabricator_tg, on_material_insert))))
 
 /obj/machinery/mecha_part_fabricator_tg/proc/configure_initial_fabricator()
 	default_apply_parts()
@@ -379,7 +379,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
  * * D - Design datum to calculate the modified build time of.
  * * roundto - Rounding value for round() proc
  */
-/obj/machinery/mecha_part_fabricator_tg/proc/get_construction_time_w_coeff(construction_time, roundto = 1) //aran
+/obj/machinery/mecha_part_fabricator_tg/proc/get_construction_time_w_coeff(construction_time, roundto = 1) as num //aran
 	return round(construction_time*time_coeff, roundto)
 
 // ---- the window ----

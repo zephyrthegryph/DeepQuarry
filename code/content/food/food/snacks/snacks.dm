@@ -7,60 +7,60 @@
 	w_class = ITEMSIZE_SMALL
 	volume = 80
 
-	var/bitesize = 1
-	var/bitecount = 0
+	var/bitesize = 1 as num
+	var/bitecount = 0 as num
 	var/trash = null
-	var/slice_path
-	var/slices_num
+	var/slice_path //: path|null
+	var/slices_num as num|null
 	var/dried_type = null
-	var/dry = 0
-	var/survivalfood = FALSE
-	var/nutriment_amt = 0
+	var/dry = 0 as num
+	var/survivalfood = FALSE as num
+	var/nutriment_amt = 0 as num
 	var/list/nutriment_desc = list("food" = 1) // ALLOW(instance_list): d: add_reagent() stores it by reference as the nutriment data, and nutriment mix_data() edits that list; sharing it gains nothing (see memory_lists_audit.md)
 	var/tmp/datum/reagent/nutriment/coating/coating
 	/// The batter or breading over the food, as an image of its flattened icon (raw while it is uncooked, cooked after cook()).
 	var/image/coating_look
 	/// The icon_state of the filling layer a cooking machine made this from, drawn in `filling_color`; null for a food that has none.
-	var/filling_layer
+	var/filling_layer as text|null
 	var/icon/flat_icon = null //Used to cache a flat icon generated from dipping in batter. This is used again to make the cooked-batter-overlay
 	/// Batter looks waiting for flat_icon to land from the portrait cache, in order ("raw", "cooked").
 	var/list/coating_stages
-	var/do_coating_prefix = 1 //If 0, we wont do "battered thing" or similar prefixes. Mainly for recipes that include batter but have a special name
+	var/do_coating_prefix = 1 as num //If 0, we wont do "battered thing" or similar prefixes. Mainly for recipes that include batter but have a special name
 
 	/// Used for foods that are "cooked" without being made into a specific recipe or combination.
 	/// Generally applied during modification cooking with oven/fryer
 	/// Used to stop deepfried meat from looking like slightly tanned raw meat, and make it actually look cooked
-	var/cooked_icon = null
+	var/cooked_icon = null as text|null
 	/// Monotonic serving sequence used by the generic contract event ledger.
-	var/contract_consumption_sequence = 0
+	var/contract_consumption_sequence = 0 as num
 
 	/// If this has a wrapper on it. If true, it will print a message and ask you to remove it
-	var/package = FALSE
+	var/package = FALSE as num
 	/// Packaged meals drop this trash type item when opened, if set
-	var/package_trash
+	var/package_trash as text|null
 	/// Packaged meals switch to this state when opened, if set
-	var/package_open_state
+	var/package_open_state as text|null
 	/// Packaged meals that have opening animation
-	var/package_opening_state
+	var/package_opening_state as text|null
 
 	/// If this is canned. If true, it will print a message and ask you to open it
-	var/canned = FALSE
+	var/canned = FALSE as num
 	/// Canned food switch to this state when opened, if set
-	var/canned_open_state
+	var/canned_open_state as text|null
 
 	/// For packaged/canned food sounds
-	var/opening_sound = null
+	var/opening_sound = null as text|null
 	/// Sound of eating.
-	var/eating_sound = SFX_ITEMS_EATFOOD
+	var/eating_sound = SFX_ITEMS_EATFOOD as text
 
 	/// What it says when it is emptied into an open container held to it (a /datum/msg type), or null: it is not (an egg is cracked, a fruit torn open).
-	var/opens_into
+	var/opens_into //: path|null
 
 	/// Yems.
 	food_can_insert_micro = TRUE
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 /// The nutriment a snack starts with: two units per point of `nutriment_amt`.
 /obj/item/reagent_containers/food/snacks/proc/nutriment_units()
@@ -104,7 +104,7 @@
 		eater.drop_from_inventory(src) // Drop food from inventory so it doesn't end up staying on the hud after qdel, and so inhands go away
 
 		// Consume item TF mobs as raw nutrition if prefs align
-		if(possessed_voice && possessed_voice.len && eater.vore_prefs.can_be_drop_pred && eater.vore_prefs.food_vore && vore_selected_of(eater))
+		if(possessed_voice && possessed_voice.len && pref_allowed(eater, src, PREF_SPONT_PRED, PREF_ROLE_PRED) && pref_allowed(eater, src, PREF_FOOD_VORE, PREF_ROLE_PRED) && vore_selected_of(eater))
 			var/obj/item/reagent_containers/food/rawnutrition/NR = new /obj/item/reagent_containers/food/rawnutrition(eater)
 			NR.name = "piece of food"
 			NR.stored_nutrition = 1
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks)
 	extend(/datum/act/hit/generic, instead(then(PROC_REF(smashed_by))))
 	configure(item_handling(center_x = 16, center_y = 16))
 	configure(item_combat(force = 0))
-	configure(reagents(last = list(REAGENT_ID_NUTRIMENT = PROC_REF(nutriment_units)), data = list(REAGENT_ID_NUTRIMENT = nameof(nutriment_desc))))
+	configure(reagents(last = list(REAGENT_ID_NUTRIMENT = proc_value(PROC_REF(nutriment_units))), data = list(REAGENT_ID_NUTRIMENT = nameof(nutriment_desc))))
 	edible( 
 		bite = nameof(bitesize),
 		taken = nameof(bitecount),
@@ -168,14 +168,14 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks)
 		survival = nameof(survivalfood),
 		shut = list(nameof(package) = MSG(edible/wrapped), nameof(canned) = MSG(edible/sealed)))
 	owns_many(nameof(contents), on_destroy = ON_DESTROY_SPILL)
-	op("unwrap", in_hand(), when(PROC_REF(is_wrapped)), label("Unwrap it"), then(PROC_REF(unwrapped)))
-	op("open_can", in_hand(), priority(OP_PRIORITY_NORMAL + 1), when(PROC_REF(is_sealed)), label("Open it"), then(PROC_REF(can_opened)))
+	op("unwrap", in_hand(), when_proc(PROC_REF(is_wrapped)), label("Unwrap it"), then(PROC_REF(unwrapped)))
+	op("open_can", in_hand(), priority(OP_PRIORITY_NORMAL + 1), when_proc(PROC_REF(is_sealed)), label("Open it"), then(PROC_REF(can_opened)))
 	op("scoop", item(/obj/item/material/kitchen/utensil), priority(OP_PRIORITY_PART + 1), label("Scoop up"), then(PROC_REF(scooped)), passes())
-	op("slice", item(/obj/item), priority(OP_PRIORITY_PART), when(PROC_REF(is_cut_by_held)), label("Slice it"), then(PROC_REF(sliced)))
-	op("hide", item(/obj/item), priority(OP_PRIORITY_PART - 1), when(PROC_REF(takes_hidden_item)), label("Hide it inside"),
+	op("slice", item(/obj/item), priority(OP_PRIORITY_PART), when_proc(PROC_REF(is_cut_by_held)), label("Slice it"), then(PROC_REF(sliced)))
+	op("hide", item(/obj/item), priority(OP_PRIORITY_PART - 1), when_proc(PROC_REF(takes_hidden_item)), label("Hide it inside"),
 		asks(/datum/prompt/yes_no, fields = list("question" = "You can't slice it here. Would you like to hide the thing inside it instead?", "title" = "No Cutting Surface!"), ends_on_no = TRUE), then(PROC_REF(hidden_inside)))
-	op("coat", at_target(), priority(OP_PRIORITY_PART), when(PROC_REF(target_has_coating)), label("Dip in it"), then(PROC_REF(dipped_in_coating)))
-	op("pour_out", at_target(), priority(OP_PRIORITY_PART + 1), when(PROC_REF(pours_into_target)), label("Empty it into"),
+	op("coat", at_target(), priority(OP_PRIORITY_PART), when_proc(PROC_REF(target_has_coating)), label("Dip in it"), then(PROC_REF(dipped_in_coating)))
+	op("pour_out", at_target(), priority(OP_PRIORITY_PART + 1), when_proc(PROC_REF(pours_into_target)), label("Empty it into"),
 		needs(req_reagent_room(because = MSG(reagent_container/full))), costs(RES_REAGENTS, PROC_REF(pour_amount)), consumes(), says(PROC_REF(pour_message)))
 	ref_one(nameof(coating))
 
@@ -480,7 +480,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/chocolateegg)
 	nutriment_desc = list("sweetness", "donut")
 	nutriment_amt = 3
 	bitesize = 4
-	var/overlay_state = "donut_inbox"
+	var/overlay_state = "donut_inbox" as text
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/donut)
 	configure(atom_rules(price_tag = 1, description_fluff = "These donuts claim to be made fresh daily in a boutique bakery in New Reykjavik and delivered to Nanotrasen's hardworking asset protection crew. They're probably synthesized."))
@@ -770,8 +770,8 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/boiledegg)
 
 /obj/item/reagent_containers/food/snacks/organ
 	/// The protein and toxin units it rolled (rolls()).
-	var/organ_protein = 0
-	var/organ_toxin = 0
+	var/organ_protein = 0 as num
+	var/organ_toxin = 0 as num
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/organ)
 	configure(item_handling(center_x = 16, center_y = 16))
@@ -3699,7 +3699,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/truffle)
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/truffle/random)
 	rolls(nameof(truffle_filling), pick_one(list(REAGENT_ID_CREAM, REAGENT_ID_CHERRYJELLY, REAGENT_ID_MINT, REAGENT_ID_FROSTOIL, REAGENT_ID_CAPSAICIN, REAGENT_ID_CREAM, REAGENT_ID_COFFEE, REAGENT_ID_MILKSHAKE)))
-	configure(reagents(contents_from = PROC_REF(truffle_contents)))
+	configure(reagents(contents_proc = PROC_REF(truffle_contents)))
 
 /obj/item/reagent_containers/food/snacks/truffle/random/proc/truffle_contents()
 	return truffle_filling ? list("[truffle_filling]" = 4) : null

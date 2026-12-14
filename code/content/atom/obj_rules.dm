@@ -15,23 +15,22 @@
 
 STATIC_ENTRY(obj_rules)
 
-/proc/obj_rules(tk_reach = null, redgate_allowed = null, micro_target = null, surgery_cleanliness = null, show_messages = null, sellable_type = null, broken_icon = null, show_examine = null, explosion_resistance = null, debris_entry = null, can_speak = null, insulation = null)
-	RETURN_TYPE(/datum/entry)
+/proc/obj_rules(tk_reach = null, redgate_allowed = null, micro_target = null, surgery_cleanliness = null, show_messages = null, sellable_type = null, broken_icon = null, show_examine = null, explosion_resistance = null, debris_entry = null, can_speak = null, insulation = null) as /datum/entry
 	return entry_make(ENTRY_OBJ_RULES, null, list("tk_reach" = tk_reach, "redgate_allowed" = redgate_allowed, "micro_target" = micro_target, "surgery_cleanliness" = surgery_cleanliness, "show_messages" = show_messages, "sellable_type" = sellable_type, "broken_icon" = broken_icon, "show_examine" = show_examine, "explosion_resistance" = explosion_resistance, "debris_entry" = debris_entry, "can_speak" = can_speak, "insulation" = insulation))
 
 /datum/type_trait/obj_rules
-	var/insulation = 0
-	var/tk_reach = TRUE
-	var/redgate_allowed = TRUE
-	var/micro_target = FALSE
-	var/surgery_cleanliness = 0
+	var/insulation = 0 as num
+	var/tk_reach = TRUE as num
+	var/redgate_allowed = TRUE as num
+	var/micro_target = FALSE as num
+	var/surgery_cleanliness = 0 as num
 	var/show_messages = null
 	var/sellable_type = null
 	var/broken_icon = null
-	var/show_examine = TRUE
-	var/explosion_resistance = 0
+	var/show_examine = TRUE as num
+	var/explosion_resistance = 0 as num
 	var/list/debris_entry = null
-	var/can_speak = FALSE
+	var/can_speak = FALSE as num
 
 /datum/type_trait/obj_rules/copy_values(datum/type_trait/obj_rules/into)
 	into.insulation = insulation

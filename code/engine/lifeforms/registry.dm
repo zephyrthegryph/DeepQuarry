@@ -19,11 +19,12 @@
 // the frequency to the holder's own tuner, x(frequency) (a radio machine's set_frequency(), which keeps its radio_connection and filter), at init
 // when the var holds one and when the var is written; the machine's own teardown leaves the frequency.
 
-/proc/registry(id, key = null, by = REG_GLOBAL, when = null)
+/proc/registry(id, key = null, by = REG_GLOBAL, when = null, when_proc = null)
+	PROC_SLOT(when_proc)
 	if(!istext(id))
 		declare_report("registry(): the first argument is a REGISTRY_* id, got [id]")
 		return null
-	return entry_make(ENTRY_REGISTRY, "registry:[id]", list("id" = id, "key" = key, "by" = by, "when" = when))
+	return entry_make(ENTRY_REGISTRY, "registry:[id]", list("id" = id, "key" = key, "by" = by, "when" = cond_with_proc(when, when_proc)))
 
 /proc/radio_listen(freq, filter = null, via = null)
 	return entry_make(ENTRY_RADIO_LISTEN, "radio_listen", list("freq" = freq, "filter" = filter, "via" = via))
@@ -43,8 +44,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_index)
 
 /// The key/z/area index of registry `id`, created on first use. It is the membership store's sub-index of the registry's key
 /// ("registry:<id>", relations proposal D12), so the store holds the members and their places in one place.
-/proc/lifeform_index(id)
-	RETURN_TYPE(/datum/lifeform_index)
+/proc/lifeform_index(id) as /datum/lifeform_index
 	var/datum/lifeform_index/I = lifeform_index_peek(id)
 	if(!I)
 		I = new
@@ -57,8 +57,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_index)
 	return I
 
 /// The index of registry `id`, or null when nothing was filed in it yet.
-/proc/lifeform_index_peek(id)
-	RETURN_TYPE(/datum/lifeform_index)
+/proc/lifeform_index_peek(id) as /datum/lifeform_index
 	return member_subindex("registry:[id]")
 
 /// The first member of registry `id` filed under `key` (null: the unkeyed), on z-level `z` or in area `area` when given.
@@ -67,8 +66,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_index)
 	return length(found) ? found[1] : null
 
 /// The members of registry `id` filed under `key`, on `z` or in `area` when given. With no key and no place, every member. Read-only.
-/proc/registry_all(id, key = null, z = null, area/area = null)
-	RETURN_TYPE(/list)
+/proc/registry_all(id, key = null, z = null, area/area = null) as /list
 	var/datum/lifeform_index/I = lifeform_index_peek(id)
 	if(!I)
 		return list()
@@ -107,7 +105,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_index)
 	if(I.filed[SLOT(holder)])
 		registry_unfile(holder, id)
 	var/key_var = E.args["key"]
-	var/key = istext(key_var) && (key_var in holder.vars) ? holder.vars[key_var] : null
+	var/key = istext(key_var) && (key_var in holder.vars) ? holder.get_var_by_name(key_var) : null
 	var/k = isnull(key) ? "" : "[key]"
 	var/z = null
 	var/area/area = null
@@ -192,17 +190,17 @@ GLOBAL_ALIST_EMPTY(radio_listen_via) // holder's slot -> TRUE when its own tuner
 	var/datum/entry/E = C.item
 	var/freq = E.args["freq"]
 	if(istext(freq))
-		freq = (freq in holder.vars) ? holder.vars[freq] : null
+		freq = (freq in holder.vars) ? holder.get_var_by_name(freq) : null
 	var/via = E.args["via"]
 	if(via) // the holder's own tuner keeps its connection and leaves the old frequency (a radio machine's set_frequency())
 		if(freq && GLOB.radio_listen_tuned[SLOT(holder)] != freq)
 			GLOB.radio_listen_via[SLOT(holder)] = TRUE
 			GLOB.radio_listen_tuned[SLOT(holder)] = freq
-			call(holder, via)(freq)
+			call_named(holder, via, freq)
 		return
 	var/filter = E.args["filter"]
 	if(istext(filter) && hascall(holder, filter))
-		filter = call(holder, filter)()
+		filter = call_named(holder, filter)
 	var/old = GLOB.radio_listen_tuned[SLOT(holder)]
 	if(old == freq && !isnull(old))
 		return
@@ -215,7 +213,7 @@ GLOBAL_ALIST_EMPTY(radio_listen_via) // holder's slot -> TRUE when its own tuner
 // ---- moves ----
 
 /// What a movable's Moved() owes the lifecycle forms (LIFEFORM_MOVES_*, set at init): a movable that declares none pays one var read per move.
-/atom/movable/var/tmp/lifeform_moves = 0 // ALLOW(base_vars): one bit field Moved() reads so a movable without a form that follows moves pays one var read
+/atom/movable/var/tmp/lifeform_moves = 0 as num // ALLOW(base_vars): one bit field Moved() reads so a movable without a form that follows moves pays one var read
 
 /// Called from /atom/movable/Moved() when lifeform_moves is set.
 /proc/lifeform_moved(atom/movable/holder, atom/old_loc)

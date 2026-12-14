@@ -26,7 +26,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_codec)
 
 /// Writes the decoded value into owner.vars[var_name] (or does whatever the var needs).
 /datum/state_codec/proc/decode(datum/owner, var_name, encoded, datum/state_context/ctx)
-	owner.vars[var_name] = ctx.decode_value(encoded) // ALLOW(api): state serializer codecs
+	if(!owner.set_var_by_name(var_name, ctx.decode_value(encoded)))
+		ctx.refuse("[owner.type].[var_name]: the saved value does not fit the var's declared type")
 
 // ---------------------------------------------------------------------------
 // child: a reference to an object in the same subtree. encode_value() already
@@ -113,7 +114,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_codec)
 	var/nested = encoded[STATE_WRAP_OWNED]
 	var/shape = encoded["shape"]
 	if(!shape)
-		var/datum/current = owner.vars[var_name]
+		var/datum/current = owner.get_var_by_name(var_name)
 		if(islist(nested) && nested[STATE_KEY_TYPE] && isdatum(current) && "[current.type]" == nested[STATE_KEY_TYPE] && !isatom(current))
 			ctx.apply_datum(current, nested)
 			return
@@ -188,7 +189,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_codec)
 	return value & ~ATOM_RUNTIME_FLAGS
 
 /datum/state_codec/atom_flags/decode(datum/owner, var_name, encoded, datum/state_context/ctx)
-	owner.vars[var_name] = (owner.vars[var_name] & ATOM_RUNTIME_FLAGS) | (encoded & ~ATOM_RUNTIME_FLAGS) // ALLOW(api): state serializer codecs
+	owner.set_var_by_name(var_name, (owner.get_var_by_name(var_name) & ATOM_RUNTIME_FLAGS) | (encoded & ~ATOM_RUNTIME_FLAGS))
 
 // ---------------------------------------------------------------------------
 // pinned: an owned child that holds live wiring (hooks registered in New(), back

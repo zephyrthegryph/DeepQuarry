@@ -18,10 +18,10 @@
 	icon = 'icons/obj/fence.dmi'
 	icon_state = "straight"
 
-	var/cuttable = TRUE
-	var/hole_size= NO_HOLE
-	var/invulnerable = FALSE
-	var/electric = FALSE
+	var/cuttable = TRUE as num
+	var/hole_size= NO_HOLE as num
+	var/invulnerable = FALSE as num
+	var/electric = FALSE as num
 
 CAPABILITIES(/obj/structure/fence)
 	setup(PROC_REF(update_cut_status))
@@ -161,13 +161,13 @@ CAPABILITIES(/obj/structure/fence)
 	desc = "Not very useful without a real lock."
 	icon_state = "door_closed"
 	cuttable = FALSE
-	var/open = FALSE
-	var/locked = FALSE
+	var/open = FALSE as num
+	var/locked = FALSE as num
 	var/lock_id = null	//does the door have an associated key?
-	var/lock_type = "simple"	//string matched to "pick_type" on /obj/item/lockpick
-	var/can_pick = TRUE	//can it be picked/bypassed?
-	var/lock_difficulty = 1	//multiplier to picking/bypassing time
-	var/keysound = SFX_ITEMS_TOOLBELT_EQUIP
+	var/lock_type = "simple" as text	//string matched to "pick_type" on /obj/item/lockpick
+	var/can_pick = TRUE as num	//can it be picked/bypassed?
+	var/lock_difficulty = 1 as num	//multiplier to picking/bypassing time
+	var/keysound = SFX_ITEMS_TOOLBELT_EQUIP as text
 
 // the fence door is never electrified: its own Use replaces the fence's
 CAPABILITIES(/obj/structure/fence/door)

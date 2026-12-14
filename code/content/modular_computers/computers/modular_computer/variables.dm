@@ -4,19 +4,19 @@
 	name = "Modular Computer"
 	desc = "A modular computer. You shouldn't see this."
 
-	var/screen_on = 1										// Whether the computer is active/opened/it's screen is on.
-	var/device_theme = "ntos"								// Sets the theme for the main menu, hardware config, and file browser apps. Overridden by certain non-NT devices.
+	var/screen_on = 1 as num										// Whether the computer is active/opened/it's screen is on.
+	var/device_theme = "ntos" as text								// Sets the theme for the main menu, hardware config, and file browser apps. Overridden by certain non-NT devices.
 	var/tmp/datum/computer_file/program/active_program	// A currently active program running on the computer.
-	var/hardware_flag = 0									// A flag that describes this device type
-	var/last_power_usage = 0								// Last tick power usage of this computer
-	var/last_battery_percent = 0							// Used for deciding if battery percentage has chandged
-	var/last_world_time = "00:00"
+	var/hardware_flag = 0 as num									// A flag that describes this device type
+	var/last_power_usage = 0 as num								// Last tick power usage of this computer
+	var/last_battery_percent = 0 as num							// Used for deciding if battery percentage has chandged
+	var/last_world_time = "00:00" as text
 	var/list/last_header_icons
-	var/computer_emagged = FALSE							// Whether the computer is emagged.
-	var/apc_powered = FALSE									// Set automatically. Whether the computer used APC power last tick.
-	var/base_active_power_usage = 50						// Power usage when the computer is open (screen is active) and can be interacted with. Remember hardware can use power too.
-	var/base_idle_power_usage = 5							// Power usage when the computer is idle and screen is off (currently only applies to laptops)
-	var/bsod = FALSE										// Error screen displayed
+	var/computer_emagged = FALSE as num							// Whether the computer is emagged.
+	var/apc_powered = FALSE as num									// Set automatically. Whether the computer used APC power last tick.
+	var/base_active_power_usage = 50 as num						// Power usage when the computer is open (screen is active) and can be interacted with. Remember hardware can use power too.
+	var/base_idle_power_usage = 5 as num							// Power usage when the computer is idle and screen is off (currently only applies to laptops)
+	var/bsod = FALSE as num										// Error screen displayed
 
 	// Modular computers can run on various devices. Each DEVICE (Laptop, Console, Tablet,..)
 	// must have it's own DMI file. Icon states must be called exactly the same in all files, but may look differently
@@ -25,12 +25,12 @@
 	icon = null												// This thing isn't meant to be used on it's own. Subtypes should supply their own icon.
 	var/overlay_icon = null									// Icon file used for overlays
 	icon_state = null
-	var/icon_state_unpowered = null							// Icon state when the computer is turned off
-	var/icon_state_menu = "menu"							// Icon state overlay when the computer is turned on, but no program is loaded that would override the screen.
-	var/icon_state_screensaver = null
-	var/max_hardware_size = 0								// Maximal hardware size. Currently, tablets have 1, laptops 2 and consoles 3. Limits what hardware types can be installed.
-	var/steel_sheet_cost = 5								// Amount of steel sheets refunded when disassembling an empty frame of this computer.
-	var/light_strength = 0									// Intensity of light this computer emits. Comparable to numbers light fixtures use.
+	var/icon_state_unpowered = null as text|null							// Icon state when the computer is turned off
+	var/icon_state_menu = "menu" as text							// Icon state overlay when the computer is turned on, but no program is loaded that would override the screen.
+	var/icon_state_screensaver = null as text|null
+	var/max_hardware_size = 0 as num								// Maximal hardware size. Currently, tablets have 1, laptops 2 and consoles 3. Limits what hardware types can be installed.
+	var/steel_sheet_cost = 5 as num								// Amount of steel sheets refunded when disassembling an empty frame of this computer.
+	var/light_strength = 0 as num									// Intensity of light this computer emits. Comparable to numbers light fixtures use.
 	var/list/idle_threads							// Idle programs on background (a relation list: the hard drive owns them). They still receive process calls but can't be interacted with.
 
 	// The chassis uses integrity. Below integrity_failure the computer ceases to
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/item/modular_computer)
 	setup(PROC_REF(install_presets))
 	configure(item_handling(center_x = 0, center_y = 0, randpixel = 0))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0),
-		asks(/datum/prompt/choice, fields = list("question" = "Which component do you want to uninstall?", "title" = "Computer maintenance", "choices" = computed(PROC_REF(component_names))), step = "component", when = PROC_REF(has_components)),
+		asks(/datum/prompt/choice, fields = list("question" = "Which component do you want to uninstall?", "title" = "Computer maintenance", "choices" = computed(PROC_REF(component_names))), step = "component", when_proc = PROC_REF(has_components)),
 		then(PROC_REF(screwdriver_used)))
 	ref_many(nameof(paired_uavs))
 	ref_one(nameof(active_program), /datum/computer_file/program)
@@ -131,4 +131,4 @@ CAPABILITIES(/obj/item/modular_computer)
 
 
 /// Whether the computer is turned on. its every() runs its programs while it is.
-/obj/item/modular_computer/var/enabled = FALSE
+/obj/item/modular_computer/var/enabled = FALSE as num

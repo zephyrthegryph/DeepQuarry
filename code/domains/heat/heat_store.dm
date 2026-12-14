@@ -15,7 +15,7 @@
 //
 // As an endpoint of heat_move(), heat_equalize() or heat_conduct() a store is HEAT_STORE(h). Edge ids are removed with vg_heat_edge_remove().
 
-/proc/heat_store_create(capacity, kelvin, phase_kelvin = 0, latent = 0)
+/proc/heat_store_create(capacity, kelvin, phase_kelvin = 0 as num, latent = 0 as num)
 	var/h = vg_heat_body_create(max(capacity, 0.0001), max(kelvin, TCMB), HEAT_TARGET_NONE, null, 0, TRUE)
 	if(h && phase_kelvin > 0 && latent > 0)
 		vg_heat_body_phase(h, phase_kelvin, latent)
@@ -69,7 +69,7 @@
 		vg_heat_body_power(h, watts || 0)
 
 /// A heat link from the store to `thing` (a gas mixture, a turf's air, an atom, HEAT_SPACE, or list(HEAT_TARGET_*, ref)). Returns its id.
-/proc/heat_store_link(h, thing, conductance, emissivity = 0, area = 0)
+/proc/heat_store_link(h, thing, conductance, emissivity = 0 as num, area = 0 as num)
 	var/list/r = islist(thing) ? thing : heat_reservoir_of(thing)
 	if(!h || !r)
 		return null

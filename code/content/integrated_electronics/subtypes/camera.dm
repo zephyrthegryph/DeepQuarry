@@ -24,8 +24,8 @@
 	category_text = "Output"
 
 	var/obj/machinery/camera/intcircuit/camera
-	var/camera_network_id
-	var/see_dark = FALSE
+	var/camera_network_id as text|null
+	var/see_dark = FALSE as num
 
 CAPABILITIES(/obj/item/integrated_circuit/output/video_camera)
 	setup(PROC_REF(update_camera_name))
@@ -113,7 +113,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/video_camera)
 	anchored = FALSE
 	on_open_network = FALSE
 
-	var/see_dark = FALSE
+	var/see_dark = FALSE as num
 
 CAPABILITIES(/obj/machinery/camera/intcircuit)
 	param(nameof(network_id), pos = 1, overrides = TRUE)

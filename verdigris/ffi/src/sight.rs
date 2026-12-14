@@ -1,23 +1,27 @@
 //! Binds for the world opacity layer (the grid's [`BlockKind::Opacity`]
 //! faces): DM writes each turf's `directional_opacity` here, and sight users
-//! (lighting, line of sight) read [`view`] over it. Coordinates are DM's
+//! (lighting, line of sight) read [`vg_core::propagate::view::view`] over it. Coordinates are DM's
 //! one-based turf coordinates.
-use crate::held::HeldRead;
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail, eyre};
 use vg_core::grid::{BlockKind, Dir};
-use vg_core::propagate::view::{keyed_view, view};
+use vg_core::propagate::view::ViewScratch;
 
 use crate::arg::num;
 use crate::world::with_world;
+
+thread_local! {
+    // Capacity only. Each call reads the live layer, including changes since the previous query.
+    pub(crate) static SIGHT: std::cell::RefCell<ViewScratch> = std::cell::RefCell::default();
+}
 
 /// Writes the opacity of changed turfs: `cells` is a flat list of
 /// `x, y, z, mask` (`mask` is BYOND directions, `ALL_CARDINALS` for a fully
 /// opaque turf). Returns how many cells were written; a cell outside the grid
 /// (not configured yet, or a z-level it has not grown to) is skipped.
 #[auxmacros::bind("/proc/sight_set_cells")]
-fn sight_set_cells(cells: ByondValue) -> Result<ByondValue> {
-    let values: Vec<f32> = cells.held_list()?.iter().map(num).collect::<Result<_>>()?;
+fn sight_set_cells(cells: HostValue) -> Result<HostValue> {
+    let values = crate::arg::numbers(&cells)?;
     if values.len() % 4 != 0 {
         bail!(
             "sight_set_cells: {} values is not a list of x, y, z, mask",
@@ -42,7 +46,7 @@ fn sight_set_cells(cells: ByondValue) -> Result<ByondValue> {
         .map_err(|e| eyre!("{e}"))?;
         Ok(written)
     })?;
-    Ok(ByondValue::new_num(written as f32))
+    Ok(HostValue::new_num(written as f32))
 }
 
 /// The turfs a viewer standing on `center` (a turf) sees within `range`
@@ -50,7 +54,7 @@ fn sight_set_cells(cells: ByondValue) -> Result<ByondValue> {
 /// index is BYOND's turf reference id, so no coordinates cross back). Empty
 /// off the grid.
 #[auxmacros::bind("/proc/sight_view")]
-fn sight_view(center: ByondValue, range: ByondValue) -> Result<ByondValue> {
+fn sight_view(center: HostValue, range: HostValue) -> Result<HostValue> {
     let cell = center.get_ref()?;
     let range = num(&range)?;
     if !(range >= 0.0) {
@@ -58,17 +62,17 @@ fn sight_view(center: ByondValue, range: ByondValue) -> Result<ByondValue> {
     }
     let cells = with_world(|w| {
         let grid = w.grid().map_err(|e| eyre!("{e}"))?;
-        Ok(view(&grid, BlockKind::Opacity, cell, range as u32))
+        Ok(SIGHT.with_borrow_mut(|s| s.view(&grid, BlockKind::Opacity, cell, range as u32)))
     })?;
-    let items: Vec<ByondValue> = cells
+    let items: Vec<HostValue> = cells
         .into_iter()
-        .map(|c| ByondValue::new_ref(ValueType::Turf, c))
+        .map(|c| HostValue::new_ref(HostType::Turf, c))
         .collect();
     Ok(crate::held::hand_list(&items)?)
 }
 
 /// DM prints a whole number without a decimal point, as the key's text does.
-fn margin_text(margin: &ByondValue) -> Result<String> {
+fn margin_text(margin: &HostValue) -> Result<String> {
     let margin = num(margin)?;
     Ok(if margin.fract() == 0.0 {
         format!("{}", margin as i64)
@@ -81,7 +85,7 @@ fn margin_text(margin: &ByondValue) -> Result<String> {
 /// exactly what `shape_key` builds from the cells seen) and whose other entries are the turfs seen, the centre first. A light that is off the grid
 /// gets an empty list.
 #[auxmacros::bind("/proc/sight_view_keyed")]
-fn sight_view_keyed(center: ByondValue, range: ByondValue, margin: ByondValue) -> Result<ByondValue> {
+fn sight_view_keyed(center: HostValue, range: HostValue, margin: HostValue) -> Result<HostValue> {
     let cell = center.get_ref()?;
     let range = num(&range)?;
     if !(range >= 0.0) {
@@ -90,7 +94,9 @@ fn sight_view_keyed(center: ByondValue, range: ByondValue, margin: ByondValue) -
     let margin = margin_text(&margin)?;
     let keyed = with_world(|w| {
         let grid = w.grid().map_err(|e| eyre!("{e}"))?;
-        Ok(keyed_view(&grid, BlockKind::Opacity, cell, range as u32, &margin))
+        Ok(SIGHT.with_borrow_mut(|s| {
+            s.keyed_view(&grid, BlockKind::Opacity, cell, range as u32, &margin, |_, _| {})
+        }))
     })?;
     let Some((key, cells)) = keyed else {
         return Ok(crate::held::hand_list(&[])?);
@@ -98,7 +104,7 @@ fn sight_view_keyed(center: ByondValue, range: ByondValue, margin: ByondValue) -
     let mut items: Vec<crate::held::Held> = Vec::with_capacity(cells.len() + 1);
     items.push(crate::held::Held::new_str(key)?);
     for c in cells {
-        items.push(crate::held::Held::adopt(ByondValue::new_ref(ValueType::Turf, c)));
+        items.push(crate::held::Held::adopt(HostValue::new_ref(HostType::Turf, c)));
     }
     Ok(crate::held::hand_owned_list(items)?)
 }

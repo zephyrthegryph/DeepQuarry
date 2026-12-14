@@ -34,7 +34,7 @@ GLOBAL_VAR_INIT(stat_deferred_targets, 0)
 /// The slots of the targets that have queued settles (rec.pending); a slot whose rows a read already settled is skipped when the frame closes.
 GLOBAL_LIST_EMPTY(stat_pending_slots)
 GLOBAL_LIST_EMPTY(stat_read_compute_by) // BENCHMARK builds: "type:stat" -> uncached read computes
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// "stat id on holder type" -> reads while a test traces them (the step-cost test); null: off.
 GLOBAL_LIST(stat_value_trace)
 #endif
@@ -50,7 +50,7 @@ PROC_SUMMARY(/proc/stat_call) // vars[] / call() dispatcher: the walk cannot ent
 	var/datum/outer = ctx.holder
 	ctx.holder = holder
 	try
-		. = call(holder, proc_name)(ctx)
+		. = call_named(holder, proc_name, ctx)
 	catch(var/exception/fault)
 		ctx.holder = outer
 		throw fault
@@ -63,7 +63,13 @@ PROC_SUMMARY(/proc/stat_value) // vars[] / call() dispatcher: the walk cannot en
 	GLOB.stat_value_reads++
 #if defined(UNIT_TESTS)
 	if(GLOB.stat_value_trace)
-		GLOB.stat_value_trace["[stat_id] on [E?.type]"]++
+		// With the reader's frames (the step-cost test asks who reads a composed stat on a step).
+		var/readers = ""
+		var/n = 0
+		for(var/callee/frame = caller; frame && n < 4; frame = frame.caller)
+			readers += " <- [frame.proc]"
+			n++
+		GLOB.stat_value_trace["[stat_id] on [E?.type][readers]"]++
 #endif
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	if(!def)
@@ -75,7 +81,7 @@ PROC_SUMMARY(/proc/stat_value) // vars[] / call() dispatcher: the walk cannot en
 	stat_pending_flush(E) // settles what the init frame queued for E: no reader sees a value a queued contribution has not reached
 	var/datum/stat_type_info/I = stat_type_of(E)
 	if(I ? I.has_var[def.skey] : (def.name in E.vars))
-		. = E.vars[def.name]
+		. = E.get_var_by_name(def.name)
 		if(GLOB.staleness_on)
 			staleness_check_stat(E, def, I || null, ., "stat_value")
 		return .
@@ -117,7 +123,8 @@ PROC_SUMMARY(/proc/stat_value) // vars[] / call() dispatcher: the walk cannot en
 PROC_SUMMARY(/proc/stat_store) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_store(datum/E, datum/stat_def/def, value, datum/stat_type_info/I)
 	if(I ? I.has_var[def.skey] : (def.name in E.vars))
-		E.vars[def.name] = value // ALLOW(api): the stat layer is the one writer of a stat's var
+		if(!E.set_var_by_name(def.name, value))
+			declare_report("recompute.dm: [E.type].[def.name] refused the engine's value: it does not fit the var's declared type")
 	else
 		var/datum/stat_record/rec = stat_record_of(E)
 		if(!rec.virtual)
@@ -156,7 +163,7 @@ PROC_SUMMARY(/proc/stat_compute) // vars[] / call() dispatcher: the walk cannot 
 		var/count = 0
 		var/has_var_sum = I ? I.has_var[def.skey] : (def.name in E.vars)
 		if(has_var_sum)
-			var/constant_sum = I ? I.consts[def.skey] : initial(E.vars[def.name])
+			var/constant_sum = I ? I.consts[def.skey] : E.initial_var_by_name(def.name)
 			if(rec?.constants && (def.skey in rec.constants))
 				constant_sum = rec.constants[def.skey]
 			if(!isnull(constant_sum))
@@ -210,7 +217,7 @@ PROC_SUMMARY(/proc/stat_compute) // vars[] / call() dispatcher: the walk cannot 
 		var/has_var = I ? I.has_var[def.skey] : (def.name in E.vars)
 		// The type's own constant: a var set in the type's definition is a type-level contribution at default priority.
 		if(has_var)
-			var/constant = I ? I.consts[def.skey] : initial(E.vars[def.name])
+			var/constant = I ? I.consts[def.skey] : E.initial_var_by_name(def.name)
 			if(rec?.constants && (def.skey in rec.constants))
 				constant = rec.constants[def.skey]
 			if(!isnull(constant))
@@ -357,12 +364,12 @@ PROC_SUMMARY(/proc/stat_compute) // vars[] / call() dispatcher: the walk cannot 
 		var/cond = W.args["cond"]
 		switch(kinds?[i])
 			if(CG_VAR)
-				if(!E.vars[cond])
+				if(!E.get_var_by_name(cond))
 					return FALSE
 			if(CG_PROC)
 				// A holder proc under the context the caller shares: the pure call, without the evaluator's form tests and its two scans of the vars.
 				if(ctx && !GLOB.op_menu_read_frame)
-					if(QDELETED(E) || !op_pure_call(E, cond, ctx))
+					if(QDELETED(E) || !op_pure_call(E, cond[2], ctx))
 						return FALSE
 				else if(!condition_holds(E, cond, ctx))
 					return FALSE
@@ -379,7 +386,7 @@ PROC_SUMMARY(/proc/stat_contrib_value) // vars[] / call() dispatcher: the walk c
 		if(CV_CONST)
 			value = C.value_spec
 		if(CV_VAR)
-			value = E.vars[C.value_spec]
+			value = E.get_var_by_name(C.value_spec)
 		if(CV_STAT)
 			value = stat_value(E, C.value_spec)
 		if(CV_CAPKEY)
@@ -392,14 +399,14 @@ PROC_SUMMARY(/proc/stat_contrib_value) // vars[] / call() dispatcher: the walk c
 
 /// Recomputes one stat on E and writes it when it changed. TRUE when it changed.
 PROC_SUMMARY(/proc/stat_recompute) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/stat_recompute(datum/E, datum/stat_def/def, silent = FALSE, datum/stat_type_info/I = null)
+/proc/stat_recompute(datum/E, datum/stat_def/def, silent = FALSE as num, datum/stat_type_info/I = null)
 	if(isnull(I))
 		I = stat_type_of(E)
 	var/datum/stat_record/rec = E.rx?.stats
 	if(!rec?.inited)
 		rec = stat_ensure_inited(E, I || null)
 	var/has_var = I ? I.has_var[def.skey] : (def.name in E.vars)
-	var/old = has_var ? E.vars[def.name] : stat_value_now(E, def, FALSE)
+	var/old = has_var ? E.get_var_by_name(def.name) : stat_value_now(E, def, FALSE)
 	var/new_value = stat_compute(E, def, I || null, rec)
 	GLOB.stat_evals++
 	if((old == new_value && !islist(new_value)) || (islist(new_value) && stat_values_equal(old, new_value)))
@@ -408,7 +415,8 @@ PROC_SUMMARY(/proc/stat_recompute) // vars[] / call() dispatcher: the walk canno
 			stat_store(E, def, new_value, I || null)
 		return FALSE
 	if(has_var)
-		E.vars[def.name] = new_value // ALLOW(api): the stat layer is the one writer of a stat's var
+		if(!E.set_var_by_name(def.name, new_value))
+			declare_report("recompute.dm: [E.type].[def.name] refused the engine's value: it does not fit the var's declared type")
 	else
 		stat_store(E, def, new_value, I || null)
 	if(silent)
@@ -428,6 +436,9 @@ PROC_SUMMARY(/proc/stat_recompute) // vars[] / call() dispatcher: the walk canno
 		GLOB.stat_writing = outer_writing
 	else
 		op_changed(E)
+		// A stat with no var is published by its key, not through state_changed(): a cached Menu row that read it (a when(req_is(STAT_X))) is stale.
+		op_menu_key_changed(E, def.name)
+		op_menu_key_changed(E, def.stat_key)
 		if(READERS(E, def.stat_key))
 			publish_change(E, def.stat_key)
 	// A status started or ended: its holder's hooks and presentation follow at once (code/library/mob/statuses.dm).
@@ -448,7 +459,7 @@ PROC_SUMMARY(/proc/stat_value_now) // vars[] / call() dispatcher: the walk canno
 	if(isnull(has_var))
 		has_var = (def.name in E.vars)
 	if(has_var)
-		return E.vars[def.name]
+		return E.get_var_by_name(def.name)
 	var/datum/stat_record/rec = E.rx?.stats
 	if(rec?.virtual && (def.skey in rec.virtual))
 		return rec.virtual[def.skey]
@@ -469,8 +480,8 @@ PROC_SUMMARY(/proc/stat_ensure_inited) // vars[] / call() dispatcher: the walk c
 		return rec
 	for(var/datum/stat_def/def as anything in I.defs)
 		if(I.has_var[def.skey])
-			var/current = E.vars[def.name]
-			if(!stat_values_equal(current, initial(E.vars[def.name])))
+			var/current = E.get_var_by_name(def.name)
+			if(!stat_values_equal(current, E.initial_var_by_name(def.name)))
 				if(!rec.constants)
 					rec.constants = list()
 				rec.constants[def.skey] = current
@@ -514,7 +525,7 @@ PROC_SUMMARY(/proc/stat_ensure_inited) // vars[] / call() dispatcher: the walk c
 			var/datum/stat_def/def = todo[i]
 			var/value = template[i]
 			if(I.has_var[def.skey])
-				if(E.vars[def.name] != value)
+				if(E.get_var_by_name(def.name) != value)
 					stat_store(E, def, value, I)
 			else if(value != STAT_TEMPLATE_UNSTORED)
 				stat_store(E, def, value, I) // a virtual stat the full compute stored (stat_recompute() keeps one that equals its base once its inputs are tracked)
@@ -816,12 +827,12 @@ GLOBAL_LIST_EMPTY(stat_hop_applicable)
 /proc/stat_system_singleton(system_name)
 	var/service_key = "[system_name]_service"
 	if(service_key in GLOB.vars)
-		var/datum/service = GLOB.vars[service_key]
+		var/datum/service = GLOB.get_var_by_name(service_key)
 		if(service)
 			return service
 	var/ss_key = "SS[system_name]"
 	if(ss_key in global.vars)
-		return global.vars[ss_key]
+		return global_var_by_name(ss_key)
 	return null
 
 /// A system's tracked var changed: the readers registered through a SYSTEM_ACCESSOR are marked (an accessor edge is never inline).
@@ -866,7 +877,7 @@ PROC_SUMMARY(/proc/stat_ct_update) // vars[] / call() dispatcher: the walk canno
 	var/datum/stat_record/rec = E.rx?.stats
 	var/ct_key = ct.serial_text
 	var/datum/old_target = slot_datum(rec?.ct_targets?[ct_key])
-	var/datum/target = ct.rel_declared ? E.vars[ct.rel] : null
+	var/datum/target = ct.rel_declared ? E.get_var_by_name(ct.rel) : null
 	BOOT_PHASE_END(bp_pre, "stat_ct_update: prelude [ct.rel]", E)
 	if(old_target && old_target != target)
 		stat_ct_release(old_target, E, ct)
@@ -969,7 +980,7 @@ PROC_SUMMARY(/proc/stat_factors_arg) // vars[] / call() dispatcher: the walk can
 /proc/stat_factors_arg(datum/E, kind, spec)
 	switch(kind)
 		if(CV_VAR)
-			return E.vars[spec]
+			return E.get_var_by_name(spec)
 		if(CV_PROC)
 			return stat_call(E, spec)
 	return spec
@@ -1052,7 +1063,7 @@ PROC_SUMMARY(/proc/stat_factors_arg) // vars[] / call() dispatcher: the walk can
 /// Places (or updates) an untimed keyed row without the hold() checks: the contribution engine's own writes. Settles the stat inline.
 /// `fresh`: the caller knows `source` holds no row of this stat and key on `target` (a contribution that never held one there): the row is added without
 /// the find, which scans every row of the stat the target holds (an area holds one per machine, so a map load's power joins were quadratic per area).
-/proc/stat_row_set(datum/target, datum/stat_def/def, source, value, priority, key, fresh = FALSE)
+/proc/stat_row_set(datum/target, datum/stat_def/def, source, value, priority, key, fresh = FALSE as num)
 	var/datum/stat_record/rec = stat_record_of(target)
 	BOOT_PHASE_BEGIN(bp_find)
 	var/list/row = fresh ? null : stat_hold_find(rec, def.id, source, key)
@@ -1155,7 +1166,7 @@ PROC_SUMMARY(/proc/stat_factors_arg) // vars[] / call() dispatcher: the walk can
 /// Rows of the marked drain whose recompute threw (each reported; the drain went on).
 GLOBAL_VAR_INIT(stat_drain_faults, 0)
 
-/proc/stat_drain_marked(lane = LANE_SIMULATION, fresh = TRUE)
+/proc/stat_drain_marked(lane = LANE_SIMULATION, fresh = TRUE as num)
 	. = 0
 	var/budget = stat_lane_budget(lane)
 	var/spent = fresh ? 0 : GLOB.stat_tick_spent
@@ -1227,7 +1238,7 @@ GLOBAL_VAR_INIT(stat_marked_sorted, 0)
 
 /// The batch in rank order (the entity's own type's rank of the stat), first marked first among equals. Its first `sorted` rows are already in that
 /// order (a spilled drain's rest): only the rows after them are sorted, and the two runs merged, so a backlog is not sorted again at every drain point.
-/proc/stat_sort_marked(list/batch, sorted = 0)
+/proc/stat_sort_marked(list/batch, sorted = 0 as num)
 	if(sorted >= length(batch))
 		return batch
 	var/list/tail = sorted ? batch.Copy(sorted + 1) : batch
@@ -1422,7 +1433,7 @@ GLOBAL_LIST_EMPTY(stat_template_census_rows)
 	var/eligible = stat_template_type_eligible(I) && !rec.constants
 	if(eligible)
 		for(var/key in I.inputs)
-			if(istext(key) && (key in E.vars) && E.vars[key] != initial(E.vars[key]))
+			if(istext(key) && (key in E.vars) && E.get_var_by_name(key) != E.initial_var_by_name(key))
 				eligible = FALSE
 				break
 	var/bucket = eligible ? "eligible" : "ineligible"
@@ -1460,7 +1471,7 @@ GLOBAL_LIST_EMPTY(stat_template_census_rows)
 GLOBAL_LIST_EMPTY(stat_templates)
 /// Instances whose init computes a template served.
 GLOBAL_VAR_INIT(stat_templates_served, 0)
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// type -> how many of its instances computed both ways (the parity check).
 GLOBAL_LIST_EMPTY(stat_template_checked)
 #endif
@@ -1473,8 +1484,8 @@ GLOBAL_LIST_EMPTY(stat_template_checked)
 	for(var/key in I.inputs)
 		if(!istext(key) || !(key in E.vars))
 			return FALSE
-		var/value = E.vars[key]
-		if(value != initial(E.vars[key]) || islist(value))
+		var/value = E.get_var_by_name(key)
+		if(value != E.initial_var_by_name(key) || islist(value))
 			return FALSE
 	return TRUE
 
@@ -1499,7 +1510,7 @@ GLOBAL_LIST_EMPTY(stat_template_checked)
 	for(var/datum/stat_def/def as anything in todo)
 		var/value
 		if(I.has_var[def.skey])
-			value = E.vars[def.name]
+			value = E.get_var_by_name(def.name)
 		else
 			value = (virtual && (def.skey in virtual)) ? virtual[def.skey] : STAT_TEMPLATE_UNSTORED
 		if(islist(value))

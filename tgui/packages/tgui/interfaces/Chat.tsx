@@ -18,9 +18,9 @@ import { useBackend, useWindowMessages, useWindowSend } from 'tgui/backend';
 import { EmbeddedContext } from 'tgui/embedded';
 import { Window } from 'tgui/layouts';
 import { chatLoadedAtom } from 'tgui-panel/chat/atoms';
+import { lastShownSequence } from 'tgui-panel/chat/handlers';
 import { saveChatToStorage } from 'tgui-panel/chat/helpers';
-import { chatResumeAfter, setChatSession } from 'tgui-panel/chat/log';
-import { chatRenderer } from 'tgui-panel/chat/renderer';
+import { setChatSession } from 'tgui-panel/chat/log';
 import { bus } from 'tgui-panel/events/listeners';
 import { store } from 'tgui-panel/events/store';
 import {
@@ -85,13 +85,10 @@ export function Chat() {
     if (message) bus.dispatch(message);
   });
   useEffect(() => {
-    let live = true;
-    // Once the stored log is in: ask for what follows it (or what this page last showed).
-    chatResumeAfter(() => chatRenderer.clearChat()).then((after) => {
-      if (live) send('chat/ready', { after });
-    });
+    // Replay from this page's own position. Storage and telemetry can
+    // arrive independently, including after the first live messages.
+    send('chat/ready', { after: lastShownSequence() ?? -1 });
     return () => {
-      live = false;
       // Leaving this page (floated out, docked back): the next window starts from the log as it is now.
       if (store.get(chatLoadedAtom) && !store.get(databaseBackendEnabledAtom)) {
         saveChatToStorage();

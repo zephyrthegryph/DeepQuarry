@@ -9,11 +9,11 @@
 
 	var/obj/item/card/id/botcard = null
 	var/list/botcard_access = list() // ALLOW(instance_list): d: per-mob botcard_access, filled at runtime; mobs are few
-	var/on = 1
-	var/open = 0
-	var/locked = 1
-	var/emagged = 0
-	var/light_strength = 3
+	var/on = 1 as num
+	var/open = 0 as num
+	var/locked = 1 as num
+	var/emagged = 0 as num
+	var/light_strength = 3 as num
 	var/obj/item/paicard/paicard = null
 	var/obj/access_scanner = null
 	var/list/req_access = list() // ALLOW(instance_list): d: per-mob req_access, filled at runtime; mobs are few
@@ -28,18 +28,18 @@
 	var/list/target_path = list() // ALLOW(instance_list): d: per-mob target_path, sized at creation and filled in place; mobs are few
 	var/turf/obstacle = null
 	/// TRUE while a /datum/io/path request of this bot is open (ask_path()): the bot waits for the answer instead of stepping a stale path.
-	var/path_pending = FALSE
+	var/path_pending = FALSE as num
 
-	var/wait_if_pulled = 0 // Only applies to moving to the target
-	var/will_patrol = 0 // If set to 1, will patrol, duh
-	var/patrol_speed = 1 // How many times per tick we move when patrolling
-	var/target_speed = 2 // Ditto for chasing the target
-	var/panic_on_alert = FALSE	// Will the bot go faster when the alert level is raised?
-	var/min_target_dist = 1 // How close we try to get to the target
-	var/max_target_dist = 50 // How far we are willing to go
+	var/wait_if_pulled = 0 as num // Only applies to moving to the target
+	var/will_patrol = 0 as num // If set to 1, will patrol, duh
+	var/patrol_speed = 1 as num // How many times per tick we move when patrolling
+	var/target_speed = 2 as num // Ditto for chasing the target
+	var/panic_on_alert = FALSE as num	// Will the bot go faster when the alert level is raised?
+	var/min_target_dist = 1 as num // How close we try to get to the target
+	var/max_target_dist = 50 as num // How far we are willing to go
 
-	var/frustration = 0
-	var/max_frustration = 0
+	var/frustration = 0 as num
+	var/max_frustration = 0 as num
 
 
 /// Whoever presses a button of the bot's window leaves their prints on it.
@@ -198,13 +198,15 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 
 /// Calls `step_proc` `count` times, `delay` apart (the bot's movement within one AI tick).
 /mob/living/bot/proc/bot_steps(count, delay, step_proc)
+	PROC_SLOT(step_proc)
 	if(count <= 0)
 		return
 	after(src, delay, PROC_REF(bot_step), with = list(count, delay, step_proc))
 
 /// callback: one step of the AI tick's movement, then the next. A step never sleeps: a path is asked of the path system (ask_path()).
 /mob/living/bot/proc/bot_step(count, delay, step_proc)
-	call(src, step_proc)()
+	PROC_SLOT(step_proc)
+	PLANNED_CALL(src, step_proc)()
 	bot_steps(count - 1, delay, step_proc)
 
 /// Asks the path system for a path from the bot to `goal`; the answer arrives in `answered` (a PROC_REF on the bot taking the request act).
@@ -458,9 +460,10 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 		look.glow(GLOW_OFF)
 
 /// What the bot is doing for a time: the inputs of the work and hold ops, and the two flags that make it busy.
-/mob/living/bot/var/tmp/working = FALSE
-/mob/living/bot/var/tmp/holding = FALSE
-/mob/living/bot/var/tmp/work_delay = 0
+/mob/living/bot/var/tmp/working = FALSE as num
+/mob/living/bot/var/tmp/holding = FALSE as num
+/mob/living/bot/var/tmp/work_delay = 0 as num
+/// The proc-ref slot fields of bot_work() (work_done, work_failed) and bot_hold() (hold_done): procs of the bot.
 /mob/living/bot/var/tmp/work_done
 /mob/living/bot/var/tmp/work_arg
 /mob/living/bot/var/tmp/work_failed
@@ -473,6 +476,8 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 /// The bot works on `A` for `delay` (the "work" op): it is busy until the work ends, then `on_done`(act) runs (the target is act.target, `arg` is
 /// work_arg), `on_fail` runs if the work breaks off and the icon refreshes (also when the work breaks off). Returns the op result, which is null for a bot already busy.
 /mob/living/bot/proc/bot_work(delay, atom/A, on_done, arg = null, on_fail = null)
+	PROC_SLOT(on_done)
+	PROC_SLOT(on_fail)
 	if(bot_busy())
 		return null
 	set_working(TRUE)
@@ -497,16 +502,17 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 /mob/living/bot/proc/work_finished(datum/act/op/A)
 	set_working(FALSE)
 	if(!QDELETED(A.target))
-		call(src, work_done)(A)
+		PLANNED_CALL(src, work_done)(A)
 
 /mob/living/bot/proc/work_broken(datum/act/op/A)
 	set_working(FALSE)
 	if(work_failed)
-		call(src, work_failed)(A)
+		PLANNED_CALL(src, work_failed)(A)
 
 /// The bot holds still for `delay` (a pause between two actions): it is busy meanwhile, then `on_end`, a proc of the bot, runs. Returns FALSE for a bot
 /// that is busy already.
 /mob/living/bot/proc/bot_hold(delay, on_end = null)
+	PROC_SLOT(on_end)
 	if(bot_busy())
 		return FALSE
 	set_holding(TRUE)
@@ -520,12 +526,12 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 /mob/living/bot/proc/hold_finished(datum/act/op/A)
 	set_holding(FALSE)
 	if(hold_done)
-		call(src, hold_done)()
+		PLANNED_CALL(src, hold_done)()
 
 /mob/living/bot/proc/hold_broken(datum/act/op/A)
 	set_holding(FALSE)
 	if(hold_done)
-		call(src, hold_done)()
+		PLANNED_CALL(src, hold_done)()
 
 /// Stops what the bot is doing (it was turned off or short-circuited).
 /mob/living/bot/proc/bot_stop_work()
@@ -708,9 +714,9 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 	release_vore_contents()
 	revoke(src, granted_verb(/mob/proc/insidePanel), src)
 	set_no_vore(TRUE)
-	vore_prefs.set_devourable(FALSE)
-	vore_prefs.feeding = FALSE
-	vore_prefs.can_be_drop_pred = FALSE
+	pref_set(src, PREF_DEVOUR, PREF_NO)
+	pref_set(src, PREF_FEED, PREF_NO)
+	pref_set(src, PREF_SPONT_PRED, PREF_NO)
 
 	return ..()
 
@@ -737,8 +743,8 @@ CAPABILITIES(/mob/living/bot)
 	op("work", ai(), reach(REACH_ANY), wait(PROC_REF(work_time)), then(PROC_REF(work_finished)), on_interrupt(PROC_REF(work_broken)))
 	op("hold", ai(), wait(PROC_REF(work_time), keeps = 0), then(PROC_REF(hold_finished)), on_interrupt(PROC_REF(hold_broken)))
 	// the legacy crowbar_act refused a closed bot or one with no pAI and ended the click: the crowbar does not fall through to a hit
-	op("eject_pai_blocked", tool(TOOL_CROWBAR), when(PROC_REF(pai_blocked)), priority(OP_PRIORITY_PART + 1), needs(req(PROC_REF(never_allowed), silent = TRUE)))
-	op("eject_pai", tool(TOOL_CROWBAR), label("Remove the pAI"), when(PROC_REF(pai_removable)), begins(MSG(bot/removing_pai)), wait(1 SECOND), then(PROC_REF(remove_pai)))
+	op("eject_pai_blocked", tool(TOOL_CROWBAR), when_proc(PROC_REF(pai_blocked)), priority(OP_PRIORITY_PART + 1), needs(req(PROC_REF(never_allowed), silent = TRUE)))
+	op("eject_pai", tool(TOOL_CROWBAR), label("Remove the pAI"), when_proc(PROC_REF(pai_removable)), begins(MSG(bot/removing_pai)), wait(1 SECOND), then(PROC_REF(remove_pai)))
 	op("bot_item", item(/obj/item), then(PROC_REF(bot_interaction_item)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), needs(req_is(nameof(locked), FALSE, because = MSG(bot/controls_locked))), wait(0), then(PROC_REF(screwdriver_used)))
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))

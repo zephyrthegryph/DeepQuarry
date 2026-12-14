@@ -5,7 +5,7 @@
 	name = "Health"
 	effect_type = EFFECT_HEALTH
 	effect_color = "#4649ff"
-	var/health_type = EFFECT_HEAL
+	var/health_type = EFFECT_HEAL as num
 
 /datum/artifact_effect/health/New()
 	..()
@@ -40,7 +40,7 @@
 					for(var/obj/item/organ/external/affecting in H.organs)
 						H.mend(TREAT_TISSUE_REPAIR, 25 * weakness, affecting.organ_tag)
 						H.mend(TREAT_BURN_CARE, 25 * weakness, affecting.organ_tag)
-					H.vessel.add_reagent(REAGENT_ID_BLOOD,5)
+					H.vessel.add_reagent(REAGENT_ID_BLOOD, H.blood_share(5))
 					H.adjust_nutrition(50 * weakness)
 					H.mend(TREAT_NEURAL_REPAIR, 25 * weakness)
 					H.purge_radiation(25 * weakness)

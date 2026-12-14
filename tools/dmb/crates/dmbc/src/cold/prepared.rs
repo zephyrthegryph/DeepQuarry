@@ -1,6 +1,7 @@
 //! Consuming preparation result and source-independent output handoff.
 use super::*;
 use std::sync::Arc;
+mod image;
 
 /// Complete linked source preparation. Its private fields cannot be fabricated
 /// or deserialized into a source-validation certificate.
@@ -193,6 +194,12 @@ impl crate::composition::NonTextOutputStage for OwnedModifiedStage {
     }
     fn resource_contents(&self) -> Option<u128> {
         self.view().resource_contents()
+    }
+    fn resource_names(&self) -> Vec<(u128, dm_ir::SymbolId)> {
+        self.view().resource_names()
+    }
+    fn output_identity(&self) -> Option<Box<dyn crate::composition::OutputIdentity>> {
+        self.view().output_identity()
     }
     fn apply(
         &self,

@@ -22,7 +22,7 @@ REGISTRY_MEMBERSHIP(/obj, REGISTRY_TECHNOMANCER_BELONGINGS)
 	var/atom/movable/tracked // The thing to point towards (a relation view).
 
 /// If set, points towards tracked (every half second).
-/obj/item/spell/track/var/tracking = FALSE
+/obj/item/spell/track/var/tracking = FALSE as num
 CAPABILITIES(/obj/item/spell/track)
 	ref_one(nameof(tracked))
 	every(0.5 SECONDS, then(PROC_REF(track)), when = nameof(tracking))

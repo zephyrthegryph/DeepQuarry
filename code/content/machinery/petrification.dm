@@ -7,12 +7,12 @@
 	use_power = USE_POWER_IDLE
 	anchored = TRUE
 	dir = EAST
-	var/material = "stone"
-	var/identifier = "statue"
-	var/adjective = "hardens"
-	var/tint = "#ffffff"
-	var/able_to_unpetrify = TRUE
-	var/discard_clothes = TRUE
+	var/material = "stone" as text
+	var/identifier = "statue" as text
+	var/adjective = "hardens" as text
+	var/tint = "#ffffff" as text
+	var/able_to_unpetrify = TRUE as num
+	var/discard_clothes = TRUE as num
 	var/mob/living/carbon/human/target
 	var/list/remotes
 
@@ -24,8 +24,8 @@ CAPABILITIES(/obj/machinery/petrification)
 	interface("PetrificationInterface")
 	ui_shape(t = bool(), target = schema_text(), can_remote = bool(), material = schema_text(), identifier = schema_text(), adjective = schema_text(), tint = schema_text(), able_to_unpetrify = bool(), discard_clothes = bool())
 	op("set_option", ui_act("set_option", arg("option", schema_text(4096))),
-		asks(/datum/prompt/color/statue_tint, step = "tint", fields = list("title" = "Statue color", "question" = computed(PROC_REF(tint_question)), "default" = computed(PROC_REF(tint_default))), when = PROC_REF(choosing_tint)),
-		asks(/datum/prompt/text/statue_option, step = "text", fields = list("title" = computed(PROC_REF(option_title)), "question" = computed(PROC_REF(option_question)), "default" = computed(PROC_REF(option_default)), "option" = computed(PROC_REF(option_name))), when = PROC_REF(choosing_text)),
+		asks(/datum/prompt/color/statue_tint, step = "tint", fields = list("title" = "Statue color", "question" = computed(PROC_REF(tint_question)), "default" = computed(PROC_REF(tint_default))), when_proc = PROC_REF(choosing_tint)),
+		asks(/datum/prompt/text/statue_option, step = "text", fields = list("title" = computed(PROC_REF(option_title)), "question" = computed(PROC_REF(option_question)), "default" = computed(PROC_REF(option_default)), "option" = computed(PROC_REF(option_name))), when_proc = PROC_REF(choosing_text)),
 		then(PROC_REF(ui_act_set_option)))
 	op("petrify", ui_act("petrify"), then(PROC_REF(ui_act_petrify)))
 	op("remote", ui_act("remote"), then(PROC_REF(ui_act_remote)))
@@ -173,7 +173,7 @@ CAPABILITIES(/obj/machinery/petrification)
 		return
 	switch(option)
 		if("able_to_unpetrify", "discard_clothes")
-			vars[option] = !vars[option] // ALLOW(api): TGUI settings keyed by option name
+			set_var_by_name(option, !get_var_by_name(option))
 		if("target")
 			var/list/targets = get_viable_targets()
 			if (!length(targets))
@@ -248,7 +248,7 @@ CAPABILITIES(/obj/machinery/petrification)
 							input += "es"
 						else
 							input += "s"
-	vars[option] = input // ALLOW(api): TGUI settings keyed by option name
+	set_var_by_name(option, input)
 
 /obj/machinery/petrification/proc/petrify_target_chosen(datum/act/request/A)
 	if(!A.answer)

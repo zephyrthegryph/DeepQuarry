@@ -16,15 +16,15 @@
 	/// The rel_grants() var names, in compiled order.
 	var/list/rel_grant_vars
 	/// The type table's ENGINE_HOOK_* bits.
-	var/hook_flags = 0
+	var/hook_flags = 0 as num
 	/// The type declares an on_change hook (hooks_change_baseline() has a baseline to take).
-	var/change_baseline = FALSE
+	var/change_baseline = FALSE as num
 	/// The type has type-level every() entries, or a capability's that only arming can start (type_every_arm() has work).
-	var/every_arm = FALSE
+	var/every_arm = FALSE as num
 	/// The type declares verb entries (verb_entries_init() has work).
-	var/verb_entries = FALSE
+	var/verb_entries = FALSE as num
 	/// Number of steps the plan runs per instance (the trace's measure).
-	var/steps = 0
+	var/steps = 0 as num
 
 /// Plans compiled, and the steps they hold in total (the INIT PLAN trace line).
 GLOBAL_VAR_INIT(init_plan_types, 0)
@@ -33,14 +33,12 @@ GLOBAL_VAR_INIT(init_plan_steps, 0)
 GLOBAL_VAR_INIT(init_plan_traced_types, 0)
 
 /// type -> /datum/init_plan. A static: atoms initialize while the globals are still being made.
-/proc/init_plan_cache()
-	RETURN_TYPE(/list)
+/proc/init_plan_cache() as /list
 	var/static/list/cache = list() // ALLOW(cache,sys_static_getter): plans are read while the globals are still being made, like the type tables they fold
 	return cache
 
 /// The plan of holder's type, or null while it cannot be compiled yet (the old path runs then).
-/proc/init_plan_of(datum/holder, datum/type_table/T)
-	RETURN_TYPE(/datum/init_plan)
+/proc/init_plan_of(datum/holder, datum/type_table/T) as /datum/init_plan
 	var/list/cache = init_plan_cache()
 	var/datum/init_plan/P = cache[holder.type]
 	if(P)

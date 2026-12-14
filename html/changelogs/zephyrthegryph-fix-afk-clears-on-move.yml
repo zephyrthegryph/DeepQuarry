@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Moving, clicking or speaking now clears AFK at once, including a hand-set mark and its indicator."

@@ -154,7 +154,7 @@
 	H.set_language_keys(list())
 	TEST_ASSERT_EQUAL(H.language_for_prefix(language_default_prefix(siik)), siik, "with no keys, the language's own key answers")
 
-/// The data the chat input preview parses with: the speaker's own keys and only what the server rules say.
+/// The data the chat input shortcuts parse with: the speaker's own keys and only what the server rules say.
 /datum/unit_test/inline_language_preview_rules
 
 /datum/unit_test/inline_language_preview_rules/Run()
@@ -170,7 +170,6 @@
 	TEST_ASSERT(LANGUAGE_SOL_COMMON in rules["order"], "a spoken language is in the shortcut order")
 	TEST_ASSERT(!(LANGUAGE_UNATHI in rules["order"]), "an unspoken one is not")
 	TEST_ASSERT(":s" in rules["radioKeys"], "radio keys come along")
-	TEST_ASSERT_NULL(rules["hiss"], "no client, no autohiss")
 
 /// One prefix per language: only the comma defaults remain, an edited prefix is the whole string, and syntax the say path owns is refused.
 /datum/unit_test/inline_language_prefix_rules

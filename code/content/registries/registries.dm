@@ -41,8 +41,7 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 
 /// The registry with this id. Crashes on an unknown id: a typo would otherwise
 /// read as an always-empty list.
-/proc/get_registry(id)
-	RETURN_TYPE(/datum/registry)
+/proc/get_registry(id) as /datum/registry
 	var/datum/registry/registry = build_registries()[id]
 	if(!registry)
 		CRASH("unknown registry [id]")
@@ -56,7 +55,7 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 /// A set of live instances. See code/defines/engine/registries.dm.
 /datum/registry
 	/// Unique id, one of the REGISTRY_* defines.
-	var/id
+	var/id as text|null
 	/// Live members in join order.
 	var/list/members
 	/// Keyed registries only: key -> list of members, each in join order.
@@ -64,12 +63,12 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 	/// Keyed registries only: member -> the key it is filed under.
 	var/list/member_keys
 	/// Set on registries that file members by registry_key().
-	var/keyed = FALSE
+	var/keyed = FALSE as num
 	/// Set on registries whose members join and leave by state (alive, logged
 	/// in, switched on) through registry_join()/registry_leave(), instead of
 	/// for their whole materialized life. Declared types may join; everyone
 	/// leaves automatically when dematerialized or deleted.
-	var/conditional = FALSE
+	var/conditional = FALSE as num
 
 /datum/registry/New()
 	members = list()

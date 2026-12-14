@@ -25,8 +25,8 @@
 	glow_color = "#33ccff" //Same glow color as Sif trees.
 	glow_intensity = 1
 
-	var/slime_count = 0
-	var/slime_max = 35 //With a slug which moves once every 10 seconds and a 5 minute delete timer, this should never exceed 30.
+	var/slime_count = 0 as num
+	var/slime_max = 35 as num //With a slug which moves once every 10 seconds and a 5 minute delete timer, this should never exceed 30.
 	var/mob/living/last_prey = null
 
 
@@ -134,7 +134,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/slug)
 	can_buckle = 1
 
 	var/mob/living/simple_mob/vore/slug/owner_slug = null
-	var/base_escape_time = 1 MINUTE //How long does it take to struggle free? Affected by the victim's size_multiplier.
+	var/base_escape_time = 1 MINUTE as num //How long does it take to struggle free? Affected by the victim's size_multiplier.
 
 /// Aside from not making sense in water, keeping it out prevents drowning (keeps_if()).
 /obj/effect/slug_glue/proc/not_in_water()
@@ -218,7 +218,7 @@ CAPABILITIES(/obj/effect/slug_glue)
 	user.setClickCooldown(user.get_attack_speed())
 	to_chat(user, "You tug and strain against the sticky substance...")
 	var/escape_time
-	switch(buckled_mob.size_multiplier)
+	switch(buckled_mob.get_effective_size(TRUE))
 		if(RESIZE_TINY - 1 to RESIZE_A_NORMALSMALL) //24% to 75% size scale, 1% below 25% is to account for microcillin sometimes going slightly below 25%
 			escape_time = 2 * base_escape_time
 		if(RESIZE_A_NORMALSMALL to RESIZE_A_BIGNORMAL) //75% to 125% size scale

@@ -2,7 +2,7 @@
 // Wall-clock cap and orphan cleanup for a focused test run (tools/focused_test.sh starts one, detached).
 //
 //   node tools/run_guard.js --root <pid> --cap-s <seconds> --registry <dir>
-//        [--queue-max-s N] [--marker <file>] [--poll-ms N] [--root-grace-s N] [--on-kill "<shell command>"]
+//        [--queue-max-s N] [--marker <file>] [--poll-ms N] [--root-grace-s N] [--on-kill "<shell command>"] [--caller <pid>]
 //
 // <pid> is the OS pid of the focused run's shell (on Windows its Windows pid; bash gives it as `cat /proc/$$/winpid`).
 // <dir> is the world registry: the world launcher (tools/build/lib/byond.ts, runDreamDaemonWithWatchdog) writes a file named for the
@@ -19,6 +19,10 @@
 // Every poll:
 //   - the run's shell is gone (killed, or its parent was): every registered process still alive is killed, so a stopped task leaves no
 //     world running, and the guard exits;
+//   - the process that started the run (--caller, the Windows pid of the focused script's parent shell) is gone: the run is abandoned, so
+//     its shell is killed (that process only, as at the cap) and then the rule above applies. An abandoned run would otherwise go on
+//     queueing and then start compiles and worlds with no console, and Git's bash opens a visible window for each (tools/lib/lockfile.sh
+//     "the caller watch"). A detached run (tools/focused_test.sh --detach) has a native parent and passes no --caller;
 //   - the deadline has passed: the same kill, the marker file is written ("capped"), and the guard keeps killing newly registered
 //     worlds until the shell is gone. A shell still alive --root-grace-s (default 20) after the cap (stuck compiling, nothing
 //     registered) is killed too (that process only, not its children), after which the rule above applies.
@@ -42,6 +46,7 @@ const marker = arg('--marker', '');
 const pollMs = Number(arg('--poll-ms', '3000'));
 const rootGraceMs = Number(arg('--root-grace-s', '20')) * 1000;
 const onKill = arg('--on-kill', '');
+const caller = Number(arg('--caller', '')) || 0;
 // Boot is not test time (28 October: under load a world boot alone took 4-8 min of a 10 min cap, and test phases ended with no result).
 // With --boot-dir <dir> (the run's data/logs), the test cap counts from the first "Boot gate: clean" line a world writes there after the
 // guard started; until then the run may take --boot-cap-s (default 900) to compile and boot. Without --boot-dir: the old single cap.
@@ -163,6 +168,12 @@ function someoneWaiting() {
 	return any;
 }
 
+/** The run's shell only, never its children (the resident dmbc daemon may be one); its registered worlds go by the registry. */
+function killRoot() {
+	if (win) spawnSync('taskkill', ['/pid', String(root), '/f'], { stdio: 'ignore' });
+	else { try { process.kill(root, 'SIGKILL'); } catch { /* gone */ } }
+}
+
 let cappedAt = 0;
 let startedLogged = false;
 let rootKilled = false;
@@ -172,6 +183,13 @@ function tick() {
 		const n = killRegistered('the run that started it is gone');
 		log(`run shell ended; killed ${n} orphaned process(es); exiting`);
 		return process.exit(0);
+	}
+	if (caller && !rootKilled && !alive(caller)) {
+		rootKilled = true;
+		log(`the shell that started the run (pid ${caller}) is gone; killing the run shell ${root}`);
+		killRoot();
+		killRegistered('the caller of the run is gone');
+		return setTimeout(tick, pollMs);
 	}
 	let runningAt = 0;
 	try { runningAt = Number(fs.readFileSync(path.join(registry, '.running'), 'utf8').trim()) * 1000 || 0; } catch { /* still queued */ }
@@ -196,8 +214,7 @@ function tick() {
 		if (!rootKilled && Date.now() - cappedAt >= rootGraceMs) {
 			rootKilled = true;
 			log(`the run shell ${root} is still alive ${rootGraceMs / 1000}s after the cap; killing it`);
-			if (win) spawnSync('taskkill', ['/pid', String(root), '/f'], { stdio: 'ignore' });
-			else { try { process.kill(root, 'SIGKILL'); } catch { /* gone */ } }
+			killRoot();
 		}
 	}
 	setTimeout(tick, pollMs);

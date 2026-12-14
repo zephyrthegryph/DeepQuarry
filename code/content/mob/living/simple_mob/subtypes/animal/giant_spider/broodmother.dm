@@ -46,10 +46,10 @@
 		/mob/living/simple_mob/animal/giant_spider/phorogenic,
 		/mob/living/simple_mob/animal/giant_spider/carrier,
 		/mob/living/simple_mob/animal/giant_spider)
-	var/max_brood = 8
-	var/death_brood = 8
-	var/brood_per_spawn = 4
-	var/brood_per_launch = 2
+	var/max_brood = 8 as num
+	var/death_brood = 8 as num
+	var/brood_per_spawn = 4 as num
+	var/brood_per_launch = 2 as num
 	special_attack_min_range = 0
 	special_attack_max_range = 10
 	special_attack_cooldown = 6 SECONDS

@@ -12,7 +12,7 @@
 	/// The id the definition was declared with (CAP_X), or null for a legacy capability.
 	var/cap_id
 	/// The selector that tells two uses of the capability on one holder apart (cover("hatch")), or null.
-	var/selector
+	var/selector as text|null
 	/// The named params the constructor call set (what configure() changes and the definition is rebuilt from).
 	var/list/ctor
 
@@ -22,7 +22,7 @@
 	/// The definition's type.
 	var/cap_type
 	/// The name of the param that is the selector, or null when key = NONE.
-	var/key_param
+	var/key_param as text|null
 	/// The prefix of the ops the capability brings ("cover" for cover.open): the constructor's name, or prefix = of the declaration.
 	var/name
 	/// stacks =: list("stack"), list("unique") or list("best", "param").
@@ -43,15 +43,13 @@ GLOBAL_RAW(/capability_infos_built)
 GLOBAL_UNMANAGED(capability_infos_built)
 
 /// The info record of capability `cap_id`, from the declarations (built on first use). null when nothing declared it.
-/proc/capability_info(cap_id)
-	RETURN_TYPE(/datum/capability_info)
+/proc/capability_info(cap_id) as /datum/capability_info
 	if(!GLOB.capability_infos_built)
 		capability_infos_build()
 	return GLOB.capability_infos["[cap_id]"]
 
 /// The info record of the definition type `cap_type` (granted(E, /datum/e0_cap/phased) names a type, not an id).
-/proc/capability_info_of_type(cap_type)
-	RETURN_TYPE(/datum/capability_info)
+/proc/capability_info_of_type(cap_type) as /datum/capability_info
 	if(!GLOB.capability_infos_built)
 		capability_infos_build()
 	for(var/id in GLOB.capability_infos)
@@ -97,8 +95,7 @@ GLOBAL_UNMANAGED(capability_infos_built)
  * Builds the definition `cap_type` for a constructor call and interns it. `values` is the call's parameters in declaration order (a param
  * left out is null and keeps the datum's default); `names_text` is the declared parameter names, "label, power".
  */
-/proc/cap_construct(cap_id, cap_type, list/values, names_text)
-	RETURN_TYPE(/datum/capability)
+/proc/cap_construct(cap_id, cap_type, list/values, names_text) as /datum/capability
 	var/datum/capability_info/info = capability_info(cap_id)
 	if(!info)
 		var/message = "capability id [cap_id] ([cap_type]) was built by a constructor but no CAPABILITY_TYPE / CAPABILITY_DEF declares it"
@@ -120,7 +117,8 @@ GLOBAL_UNMANAGED(capability_infos_built)
 /proc/cap_build(datum/capability/def, datum/capability_info/info, list/ctor)
 	for(var/name in ctor)
 		if((name in def.vars) && !cap_reserved_var(name))
-			def.vars[name] = ctor[name] // ALLOW(api): a capability constructor sets its params, which are vars, by declared name
+			if(!def.set_var_by_name(name, ctor[name]))
+				declare_report("capability_def.dm: [def.type].[name] refused the engine's value: it does not fit the var's declared type")
 	def.ctor = length(ctor) ? ctor : null
 	if(info.key_param)
 		var/selector = cap_param(def, info.key_param)
@@ -131,7 +129,7 @@ GLOBAL_UNMANAGED(capability_infos_built)
 /// The value of a definition's param.
 /proc/cap_param(datum/capability/def, name)
 	if(name in def.vars)
-		return def.vars[name]
+		return def.get_var_by_name(name)
 	return null
 
 /// The definition with the params of `changes` (the non-null params of a constructor call) applied over `def`'s own: rebuilt and interned.
@@ -160,8 +158,7 @@ GLOBAL_UNMANAGED(capability_infos_built)
 
 /// The entries the definition brings: ops, contributions, hooks, look layers, relations. The default has none; a CAPABILITY_TYPE
 /// datum overrides it (re-run on configure), a CAPABILITY_DEF body is `/datum/capability/def/<name>/entries()`.
-/datum/capability/proc/entries()
-	RETURN_TYPE(/list)
+/datum/capability/proc/entries() as /list
 	return null
 
 /// Base of the datums a CAPABILITY_DEF body hangs its entries() on.

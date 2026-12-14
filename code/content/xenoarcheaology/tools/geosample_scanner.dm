@@ -23,24 +23,23 @@
 	density = TRUE
 	icon = 'icons/obj/virology.dmi'
 	icon_state = "analyser"
-	circuit = VARIANT(/obj/item/circuitboard/radiocarbon_spectrometer)
 
 	use_power = USE_POWER_IDLE
 
 	flags = OPENCONTAINER
 
-	var/report_num = 0
+	var/report_num = 0 as num
 	var/tmp/obj/item/scanned_item
-	var/last_scan_data = "No scans on record."
-	var/scan_progress = 0
+	var/last_scan_data = "No scans on record." as text
+	var/scan_progress = 0 as num
 
 	// Mechanics:tm:
-	var/scanner_rpm = 0
-	var/scanner_rpm_delta = 0
+	var/scanner_rpm = 0 as num
+	var/scanner_rpm_delta = 0 as num
 
-	var/radiation = 0
+	var/radiation = 0 as num
 
-	var/heat = 0
+	var/heat = 0 as num
 
 MSG_DEF_SELF(radiocarbon_spectrometer/scanning, "you can't do that while it's scanning")
 MSG_DEF_SELF(radiocarbon_spectrometer/no_item, "insert an item to scan")
@@ -95,7 +94,7 @@ MSG_DEF_SELF(radiocarbon_spectrometer/no_item, "insert an item to scan")
 
 CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 	tabletop(carry = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/radiocarbon_spectrometer), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	default_parts()
 	configure(uses_power(idle = 20, active = 300))
 	reagents(100) // COOLANT_MAX (a file-local define the generated table cannot see)
@@ -108,7 +107,7 @@ CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 	op("inject_radiation", ui_act("inject_radiation"), then(PROC_REF(ui_act_inject_radiation)))
 	op("use_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req_is(nameof(scanning), FALSE, because = MSG(radiocarbon_spectrometer/scanning))), then(PROC_REF(interaction_use_item)))
 	op("use_container", item(/obj/item/reagent_containers/glass), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req_is(nameof(scanning), FALSE, because = MSG(radiocarbon_spectrometer/scanning))),
-		asks(/datum/prompt/choice, fields = list("question" = "What do you want to do with the container?", "title" = "Radiometric Scanner", "choices" = list("Add water","Empty water","Scan container"), "buttons" = TRUE, "timeout" = 0), step = "k74", when = PROC_REF(container_is_open)),
+		asks(/datum/prompt/choice, fields = list("question" = "What do you want to do with the container?", "title" = "Radiometric Scanner", "choices" = list("Add water","Empty water","Scan container"), "buttons" = TRUE, "timeout" = 0), step = "k74", when_proc = PROC_REF(container_is_open)),
 		then(PROC_REF(interaction_use_container)))
 	op("use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
 	ref_one(nameof(scanned_item))
@@ -185,7 +184,7 @@ CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 	set_radiation(CLAMP(radiation + RADIATION_INJECTION_AMT, 0, RADIATION_MAX))
 	return TRUE
 
-/obj/machinery/radiocarbon_spectrometer/var/scanning = FALSE
+/obj/machinery/radiocarbon_spectrometer/var/scanning = FALSE as num
 /// Runs the scan while scanning (start_scanning() .. stop_scanning()).
 /obj/machinery/radiocarbon_spectrometer/proc/work_step(datum/act/timer/A)
 	if(!scanned_item() || scanned_item().loc != src)

@@ -13,15 +13,15 @@
 	available_on_ntnet = TRUE
 	category = PROG_UTIL
 
-	var/error = ""										// Error screen
-	var/server_password = ""							// Optional password to download the file.
+	var/error = "" as text										// Error screen
+	var/server_password = "" as text							// Optional password to download the file.
 	var/tmp/datum/computer_file/provided_file	// File which is provided to clients.
 	var/datum/computer_file/downloaded_file = null		// File which is being downloaded
 	var/list/connected_clients					// List of connected clients.
 	var/tmp/datum/computer_file/program/nttransfer/remote	// Client var, specifies who are we downloading from.
-	var/download_completion = 0							// Download progress in GQ
-	var/actual_netspeed = 0								// Displayed in the UI, this is the actual transfer speed.
-	var/upload_menu = FALSE								// Whether we show the program list and upload menu
+	var/download_completion = 0 as num							// Download progress in GQ
+	var/actual_netspeed = 0 as num								// Displayed in the UI, this is the actual transfer speed.
+	var/upload_menu = FALSE as num								// Whether we show the program list and upload menu
 
 /datum/computer_file/program/nttransfer/process_tick()
 	..()
@@ -73,7 +73,7 @@
 CAPABILITIES(/datum/computer_file/program/nttransfer)
 	interface("NtosNetTransfer")
 	ui_shape(PC_device_theme = schema_text(), PC_batteryicon = schema_text(), PC_batterypercent = schema_text(), PC_showbatteryicon = bool(), PC_apclinkicon = nullable(schema_text()), PC_ntneticon = nullable(schema_text()), PC_programheaders = list_of(row(icon = schema_text())), PC_stationtime = schema_text(), PC_hasheader = bool(), PC_showexitprogram = bool(), error = schema_text(), downloading = bool(), download_size = nullable(num()), download_progress = nullable(num()), download_netspeed = nullable(num()), download_name = nullable(schema_text()), uploading = bool(), upload_clients = int(0), upload_haspassword = bool(), upload_filename = nullable(schema_text()), upload_filelist = list_of(row(uid = num(), filename = schema_text(), size = num())), servers = list_of(row(uid = num(), filename = schema_text(), size = num(), haspassword = bool())))
-	op("PRG_downloadfile", ui_act("PRG_downloadfile", arg("uid", schema_ref(/datum/computer_file/program/nttransfer))), asks(/datum/prompt/text, fields = list("question" = "Code 401 Unauthorized. Please enter password:", "title" = "Password required", "timeout" = 0), step = "password", when = PROC_REF(download_needs_password)), then(PROC_REF(ui_act_prg_downloadfile)))
+	op("PRG_downloadfile", ui_act("PRG_downloadfile", arg("uid", schema_ref(/datum/computer_file/program/nttransfer))), asks(/datum/prompt/text, fields = list("question" = "Code 401 Unauthorized. Please enter password:", "title" = "Password required", "timeout" = 0), step = "password", when_proc = PROC_REF(download_needs_password)), then(PROC_REF(ui_act_prg_downloadfile)))
 	op("PRG_reset", ui_act("PRG_reset"), then(PROC_REF(ui_act_prg_reset)))
 	op("PRG_setpassword", ui_act("PRG_setpassword"), asks(/datum/prompt/text, fields = list("question" = "Enter new server password. Leave blank to cancel, input 'none' to disable password.", "title" = "Server security", "default" = "none", "timeout" = 0), step = "password"), then(PROC_REF(ui_act_prg_setpassword)))
 	op("PRG_uploadfile", ui_act("PRG_uploadfile", arg("uid", num())), then(PROC_REF(ui_act_prg_uploadfile)))

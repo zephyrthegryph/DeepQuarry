@@ -16,7 +16,7 @@
 										"fleet" = 6,
 										"trans" = 3,
 										"ace" = 3)
-	var/randomize_bowl_color = TRUE
+	var/randomize_bowl_color = TRUE as num
 	/// The bowl colour it rolled (when randomize_bowl_color): its package states and trash follow it.
 	var/bowl_color
 
@@ -36,4 +36,4 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/ratpackramen)
 	return "altevian_pack_ramen_[bowl_color]-opening"
 
 /obj/item/reagent_containers/food/snacks/ratpackramen/proc/bowl_trash(datum/roller/R)
-	return text2path("/obj/item/trash/ratpackramen/[bowl_color]")
+	return text2type("/obj/item/trash/ratpackramen/[bowl_color]")

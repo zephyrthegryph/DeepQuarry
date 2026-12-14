@@ -105,7 +105,7 @@
 	close_sound_powered = 'sound/machines/door/space1c.ogg'
 
 /// TRUE once the door is found where weather can reach it (a planet's level, or a shuttle that may land on one): set after the map load.
-/obj/machinery/door/airlock/external/var/freeze_exposed = FALSE
+/obj/machinery/door/airlock/external/var/freeze_exposed = FALSE as num
 
 /obj/machinery/door/airlock/external/can_freeze(datum/act/A)
 	return freeze_exposed && freeze_weather
@@ -122,7 +122,7 @@ CAPABILITIES(/obj/machinery/door/airlock/external)
 	after_init(0, then(PROC_REF(note_freeze_exposure)))
 	on_notice(/datum/notice/moved, then(PROC_REF(note_freeze_exposure)))
 	on_change(nameof(frozen), ANY, then(PROC_REF(freeze_rearm)))
-	every(15 SECONDS, then(PROC_REF(check_for_freeze)), when = PROC_REF(can_freeze))
+	every(15 SECONDS, then(PROC_REF(check_for_freeze)), when_proc = PROC_REF(can_freeze))
 
 /obj/machinery/door/airlock/external/bolted
 	icon_state = "door_locked" // So it looks visibly bolted in map editor
@@ -143,7 +143,7 @@ CAPABILITIES(/obj/machinery/door/airlock/external)
 	close_sound_powered = 'sound/machines/door/space1c.ogg'
 
 /// TRUE once the door is found where weather can reach it (a planet's level, or a shuttle that may land on one): set after the map load.
-/obj/machinery/door/airlock/glass_external/var/freeze_exposed = FALSE
+/obj/machinery/door/airlock/glass_external/var/freeze_exposed = FALSE as num
 
 /obj/machinery/door/airlock/glass_external/can_freeze(datum/act/A)
 	return freeze_exposed && freeze_weather
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/machinery/door/airlock/glass_external)
 	after_init(0, then(PROC_REF(note_freeze_exposure)))
 	on_notice(/datum/notice/moved, then(PROC_REF(note_freeze_exposure)))
 	on_change(nameof(frozen), ANY, then(PROC_REF(freeze_rearm)))
-	every(15 SECONDS, then(PROC_REF(check_for_freeze)), when = PROC_REF(can_freeze))
+	every(15 SECONDS, then(PROC_REF(check_for_freeze)), when_proc = PROC_REF(can_freeze))
 
 /obj/machinery/door/airlock/glass
 	name = "Glass Airlock"

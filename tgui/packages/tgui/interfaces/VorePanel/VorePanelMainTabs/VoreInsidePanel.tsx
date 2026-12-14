@@ -7,7 +7,7 @@ import {
 } from '../constants';
 import type { InsideData } from '../types';
 
-export const VoreInsidePanel = (props: { inside: InsideData }) => {
+export const VoreInsidePanel = (props: { inside: InsideData | null }) => {
   const { inside } = props;
 
   const {

@@ -32,8 +32,17 @@ pub struct PreparedContribution {
     modified_seeds: Vec<PreparedModifiedSeed>,
     modified_recipes: Option<Arc<[crate::modified_initializers::SourceRecipe]>>,
     selected_facts: Option<Arc<dm_ir::SelectedReferences>>,
+    /// The dependency-index id of the stored lowering record this unit's artifact is (`dep_index::record_id`: the full
+    /// key and every read with its answer, so under one compiler it determines the artifact). Set when the record is
+    /// written or the unit is admitted from it; `None` for a unit lowered and not stored. Its link source states a digest
+    /// from it (`UnitLinkSource::stored_digest`), so a restored link session takes the unit as clean without its rows.
+    record_id: Option<u128>,
 }
 impl PreparedContribution {
+    /// Name the stored record this unit's artifact is (`record_id`).
+    pub(crate) fn set_record_id(&mut self, record_id: Option<u128>) {
+        self.record_id = record_id;
+    }
     pub(crate) fn verification_equal(&self, other: &Self) -> bool {
         self.identity == other.identity
             && self.effective == other.effective
@@ -55,6 +64,19 @@ impl PreparedContribution {
                 _ => false,
             }
             && self.contribution.verification_equal(&other.contribution)
+    }
+    /// A kept unit whose body only moved (`lowering/symbolic_carry.rs`, `CertVerdict::Moved`): its origin takes the body's
+    /// new place. False when the unit holds other absolute positions (modified-instance seeds and their
+    /// recipes, selected references): it is completed again.
+    pub(crate) fn rebase_origin(&mut self, body: &dm_tree::frontend::BodyOccurrence) -> bool {
+        if !self.modified_seeds.is_empty()
+            || self.modified_recipes.as_ref().is_some_and(|recipes| !recipes.is_empty())
+            || self.selected_facts.is_some()
+        {
+            return false;
+        }
+        self.contribution.rebase_origin(body);
+        true
     }
     pub(crate) fn patch_record(&self) -> PreparedPatchRecord {
         PreparedPatchRecord {
@@ -82,9 +104,6 @@ impl PreparedContribution {
         self.selected_facts.as_ref()
     }
 
-    pub(crate) fn variable_record_count(&self) -> Option<usize> {
-        self.contribution.variable_record_count()
-    }
     pub(crate) fn is_reusable(&self) -> bool {
         self.modified_recipes.is_some()
     }
@@ -146,7 +165,7 @@ impl PreparedContribution {
         frontend: &dm_tree::frontend::ColdFrontend,
         body: &dm_tree::frontend::BodyOccurrence,
         prepared: &crate::procedure_policy::PreparedUnit,
-        debug: crate::debug_sources::DebugOrigins,
+        debug: impl Into<crate::debug_sources::FrozenDebugOrigins>,
         required_types: Arc<[SymbolId]>,
         modified_seeds: Vec<PreparedModifiedSeed>,
         modified_recipes: Option<Arc<[crate::modified_initializers::SourceRecipe]>>,
@@ -178,6 +197,7 @@ impl PreparedContribution {
             modified_seeds,
             modified_recipes,
             selected_facts: None,
+            record_id: None,
         })
     }
     pub(crate) fn census(&self, census: &mut crate::heap_census::HeapCensus) {
@@ -271,7 +291,7 @@ fn sidecars(
 pub fn prepare_contribution(
     mut unit: LoweredUnit,
     symbols: &SymbolTable,
-    source_bindings: &std::collections::BTreeSet<SymRef>,
+    source_bindings: &dyn super::freezing::SourceLicenses,
     external: &ReferenceBindings,
     freeze_detail: bool,
 ) -> Result<PreparedContribution, IntegrationError> {
@@ -329,6 +349,7 @@ pub fn prepare_contribution(
         modified_seeds,
         modified_recipes: modified_recipes.map(Arc::from),
         selected_facts,
+        record_id: None,
     })
 }
 /// Replay pre-frozen contributions in the same source order as ordinary lowering.
@@ -340,11 +361,13 @@ pub fn link_prepared_artifact_tables(
     initialization: Vec<crate::initialization_artifact::InitializationArtifact>,
 ) -> Result<FrozenBatch, IntegrationError> {
     link_prepared_execution(
-        contributions,
+        contributions.iter(),
         symbols,
         external,
         inventory,
         initialization,
+        None,
+        None,
         None,
         None,
     )
@@ -358,12 +381,14 @@ pub fn link_prepared_artifact_tables_on_executor(
     executor: &dm_exec::BuildExecutor,
 ) -> Result<FrozenBatch, IntegrationError> {
     link_prepared_execution(
-        contributions,
+        contributions.iter(),
         symbols,
         external,
         inventory,
         initialization,
         Some(executor),
+        None,
+        None,
         None,
     )
 }
@@ -376,32 +401,62 @@ pub fn link_prepared_artifact_tables_on_executor_with_bindings(
     initialization: Vec<crate::initialization_artifact::InitializationArtifact>,
     executor: &dm_exec::BuildExecutor,
     bindings: Option<&dm_link::RetainedBindings>,
+    strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
 ) -> Result<FrozenBatch, IntegrationError> {
     link_prepared_execution(
-        contributions,
+        contributions.iter(),
         symbols,
         external,
         inventory,
         initialization,
         Some(executor),
         bindings,
+        strings,
+        None,
+    )
+}
+/// As `link_prepared_artifact_tables_on_executor_with_bindings`, reading the completed units in place: cold compilation
+/// keeps them for the next request (`lowering/symbolic_carry.rs`), so linking copies what it freezes instead of taking it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn link_prepared_units_on_executor_with_bindings(
+    units: &[crate::lowering::CompletedUnit<PreparedContribution>],
+    symbols: &SymbolTable,
+    external: &ReferenceBindings,
+    inventory: LinkInventory,
+    initialization: Vec<crate::initialization_artifact::InitializationArtifact>,
+    executor: &dm_exec::BuildExecutor,
+    bindings: Option<&dm_link::RetainedBindings>,
+    strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
+    order: &mut Option<Arc<super::freezing::UnitOrder>>,
+) -> Result<FrozenBatch, IntegrationError> {
+    link_prepared_execution(
+        units.iter().map(|unit| &unit.value),
+        symbols,
+        external,
+        inventory,
+        initialization,
+        Some(executor),
+        bindings,
+        strings,
+        Some(order),
     )
 }
 #[allow(clippy::too_many_arguments)]
-fn link_prepared_execution(
-    contributions: Vec<PreparedContribution>,
+fn link_prepared_execution<'c>(
+    contributions: impl ExactSizeIterator<Item = &'c PreparedContribution> + Clone,
     symbols: &SymbolTable,
     external: &ReferenceBindings,
-    mut inventory: LinkInventory,
+    inventory: LinkInventory,
     initialization: Vec<crate::initialization_artifact::InitializationArtifact>,
     executor: Option<&dm_exec::BuildExecutor>,
     bindings: Option<&dm_link::RetainedBindings>,
+    strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
+    mut order: Option<&mut Option<Arc<super::freezing::UnitOrder>>>,
 ) -> Result<FrozenBatch, IntegrationError> {
     let setup_timer = dm_profile::detail_timer("link.setup");
     let mut units = Vec::with_capacity(contributions.len());
     let mut helpers = Vec::new();
-    let mut source_bindings = std::collections::BTreeSet::new();
-    let mut string_inventory = StringInventory::new(&inventory);
+    let mut source_bindings = Vec::with_capacity(contributions.len() + 1024);
     for entry in inventory.entry_iter() {
         if let Key::Type(id) = entry.key {
             let path = symbols
@@ -410,36 +465,121 @@ fn link_prepared_execution(
             if SymbolId::of(path) != id {
                 return Err(IntegrationError::MissingSpelling(id));
             }
-            source_bindings.insert(SymRef::Type(id));
+            source_bindings.push(SymRef::Type(id));
         }
     }
-    let mut identities = std::collections::BTreeSet::new();
-    for unit in &contributions {
-        if !identities.insert(unit.identity) {
-            return Err(IntegrationError::DuplicateUnit(unit.identity));
+    // The unit order (`freezing::UnitOrder`): held with the kept unit vector while every position names the same unit
+    // (`completion.rs` proves it by position), so setup sorts neither the identities nor the licenses. Without a held one
+    // (the first request, or a unit changed identity) the identities are sorted once to prove no unit repeats, and the
+    // order is built for the next request. `DMB_LINK_VERIFY=1` sorts as well and compares.
+    let link_verify = std::env::var_os("DMB_LINK_VERIFY").is_some_and(|value| value == "1");
+    let unit_count = contributions.len();
+    let sorted_identities = || {
+        let mut identities: Vec<UnitIdentity> = contributions.clone().map(|unit| unit.identity).collect();
+        identities.sort_unstable();
+        match identities.windows(2).find(|pair| pair[0] == pair[1]) {
+            Some(pair) => Err(IntegrationError::DuplicateUnit(pair[0])),
+            None => Ok(()),
         }
-        if unit.effective {
-            source_bindings.insert(unit_reference(unit.identity));
+    };
+    let unit_licenses = || {
+        contributions
+            .clone()
+            .filter(|unit| unit.effective)
+            .map(|unit| unit_reference(unit.identity))
+    };
+    let held = order
+        .as_mut()
+        .and_then(|slot| slot.take())
+        .filter(|held| held.units == unit_count);
+    let kept = held.is_some();
+    let unit_order = match held {
+        Some(held) => {
+            let all: Option<Vec<SymRef>> =
+                link_verify.then(|| source_bindings.iter().copied().chain(unit_licenses()).collect());
+            let now = held.with_types(source_bindings);
+            if let Some(all) = all {
+                let unique = sorted_identities().is_ok();
+                let equal = now.verify(all);
+                crate::daemon_eprintln!(
+                    "native link verify: held unit order: {} units, licenses {}, identities {}{}",
+                    unit_count,
+                    if equal { "equal the sort" } else { "differ from the sort" },
+                    if unique { "unique" } else { "repeat" },
+                    if equal && unique { "" } else { " MISMATCH" }
+                );
+            }
+            now
         }
+        None => {
+            sorted_identities()?;
+            Arc::new(super::freezing::UnitOrder::build(source_bindings, unit_licenses().collect(), unit_count))
+        }
+    };
+    let source_bindings = unit_order.licenses();
+    if let Some(slot) = order {
+        *slot = Some(unit_order);
     }
+    dm_profile::detail_note(format_args!(
+        "detail link.setup order: units {}, {} licenses",
+        if kept { "held with the kept units (no sort)" } else { "sorted" },
+        source_bindings.len()
+    ));
     drop(setup_timer);
     let replay_timer = dm_profile::detail_timer("link.replay_contributions");
-    for prepared in contributions {
-        prepared.contribution.replay(
-            &mut inventory,
-            &mut string_inventory,
-            symbols,
-            &mut units,
-            &mut helpers,
-        );
+    let mut spellings = super::link_sources::Spellings::default();
+    let mut sources = Vec::with_capacity(contributions.len() + initialization.len() + 1);
+    // A unit whose source would add the rows its previous one added hands that one back, so the session passes it by
+    // position (`link_sources::PreviousOrder`).
+    let previous = super::link_sources::PreviousOrder::of(bindings);
+    // A position's held source and frozen copy depend on that position alone: they are found in parallel, then the
+    // sources not held are built in roster order (they share the spelling table).
+    let positions: Vec<&PreparedContribution> = contributions.collect();
+    let replayed: Vec<_> = {
+        use rayon::prelude::*;
+        positions
+            .par_iter()
+            .enumerate()
+            .map(|(position, prepared)| {
+                let key = unit_key(prepared.identity);
+                let id = dm_link::session::ContributorId::Keyed(key);
+                let declared = match strings.and_then(|strings| strings.declarations) {
+                    Some(declarations) => declarations.get(&key).copied(),
+                    None => Some(true),
+                };
+                let held = previous.at(position, id, |held| prepared.contribution.adds_rows_of(held.as_ref(), declared));
+                let (mut unit, mut own_helpers) = (Vec::with_capacity(1), Vec::new());
+                prepared.contribution.frozen_copy(&mut unit, &mut own_helpers);
+                (id, declared, held, unit, own_helpers)
+            })
+            .collect()
+    };
+    let mut reused = 0usize;
+    for ((id, declared, held, unit, own_helpers), prepared) in replayed.into_iter().zip(&positions) {
+        let source = match held {
+            Some(held) => {
+                reused += 1;
+                held
+            }
+            None => prepared.contribution.link_source(symbols, &mut spellings, declared, prepared.record_id),
+        };
+        sources.push(dm_link::session::Contributor { id, source });
+        units.extend(unit);
+        helpers.extend(own_helpers);
     }
+    dm_profile::detail_note(format_args!(
+        "detail link.replay_contributions reused: {reused} of {} unit sources",
+        sources.len()
+    ));
     drop(replay_timer);
+    drop(previous);
     let freeze_detail =
         std::env::var_os("DMB_PROFILE_FREEZE_DETAIL").is_some_and(|value| value == "1");
     finish_frozen_inventory(
         FrozenInventory {
             inventory,
-            string_inventory,
+            sources,
+            spellings,
             units,
             helpers,
             source_bindings,
@@ -450,6 +590,7 @@ fn link_prepared_execution(
         freeze_detail,
         executor,
         bindings,
+        strings,
     )
 }
 
@@ -544,7 +685,7 @@ mod tests {
             LinkInventory::default(),
         )
         .unwrap();
-        let bindings = batch
+        let bindings: std::collections::BTreeSet<SymRef> = batch
             .units
             .iter()
             .filter(|unit| unit.effective)
@@ -609,12 +750,29 @@ pub(crate) fn freeze_appended(
     prepared: PreparedContribution,
     symbols: &SymbolTable,
 ) -> Result<(FrozenUnit, Vec<(Key, dm_link::EntryContent)>), String> {
+    freeze_unit(prepared, symbols, false)
+}
+
+/// The unit of an existing contribution whose link inventory (entry key, slot aliases) is equal to the retained one, for
+/// re-emitting its frame: the slots it aliases and the types it requires (the footprint's inventory and sidecar parts are equal) are numbered already, so they are not whole-program state here.
+pub(crate) fn freeze_existing(
+    prepared: PreparedContribution,
+    symbols: &SymbolTable,
+) -> Result<FrozenUnit, String> {
+    freeze_unit(prepared, symbols, true).map(|(unit, _)| unit)
+}
+
+fn freeze_unit(
+    prepared: PreparedContribution,
+    symbols: &SymbolTable,
+    existing: bool,
+) -> Result<(FrozenUnit, Vec<(Key, dm_link::EntryContent)>), String> {
     if !prepared.modified_seeds.is_empty()
         || prepared.modified_recipes.as_ref().is_some_and(|recipes| !recipes.is_empty())
     {
         return Err("appended procedure has modified instances".into());
     }
-    if !prepared.required_types.is_empty() {
+    if !existing && !prepared.required_types.is_empty() {
         return Err("appended procedure requires types".into());
     }
     let mut inventory = LinkInventory::default();
@@ -628,7 +786,7 @@ pub(crate) fn freeze_appended(
     if !helpers.is_empty() {
         return Err("appended procedure has argument-source helpers".into());
     }
-    if inventory.slot_iter().next().is_some() {
+    if !existing && inventory.slot_iter().next().is_some() {
         return Err("appended procedure aliases a shared slot".into());
     }
     if inventory.string_registration.is_some() {

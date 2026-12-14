@@ -1,6 +1,6 @@
 /obj/structure/closet/malf/suits
 	desc = "It's a storage unit for operational gear."
-	closet_appearance = /datum/decl/closet_appearance/tactical
+	closet_appearance_type = /datum/decl/closet_appearance/tactical
 
 	starts_with = list(
 		/obj/item/tank/jetpack/void,

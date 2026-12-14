@@ -19,7 +19,7 @@
 		return strip_name_tokens(text)
 	return text
 
-/proc/tgui_input_text(mob/user, message = "", title = "Text Input", default, max_length = MAX_TGUI_INPUT, multiline = FALSE, encode = TRUE, timeout = 0, prevent_enter = FALSE, ui_state = GLOB.tgui_always_state) // 130k limit due to chunking limit... if we need longer that needs fixing
+/proc/tgui_input_text(mob/user, message = "" as text, title = "Text Input" as text, default, max_length = MAX_TGUI_INPUT, multiline = FALSE as num, encode = TRUE as num, timeout = 0 as num, prevent_enter = FALSE as num, ui_state = GLOB.tgui_always_state) // 130k limit due to chunking limit... if we need longer that needs fixing
 	if (!istype(user))
 		if (istype(user, /client))
 			var/client/client = user
@@ -46,7 +46,7 @@
  */
 /datum/tgui_input_text
 	/// Boolean field describing if the tgui_input_text was closed by the user.
-	var/closed
+	var/closed as num|null
 	/// The default (or current) value, shown as a default.
 	var/default
 	/// Whether the input should be stripped using html_encode
@@ -60,7 +60,7 @@
 	/// Multiline input for larger input boxes.
 	var/multiline
 	/// The time at which the text input was created, for displaying timeout progress.
-	var/start_time = 0
+	var/start_time = 0 as num
 	/// The lifespan of the text input, after which the window will close and delete itself.
 	var/timeout
 	/// The title of the TGUI window
@@ -68,7 +68,7 @@
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 
-/datum/tgui_input_text/New(mob/user, message, title, default, max_length, multiline, encode, timeout, ui_state)
+/datum/tgui_input_text/New(mob/user, message, title, default, max_length, multiline, encode, timeout, datum/tgui_state/ui_state)
 	src.default = default
 	src.encode = encode
 	src.max_length = max_length

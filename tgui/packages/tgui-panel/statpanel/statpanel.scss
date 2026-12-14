@@ -48,6 +48,18 @@
   height: 100%;
 }
 
+// The tab row and scrolling view share the window height. The inner
+// stat-root must be able to shrink below the height of its own content.
+.stat-root--window > .stat-root--embedded {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+}
+
+.stat-root--window > .stat-tabrow {
+  flex: none;
+}
+
 // A freeze on the Server page.
 .mc-stall {
   color: var(--color-bad, #d33);

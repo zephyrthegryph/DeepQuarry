@@ -11,7 +11,7 @@ CAPABILITIES(/obj/effect/effect/sparks/confetti)
 
 
 /datum/effect/effect/system/confetti_spread
-	var/total_sparks = 0 // To stop it being spammed and lagging!
+	var/total_sparks = 0 as num // To stop it being spammed and lagging!
 
 /datum/effect/effect/system/confetti_spread/set_up(n = 3, c = 0, loca)
 	if(n > 10)

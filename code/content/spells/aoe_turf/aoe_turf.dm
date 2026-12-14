@@ -6,7 +6,7 @@ Aoe turf spells have two useful flags: IGNOREDENSE and IGNORESPACE. These are ex
 
 /datum/spell/aoe_turf //affects all turfs in view or range (depends)
 	spell_flags = IGNOREDENSE
-	var/inner_radius = -1 //for all your ring spell needs
+	var/inner_radius = -1 as num //for all your ring spell needs
 
 /datum/spell/aoe_turf/choose_targets(mob/user)
 	var/list/targets = list()

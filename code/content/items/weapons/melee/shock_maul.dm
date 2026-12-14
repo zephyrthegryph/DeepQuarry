@@ -5,30 +5,30 @@
 	item_state = "forcemaul"
 
 	//stopping power/lethality
-	var/unwielded_force_divisor = 0.25
-	var/wielded = 0
-	var/force_unwielded = 8.75
+	var/unwielded_force_divisor = 0.25 as num
+	var/wielded = 0 as num
+	var/force_unwielded = 8.75 as num
 	var/wieldsound = null
 	var/unwieldsound = null
-	var/charge_time = 2 SECONDS		//how long it takes to charge the hammer
-	var/charge_force_mult = 1.75	//damage and AP multiplier on charged hits
-	var/launch_force = 3	//yeet distance
-	var/launch_force_unwielded = 1	//awful w/ one hand, but still gets a little distance
-	var/launch_force_disarm = 1.5	//distance multiplier when swinging in disarm mode, since disarm attacks do half damage
-	var/weaken_force = 2	//stun power
-	var/weaken_force_unwielded = 0	//can't stun at all if used onehanded
-	var/weaken_force_disarm = 1.5	//stun multiplier when in disarm mode
+	var/charge_time = 2 SECONDS as num		//how long it takes to charge the hammer
+	var/charge_force_mult = 1.75 as num	//damage and AP multiplier on charged hits
+	var/launch_force = 3 as num	//yeet distance
+	var/launch_force_unwielded = 1 as num	//awful w/ one hand, but still gets a little distance
+	var/launch_force_disarm = 1.5 as num	//distance multiplier when swinging in disarm mode, since disarm attacks do half damage
+	var/weaken_force = 2 as num	//stun power
+	var/weaken_force_unwielded = 0 as num	//can't stun at all if used onehanded
+	var/weaken_force_disarm = 1.5 as num	//stun multiplier when in disarm mode
 
 	//mining interacts
-	var/excavation_amount = 200
-	var/destroy_artefacts = TRUE	//sorry, breaks stuff
+	var/excavation_amount = 200 as num
+	var/destroy_artefacts = TRUE as num	//sorry, breaks stuff
 
 	flags = NOCONDUCT
 	w_class = ITEMSIZE_HUGE
-	var/lightcolor = "#D3FDFD"
-	var/status = 0		//whether the thing is on or not
+	var/lightcolor = "#D3FDFD" as text
+	var/status = 0 as num		//whether the thing is on or not
 	var/obj/item/cell/bcell = null
-	var/hitcost = 400	//you get 6 hits out of a standard cell
+	var/hitcost = 400 as num	//you get 6 hits out of a standard cell
 
 /obj/item/melee/shock_maul/update_held_icon()
 	var/mob/living/M = loc
@@ -140,8 +140,8 @@ CAPABILITIES(/obj/item/melee/shock_maul)
 	configure(item_combat(force = 35, armor_penetration = 20, can_cleave = TRUE, attack_speed = 12, sharp = FALSE, edge = FALSE, attack_verbs = list("beaten","slammed","smashed","mauled","hammered","bludgeoned")))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_METALWEAPON, pickup = SFX_ITEMS_PICKUP_METALWEAPON))
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
-	op("self", in_hand(), label("Use"), when(PROC_REF(uncharged)), needs(req(PROC_REF(handy_user), silent = TRUE)), starts(PROC_REF(charge_started)), wait(PROC_REF(charge_duration)), then(PROC_REF(charged)))
-	op("off", in_hand(), label("Use"), when(PROC_REF(charged_up)), priority(OP_PRIORITY_TAKE_OUT), needs(req(PROC_REF(handy_user), silent = TRUE)), then(PROC_REF(disengaged)))
+	op("self", in_hand(), label("Use"), when_proc(PROC_REF(uncharged)), needs(req(PROC_REF(handy_user), silent = TRUE)), starts(PROC_REF(charge_started)), wait(PROC_REF(charge_duration)), then(PROC_REF(charged)))
+	op("off", in_hand(), label("Use"), when_proc(PROC_REF(charged_up)), priority(OP_PRIORITY_TAKE_OUT), needs(req(PROC_REF(handy_user), silent = TRUE)), then(PROC_REF(disengaged)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(shock_maul_emp)))
 	drag_onto(PROC_REF(drag_to_hand_input))

@@ -15,7 +15,7 @@ MSG_DEF(natural_weapon/attack, "You attack %T%!", "%U% attacks %T%!")
 /// What kind of natural weapon a mob has (the `weapon` param): subtype it for a claw, a sting, a slam.
 /datum/natural_weapon
 	/// The verb in the attack's log line.
-	var/verb_text = "attacks"
+	var/verb_text = "attacks" as text
 
 /datum/natural_weapon/bite
 	verb_text = "bites"
@@ -31,7 +31,7 @@ MSG_DEF(natural_weapon/attack, "You attack %T%!", "%U% attacks %T%!")
 	return (!isnull(A.target) && A.target != A.actor) ? null : MSG(natural_weapon/self)
 
 /// The strike: the target takes a generic attack at the weapon's damage.
-/datum/capability/lib/natural_weapon/proc/strike(datum/act/op/A)
+/datum/capability/lib/natural_weapon/proc/strike(datum/act/op/A) as num
 	var/atom/victim = A.target
 	if(!istype(victim) || QDELETED(victim))
 		return OP_FAILED

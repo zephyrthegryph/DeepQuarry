@@ -8,11 +8,11 @@
 	var/obj/item/disk/nuclear/the_disk
 
 	///TODO: Clear up click code entirely. This is used exclusively for attack_self
-	var/nuclear = FALSE
-	var/shuttle = FALSE
+	var/nuclear = FALSE as num
+	var/shuttle = FALSE as num
 
 
-/obj/item/pinpointer/var/active = FALSE
+/obj/item/pinpointer/var/active = FALSE as num
 CAPABILITIES(/obj/item/pinpointer)
 	configure(movable_motion(throw_range = 20, throw_speed = 4))
 	configure(item_handling(preserve = 1))
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/item/pinpointer)
 	name = "Advanced Pinpointer"
 	icon = 'icons/obj/device.dmi'
 	desc = "A larger version of the normal pinpointer, this unit features a helpful quantum entanglement detection system to locate various objects that do not broadcast a locator signal."
-	var/mode = 0  // Mode 0 locates disk, mode 1 locates coordinates.
+	var/mode = 0 as num  // Mode 0 locates disk, mode 1 locates coordinates.
 	var/turf/location
 	/// What it points at: an item (a stolen-item signature) or a person (a DNA match), not only an object.
 	var/atom/target
@@ -190,7 +190,7 @@ CAPABILITIES(/obj/item/pinpointer)
 ///////////////////////
 
 /obj/item/pinpointer/nukeop
-	var/mode = 0	//Mode 0 locates disk, mode 1 locates the shuttle
+	var/mode = 0 as num	//Mode 0 locates disk, mode 1 locates the shuttle
 	var/obj/machinery/computer/shuttle_control/multi/syndicate/home
 
 CAPABILITIES(/obj/item/pinpointer/nukeop)
@@ -276,7 +276,7 @@ CAPABILITIES(/obj/item/pinpointer/nukeop)
 // This one only points to the ship.  Useful if there is no nuking to occur today.
 /obj/item/pinpointer/shuttle
 	desc = "A pinpointer that points to its shuttle."
-	var/shuttle_comp_id = null
+	var/shuttle_comp_id = null as text|null
 	var/obj/machinery/computer/shuttle_control/our_shuttle
 
 CAPABILITIES(/obj/item/pinpointer/shuttle)
@@ -351,11 +351,11 @@ CAPABILITIES(/obj/item/pinpointer/advpinpointer)
 	ref_one(nameof(target))
 	op("advpinpointer_toggle_mode_effect", inputs(hand(), menu(button = "Toggle Pinpointer Mode")), answers(INTENT_TOGGLE), when(carried()), label("Toggle Pinpointer Mode"),
 		asks(/datum/prompt/choice/pinpointer_carried/mode, fields = list("title" = "Pinpointer Mode Select", "question" = "Please select the mode you want to put the pinpointer in.", "choices" = list("Location", "Disk Recovery", "Other Signature"), "buttons" = TRUE), step = "mode"),
-		asks(/datum/prompt/number/pinpointer_coordinate, fields = list("question" = "Please input the x coordinate to search for."), step = "location_x", when = PROC_REF(mode_is_location)),
-		asks(/datum/prompt/number/pinpointer_coordinate, fields = list("question" = "Please input the y coordinate to search for."), step = "location_y", when = PROC_REF(mode_is_location)),
-		asks(/datum/prompt/choice/pinpointer_carried, fields = list("title" = "Signature Mode Select", "question" = "Search for item signature or DNA fragment?", "choices" = list("Item", "DNA"), "buttons" = TRUE), step = "signature", when = PROC_REF(mode_is_signature)),
-		asks(/datum/prompt/choice/pinpointer_carried, fields = list("title" = "Item Mode Select", "question" = "Select item to search for.", "choices" = computed(PROC_REF(signature_items))), step = "item", when = PROC_REF(signature_is_item)),
-		asks(/datum/prompt/text, fields = list("title" = "Please Enter String.", "question" = "Input DNA string to search for.", "default" = "", "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "dna", when = PROC_REF(signature_is_dna)),
+		asks(/datum/prompt/number/pinpointer_coordinate, fields = list("question" = "Please input the x coordinate to search for."), step = "location_x", when_proc = PROC_REF(mode_is_location)),
+		asks(/datum/prompt/number/pinpointer_coordinate, fields = list("question" = "Please input the y coordinate to search for."), step = "location_y", when_proc = PROC_REF(mode_is_location)),
+		asks(/datum/prompt/choice/pinpointer_carried, fields = list("title" = "Signature Mode Select", "question" = "Search for item signature or DNA fragment?", "choices" = list("Item", "DNA"), "buttons" = TRUE), step = "signature", when_proc = PROC_REF(mode_is_signature)),
+		asks(/datum/prompt/choice/pinpointer_carried, fields = list("title" = "Item Mode Select", "question" = "Select item to search for.", "choices" = computed(PROC_REF(signature_items))), step = "item", when_proc = PROC_REF(signature_is_item)),
+		asks(/datum/prompt/text, fields = list("title" = "Please Enter String.", "question" = "Input DNA string to search for.", "default" = "", "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "dna", when_proc = PROC_REF(signature_is_dna)),
 		then(PROC_REF(advpinpointer_toggle_mode_effect)))
 	ref_one(nameof(location))
 

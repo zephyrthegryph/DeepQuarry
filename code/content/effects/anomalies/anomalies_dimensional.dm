@@ -1,12 +1,12 @@
 /obj/effect/anomaly/dimensional
 	name = "dimensional anomaly"
 	icon_state = "dimensional"
-	anomaly_core = /obj/item/assembly/signaler/anomaly/dimensional
+	anomaly_core_type = /obj/item/assembly/signaler/anomaly/dimensional
 	lifespan = ANOMALY_COUNTDOWN_TIMER * 20
 	move_chance = 0
 	danger_mult = 0.8
 	/// Range of effect, if left alone anomaly will convert a 2(range)+1 squared area.
-	var/range = 3
+	var/range = 3 as num
 	/// Relation list view: turfs this anomaly will try to transform before relocating
 	var/list/turf/target_turfs
 	/// Current anomaly 'theme', dictates what tiles to create.
@@ -14,9 +14,9 @@
 	/// How many times we can still teleport. Delete self if it hits 0 and we try to teleport. If immortal, will simply stay where it is
 	var/teleports_left
 	/// Minimum teleports it will do before going away permanently
-	var/minimum_teleports = 1
+	var/minimum_teleports = 1 as num
 	/// Maximum teleports it will do before going away permanently
-	var/maximum_teleports = 4
+	var/maximum_teleports = 4 as num
 
 CAPABILITIES(/obj/effect/anomaly/dimensional)
 	owns_one(nameof(theme), /datum/dimension_theme)

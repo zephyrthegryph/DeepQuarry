@@ -18,7 +18,6 @@
 #define GHOST_ACT_CALL_COMM "call_communicator"
 #define GHOST_ACT_PAI_ALERT "pai_alert"
 #define GHOST_ACT_SPRITE "choose_sprite"
-#define GHOST_SET_INQUISITIVE "toggle_inquisition"
 #define GHOST_SET_MEDHUD "toggle_medhud"
 #define GHOST_SET_SECHUD "toggle_sechud"
 #define GHOST_SET_ANTAGHUD "toggle_antaghud"
@@ -117,7 +116,6 @@ GLOBAL_LIST_INIT(ghost_panel_actions, list(
 	toggles += list(toggle_row(GHOST_SET_ANONSAY, "Anonymous Chat", "Hide your key in dead chat.", ghost.anonsay))
 	toggles += list(toggle_row(GHOST_SET_GHOSTSEE, "Ghost Vision", "See things only ghosts can see, like other ghosts.", ghost.ghostvision))
 	toggles += list(toggle_row(GHOST_SET_DARKNESS, "Darkness", "Cycle how much of the lighting darkness you see through.", ghost.lighting_alpha != 255, TRUE, null, ghost.darkness_label()))
-	toggles += list(toggle_row(GHOST_SET_INQUISITIVE, "Inquisitiveness", "Examine everything you click on by default.", ghost.client?.inquisitive_ghost))
 	data["toggles"] = toggles
 	return data
 
@@ -172,8 +170,6 @@ GLOBAL_LIST_INIT(ghost_panel_actions, list(
 			ghost.paialert()
 		if(GHOST_ACT_SPRITE)
 			ghost.choose_ghost_sprite()
-		if(GHOST_SET_INQUISITIVE)
-			ghost.toggle_inquisition()
 		if(GHOST_SET_MEDHUD)
 			ghost.toggle_medHUD()
 		if(GHOST_SET_SECHUD)

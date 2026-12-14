@@ -100,7 +100,7 @@ CAPABILITIES(/obj/e3_wire)
 
 CAPABILITIES(/obj/e3_pipe)
 	ref_one(nameof(plugged), /obj/e3_machine)
-	when(PROC_REF(draws_narrow), contributes_to(nameof(plugged), STAT_E3_DRAW, 5, reads = list("live", "wide")), reads = list("live", "wide"))
+	when_proc(PROC_REF(draws_narrow), contributes_to(nameof(plugged), STAT_E3_DRAW, 5, reads = list("live", "wide")), reads = list("live", "wide"))
 	when(nameof(wide), contributes_to(nameof(plugged), STAT_E3_DRAW, 11, key = "wide_draw"))
 
 /obj/e3_pipe/proc/draws_narrow(datum/act/A)

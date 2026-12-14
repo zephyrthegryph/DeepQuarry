@@ -1,7 +1,7 @@
 /obj/structure/closet/secure_closet/scientist
 	name = "scientist's locker"
 	req_access = list(ACCESS_TOX_STORAGE)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/science
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/science
 
 	starts_with = list(
 		/obj/item/clothing/under/rank/scientist,
@@ -27,7 +27,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/scientist)
 /obj/structure/closet/secure_closet/research_director
 	name = "research director's locker"
 	req_access = list(ACCESS_RD)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/science/rd
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/science/rd
 
 	starts_with = list(
 		/obj/item/clothing/suit/bio_suit/scientist,
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/scientist)
 /obj/structure/closet/secure_closet/xenoarchaeologist
 	name = "Xenoarchaeologist Locker"
 	req_access = list(ACCESS_TOX_STORAGE)
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/science/xenoarch
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/science/xenoarch
 
 	starts_with = list(
 		/obj/item/clothing/under/rank/scientist,
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/scientist)
 
 /obj/structure/closet/excavation
 	name = "Excavation tools"
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/engineering/tools/xenoarch
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/engineering/tools/xenoarch
 
 	starts_with = list(
 		/obj/item/storage/belt/archaeology,

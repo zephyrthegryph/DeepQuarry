@@ -15,7 +15,7 @@
 	var/datum/pipe_network/network
 	/// Every network whose line_members lists this line (two-sided).
 	var/list/datum/pipe_network/network_memberships
-	var/alert_pressure = 0
+	var/alert_pressure = 0 as num
 
 CAPABILITIES(/datum/pipeline)
 	owns_one(nameof(air), on_destroy = ON_DESTROY_PRIVATE_COPY)
@@ -24,7 +24,7 @@ CAPABILITIES(/datum/pipeline)
 	links(/datum/pipeline::edges, /obj/machinery/atmospherics/pipe::edge_pipelines, a_many = TRUE, b_many = TRUE)
 	ref_many(nameof(leaks))
 
-/datum/pipeline/proc/add_edge(obj/machinery/atmospherics/pipe/edge)
+/datum/pipeline/proc/add_edge(obj/machinery/atmospherics/pipe/edge) as num
 	if(!edge || QDELETED(edge))
 		return FALSE
 	rel_add(src, nameof(edges), edge)

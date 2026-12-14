@@ -81,7 +81,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/sheep)
 //If you just update icon_living it should still work with vore states and dying, you'll just need to make and label the sprites appropriately.
 //Make sure you un-comment the variables above too.
 
-//Add op("shear", item(/obj/item), stance(I_HELP), when(PROC_REF(sheep_shearable)), label("Shear"), wait(3 SECONDS), then(PROC_REF(shear_done))) to the sheep's CAPABILITIES block when re-enabling.
+//Add op("shear", item(/obj/item), stance(I_HELP), when_proc(PROC_REF(sheep_shearable)), label("Shear"), wait(3 SECONDS), then(PROC_REF(shear_done))) to the sheep's CAPABILITIES block when re-enabling.
 /mob/living/simple_mob/vore/sheep/proc/sheep_shearable(datum/act/op/A)
 	var/obj/item/O = A.held
 	return harvestable_wool && (istype(O, /obj/item/material/knife) || O.has_tool_quality(TOOL_WIRECUTTER))

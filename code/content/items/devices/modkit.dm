@@ -7,8 +7,8 @@
 	desc = "A kit containing all the needed tools and parts to modify a hardsuit for another user."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "modkit"
-	var/parts = MODKIT_FULL
-	var/target_species = SPECIES_HUMAN
+	var/parts = MODKIT_FULL as num
+	var/target_species = SPECIES_HUMAN as text
 
 	var/static/list/permitted_types = list(
 		/obj/item/clothing/head/helmet/space/void,
@@ -20,9 +20,9 @@ CAPABILITIES(/obj/item/modkit)
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	examine_line(PROC_REF(refit_description))
 	op("refit", at_target(), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), label("Refit hardsuit"),
-		when(PROC_REF(has_refit_parts)), needs(req_adjacent(), req(PROC_REF(refit_allowed))), then(PROC_REF(refitted)))
+		when_proc(PROC_REF(has_refit_parts)), needs(req_adjacent(), req(PROC_REF(refit_allowed))), then(PROC_REF(refitted)))
 	op("discard_spent", at_target(), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), label("Discard spent kit"),
-		when(not(PROC_REF(has_refit_parts))), needs(req_adjacent()), then(PROC_REF(spent_discarded)))
+		when(not(proc_value(PROC_REF(has_refit_parts)))), needs(req_adjacent()), then(PROC_REF(spent_discarded)))
 
 /obj/item/modkit/proc/has_refit_parts(datum/act/op/A)
 	return !!parts

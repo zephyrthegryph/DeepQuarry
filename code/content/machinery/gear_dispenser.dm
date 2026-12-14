@@ -12,9 +12,9 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 
 // Standard generic item list
 /datum/gear_disp
-	var/name = "gear"
+	var/name = "gear" as text
 	var/list/to_spawn
-	var/amount = 0
+	var/amount = 0 as num
 	var/list/req_one_access
 
 /datum/gear_disp/proc/allowed(mob/living/carbon/human/user)
@@ -56,9 +56,9 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 	//var/list/to_spawn // Put other stuff that ISN'T one of the below
 	var/voidsuit_type
 	var/voidhelmet_type
-	var/magboots_type
-	var/life_support = TRUE // try to spawn a tank or suit cooler
-	var/refit = TRUE // should we adapt this to the user's species
+	var/magboots_type //: path|null
+	var/life_support = TRUE as num // try to spawn a tank or suit cooler
+	var/refit = TRUE as num // should we adapt this to the user's species
 
 /datum/gear_disp/voidsuit/spawn_gear(turf/T, mob/living/carbon/human/user)
 	ASSERT(voidsuit_type)
@@ -115,7 +115,7 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 			else
 				//Create a tank (if such a thing exists for this species)
 				var/tanktext = "/obj/item/tank/" + "[user.species?.breath_type]"
-				var/obj/item/tank/tankpath = text2path(tanktext)
+				var/obj/item/tank/tankpath = text2type(tanktext)
 
 				if(tankpath)
 					var/obj/item/life_support = new tankpath(voidsuit)
@@ -151,9 +151,11 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 	density = TRUE
 	var/list/dispenses
 	var/datum/gear_disp/one_setting
-	var/dispenser_flags = GD_NOGREED|GD_UNLIMITED
+	/// The type one_setting starts as (owns_one(starts = nameof(one_setting_type))).
+	var/one_setting_type = null //: path /datum/gear_disp|null
+	var/dispenser_flags = GD_NOGREED|GD_UNLIMITED as num
 	var/list/unique_dispense_list
-	var/needs_power = 0
+	var/needs_power = 0 as num
 	//req_one_access = list(whatever) // Note that each gear datum can have access, too.
 
 
@@ -162,8 +164,8 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 	setup(PROC_REF(make_gear_entries))
 	setup(PROC_REF(register_distribution_bucket))
 	op("vv_admin_add", topic_in(VV_TOPIC, "admin_add"), needs(req_rights(R_DEBUG|R_FUN)), asks(/datum/prompt/text, fields = list("title" = "Admin-load Dispenser", "question" = "Paste new gear pack JSON below. See example/code comments.", "default" = computed(PROC_REF(gear_pack_example)), "multiline" = TRUE, "timeout" = 0)), then(PROC_REF(vv_topic_admin_add)))
-	op("gear_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), asks(/datum/prompt/choice/gear_dispenser, fields = list("title" = "Equipment Dispenser", "question" = "Select equipment to dispense.", "timeout" = 0), when = PROC_REF(gear_has_selection)), then(PROC_REF(interaction_use)))
-	owns_one(nameof(one_setting), /datum/gear_disp, starts = nameof(one_setting), starts_args = NO_LOC)
+	op("gear_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), asks(/datum/prompt/choice/gear_dispenser, fields = list("title" = "Equipment Dispenser", "question" = "Select equipment to dispense.", "timeout" = 0), when_proc = PROC_REF(gear_has_selection)), then(PROC_REF(interaction_use)))
+	owns_one(nameof(one_setting), /datum/gear_disp, starts = nameof(one_setting_type), starts_args = NO_LOC)
 	emag(list(needs(req(PROC_REF(emag_refusal))), then(PROC_REF(on_emag))))
 
 /// The custom dispenser is not emaggable (letting people emag this one would be bad times).
@@ -276,7 +278,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 		to_chat(user,span_notice("[S.name] dispensing processed. Have a good day."))
 
 /// Deciseconds animate_dispensing() takes; dispense() hands the gear out after it.
-/obj/machinery/gear_dispenser/var/dispense_anim_time = 45
+/obj/machinery/gear_dispenser/var/dispense_anim_time = 45 as num
 
 /obj/machinery/gear_dispenser/proc/animate_dispensing()
 	flick("[icon_state]-scan",src)
@@ -310,9 +312,9 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 	icon_state = "suit_storage_map"
 	var/obj/effect/overlay/vis/door
 	var/datum/gear_disp/held_gear_disp
-	var/special_frame
+	var/special_frame as text|null
 	/// The scanner is working while the gear is being dispensed (drawn as the "working" layer).
-	var/dispense_working = FALSE
+	var/dispense_working = FALSE as num
 
 /obj/machinery/gear_dispenser/suit_fancy/proc/create_display_door()
 	rel_set(src, nameof(door), add_vis_overlay("closed", layer = 4, unique = TRUE)) // the vis overlay service owns it
@@ -536,7 +538,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	name = "Soft Suit Dispenser"
 	desc = "An industrial U-Tak-It Dispenser unit designed to fetch a specific mass produced suit."
 	dispenser_flags = GD_ONEITEM|GD_NOGREED|GD_UNLIMITED
-	one_setting = /datum/gear_disp/station/standard
+	one_setting_type = /datum/gear_disp/station/standard
 
 ////////////////////////////// AUTOLOK SUIT DISPENSERS ///////////////////////////
 /datum/gear_disp/voidsuit/autolok
@@ -549,13 +551,13 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	desc = "An industrial U-Tak-It Dispenser unit designed to fetch a specific AutoLok mass produced suit."
 	icon_state = "suitdispenserAL"
 	dispenser_flags = GD_ONEITEM|GD_NOGREED|GD_UNLIMITED
-	one_setting = /datum/gear_disp/voidsuit/autolok
+	one_setting_type = /datum/gear_disp/voidsuit/autolok
 
 /obj/machinery/gear_dispenser/suit_fancy/autolok
 	name = "AutoLok Suit Dispenser"
 	desc = "An industrial U-Tak-It Dispenser unit designed to fetch a specific AutoLok mass produced suit."
 	dispenser_flags = GD_ONEITEM|GD_NOGREED|GD_UNLIMITED
-	one_setting = /datum/gear_disp/voidsuit/autolok
+	one_setting_type = /datum/gear_disp/voidsuit/autolok
 	special_frame = "frame_grey"
 
 ////////////////////////////// MOEBIUS SUIT DISPENSERS ///////////////////////////
@@ -569,13 +571,13 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	desc = "An industrial U-Tak-It Dispenser unit designed to fetch a specific Aether-produced high-end suit."
 	icon_state = "suitdispenserMB"
 	dispenser_flags = GD_ONEITEM|GD_NOGREED|GD_UNLIMITED
-	one_setting = /datum/gear_disp/voidsuit/aether
+	one_setting_type = /datum/gear_disp/voidsuit/aether
 
 /obj/machinery/gear_dispenser/suit_fancy/aether
 	name = "\improper Aether Voidsuit Dispenser"
 	desc = "A commercial U-Tak-It Dispenser unit designed to fetch a specific Aether-produced high-end suit."
 	dispenser_flags = GD_ONEITEM|GD_NOGREED|GD_UNLIMITED
-	one_setting = /datum/gear_disp/voidsuit/aether
+	one_setting_type = /datum/gear_disp/voidsuit/aether
 	special_frame = "frame_purple"
 
 ////////////////////////////// COMMONWEALTH SUIT DISPENSERS ///////////////////////////
@@ -639,7 +641,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	name = "\improper Commonwealth Voidsuit Dispenser"
 	desc = "A commercial U-Tak-It Dispenser unit designed to fetch surplus Commonwealth voidsuits."
 	dispenser_flags = GD_NOGREED|GD_UNLIMITED
-	one_setting = /datum/gear_disp/voidsuit/aether
+	one_setting_type = /datum/gear_disp/voidsuit/aether
 	special_frame = "frame_red"
 	dispenses = list(
 		/datum/gear_disp/voidsuit/com_mining,
@@ -689,7 +691,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 			if(ispath(t))
 				continue
 			types -= t
-			var/tnew = text2path(t)
+			var/tnew = text2type(t)
 			if(ispath(tnew))
 				types += tnew
 
@@ -712,7 +714,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	desc = "An industrial U-Tak-It Dispenser unit designed to fetch voidsuits."
 	icon_state = "suitdispenserAL"
 	dispenser_flags = GD_ONEITEM|GD_NOGREED
-	one_setting = /datum/gear_disp/voidsuit/random
+	one_setting_type = /datum/gear_disp/voidsuit/random
 
 /datum/gear_disp/voidsuit/random
 	name = "Voidsuit"
@@ -814,7 +816,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	name = "Weapon Dispenser"
 	desc = "An industrial U-Tak-It Dispenser unit designed to fetch weapons."
 	dispenser_flags = GD_ONEITEM|GD_NOGREED
-	one_setting = /datum/gear_disp/randomweapons
+	one_setting_type = /datum/gear_disp/randomweapons
 
 /datum/gear_disp/randomweapons
 	name = "Weapon"
@@ -843,14 +845,14 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 		/datum/gear_disp/adventure_box/armor,
 		/datum/gear_disp/adventure_box/light
 		)
-	var/chance_to_delete = 0
+	var/chance_to_delete = 0 as num
 
 CAPABILITIES(/obj/machinery/gear_dispenser/adventure_box)
 	rolls(nameof(discarded), PROC_REF(roll_discarded))
 	after_init(0, then(PROC_REF(discard_rolled)))
 
 /// Rolled at creation: this box is not placed after all (chance_to_delete percent).
-/obj/machinery/gear_dispenser/adventure_box/var/discarded = FALSE
+/obj/machinery/gear_dispenser/adventure_box/var/discarded = FALSE as num
 
 /// Rolled before init (rolls()): whether this box is one of those removed.
 /obj/machinery/gear_dispenser/adventure_box/proc/roll_discarded(datum/roller/R)
@@ -932,7 +934,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/adventure_box)
 
 /// The prompt owns the dispenser's temporary busy state; every end path dismisses it.
 /datum/prompt/choice/gear_dispenser
-	var/selection_ready = FALSE
+	var/selection_ready = FALSE as num
 	var/obj/machinery/gear_dispenser/dispenser
 	recheck_on_open = TRUE
 

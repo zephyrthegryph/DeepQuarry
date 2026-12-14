@@ -6,13 +6,13 @@
 /////// Grower Pod ///////
 /obj/machinery/clonepod/transhuman
 	name = "grower pod"
-	circuit = VARIANT(/obj/item/circuitboard/transhuman_clonepod)
 	var/obj/machinery/computer/transhuman/resleeving/resleeving_console //What console it's done up with (relation); `connected` is the cloning console's alone
 
 // The grower pod is one of the resleeving console's pods (two-sided; clears when either dies).
 CAPABILITIES(/obj/machinery/clonepod/transhuman)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/technology/resleeving)))
 	links(/obj/machinery/computer/transhuman/resleeving::pods, /obj/machinery/clonepod/transhuman::resleeving_console, a_many = TRUE)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/transhuman_clonepod)))
 
 //A full version of the pod
 CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 		if(current_project.breath_type == GAS_PHORON)
 			tankpath = /obj/item/tank/vox
 		else
-			tankpath = text2path("/obj/item/tank/" + current_project.breath_type)
+			tankpath = text2type("/obj/item/tank/" + current_project.breath_type)
 
 		if(tankpath)
 			H.equip_to_slot_or_del(new tankpath(H), SLOT_ID_BACK)
@@ -130,23 +130,22 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 	desc = "A rapid fabricator for synthetic bodies."
 	icon = 'icons/obj/machines/synthpod.dmi'
 	icon_state = "pod_0"
-	circuit = VARIANT(/obj/item/circuitboard/transhuman_synthprinter)
 	density = TRUE
 	anchored = TRUE
 
 	var/list/stored_material
 	var/obj/machinery/computer/transhuman/resleeving/connected      //What console it's done up with (relation)
-	var/body_cost = 15000  //Cost of a cloned body (metal and glass ea.)
-	var/max_res_amount = 30000 //Max the thing can hold
+	var/body_cost = 15000 as num  //Cost of a cloned body (metal and glass ea.)
+	var/max_res_amount = 30000 as num //Max the thing can hold
 	var/datum/transhuman/body_record/current_br // the record being printed (relation)
 
-	var/broken = 0
-	var/burn_value = 0 //Setting these to 0, if resleeving as organic with unupgraded sleevers gives them no damage, resleeving synths with unupgraded synthfabs should not give them potentially 105 damage.
-	var/brute_value = 0
+	var/broken = 0 as num
+	var/burn_value = 0 as num //Setting these to 0, if resleeving as organic with unupgraded sleevers gives them no damage, resleeving synths with unupgraded synthfabs should not give them potentially 105 damage.
+	var/brute_value = 0 as num
 
 // This board declares no req_components, so its default parts are listed here instead of read off the board.
 /// Print progress (percent); 0 while idle.
-/obj/machinery/transhuman/synthprinter/var/busy = 0
+/obj/machinery/transhuman/synthprinter/var/busy = 0 as num
 /obj/machinery/transhuman/synthprinter/default_parts(obj/item/circuitboard/board)
 	var/list/gen = list(
 		/obj/item/stock_parts/matter_bin = 1,
@@ -183,7 +182,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	per_type(nameof(stored_material), PROC_REF(build_stored_material), copy_on_write = TRUE)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/technology/resleeving)))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/transhuman_synthprinter), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(prepare_empty_parts))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(busy), wakes_on = list(nameof(busy)))
 	op("synthprinter_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(synthprinter_interaction_hand)))
@@ -302,18 +301,17 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	desc = "Used to combine mind and body into one unit."
 	icon = 'icons/obj/machines/implantchair.dmi'
 	icon_state = "implantchair"
-	circuit = VARIANT(/obj/item/circuitboard/transhuman_resleever)
 	density = TRUE
 	opacity = 0
 	anchored = TRUE
-	var/blur_amount
-	var/confuse_amount
+	var/blur_amount as num|null
+	var/confuse_amount as num|null
 
 	/// The occupant in the sealed occupant slot (a relation view; set only by set_occupant()).
 	var/mob/living/carbon/human/sleever_occupant
 	var/obj/machinery/computer/transhuman/resleeving/connected //What console it's done up with (relation)
 
-	var/sleevecards = 2
+	var/sleevecards = 2 as num
 
 // This board declares no req_components, so its default parts are listed here instead of read off the board.
 /obj/machinery/transhuman/resleever/default_parts(obj/item/circuitboard/board)
@@ -340,8 +338,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	rel_set(src, nameof(sleever_occupant), H) // null clears it
 
-/obj/machinery/transhuman/resleever/proc/get_occupant()
-	RETURN_TYPE(/mob/living/carbon/human)
+/obj/machinery/transhuman/resleever/proc/get_occupant() as /mob/living/carbon/human
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return sleever_occupant
 
@@ -354,12 +351,12 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 
 /// Requirement: an attached mob refuses with the legacy text; a free passenger is allowed.
 /obj/machinery/transhuman/resleever/proc/can_take_dragged_refusal(datum/act/op/A)
-	var/answer = can_take_dragged(A.actor, src, A.held)
+	var/answer = can_take_dragged(A.actor, src, A.dragged)
 	return istext(answer) ? answer : (answer ? null : /datum/msg/req_failed)
 
 CAPABILITIES(/obj/machinery/transhuman/resleever)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/technology/resleeving)))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/transhuman_resleever), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(prepare_empty_parts))
 	interface("ResleevingPod", title = "Resleever")
 	without("ui_open")
@@ -430,7 +427,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 /// Old MouseDrop_T.
 /obj/machinery/transhuman/resleever/proc/resleever_interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/mob/living/carbon/O = A.held
+	var/mob/living/carbon/O = A.dragged
 	if(!istype(O))
 		return OP_DECLINE //not a mob
 	if(user.incapacitated())

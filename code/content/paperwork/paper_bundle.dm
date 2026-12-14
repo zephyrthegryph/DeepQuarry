@@ -8,7 +8,7 @@
 	plane = MOB_PLANE
 	layer = MOB_LAYER
 	pressure_resistance = 1
-	var/page = 1    // current page
+	var/page = 1 as num    // current page
 	// ALLOW(instance_list): d: a bundle holds pages
 	var/list/pages = list()  // Ordered list of pages as they are to be displayed. Can be different order than src.contents.
 

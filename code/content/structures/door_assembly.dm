@@ -6,12 +6,13 @@
 	anchored = FALSE
 	density = TRUE
 	w_class = ITEMSIZE_HUGE
-	var/base_icon_state = ""
-	var/base_name = "airlock"
+	var/base_icon_state = "" as text
+	var/base_name = "airlock" as text
 	var/obj/item/airlock_electronics/electronics = null
-	var/airlock_type = "" //the type path of the airlock once completed
-	var/glass_type = "/glass"
-	var/glass = 0 // 0 = glass can be installed. -1 = glass can't be installed. 1 = glass is already installed. Text = mineral plating is installed instead.
+	var/airlock_type = "" as text //the type path of the airlock once completed
+	var/glass_type = "/glass" as text
+	// 0 = glass can be installed. -1 = glass can't be installed. 1 = glass is already installed. Text = mineral plating is installed instead.
+	var/glass = 0 //: num|text
 	var/created_name = null
 
 /obj/structure/door_assembly/proc/init_update_state(datum/act/timer/A)
@@ -127,7 +128,7 @@
 /obj/structure/door_assembly/multi_tile
 	icon = 'icons/obj/doors/door_assembly2x1.dmi'
 	dir = EAST
-	var/width = 1
+	var/width = 1 as num
 
 	base_icon_state = "g" //Remember to delete this line when reverting "glass" var to 1.
 	airlock_type = "/multi_tile/glass"
@@ -186,10 +187,10 @@ CAPABILITIES(/obj/structure/door_assembly)
 	owns_one(nameof(electronics), /obj/item/airlock_electronics)
 	op("rename", item(/obj/item/pen), label("Rename"), wait(0), asks(/datum/prompt/text, fields = list("question" = "Enter the name for the airlock.")), then(PROC_REF(renamed)))
 	op("rename_robot", hand(), label("Rename"), when(req(PROC_REF(robot_may_rename))), wait(0), asks(/datum/prompt/text, fields = list("question" = "Enter the name for the airlock.")), then(PROC_REF(renamed)))
-	op("plate_glass", stack(/obj/item/stack/material/glass/reinforced, 1), label("Install windows"), when(PROC_REF(unplated)), wait(4 SECONDS), then(PROC_REF(glass_in)))
-	op("plate", inputs(stack(/obj/item/stack/material/gold, 2), stack(/obj/item/stack/material/silver, 2), stack(/obj/item/stack/material/diamond, 2), stack(/obj/item/stack/material/uranium, 2), stack(/obj/item/stack/material/phoron, 2), stack(/obj/item/stack/material/sandstone, 2)), label("Install plating"), when(PROC_REF(unplated)), wait(4 SECONDS), then(PROC_REF(plated_in)))
-	op("plate_bad", item(/obj/item/stack/material), label("Install plating"), when(PROC_REF(unplated)), when(not(req(/obj/item/stack/material/glass/reinforced))), when(not(req(/obj/item/stack/material/gold))), when(not(req(/obj/item/stack/material/silver))), when(not(req(/obj/item/stack/material/diamond))), when(not(req(/obj/item/stack/material/uranium))), when(not(req(/obj/item/stack/material/phoron))), when(not(req(/obj/item/stack/material/sandstone))), priority(OP_PRIORITY_NORMAL), wait(0), then(PROC_REF(plating_refused)))
-	op("unplate", tool(TOOL_WELDER), label("Take the plating off"), when(PROC_REF(plated)), wait(4 SECONDS), then(PROC_REF(plating_off)))
+	op("plate_glass", stack(/obj/item/stack/material/glass/reinforced, 1), label("Install windows"), when_proc(PROC_REF(unplated)), wait(4 SECONDS), then(PROC_REF(glass_in)))
+	op("plate", inputs(stack(/obj/item/stack/material/gold, 2), stack(/obj/item/stack/material/silver, 2), stack(/obj/item/stack/material/diamond, 2), stack(/obj/item/stack/material/uranium, 2), stack(/obj/item/stack/material/phoron, 2), stack(/obj/item/stack/material/sandstone, 2)), label("Install plating"), when_proc(PROC_REF(unplated)), wait(4 SECONDS), then(PROC_REF(plated_in)))
+	op("plate_bad", item(/obj/item/stack/material), label("Install plating"), when_proc(PROC_REF(unplated)), when(not(req(/obj/item/stack/material/glass/reinforced))), when(not(req(/obj/item/stack/material/gold))), when(not(req(/obj/item/stack/material/silver))), when(not(req(/obj/item/stack/material/diamond))), when(not(req(/obj/item/stack/material/uranium))), when(not(req(/obj/item/stack/material/phoron))), when(not(req(/obj/item/stack/material/sandstone))), priority(OP_PRIORITY_NORMAL), wait(0), then(PROC_REF(plating_refused)))
+	op("unplate", tool(TOOL_WELDER), label("Take the plating off"), when_proc(PROC_REF(plated)), wait(4 SECONDS), then(PROC_REF(plating_off)))
 	extend("construction.dismantle", needs(req_not(req_built(STAGE_DOOR_ASSEMBLY_SECURED, because = MSG(door_assembly/bolted_down)), because = MSG(door_assembly/bolted_down))))
 
 /// Neither windows nor plating are fitted, and the type takes them (glass is -1 for the ones that do not).
@@ -261,11 +262,11 @@ CAPABILITIES(/obj/structure/door_assembly)
 	to_chat(A.actor, span_notice("You finish the airlock!"))
 	var/path
 	if(istext(glass))
-		path = text2path("/obj/machinery/door/airlock/[glass]")
+		path = text2type("/obj/machinery/door/airlock/[glass]")
 	else if (glass == 1)
-		path = text2path("/obj/machinery/door/airlock[glass_type]")
+		path = text2type("/obj/machinery/door/airlock[glass_type]")
 	else
-		path = text2path("/obj/machinery/door/airlock[airlock_type]")
+		path = text2type("/obj/machinery/door/airlock[airlock_type]")
 	replace_with(src, path, src)
 	return OP_OK
 
@@ -297,7 +298,7 @@ CAPABILITIES(/obj/structure/door_assembly)
 	var/mob/user = A.actor
 	if(istext(glass))
 		to_chat(user, span_notice("You welded the [glass] plating off!"))
-		var/M = text2path("/obj/item/stack/material/[glass]")
+		var/M = text2type("/obj/item/stack/material/[glass]")
 		new M(loc, 2)
 	else
 		to_chat(user, span_notice("You welded the glass panel out!"))

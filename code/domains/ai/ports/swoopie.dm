@@ -6,9 +6,9 @@
 
 /mob/living/simple_mob/vore/aggressive/corrupthound/swoopie
 	/// Do we go after living pests?
-	var/swoop_pests = FALSE
+	var/swoop_pests = FALSE as num
 	/// Do we go after trash and junk?
-	var/swoop_trash = FALSE
+	var/swoop_trash = FALSE as num
 
 TYPE_TABLE(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie, get_ai_target_selectors, list( \
 		/datum/target_selector/swoopie_filter, \
@@ -49,7 +49,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie, get_ai_t
 /mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/settings_ready(datum/act/op/A)
 	return (ai_brain && IIsAlly(A.actor)) ? null : span_warning("\The [src] does not respond to your input.")
 
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/change_settings_op(datum/act/op/A)
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/change_settings_op(datum/act/op/A) as num
 	var/mob/user = A.actor
 	switch(A.step_value("setting"))
 		if("Swoop Pests")

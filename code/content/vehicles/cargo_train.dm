@@ -11,11 +11,11 @@
 	load_offset_x = 0
 	mob_offset_y = 7
 
-	var/speed_mod = 1.1
-	var/car_limit = 3		//how many cars an engine can pull before performance degrades
+	var/speed_mod = 1.1 as num
+	var/car_limit = 3 as num		//how many cars an engine can pull before performance degrades
 	active_engines = 1
 	var/obj/item/key/key
-	var/key_type = /obj/item/key/cargo_train
+	var/key_type = /obj/item/key/cargo_train //: path
 
 /obj/item/key
 	desc = "A key for a vehicle or a lock."
@@ -301,36 +301,27 @@ CAPABILITIES(/obj/vehicle/train/engine)
 	..()
 	look.overlay(load_image, when = !!load_image)
 
-//Load the object "inside" the trolley and add an overlay of it.
-//This prevents the object from being interacted with until it has
-// been unloaded. A dummy object is loaded instead so the loading
-// code knows to handle it correctly.
+/// Loads the object "inside" the trolley, shown as an overlay: in the trolley's contents it cannot be interacted with until it is
+/// unloaded, and a move leaves it where it is (/obj/vehicle Move() carries only a load that sits on the turf).
 /obj/vehicle/train/trolley/proc/load_object(atom/movable/C)
 	if(!isturf(C.loc)) //To prevent loading things from someone's inventory, which wouldn't get handled properly.
 		return 0
 	if(load || C.anchored)
 		return 0
 
-	var/datum/vehicle_dummy_load/dummy_load = new()
-	rel_set(src, nameof(load), dummy_load)
-
-	if(!load)
-		spent(dummy_load)
+	rel_set(src, nameof(load), C)
+	if(load != C)
 		return 0
-	rel_set(dummy_load, nameof(dummy_load.actual_load), C)
 	C.forceMove(src)
 
 	if(load_item_visible)
 		set_load_image(look_overlay_image(of = C, layer = layer, pixel_x = C.pixel_x + load_offset_x, pixel_y = C.pixel_y + load_offset_y))
+	return 1
 
 /obj/vehicle/train/trolley/unload(mob/user, direction)
-	if(istype(load, /datum/vehicle_dummy_load))
-		var/datum/vehicle_dummy_load/dummy_load = load
-		rel_set(src, nameof(load), dummy_load.actual_load)
-		rel_clear(dummy_load, nameof(dummy_load.actual_load))
-		spent(dummy_load, src)
+	if(load?.loc == src)
 		set_load_image(null)
-	..()
+	return ..()
 
 //-------------------------------------------
 // Latching/unlatching procs
@@ -432,7 +423,7 @@ CAPABILITIES(/obj/vehicle/train/trolley_tank)
 /// Old MouseDrop_T: climb, empty a beaker in, or latch another car (the only train drag it allows).
 /obj/vehicle/train/trolley_tank/proc/interaction_trolley_tank_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/C = A.held
+	var/atom/movable/C = A.dragged
 	if(C == user) // climbing is the climb capability's own drag
 		return OP_DECLINE
 

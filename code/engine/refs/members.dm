@@ -173,10 +173,11 @@
 	if(entry[OWNE_PARTNER] && entry[OWNE_ARG] != RELS_PLAIN)
 		OWN_REPORT("[source.type].[var_name]: a keyed many cannot be paired (back =); key the references on each side separately")
 		return null
-	var/alist/L = source.vars[var_name]
+	var/alist/L = source.get_var_by_name(var_name)
 	if(isnull(L))
 		L = alist()
-		source.vars[var_name] = L // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+		if(!source.set_var_by_name(var_name, L))
+			declare_report("members.dm: [source.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	else if(!istype(L, /alist))
 		OWN_REPORT("[source.type].[var_name]: holds a plain list; a keyed many is an alist (declare it `= alist()`)")
 		return null
@@ -197,7 +198,7 @@
 
 /// Takes whatever sits under `key` out of the keyed ref_many `L`. The member is unlinked (indexes, watch, on_unlink) once its last key is gone.
 /// Returns the member that was there, or null.
-/proc/_rel_map_drop_key(datum/source, var_name, alist/L, key, list/entry, notify = TRUE)
+/proc/_rel_map_drop_key(datum/source, var_name, alist/L, key, list/entry, notify = TRUE as num)
 	var/old = L[key]
 	if(!(key in L))
 		return null

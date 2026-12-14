@@ -83,22 +83,21 @@ GLOBAL_VAR_INIT(air_election_runs, 0)
 	use_power = USE_POWER_IDLE
 	req_one_access = list(ACCESS_ATMOSPHERICS, ACCESS_ENGINE_EQUIP)
 	flags = WALL_ITEM
-	circuit = VARIANT(/obj/item/circuitboard/airalarm)
 	mode = AALARM_MODE_SCRUBBING
 
 	var/alarm_id = null
-	var/breach_detection = 1 // Whether to use automatic breach detection or not
-	var/frequency = PUMPS_FREQ
-	var/alarm_frequency = ALERT_FREQ
+	var/breach_detection = 1 as num // Whether to use automatic breach detection or not
+	var/frequency = PUMPS_FREQ as num
+	var/alarm_frequency = ALERT_FREQ as num
 	/// Remote control from the atmospherics console: RCON_NO, RCON_AUTO (in an emergency) or RCON_YES.
-	var/rcon_setting = RCON_AUTO
+	var/rcon_setting = RCON_AUTO as num
 	/// The ID lock is engaged when the alarm is made (a map clears it for the alarms it leaves open).
-	var/lock_at_start = TRUE
+	var/lock_at_start = TRUE as num
 
 	/// The area it serves (the other end of /area::air_alarms).
 	var/tmp/area/alarm_area
-	var/area_uid
-	var/target_temperature = T0C+20
+	var/area_uid //: text
+	var/target_temperature = T0C+20 as num
 	var/datum/radio_frequency/radio_connection
 
 	/// Its thresholds: env ("pressure", "temperature", a gas id, "other") -> list(red min, yellow min, yellow max, red max). A starting list: every alarm
@@ -107,35 +106,35 @@ GLOBAL_VAR_INIT(air_election_runs, 0)
 	var/list/TLV
 	var/static/list/trace_gas = list(GAS_N2O, GAS_VOLATILE_FUEL) //list of other gases that this air alarm is able to detect
 
-	var/danger_level = 0
-	var/pressure_dangerlevel = 0
-	var/report_danger_level = 1
-	var/alarms_hidden = FALSE //If the alarms from this machine are visible on consoles
+	var/danger_level = 0 as num
+	var/pressure_dangerlevel = 0 as num
+	var/report_danger_level = 1 as num
+	var/alarms_hidden = FALSE as num //If the alarms from this machine are visible on consoles
 
 	var/datum/looping_sound/alarm/decompression_alarm/soundloop // Looping Alarms
-	var/atmoswarn = FALSE // Looping Alarms
+	var/atmoswarn = FALSE as num // Looping Alarms
 	/// The thermostat's direction while it works (HEAT_PUMP_HEAT or HEAT_PUMP_COOL): its heat pump's mode.
-	var/thermostat_mode = HEAT_PUMP_HEAT
+	var/thermostat_mode = HEAT_PUMP_HEAT as num
 	/// The thermostat pump's electrical rating, W (its old 1000 J per service interval).
-	var/thermostat_watts = 500
+	var/thermostat_watts = 500 as num
 	/// What the thermostat is doing: GAS_HEATER_IDLE, _COOLING or _HEATING.
-	var/regulating_temperature = GAS_HEATER_IDLE
+	var/regulating_temperature = GAS_HEATER_IDLE as num
 	/// What the alarm last announced of it (the click when it starts or stops).
-	var/announced_regulating = GAS_HEATER_IDLE
+	var/announced_regulating = GAS_HEATER_IDLE as num
 
 	/// It is the area's main alarm (the area's election says).
-	var/is_main = FALSE
+	var/is_main = FALSE as num
 	/// The area has no working main alarm (none, or it is shorted): the display is dark.
-	var/main_down = FALSE
+	var/main_down = FALSE as num
 	/// The area's atmospherics alarm level, as it shows it.
-	var/area_alert = 0
+	var/area_alert = 0 as num
 	/// Its room scan runs (every MACHINE_SERVICE_INTERVAL): set when the room changed across a band (the thermostat's stop is one) and on every
 	/// change of its own settings; the scan clears it.
-	var/scanning = TRUE
+	var/scanning = TRUE as num
 	/// The bands the last scan found the room in (room_signature()): a gas change that does not move them wakes nothing.
 	var/last_signature
 	/// Monotonic revision for correction-aware contract atmosphere telemetry.
-	var/contract_atmos_revision = 0
+	var/contract_atmos_revision = 0 as num
 
 /// The AI control wire locks the AI out: cut, until mended; pulsed, for ten seconds (ai_control()).
 STAT(/obj/machinery/alarm, aidisabled, ANY)
@@ -216,6 +215,7 @@ CAPABILITIES(/obj/machinery/alarm)
 	extend("ui_open", needs(req(PROC_REF(controls_unreachable_reason))))
 	extend("rcon", drop = "lock")
 	extend("temperature", drop = "lock")
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/airalarm)))
 
 /// The switches of the area's devices in the window: one button each, all sent to the device named by id_tag.
 /proc/alarm_device_setting_ops()
@@ -274,7 +274,6 @@ CAPABILITIES(/obj/machinery/alarm)
 	.["pressure"] =		list(0,ONE_ATMOSPHERE*0.10,ONE_ATMOSPHERE*1.50,ONE_ATMOSPHERE*1.60)
 	.["temperature"] =	list(T0C - 40, T0C - 31, T0C + 40, T0C + 120)
 
-SCHEMA(/obj/machinery/alarm, area_uid, schema_text())
 
 /obj/machinery/alarm/proc/register_initial_alarm()
 	// Its thresholds are its type's table from preinit (per_type), so its sensings armed on them in caps_init: joining the area (the pairing below) lets
@@ -315,7 +314,7 @@ SCHEMA(/obj/machinery/alarm, area_uid, schema_text())
 	.["temperature"] =	list(T0C - 26, T0C, T0C + 40, T0C + 66) // K
 
 /// How far outside its band `env` (a TLV key) the reading `value` is: 0 safe, 1 yellow, 2 red. A negative bound is off. The one band test.
-/obj/machinery/alarm/proc/tlv_level(env, value)
+/obj/machinery/alarm/proc/tlv_level(env, value) as num
 	var/list/band = TLV[env]
 	if(!band)
 		return 0

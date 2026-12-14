@@ -10,7 +10,7 @@
 	icon_state = "blank"
 	w_class = ITEMSIZE_HUGE
 	/// A chassis: its /datum/mecha_blueprint (code/game/mecha/mecha_construction_paths.dm).
-	var/blueprint
+	var/blueprint //: path|null
 
 
 /obj/item/mecha_parts/chassis
@@ -477,4 +477,4 @@ CAPABILITIES(/obj/item/mecha_parts/chassis/hades)
 	name = "stange control circuit"
 
 /// A chassis: which of its blueprint's parts are on, one bit per part. Tracked: the chassis draws a "+o" overlay for each.
-/obj/item/mecha_parts/var/parts_mask = 0
+/obj/item/mecha_parts/var/parts_mask = 0 as num

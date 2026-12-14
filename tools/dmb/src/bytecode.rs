@@ -1,5 +1,4 @@
 //! BYOND instruction boundary decoder. Operands remain as exact wire words.
-use std::collections::HashMap;
 use std::sync::OnceLock;
 
 /// Named opcodes generated from the authoritative instruction registry.
@@ -137,10 +136,7 @@ impl Instruction {
             offset: 0,
             reason: format!("unknown opcode {:#x}", self.opcode),
         })?;
-        let mut reader = Decoder {
-            words: &self.operands,
-            at: 0,
-        };
+        let mut reader = Decoder::new(&self.operands);
         let mut operands = Vec::new();
         for kind in descriptor.operands.chars() {
             operands.push(reader.operand(kind)?);
@@ -167,33 +163,55 @@ struct Descriptor {
     operands: &'static str,
 }
 
-fn descriptors() -> &'static HashMap<u32, Descriptor> {
-    static TABLE: OnceLock<HashMap<u32, Descriptor>> = OnceLock::new();
+/// The opcode table, indexed by opcode (dense: the walks look one up per instruction).
+struct Descriptors(Vec<Option<Descriptor>>);
+impl Descriptors {
+    fn get(&self, opcode: &u32) -> Option<&Descriptor> {
+        self.0.get(*opcode as usize)?.as_ref()
+    }
+}
+
+fn descriptors() -> &'static Descriptors {
+    static TABLE: OnceLock<Descriptors> = OnceLock::new();
     TABLE.get_or_init(|| {
-        let mut table = HashMap::new();
+        let mut table: Vec<Option<Descriptor>> = Vec::new();
         for line in include_str!("opcodes.txt").lines() {
             if line.starts_with('#') || line.is_empty() {
                 continue;
             }
             let mut fields = line.split_ascii_whitespace();
-            let opcode = u32::from_str_radix(fields.next().unwrap(), 16).unwrap();
+            let opcode = u32::from_str_radix(fields.next().unwrap(), 16).unwrap() as usize;
             let name = fields.next().unwrap();
             let operands = fields.next().unwrap();
-            table.insert(
-                opcode,
-                Descriptor {
-                    name,
-                    operands: if operands == "-" { "" } else { operands },
-                },
-            );
+            if table.len() <= opcode {
+                table.resize(opcode + 1, None);
+            }
+            table[opcode] = Some(Descriptor {
+                name,
+                operands: if operands == "-" { "" } else { operands },
+            });
         }
-        table
+        Descriptors(table)
     })
 }
 
 struct Decoder<'a> {
     words: &'a [u32],
     at: usize,
+    /// With a filter, the offset of every operand value it accepts is recorded in `sites` (`value_sites`).
+    site_filter: Option<fn(&crate::operands::Value) -> bool>,
+    sites: Vec<u32>,
+}
+
+impl<'a> Decoder<'a> {
+    fn new(words: &'a [u32]) -> Self {
+        Self {
+            words,
+            at: 0,
+            site_filter: None,
+            sites: Vec::new(),
+        }
+    }
 }
 
 impl Decoder<'_> {
@@ -216,11 +234,10 @@ impl Decoder<'_> {
                 error.offset += self.at;
                 error
             })?;
-        if value.encode() != self.words[self.at..self.at + consumed] {
-            return Err(DecodeError {
-                offset: self.at,
-                reason: "value re-encoding changed words".into(),
-            });
+        // `Value::decode` keeps its words verbatim, so its encoding is the words it read.
+        debug_assert_eq!(value.encode(), self.words[self.at..self.at + consumed]);
+        if self.site_filter.is_some_and(|accept| accept(&value)) {
+            self.sites.push(self.at as u32);
         }
         self.at += consumed;
         Ok(value)
@@ -261,9 +278,17 @@ impl Decoder<'_> {
                 let value = self.word()?;
                 collect.then_some(Operand::Word(value))
             }
+            'v' if !collect => {
+                // The same grammar without building the variable (a walk only needs its length).
+                self.at += crate::operands::Variable::span(&self.words[self.at..]).map_err(|mut error| {
+                    error.offset += self.at;
+                    error
+                })?;
+                None
+            }
             'v' => {
                 let value = self.variable()?;
-                collect.then_some(Operand::Variable(value))
+                Some(Operand::Variable(value))
             }
             'V' => {
                 let value = self.value()?;
@@ -348,7 +373,7 @@ impl Decoder<'_> {
 
 #[path = "bytecode_validation.rs"]
 mod validation;
-pub use validation::{visit_instructions, InstructionView};
+pub use validation::{value_sites, visit_instructions, InstructionView};
 
 pub fn decode(words: &[u32]) -> Result<Vec<Instruction>, DecodeError> {
     let mut instructions = Vec::new();

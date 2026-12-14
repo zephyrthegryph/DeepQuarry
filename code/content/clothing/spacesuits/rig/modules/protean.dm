@@ -80,7 +80,7 @@ These should come standard with the Protean rigsuit, unless you want them to wor
 	engage_string = "Configure Armor"
 	/// Armor type -> configured value. Lazy: an unset type is 0.
 	var/list/armor_settings
-	var/armor_weight_ratio = 0.01	//This amount of slowdown per 1% of armour. 3 slowdown at the max armour.
+	var/armor_weight_ratio = 0.01 as num	//This amount of slowdown per 1% of armour. 3 slowdown at the max armour.
 
 /// The armor types the wearer can configure.
 TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee", "bullet", "laser", "energy", "bomb"))
@@ -261,7 +261,7 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 	question = "Which armor to adjust?"
 	timeout = 0
 	recheck_on_open = TRUE
-	var/target_expected = FALSE
+	var/target_expected = FALSE as num
 	var/notify_ai
 
 /datum/prompt/choice/protean_armor_configuration/recheck_extra()
@@ -280,7 +280,7 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 	default = 0
 	timeout = 0
 	recheck_on_open = TRUE
-	var/target_expected = FALSE
+	var/target_expected = FALSE as num
 	var/notify_ai
 	var/armor_chosen
 

@@ -96,7 +96,7 @@
 
 /datum/species/monkey/handle_post_spawn(mob/living/carbon/human/H)
 	if(!H.ckey)
-		H.vore_prefs.can_be_drop_prey = TRUE
+		pref_set(H, PREF_SPONT_PREY, PREF_YES)
 		H.vore_prefs.digest_leave_remains = TRUE
 		H.set_low_priority(TRUE)
 	return ..()

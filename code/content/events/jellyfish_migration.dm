@@ -2,7 +2,7 @@
 	startWhen		= 0		// Start immediately
 	announceWhen	= 45	// Adjusted by setup
 	endWhen			= 75	// Adjusted by setup
-	var/jellyfish_cap	= 20
+	var/jellyfish_cap	= 20 as num
 	var/list/spawned_jellyfish
 
 CAPABILITIES(/datum/event/jellyfish_migration)
@@ -71,7 +71,7 @@ CAPABILITIES(/datum/event/jellyfish_migration)
 		i++
 
 // Spawn a single jellyfish at given location.
-/datum/event/jellyfish_migration/proc/spawn_one_jellyfish(loc)
+/datum/event/jellyfish_migration/proc/spawn_one_jellyfish(loc) as /mob/living/simple_mob/animal
 	var/mob/living/simple_mob/animal/M = new /mob/living/simple_mob/vore/alienanimals/space_jellyfish(loc)
 	observe(M, /datum/notice/qdeleting, src, then(PROC_REF(on_jellyfish_destruction)))
 	rel_add(src, nameof(spawned_jellyfish), M)

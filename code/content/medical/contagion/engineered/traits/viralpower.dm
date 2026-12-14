@@ -8,8 +8,8 @@
 	level = -1
 	var/maxpower
 	var/powerbudget
-	var/scramble = FALSE
-	var/used = FALSE
+	var/scramble = FALSE as num
+	var/used = FALSE as num
 
 	threshold_descs = list(
 		"Transmission 8" = "Constantly scrambles the power of all symptoms.",

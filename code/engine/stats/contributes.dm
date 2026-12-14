@@ -35,10 +35,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_contrib)
 /// A contribution of the entity's type to one of its stats (the compiled form of a contributes() entry).
 /datum/stat_contrib
 	var/stat_id
-	var/value_kind
+	var/value_kind as num|null
 	/// The constant, var name, stat id, key id, proc name or condition tree.
 	var/value_spec
-	var/priority = PRIORITY_DEFAULT
+	var/priority = PRIORITY_DEFAULT as num
 	var/reason
 	var/key
 	var/origin
@@ -49,27 +49,27 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_contrib)
 	/// The target entity's relation var, for a contributes_to entry.
 	var/rel
 	/// A factors() entry: how its table, scale and stacks are read (CV_*), what each names, and the part its rows go under. table_kind is 0 for every other entry.
-	var/table_kind = 0
+	var/table_kind = 0 as num
 	var/table_spec
-	var/scale_kind = CV_CONST
-	var/scale_spec = 1
-	var/stacks_kind = CV_CONST
-	var/stacks_spec = 1
+	var/scale_kind = CV_CONST as num
+	var/scale_spec = 1 as num
+	var/stacks_kind = CV_CONST as num
+	var/stacks_spec = 1 as num
 	var/part
-	var/serial = 0
+	var/serial = 0 as num
 	/// One CG_* per entry of `whens`, read from the type when it is built: whether a when() condition is a var or a holder proc is a fact of the type, and
 	/// asking the instance (`cond in vars`, a scan of every var, twice) on each gate evaluation was most of what a closed gate cost.
 	var/list/gate_kinds
 	/// The stat a contributes_to entry feeds on its target, resolved once when the type is built (null: undeclared, reported at the first evaluation).
 	var/datum/stat_def/def
 	/// TRUE when the entry's relation var is a var of the type (a fact of the type, read once at build: `rel in vars` is a linear scan on every evaluation).
-	var/rel_declared = FALSE
+	var/rel_declared = FALSE as num
 	/// "[serial]" and "ct:[serial]", made once by set_serial(): the keys of this entry's record rows, read on every evaluation.
-	var/serial_text
-	var/row_key
+	var/serial_text as text|null
+	var/row_key as text|null
 
 /// Gives the entry its serial and the texts built from it.
-/datum/stat_contrib/proc/set_serial(number)
+/datum/stat_contrib/proc/set_serial(number as num)
 	serial = number
 	serial_text = "[number]"
 	row_key = "ct:[number]"
@@ -87,13 +87,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_contrib)
 	var/stat_id
 	var/datum/stat_contrib/ct
 	/// SETTLE_INLINE for a single-valued edge, SETTLE_MARKED for a collection or a system edge.
-	var/settle = SETTLE_MARKED
+	var/settle = SETTLE_MARKED as num
 	/// For a system read: the system name and var.
-	var/system
+	var/system as text|null
 	/// The stat's text key, or null for a contributes_to reader.
-	var/skey
+	var/skey as text|null
 	/// TRUE for a one-relation hop: the reverse index on the target (stat_record.hop_in) finds its readers.
-	var/fast = FALSE
+	var/fast = FALSE as num
 	/// The relation vars to walk from the written entity back to the reader, nearest the reader first: one for "rel.var", more for "a.b.var".
 	var/list/path
 	/// The contribution that reads this hop when it sits inside a when() block, else null: a reader whose gate is closed is not reached.
@@ -123,7 +123,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_type_info)
 	/// A stat key -> the type's own default of that var (the type-level constant), for the stats that have a var.
 	var/list/consts
 	/// TRUE when instances need their stats computed at init (any static contribution or gating).
-	var/init_needed = FALSE
+	var/init_needed = FALSE as num
 	/// The stats an instance computes at init, in rank order (stat_type_init_todo()): built on the first init, never written after.
 	var/list/init_todo
 	/// The relation vars of this type's one-relation hops, whose targets the stat layer indexes (stat_hop_attach).
@@ -141,13 +141,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_type_info)
 	return entry_make("contributes_to", key, list("rel" = rel_var, "stat" = stat_id, "value" = value, "priority" = priority, "reads" = reads))
 
 /// factors(table, scale =, stacks =, rel =, part =): see the header. `rel` is nameof(rel), the var naming the entity that receives the table.
-/proc/factors(table, scale = 1, stacks = 1, rel = null, part = null, priority = PRIORITY_DEFAULT, list/reads = null, key = null)
+/proc/factors(table, scale = 1 as num, stacks = 1 as num, rel = null, part = null, priority = PRIORITY_DEFAULT, list/reads = null, key = null)
 	if(isnull(rel))
 		declare_report("factors(): `rel` names the relation var of the entity that receives the table (rel = nameof(owner))")
 	return entry_make("factors", key, list("table" = table, "scale" = scale, "stacks" = stacks, "rel" = rel, "part" = part, "priority" = priority, "reads" = reads))
 
 /// immune_to(STATUS_X, when = cond): a contribution that zeroes the status (TRUE on its companion immunity stat).
-/proc/immune_to(status_id, when = null)
+/proc/immune_to(status_id, when = null, when_proc = null)
+	PROC_SLOT(when_proc)
+	when = cond_with_proc(when, when_proc)
 	if(isnull(when))
 		return entry_make("contributes", null, list("stat" = STAT_IMMUNE(status_id), "value" = TRUE, "priority" = PRIORITY_DEFAULT))
 	return entry_make("contributes", null, list("stat" = STAT_IMMUNE(status_id), "value" = when, "priority" = PRIORITY_DEFAULT))
@@ -210,7 +212,7 @@ PROC_SUMMARY(/proc/stat_type_build) // vars[] / call() dispatcher: the walk cann
 		I.defs += def // ALLOW(ownership): a flyweight the declaration engine builds once per type and never mutates
 		I.has_var[def.skey] = (def.name in E.vars) ? TRUE : FALSE
 		if(I.has_var[def.skey])
-			I.consts[def.skey] = initial(E.vars[def.name])
+			I.consts[def.skey] = E.initial_var_by_name(def.name)
 	var/serial = 0
 	for(var/datum/centry/C as anything in T.items)
 		var/datum/entry/entry = C.item
@@ -284,14 +286,12 @@ PROC_SUMMARY(/proc/stat_type_build) // vars[] / call() dispatcher: the walk cann
 	var/list/kinds = list()
 	for(var/datum/entry/W as anything in contrib.whens)
 		var/cond = W.args["cond"]
-		if(!istext(cond))
-			kinds += CG_OTHER
-		else if(cond in E.vars)
+		if(islist(cond) && length(cond) == 2 && cond[1] == COND_PROC && istext(cond[2]) && copytext(cond[2], 1, 5) != "cap:")
+			kinds += CG_PROC // proc_value() / when_proc =: the holder's proc (the evaluator calls cond[2])
+		else if(istext(cond) && (cond in E.vars))
 			kinds += CG_VAR
-		else if(copytext(cond, 1, 5) == "cap:")
-			kinds += CG_OTHER // a capability's proc: the evaluator resolves the capability
 		else
-			kinds += CG_PROC
+			kinds += CG_OTHER // a tree, an id, a capability's proc (the evaluator resolves the capability)
 	contrib.gate_kinds = kinds
 
 /// The compiled contribution of one contributes() / contributes_to() entry. null (reported) when it is malformed.
@@ -328,7 +328,7 @@ PROC_SUMMARY(/proc/stat_contrib_from) // vars[] / call() dispatcher: the walk ca
 	return contrib
 
 /// How an argument of factors() (the table, scale or stacks) is read: a constant (a list or a number), a var of the holder, or a holder proc.
-/proc/stat_factors_kind(datum/E, spec)
+/proc/stat_factors_kind(datum/E, spec) as num
 	if(istext(spec))
 		return (spec in E.vars) ? CV_VAR : CV_PROC
 	return CV_CONST
@@ -769,7 +769,7 @@ PROC_SUMMARY(/proc/stat_formula_types) // vars[] / call() dispatcher: the walk c
 			var/list/row = D.spec()
 			if(length(row) < 2)
 				continue
-			var/list/made = call(row[2])()
+			var/list/made = row[2]
 			if(length(made) >= 2 && made[2] == STAT_RULE_FORMULA)
 				types |= row[1]
 	return types

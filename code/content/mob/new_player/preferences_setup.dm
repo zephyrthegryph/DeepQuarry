@@ -201,7 +201,7 @@
 	// equip job FIRST, then loadout. Previously the order was loadout-then-job,
 	// but `mob_can_equip` rejects equipping into an occupied slot AND `equip_to_slot_or_del`
 	// silently qdels the rejected item, so a job whose outfit overlapped a loadout slot was
-	// trying to (correctly) refuse to equip — but in practice some items still bled through
+	// trying to (correctly) refuse to equip â€” but in practice some items still bled through
 	// due to subtle equip ordering bugs. Equipping the job first and then the loadout means
 	// the loadout layer is unambiguously "on top" and the player's customisations always win.
 	if(_preview_job && previewJob)
@@ -246,28 +246,34 @@
 						if(G.slot != SLOT_ID_TIE)
 							equipped_slots += G.slot
 
-// Preview rebuild runs synchronously so pref changes feel instant; only
-// the static_data PUSH to tgui viewers is deferred. The push is what was hitting
-// BYOND's recursion limit on size_multiplier — send_full_update + ui_static_data
-// + middleware.get_ui_static_data walks every editor catalog AND every pref via
-// compile_character_preferences. Combined with the apply pipeline depth from
-// /mob/living/carbon/human/update_transform on a size change, it tipped over.
-//
-// Splitting the work:
-//   1. update_preview_icon() — dresses the mannequin and queues an async
-//      iconforge render of character_preview_b64 (see preview_async.dm).
-//      Stays inside update_preference's call stack, but isn't itself recursive.
-//   2. After the rebuild, mark "push pending" and after() the actual
-//      send_full_update fan-out. The push runs on a fresh stack one tick later.
-//
-// Multiple rapid pref changes coalesce because the push_pending guard
-// skips re-queuing if a push is already on its way.
+// A preview request (an edit that changes what the mannequin shows, a tab switch into or out of Loadout, a loadout change) never renders
+// inside the request: update_preview_icon_lazy() counts it and schedules one render on a fresh tick with after(src, 0, ...) under one
+// key, so every request of a tick (a slider drag, a constraint cascade) is one render, and the act's answer goes out first.
+//   1. update_preview_icon() dresses the mannequin and queues an async iconforge render of the four directions (preview_async.dm).
+//   2. Its end schedules the data push that carries the frames to the open windows (schedule_data_push()).
 
 /datum/preferences/proc/update_preview_icon_lazy()
-	if(updating_preview_icon)
+	preview_requests++
+	// Keep the first request's place in the queue during a slow login. The callback reads
+	// the current preferences and assigns its generation when it starts. The timer clears
+	// its key before running, so later edits still schedule a new generation.
+	// An open editor already has a coalescing job on the interactive kernel
+	// pass. The ordinary timer queue can lag behind startup work for many seconds.
+	if(length(open_tguis))
+		cancel_after(src, "preferences_preview_render")
+		// Keep cold construction in its own budgeted step. The render
+		// reads current settings after construction, never a stale draft.
+		if(!mannequin_body && !("preview:render" in catalog_build_queue))
+			queue_creator_build("preview:prepare")
+		queue_creator_build("preview:render")
 		return
-	update_preview_icon(south_only = TRUE)
-	after(src, 0.1 SECONDS, TYPE_PROC_REF(/datum/preferences, update_preview_icon), key = "preferences_preview_full")
+	if(after_pending(src, "preferences_preview_render"))
+		return
+	after(src, 0, TYPE_PROC_REF(/datum/preferences, render_requested_preview), key = "preferences_preview_render")
+
+/// The deferred render of the preview requests of the last tick.
+/datum/preferences/proc/render_requested_preview()
+	update_preview_icon()
 
 /datum/preferences/proc/preference_affects_preview(datum/preference/preference)
 	if(!preference || preference.savefile_identifier != PREFERENCE_CHARACTER)
@@ -298,7 +304,8 @@
 		return
 	var/profile_started = TICK_USAGE_REAL
 	updating_preview_icon = TRUE
-	log_world("preferences preview rebuild ([client_ckey], south_only=[south_only], limbs=[json_encode(read_preference(/datum/preference/organ_data))], robolimbs=[json_encode(read_preference(/datum/preference/rlimb_data))])")
+	previews_rendered++
+	log_world("preferences preview rebuild ([client_ckey], south_only=[south_only], render [previews_rendered] for [preview_requests] request(s) this open, limbs=[json_encode(read_preference(/datum/preference/organ_data))], robolimbs=[json_encode(read_preference(/datum/preference/rlimb_data))])")
 	try
 		render_preview(south_only)
 	catch(var/exception/e)
@@ -311,6 +318,9 @@
 	if(data_push_pending)
 		return
 	data_push_pending = TRUE
+	if(length(open_tguis))
+		queue_creator_build("preview:push")
+		return
 	after(src, 0, TYPE_PROC_REF(/datum/preferences, flush_data_push), key = "preferences_data_push")
 
 /// Pushes every open window; new preview frames ride along in each, and are marked sent once all of them had the push.
@@ -334,8 +344,10 @@
 	for(var/datum/tgui/window as anything in open_tguis)
 		window.send_update()
 
-/datum/preferences/proc/render_preview(south_only = FALSE)
+/datum/preferences/proc/render_preview(south_only = FALSE, prepare_only = FALSE)
 	var/play_mode = read_preference(/datum/preference/text/human/play_mode) || "human"
+	if(prepare_only && play_mode != "human")
+		return
 	if(play_mode != "human")
 		// Robot/pAI previews are written synchronously; don't let a pending human render overwrite them.
 		preview_generation++
@@ -345,16 +357,29 @@
 	if(play_mode == "pai")
 		update_pai_preview(south_only)
 		return
+	var/started = TICK_USAGE_REAL
+	var/fresh = isnull(GLOB.mannequins[isnull(client_ckey) ? "NULL" : client_ckey])
 	var/mob/living/carbon/human/dummy/mannequin/mannequin = get_mannequin(client_ckey)
+	// A new dummy's human parts are already pristine. Never assume this
+	// for a reused dummy, even on the same account after reconnecting.
+	if(fresh && mannequin.species?.name == SPECIES_HUMAN && mannequin.organs_by_name?[BP_TORSO] && read_preference(/datum/preference/choiced/species) == SPECIES_HUMAN)
+		rel_set(src, nameof(mannequin_body), mannequin)
+		mannequin_body_key = mannequin_body_key_now()
+	if(prepare_only)
+		log_world("PREFS_PREPARE: [client_ckey] mannequin fresh=[fresh] ready=[mannequin_body == mannequin] in [round(TICK_USAGE_TO_MS(started), 0.1)] ms")
+		return
 	if(!mannequin.dna)
 		rel_set(mannequin, nameof(mannequin.dna), new /datum/dna(null))
 	mannequin.delete_inventory(TRUE)
+	var/cleared = TICK_USAGE_REAL
 	dress_preview_mob(mannequin, open_category == "loadout")
+	var/dressed = TICK_USAGE_REAL
 	mannequin.update_transform()
 	var/_animations_toggle = read_preference(/datum/preference/toggle/human/animations_toggle)
 	mannequin.toggle_tail(setting = _animations_toggle)
 	mannequin.toggle_wing(setting = _animations_toggle)
 	update_character_previews(mannequin, south_only)
+	log_world("PREFS_RENDER: [client_ckey] prepare [round(TICK_DELTA_TO_MS(cleared - started), 0.1)] ms, dress [round(TICK_DELTA_TO_MS(dressed - cleared), 0.1)] ms, submit [round(TICK_USAGE_TO_MS(dressed), 0.1)] ms")
 
 // get_highest_job() moved to
 // code/content/client/preferences/types/character/job_priorities.dm. It now

@@ -13,8 +13,8 @@
 	endurance = 200
 	taser_kill = 0
 
-	var/idle = 4 //how long between the breathing sounds, in seconds.
-	var/silenced = 0 //Wither or not the sounds and speaking will play.
+	var/idle = 4 as num //how long between the breathing sounds, in seconds.
+	var/silenced = 0 as num //Wither or not the sounds and speaking will play.
 
 	//It's a RIG. It's spaceproof.
 	min_oxy = 0

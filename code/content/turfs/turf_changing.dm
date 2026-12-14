@@ -22,7 +22,7 @@
 /proc/has_valid_atmos_zone(turf/simulated/T)
 	return istype(T)
 
-/// From base of turf/ChangeTurf(): (path, list/new_baseturfs, flags, list/post_change_callbacks). `post_change_callbacks` is a list that handlers append rows list(owner, PROC_REF, with) to; each runs as after(owner, 0, PROC_REF, with = with + the new turf) after the turf has changed.
+/// From base of turf/ChangeTurf(): (path, list/new_baseturfs, flags, list/post_change_callbacks). `post_change_callbacks` is a list a handler appends its row to with turf_change_then(); each runs as after(owner, 0, PROC_REF, with = list(the new turf)) after the turf has changed.
 ACTION(turf_change, path, new_baseturfs, flags, post_change_callbacks, FIXED, notice = /datum/notice/turf_change)
 
 /// The handlers write into the notice and ChangeTurf() reads the callbacks they appended once PUBLISH returns (the read_back lint).
@@ -137,12 +137,11 @@ GLOBAL_VAR_INIT(turf_move_new_ms, 0)
 		GLOB.turf_move_calls++
 		GLOB.turf_move_new_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - new_start)
 		GLOB.turf_move_changed[W] = TRUE
-	// Each row is list(owner, PROC_REF[, with]): after(owner, 0, PROC_REF, with = with + the new turf) (a handler appends its row, see /datum/notice/turf_change).
-	for(var/list/post_change as anything in post_change_callbacks)
-		var/list/row_with = length(post_change) >= 3 ? post_change[3] : null
-		var/list/post_with = row_with ? row_with.Copy() : list()
-		post_with += W
-		after(post_change[1], 0, post_change[2], with = post_with)
+	// Each row is a /datum/post_change_call (turf_change_then()): after(owner, 0, handler, with = list(the new turf)).
+	for(var/datum/post_change_call/row as anything in post_change_callbacks)
+		var/datum/row_owner = handle_get(row.owner_h)
+		if(row_owner && !QDELETED(row_owner))
+			after(row_owner, 0, row.handler, with = list(W))
 	var/turf/open/new_open_turf = W
 	if(old_air && istype(new_open_turf) && new_open_turf.turf_air())
 		new_open_turf.turf_air().copy_from(old_air)
@@ -200,6 +199,9 @@ GLOBAL_VAR_INIT(turf_move_new_ms, 0)
 		if(!defer_explosion_appearance)
 			recalculate_directional_opacity()
 
+		// A floor and vacuum can have identical opacity but different
+		// corner samples. Reconcile the replacement's final appearance.
+		lighting_smooth_replaced(W, force_lighting_update || W.dynamic_lighting != old_dynamic_lighting)
 		if (!defer_explosion_appearance && dynamic_lighting != old_dynamic_lighting && !IS_DYNAMIC_LIGHTING(src))
 			set_luminosity(1) // outside dynamic lighting BYOND shows the turf whole
 
@@ -280,3 +282,18 @@ GLOBAL_VAR_INIT(turf_move_new_ms, 0)
 					T.shandler.turf_update(old_density, new_turf, above)
 			steps += 1
 			cur_turf = get_step(cur_turf,dir)
+
+/// A turf_change handler's follow-up: `owner`'s `handler` (a proc-ref slot) runs with the new turf once the turf has changed (ChangeTurf()).
+/proc/turf_change_then(list/post_change_callbacks, datum/owner, handler)
+	PROC_SLOT(handler)
+	post_change_callbacks += new /datum/post_change_call(handle_of(owner), handler)
+
+/// One turf_change_then() row: the owner's handle (handle_of()) and its proc (`handler`, a proc-ref slot field).
+/datum/post_change_call
+	var/owner_h
+	var/handler
+
+/datum/post_change_call/New(owner_h, handler)
+	PROC_SLOT(handler)
+	src.owner_h = owner_h
+	src.handler = handler

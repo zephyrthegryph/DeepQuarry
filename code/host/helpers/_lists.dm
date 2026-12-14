@@ -339,6 +339,7 @@ Checks if a list has the same entries and values as an element of big.
 
 //any value in a list
 /proc/sortList(list/L, cmp=/proc/cmp_text_asc)
+	PROC_SLOT(cmp)
 	return sortTim(L.Copy(), cmp)
 
 //Mergsorge: uses sortList() but uses the var's name specifically. This should probably be using mergeAtom() instead
@@ -837,8 +838,7 @@ DECLARE_SHARED_CACHE_EX(json_decoded, GLOBAL_PROC_REF(build_json_decoded), SC_NE
  * * to_flatten - The alist with sequential numeric keys to extract values from into a normal list.
  * * assert - Whether to assert every key is numeric and in bounds.
  */
-/proc/flatten_numeric_alist(alist/to_flatten, assert=TRUE)
-	RETURN_TYPE(/list)
+/proc/flatten_numeric_alist(alist/to_flatten, assert=TRUE) as /list
 
 	var/count = length(to_flatten)
 	if(assert)
@@ -883,3 +883,13 @@ DECLARE_SHARED_CACHE_EX(json_decoded, GLOBAL_PROC_REF(build_json_decoded), SC_NE
 				return_list += bit
 
 	return return_list
+
+/// TRUE when every element of L is null or a `type`: the by-name boundary's test before it stores a copy of L into a `var/list/T`
+/// (tools/analyze/src/gens/var_setters.rs), so a typed list's elements hold their type without a check anywhere else. An association's
+/// value is not an element and is not tested.
+/proc/list_elements_are(list/L, type) as num
+	READS_FROM() // reads the list it is given, nothing that changes
+	for(var/x in L)
+		if(!isnull(x) && !istype(x, type))
+			return FALSE
+	return TRUE

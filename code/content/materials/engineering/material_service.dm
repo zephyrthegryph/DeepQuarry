@@ -4,8 +4,8 @@
 SERIAL_DEF(material_assembly, 1, FALSE)
 
 /datum/gas
-	var/material_corrosivity = 0
-	var/material_corrosion_temperature = 0
+	var/material_corrosivity = 0 as num
+	var/material_corrosion_temperature = 0 as num
 
 /datum/gas/plasma
 	material_corrosivity = 0.03
@@ -22,7 +22,7 @@ SERIAL_DEF(material_assembly, 1, FALSE)
 
 /datum/reagent
 	/// Percent liner exposure per second, before material resistance.
-	var/material_corrosivity = 0
+	var/material_corrosivity = 0 as num
 
 /datum/reagent/acid
 	material_corrosivity = 0.8
@@ -44,7 +44,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 
 /// Single admission point for material simulation. Callers report a physical
 /// event and normalized severity; they never decide lifecycle from their type.
-/obj/proc/material_service_event(event, severity = 0, observed_temperature)
+/obj/proc/material_service_event(event, severity = 0, observed_temperature) as /datum/material_service
 	if(!has_functional_construction())
 		return
 	var/datum/material_assembly/state = material_assembly_view(src)
@@ -189,41 +189,40 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	var/list/mixture_corrosion
 	var/list/movement_sources
 	var/tmp/turf/watched_turf
-	var/timer
-	var/next_update = 0
+	var/timer as num|null
+	var/next_update = 0 as num
 	var/last_update
 	/// The assembly's heat: a Rust heat store (code/domains/heat/heat_store.dm) of its thermal stock, with its phase plateau.
 	var/heat_store
 	/// Its heat link (or, for a thermoelectric conductor, heat engine) to its turf's air, and its links to the gas it holds.
 	var/ambient_link
 	var/list/port_links
-	var/ambient_engine = FALSE
-	var/chemical_rate = 0
-	var/chemical_last_update = 0
-	var/input_joules = 0
-	var/output_joules = 0
-	var/loss_joules = 0
-	var/last_input_watts = 0
-	var/last_output_watts = 0
-	var/last_stress = 0
-	var/last_pressure_load = 0
-	var/status = "Nominal"
-	var/limiting_role
-	var/active = FALSE
-	var/updating = FALSE
-	var/electrical_reference_temperature = T20C
-	var/thermal_material_id
+	var/ambient_engine = FALSE as num
+	var/chemical_rate = 0 as num
+	var/chemical_last_update = 0 as num
+	var/input_joules = 0 as num
+	var/output_joules = 0 as num
+	var/loss_joules = 0 as num
+	var/last_input_watts = 0 as num
+	var/last_output_watts = 0 as num
+	var/last_stress = 0 as num
+	var/last_pressure_load = 0 as num
+	var/status = "Nominal" as text
+	var/limiting_role as text|null
+	var/active = FALSE as num
+	var/updating = FALSE as num
+	var/electrical_reference_temperature = T20C as num //: num
+	var/thermal_material_id as text|null
 	var/tmp/datum/material/thermal_stock_static
 	var/tmp/datum/material/electrical_stock_static
-	var/thermal_capacity = 1000
-	var/watches_dirty = TRUE
-	var/last_environment_temperature = T20C
+	var/thermal_capacity = 1000 as num
+	var/watches_dirty = TRUE as num
+	var/last_environment_temperature = T20C as num //: num
 	/// The first observation establishes a baseline. Time spent waiting in the
 	/// startup queue is not physical exposure time.
-	var/has_sampled = FALSE
+	var/has_sampled = FALSE as num
 	var/last_admission_event
 
-SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 
 /datum/material_service/New(obj/holder)
 	..()
@@ -305,11 +304,10 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = A.target
 	var/datum/notice/turf_change/event = A
-	var/list/post_change_callbacks = event.post_change_callbacks
 	unobserve(source, /datum/notice/turf_change, src)
 	rel_clear(src, nameof(watched_turf))
 	watches_dirty = TRUE
-	post_change_callbacks += list(list(src, PROC_REF(environment_changed)))
+	turf_change_then(event.post_change_callbacks, src, PROC_REF(environment_changed))
 
 /datum/material_service/proc/environment_changed(topology_changed = TRUE)
 	// Sleeping means the previous environment had no continuing effect. Do not
@@ -728,7 +726,6 @@ SCHEMA(/datum/material_service, electrical_reference_temperature, num())
 /// The heat a material service's phase buffer holds, J.
 /proc/material_service_buffer(datum/material_service/service)
 	return service.buffer_energy()
-SCHEMA(/datum/material_service, last_environment_temperature, num())
 
 /// Services admitted so far, by "event type" (which events and owners make a material service, for the boot log), and the total.
 GLOBAL_LIST_EMPTY(material_admissions)

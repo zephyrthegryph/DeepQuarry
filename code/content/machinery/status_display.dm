@@ -20,7 +20,6 @@
 	anchored = TRUE
 	density = FALSE
 	use_power = USE_POWER_IDLE
-	circuit =  VARIANT(/obj/item/circuitboard/status_display)
 	flags = WALL_ITEM
 	mode = 1	// 0 = Blank
 					// 1 = Shuttle timer
@@ -29,15 +28,15 @@
 					// 4 = Supply shuttle timer
 
 	var/picture_state	// icon_state of alert picture
-	var/message1 = ""	// message line 1
-	var/message2 = ""	// message line 2
-	var/index1			// display index for scrolling messages or 0 if non-scrolling
-	var/index2
+	var/message1 = "" as text	// message line 1
+	var/message2 = "" as text	// message line 2
+	var/index1 as num|null			// display index for scrolling messages or 0 if non-scrolling
+	var/index2 as num|null
 
-	var/frequency = DISPLAY_FREQ		// radio frequency
+	var/frequency = DISPLAY_FREQ as num		// radio frequency
 
-	var/friendc = 0      // track if Friend Computer mode
-	var/ignore_friendc = 0
+	var/friendc = 0 as num      // track if Friend Computer mode
+	var/ignore_friendc = 0 as num
 
 	maptext_height = 26
 	maptext_width = 32
@@ -50,14 +49,14 @@
 	var/const/STATUS_DISPLAY_TIME = 4
 	var/const/STATUS_DISPLAY_CUSTOM = 99
 
-	var/seclevel = "green"
+	var/seclevel = "green" as text
 
 	/// When the next redraw in the `refresh_token` timer slot is due (a countdown, the clock or a
 	/// scrolling message); the shuttle schedule watched in shuttle modes (SHUTTLE_SCHEDULE_*, 0
 	/// for none) and the entity whose shuttle_schedule_changed notice it observes.
-	var/tmp/refresh_at = 0
+	var/tmp/refresh_at = 0 as num
 	var/tmp/shuttle_key_token
-	var/tmp/shuttle_key_id = 0
+	var/tmp/shuttle_key_id = 0 as num
 
 /obj/machinery/status_display/proc/interaction_attackby(datum/act/op/A)
 	var/mob/user = A.actor
@@ -168,6 +167,7 @@ CAPABILITIES(/obj/machinery/status_display)
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(status_display_emp))))
 	op("attackby", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_attackby)))
 	display_disconnect_op()
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/status_display)))
 
 /// An EMP blue-screens a working display.
 /obj/machinery/status_display/proc/status_display_emp(datum/act/hit/emp/A)
@@ -301,7 +301,7 @@ CAPABILITIES(/obj/machinery/status_display)
 	if(maptext != new_text)
 		maptext = new_text
 
-/obj/machinery/status_display/proc/get_shuttle_timer_arrival()
+/obj/machinery/status_display/proc/get_shuttle_timer_arrival() as text
 	if(!SSemergency_shuttle)
 		return "Error"
 	var/timeleft = SSemergency_shuttle.estimate_arrival_time()
@@ -309,7 +309,7 @@ CAPABILITIES(/obj/machinery/status_display)
 		return ""
 	return "[add_zero(num2text((timeleft / 60) % 60),2)]:[add_zero(num2text(timeleft % 60), 2)]"
 
-/obj/machinery/status_display/proc/get_shuttle_timer_departure()
+/obj/machinery/status_display/proc/get_shuttle_timer_departure() as text
 	if(!SSemergency_shuttle)
 		return "Error"
 	var/timeleft = SSemergency_shuttle.estimate_launch_time()

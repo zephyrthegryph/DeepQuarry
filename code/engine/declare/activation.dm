@@ -14,10 +14,10 @@
 /// Applies and removes one kind of entry for an activation. The engine that owns the kind subclasses this and sets `kind`.
 /datum/entry_engine
 	/// The entry kind this engine applies (ENTRY_* or another engine's kind).
-	var/kind
+	var/kind as text|null
 	/// TRUE: a type-level entry of this kind is applied as an activation of the holder that lives while its enclosing when() conditions hold
 	/// (cond_scope.dm), so the engine sees a type-level entry the way it sees a granted or slotted one, and its remove() runs when the scope ends.
-	var/cond_scoped = FALSE
+	var/cond_scoped = FALSE as num
 
 /// Checks an entry before anything is applied: null when it can apply, else the reason it cannot. Pure.
 /datum/entry_engine/proc/validate(datum/activation/A, datum/entry/E)
@@ -34,8 +34,7 @@
 
 /// The entry engine of a declaration kind (owns_one, ref_many, ...), or null. A static, not a GLOB list: a global datum made while the
 /// globals are still being built (the underwear catalog's rel_add()) compiles its table through here, before a GLOB list is made.
-/proc/entry_engine_for(kind)
-	RETURN_TYPE(/datum/entry_engine)
+/proc/entry_engine_for(kind) as /datum/entry_engine
 	var/static/list/engines
 	if(!engines)
 		engines = list()
@@ -56,15 +55,15 @@
 	/// A datum or a SRC_* flyweight id.
 	var/source
 	/// The holder's slot (holder() reads it back): the activation keeps no reference to the datum it was applied to.
-	var/holder_slot = 0
-	var/scope = SCOPE_SOURCE
+	var/holder_slot = 0 as num
+	var/scope = SCOPE_SOURCE as num
 	/// Attach order across the round (stacking ties go to the first attached).
-	var/serial = 0
-	var/dead = FALSE
+	var/serial = 0 as num
+	var/dead = FALSE as num
 	/// Whether stacking lets this activation's behaviour run (STACK all, UNIQUE the first, BEST the strongest).
-	var/runs = TRUE
+	var/runs = TRUE as num
 	/// The capability's boolean state keys, one bit per key (cap_keys).
-	var/state = 0
+	var/state = 0 as num
 	/// The typed per-activation data, made on first use.
 	var/datum/cap_data/data
 	/// Entries this activation applied through an engine: list(entry, engine) pairs, in apply order.
@@ -73,8 +72,8 @@
 	var/list/owned
 	var/datum/activation/parent
 	/// A bound grant dies with its source even when timed.
-	var/bound = FALSE
-	var/lasts = 0
+	var/bound = FALSE as num
+	var/lasts = 0 as num
 	/// Scope data: the slot id (SCOPE_SLOT), the condition entry (SCOPE_COND), the relation var (SCOPE_RELATION).
 	var/scope_data
 
@@ -90,7 +89,7 @@ GLOBAL_VAR_INIT(activation_serial, 0)
 
 /datum/rx_state
 	/// Live capability membership, selection and lazy instance-data availability.
-	var/capability_generation = 0
+	var/capability_generation = 0 as num
 	/// The activations this datum carries as a holder (type-level ones are made lazily).
 	var/list/activations
 	/// The activations this datum is the source of.
@@ -156,8 +155,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
  * grants() effect running under an activation passes it): the child ends with its parent, however the parent ends.
  * A `what` that is not an engine capability (a verb path, a bit) is the legacy grant of code/engine/change/state.dm.
  */
-/proc/grant(datum/holder, what, source, lasts, bound = FALSE, datum/activation/parent = null)
-	RETURN_TYPE(/datum/activation)
+/proc/grant(datum/holder, what, source, lasts, bound = FALSE as num, datum/activation/parent = null) as /datum/activation
 	// A client is not a datum: its grants (verbs, admin verbs) live on its /datum/client_verbs holder.
 	if(istype(holder, /client))
 		holder = verb_grant_target(holder)
@@ -167,7 +165,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 	return activation_attach(holder, def, source, lasts, SCOPE_SOURCE, null, parent)
 
 /// The one attach path. `scope` and `scope_data` say what ends it besides revoke; `parent` is the owning activation.
-/proc/activation_attach(datum/holder, datum/capability/def, source, lasts, scope, scope_data, datum/activation/parent)
+/proc/activation_attach(datum/holder, datum/capability/def, source, lasts as num, scope as num, scope_data, datum/activation/parent)
 	OP_PURE_GUARD("[def?.key] was granted to [holder?.type]")
 	if(!isdatum(holder) || QDELETED(holder))
 		declare_report("grant([def?.key]): the holder is deleted or not a datum")
@@ -414,8 +412,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 			. += A
 
 /// The winning activation of a BEST or UNIQUE capability (the first running one), or null.
-/proc/winning_activation(datum/holder, cap_id, selector)
-	RETURN_TYPE(/datum/activation)
+/proc/winning_activation(datum/holder, cap_id, selector) as /datum/activation
 	var/list/running = running_activations(holder, cap_id, selector)
 	return length(running) ? running[1] : null
 
@@ -488,15 +485,13 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 
 /// The typed per-activation data of A, made on first use (the capability's data type, section 11). The legacy form
 /// cap_data(holder, capability) of the datum capabilities keeps working: a first argument that is no activation is that call.
-/proc/cap_data(datum/A, datum/capability/C)
-	RETURN_TYPE(/datum)
+/proc/cap_data(datum/A, datum/capability/C) as /datum
 	if(!istype(A, /datum/activation))
 		return capability_instance_data(A, C)
 	var/datum/activation/act = A
 	return activation_data(act)
 
-/proc/activation_data(datum/activation/A)
-	RETURN_TYPE(/datum/cap_data)
+/proc/activation_data(datum/activation/A) as /datum/cap_data
 	if(!A.data)
 		var/data_type = A.def.cap_data_type()
 		if(data_type)
@@ -527,20 +522,24 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 /proc/cap_key_get_in(datum/activation/A, key_id)
 	return !!(A.state & (1 << (CAPKEY_BIT(key_id) - 1)))
 
-/// The type-level (or only) activation of `cap_id` on holder, created lazily: the one whose state the accessors read and write.
-/proc/cap_activation(datum/holder, cap_id, selector, create = FALSE)
+/// The type-level (or only) activation of `cap_id` on holder, or null while it has not been made: the one whose state the accessors read and
+/// write. A read: it never attaches, so a draw or condition that reads through it does not take in what an attach touches (the slot
+/// scopes, the container's ledger). cap_activation_make() is the writer's form.
+/proc/cap_activation(datum/holder, cap_id, selector)
 	READS_FROM(holder)
+	var/datum/capability/def = cap_of(holder, cap_id, selector)
+	return def ? activation_find(holder, def.key, holder) : null
+
+/// cap_activation(), the activation attached now when holder has none yet. For a writer, never inside a read.
+/proc/cap_activation_make(datum/holder, cap_id, selector)
 	var/datum/capability/def = cap_of(holder, cap_id, selector)
 	if(!def)
 		return null
-	var/datum/activation/A = activation_find(holder, def.key, holder)
-	if(A || !create)
-		return A
-	return activation_attach(holder, def, holder, null, SCOPE_TYPE, null, null)
+	return activation_find(holder, def.key, holder) || activation_attach(holder, def, holder, null, SCOPE_TYPE, null, null)
 
 /// TRUE when state key `key_id` (CAPKEY_ID) of the type-level activation is set.
 /proc/cap_key_get(datum/holder, key_id, selector)
-	var/datum/activation/A = cap_activation(holder, CAPKEY_CAP(key_id), selector, FALSE)
+	var/datum/activation/A = cap_activation(holder, CAPKEY_CAP(key_id), selector)
 	if(!A)
 		return FALSE
 	return !!(A.state & (1 << (CAPKEY_BIT(key_id) - 1)))
@@ -553,7 +552,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 /// Sets state key `key_id` of the holder's type-level activation (the activation is made now if it did not exist). Publishes the
 /// key on the holder when it changed. TRUE when it changed.
 /proc/cap_key_set(datum/holder, key_id, value, selector)
-	var/datum/activation/A = cap_activation(holder, CAPKEY_CAP(key_id), selector, TRUE)
+	var/datum/activation/A = cap_activation_make(holder, CAPKEY_CAP(key_id), selector)
 	if(!A)
 		declare_report("cap_key_set on [holder.type]: it has no capability [CAPKEY_CAP(key_id)]")
 		return FALSE
@@ -627,7 +626,7 @@ GLOBAL_LIST_EMPTY(source_ids) // id -> name, built on first use
 			stack_text = "  stacks [stacks[1]]: [A.runs ? "winning" : "shadowed"]"
 	return "[activation_def_text(A.def)]  source [source_text]  scope [scope_text][stack_text][A.dead ? "  (dead)" : ""][cap && A.applied ? "  contributes [length(A.applied)]" : ""]"
 
-/datum/rx_state/proc/set_capability_generation(value)
+/datum/rx_state/proc/set_capability_generation(value as num)
 	if(TRACKED_UNCHANGED(capability_generation, value))
 		return FALSE
 	capability_generation = value

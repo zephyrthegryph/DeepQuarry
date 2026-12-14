@@ -8,16 +8,15 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/industrial_reagent_reactor)
 	default_max_vol = REAGENT_VAT_VOLUME
 	reagent_type = /datum/reagents/distilling
 
 	VAR_PRIVATE/obj/machinery/portable_atmospherics/canister/internal_tank
-	VAR_PRIVATE/toggle_mode = REACTOR_MODE_INTAKE
-	VAR_PRIVATE/next_mode_toggle = 0
+	VAR_PRIVATE/toggle_mode = REACTOR_MODE_INTAKE as num
+	VAR_PRIVATE/next_mode_toggle = 0 as num
 
-	VAR_PRIVATE/dis_time = 30
-	VAR_PRIVATE/drain_time = 10
+	VAR_PRIVATE/dis_time = 30 as num
+	VAR_PRIVATE/drain_time = 10 as num
 
 CAPABILITIES(/obj/machinery/reagent_refinery/reactor)
 	setup(PROC_REF(prepare_reactor_network))
@@ -25,6 +24,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/reactor)
 	default_parts()
 	owns_one(nameof(internal_tank), /obj/machinery/portable_atmospherics/canister, starts = /obj/machinery/portable_atmospherics/canister/empty, starts_args = NO_LOC)
 	climb()
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/industrial_reagent_reactor)))
 
 /obj/machinery/reagent_refinery/reactor/proc/prepare_reactor_network()
 	update_gas_network()

@@ -10,14 +10,14 @@ SYSTEM_DEF(starmover)
 	//list used to track which zlevels are being 'moved' by the proc below
 	VAR_PRIVATE/list/moving_levels = list()
 	VAR_PRIVATE/list/currentrun = null
-	VAR_PRIVATE/current_direction = 0
+	VAR_PRIVATE/current_direction = 0 as num
 	/// TRUE while a pass that ran out of budget waits to resume.
-	VAR_PRIVATE/resuming = FALSE
+	VAR_PRIVATE/resuming = FALSE as num
 
 /// Works through the queued z-levels every tick, parked while nothing is queued (toggle_move_stars() wakes it).
 /datum/system/starmover/reactions()
 	. = ..()
-	. += every(1, PROC_REF(move_stars), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1, PROC_REF(move_stars), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 #define CR_ZLEVEL 1
 #define CR_DIRECTION 2

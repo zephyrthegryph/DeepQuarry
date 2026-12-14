@@ -15,7 +15,7 @@
 /datum/proc/ui_interface(mob/user)
 	var/datum/entry/declared = present_interface(src)
 	var/window_var = declared?.args["window_var"]
-	return declared?.args["window"] || (istext(window_var) && (window_var in vars) ? vars[window_var] : null) || tgui_id
+	return declared?.args["window"] || (istext(window_var) && (window_var in vars) ? get_var_by_name(window_var) : null) || tgui_id
 
 /// The answer to a question one of `host`'s window buttons asked still counts: the window the answerer works it through is still open and
 /// interactive. A window host with no reach rule of its own says `request_usable(R)` as `return window_request_usable(src, R)`.
@@ -27,7 +27,7 @@
 	return !!ui && ui.status == STATUS_INTERACTIVE
 
 /// The tgui interface this type opens (a type var, dx_conventions.md §5), e.g. "SupplyConsole".
-/datum/var/tgui_id
+/datum/var/tgui_id as text|null
 /// The tgui state its window uses, or null for the default.
 /datum/var/datum/tgui_state/tgui_window_state
 /**
@@ -109,14 +109,13 @@
 	return ui
 
 /// The tgui state the host's interface() declares: its `state` (a state global's name, or a state), else ADMIN_STATE of its `rights`, else null.
-/proc/interface_state(datum/host)
-	RETURN_TYPE(/datum/tgui_state)
+/proc/interface_state(datum/host) as /datum/tgui_state
 	var/datum/entry/declared = present_interface(host)
 	if(!declared)
 		return null
 	var/state = declared.args["state"]
 	if(istext(state))
-		var/found = GLOB.vars[state]
+		var/found = GLOB.get_var_by_name(state)
 		if(!istype(found, /datum/tgui_state))
 			stack_trace("interface([declared.args["window"]]) on [host.type]: state \"[state]\" is not a tgui state global")
 			return null

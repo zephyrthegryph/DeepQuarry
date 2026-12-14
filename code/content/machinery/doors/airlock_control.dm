@@ -1,6 +1,6 @@
 // This code allows for airlocks to be controlled externally by setting an id_tag and comm frequency (disables ID access)
 /obj/machinery/door/airlock
-	var/id_tag
+	var/id_tag as text|null
 	var/frequency
 	var/list/shockedby
 	var/datum/radio_frequency/radio_connection
@@ -136,18 +136,17 @@
 	desc = "Sends atmospheric readings to a nearby controller."
 
 	anchored = TRUE
-	circuit = /obj/item/circuitboard/airlock_cycling
 
-	var/id_tag
-	var/master_tag
-	var/frequency = AIRLOCK_FREQ
-	var/command = "cycle"
+	var/id_tag as text|null
+	var/master_tag as text|null
+	var/frequency = AIRLOCK_FREQ as num
+	var/command = "cycle" as text
 
 	var/datum/radio_frequency/radio_connection
 
 	on = 1
-	var/alert = 0
-	var/previousPressure
+	var/alert = 0 as num
+	var/previousPressure as num|null
 
 
 // ---- what an airlock sensor is, declared ----
@@ -156,7 +155,7 @@
 // pressure here (to a tenth of a kilopascal) falls low: it waits on a gas watch (woken only when the reading would differ) and never polls. A hand on it asks the controller to cycle the airlock (the master tag and the command it is set to). A multitool sets its tags, its frequency and its command.
 
 CAPABILITIES(/obj/machinery/airlock_sensor)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/airlock_cycling, maintenance_flags = MACHINE_MAINT_STANDARD))
 	radio_listen(freq = nameof(frequency), via = PROC_REF(set_frequency)) // its radio follows its frequency from init
 	configure(uses_power(channel = ENVIRON))
 	gas_watch(mask = GAS_DEPENDENCY_PRESSURE, changed = PROC_REF(pressure_heard))
@@ -275,11 +274,10 @@ CAPABILITIES(/obj/machinery/airlock_sensor)
 	name = "access button"
 
 	anchored = TRUE
-	circuit = /obj/item/circuitboard/airlock_cycling
 
-	var/master_tag
-	var/frequency = AMAG_ELE_FREQ
-	var/command = "cycle"
+	var/master_tag as text|null
+	var/frequency = AMAG_ELE_FREQ as num
+	var/command = "cycle" as text
 
 	var/datum/radio_frequency/radio_connection
 
@@ -293,7 +291,7 @@ CAPABILITIES(/obj/machinery/airlock_sensor)
 MSG_DEF_SELF(access_button/denied, "Access Denied")
 
 CAPABILITIES(/obj/machinery/access_button)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/airlock_cycling, maintenance_flags = MACHINE_MAINT_STANDARD))
 	radio_listen(freq = nameof(frequency), via = PROC_REF(set_frequency)) // its radio follows its frequency from init
 	configure(uses_power(channel = ENVIRON))
 	multitool_settings(list(

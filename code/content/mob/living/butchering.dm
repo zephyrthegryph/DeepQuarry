@@ -17,7 +17,7 @@
 
 /// A cut takes as long as the animal is big.
 /mob/living/proc/harvest_time(datum/act/op/A)
-	return 0.5 SECONDS * (mob_size / 10)
+	return 0.5 SECONDS * (MOB_EFFECTIVE_CLASS(src) / 10)
 
 /// One cut of meat.
 /mob/living/proc/harvest_cut(datum/act/op/A)
@@ -53,7 +53,7 @@
 
 /// Butchering takes as long as the animal is big.
 /mob/living/proc/butcher_time(datum/act/op/A)
-	return 2 SECONDS * mob_size / 10
+	return 2 SECONDS * MOB_EFFECTIVE_CLASS(src) / 10
 
 /mob/living/proc/butcher_finished(datum/act/op/A)
 	butcher_loot(A.actor, A.held)

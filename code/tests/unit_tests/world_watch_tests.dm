@@ -10,17 +10,17 @@
 	sleep(world.tick_lag * ticks)
 
 /**
- * Waits, a tick at a time and for at most `max_ticks`, until `D.vars[var_name]` is truthy (a non-empty list
+ * Waits, a tick at a time and for at most `max_ticks`, until `D.get_var_by_name(var_name)` is truthy (a non-empty list
  * counts). A world watch's wake is delivered by the kernel's urgent phase, which a loaded world (sharded test
  * boots, overrun ticks) can skip for several ticks, so a positive assertion waits for the delivery itself
  * instead of guessing a tick count with test_ticks(). Returns whether it arrived.
  */
 /proc/test_wait_for(datum/D, var_name, max_ticks = 60)
 	for(var/attempt in 1 to max_ticks)
-		if(test_has_arrived(D.vars[var_name]))
+		if(test_has_arrived(D.get_var_by_name(var_name)))
 			return TRUE
 		sleep(world.tick_lag)
-	return test_has_arrived(D.vars[var_name])
+	return test_has_arrived(D.get_var_by_name(var_name))
 
 /proc/test_has_arrived(value)
 	return islist(value) ? length(value) > 0 : !!value
@@ -48,7 +48,7 @@
  * asleep, and after `change` runs it must wake within `ticks`. Returns null on success or
  * the failure. Settles for `ticks` first (a Band watch reports its starting band).
  */
-/proc/world_wake_test(datum/D, list/change, ticks = 4)
+/proc/world_wake_test(datum/D, datum/callback/change, ticks = 4)
 	world_wake_trace(D)
 	test_ticks(ticks)
 	var/before = world_wake_traced(D)
@@ -56,7 +56,7 @@
 	if(world_wake_traced(D) != before)
 		world_wake_untrace(D)
 		return "[D.type] woke while its input held steady"
-	deferred_run(change)
+	change.Invoke()
 	// Positive: wait for the wake itself (bounded), not a guessed tick count.
 	TEST_WAIT_UNTIL(world_wake_traced(D) != before, max(ticks, 30))
 	var/after = world_wake_traced(D)
@@ -288,12 +288,12 @@ CAPABILITIES(/datum/world_test_gauge)
 /datum/unit_test/world_wake_test_helper/Run()
 	world_test_probe_set(60, 100, 293)
 	var/datum/world_test_gauge/gauge = allocate(/datum/world_test_gauge, 60)
-	var/failure = world_wake_test(gauge, deferred_call(null, GLOBAL_PROC_REF(world_test_probe_set), 60, 150, 293))
+	var/failure = world_wake_test(gauge, CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(world_test_probe_set), 60, 150, 293))
 	TEST_ASSERT(!failure, failure)
 	// And the helper catches an owner that misses its input.
 	world_test_probe_set(61, 100, 293)
 	var/datum/world_test_gauge/deaf = allocate(/datum/world_test_gauge, 61)
-	failure = world_wake_test(deaf, deferred_call(null, GLOBAL_PROC_REF(world_test_probe_set), 62, 150, 293))
+	failure = world_wake_test(deaf, CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(world_test_probe_set), 62, 150, 293))
 	TEST_ASSERT(findtext(failure, "did not wake"), "the helper passed an owner that missed its input")
 
 #undef WORLD_PROBE

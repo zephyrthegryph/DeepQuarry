@@ -11,12 +11,12 @@
 
 	desc = "Used for research, I swear!"
 
-	VAR_PRIVATE/doc_title = "Click a search entry!"
-	VAR_PRIVATE/doc_body = ""
+	VAR_PRIVATE/doc_title = "Click a search entry!" as text|null
+	VAR_PRIVATE/doc_body = "" as text|null
 	VAR_PRIVATE/searchmode = null
 	VAR_PRIVATE/sub_category = null //sublists for food menu
-	VAR_PRIVATE/crash = FALSE
-	VAR_PRIVATE/just_donated = FALSE
+	VAR_PRIVATE/crash = FALSE as num
+	VAR_PRIVATE/just_donated = FALSE as num
 	VAR_PRIVATE/datum/internal_wiki/page/P
 
 /obj/machinery/librarywikicomp/proc/interaction_open_ui_impl(datum/act/op/A)
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 	op("print", ui_act("print"), then(PROC_REF(ui_act_print)))
 	op("setsubcat", ui_act("setsubcat", arg("data")), then(PROC_REF(ui_act_setsubcat)))
 	op("search", ui_act("search", arg("data", schema_text(4096))), then(PROC_REF(ui_act_search)))
-	op("donate", ui_act("donate", arg("donate", num())), asks(/datum/prompt/number, fields = list("question" = "Enter pin code", "title" = "Donation", "timeout" = 0), step = "pin", when = PROC_REF(donation_needs_pin)), then(PROC_REF(ui_act_donate)))
+	op("donate", ui_act("donate", arg("donate", num())), asks(/datum/prompt/number, fields = list("question" = "Enter pin code", "title" = "Donation", "timeout" = 0), step = "pin", when_proc = PROC_REF(donation_needs_pin)), then(PROC_REF(ui_act_donate)))
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 	ref_one(nameof(P))
 

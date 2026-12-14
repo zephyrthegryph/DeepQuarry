@@ -19,8 +19,8 @@
 	// node1 is the connection on the same Z
 	// node2 is the connection on the other Z
 
-	var/minimum_temperature_difference = 300
-	var/thermal_conductivity = 0 //WALL_HEAT_TRANSFER_COEFFICIENT No
+	var/minimum_temperature_difference = 300 as num
+	var/thermal_conductivity = 0 as num //WALL_HEAT_TRANSFER_COEFFICIENT No
 
 	maximum_pressure = 70*ONE_ATMOSPHERE
 	fatigue_pressure = 55*ONE_ATMOSPHERE

@@ -4,7 +4,6 @@
 	icon_keyboard = "med_key"
 	icon_screen = "crew"
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/crew)
 	var/datum/tgui_module/crew_monitor/crew_monitor
 
 CAPABILITIES(/obj/machinery/computer/crew)
@@ -12,6 +11,7 @@ CAPABILITIES(/obj/machinery/computer/crew)
 	configure(uses_power(idle = 250, active = 500))
 	owns_one(nameof(crew_monitor), /datum/tgui_module/crew_monitor, starts = /datum/tgui_module/crew_monitor)
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_use)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/crew)))
 
 
 /obj/machinery/computer/crew/proc/interaction_use(datum/act/op/A)

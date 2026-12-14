@@ -34,7 +34,7 @@ MSG_DEF_SELF(light/wrong_kind, "This type of light requires another kind.")
 /obj/machinery/light
 	name = "light fixture"
 	icon = 'icons/obj/lighting.dmi'
-	var/base_state = "tube"		// base description and icon_state
+	var/base_state = "tube" as text		// base description and icon_state
 	icon_state = "tube1"
 	desc = "A lighting fixture."
 	anchored = TRUE
@@ -46,51 +46,51 @@ MSG_DEF_SELF(light/wrong_kind, "This type of light requires another kind.")
 	var/obj/item/light/installed_light
 	/// A stock light_type bulb held as data (containment.md section 5, "created on first use"): its status, switchcount and rigged are the fixture's own.
 	/// bulb() makes it real, the first time something takes it, swaps it or needs the item.
-	var/stock_bulb = FALSE
+	var/stock_bulb = FALSE as num
 	/// The charge of a stock emergency cell held as data, or null for none: emergency_cell() makes it real, the first time its charge is used.
 	var/stock_cell_charge = null
 	on = 0					// 1 if on, 0 if off
-	var/brightness_range
-	var/brightness_power
+	var/brightness_range as num|null
+	var/brightness_power as num|null
 	var/brightness_color
 	/// LIGHT_OK, _EMPTY, _BURNED or _BROKEN.
-	var/status = LIGHT_OK
+	var/status = LIGHT_OK as num
 	/// flicker(): flicks still to go, the flicker colour, and the colours to restore at the end.
-	var/tmp/flicks_left = 0
+	var/tmp/flicks_left = 0 as num
 	var/tmp/flicker_color
 	var/tmp/flicker_original_color
 	var/tmp/flicker_original_color_ns
 	var/light_type = /obj/item/light/tube		// the type of light item
 	var/construct_type = /obj/machinery/light_construct
 	/// How many times it was switched on: the odds of the bulb burning out.
-	var/switchcount = 0
-	var/rigged = 0				// true if rigged to explode
-	var/needsound = FALSE		// Flag to prevent playing turn-on sound multiple times, and from playing at roundstart
-	var/shows_alerts = TRUE		// Flag for if this fixture should show alerts.  Make sure icon states exist!
-	var/current_alert = null	// Which alert are we showing right now?
-	var/auto_flicker = FALSE // If true, will constantly flicker, so long as someone is around to see it (otherwise its a waste of CPU).
+	var/switchcount = 0 as num
+	var/rigged = 0 as num				// true if rigged to explode
+	var/needsound = FALSE as num		// Flag to prevent playing turn-on sound multiple times, and from playing at roundstart
+	var/shows_alerts = TRUE as num		// Flag for if this fixture should show alerts.  Make sure icon states exist!
+	var/current_alert = null as text|null	// Which alert are we showing right now?
+	var/auto_flicker = FALSE as num // If true, will constantly flicker, so long as someone is around to see it (otherwise its a waste of CPU).
 	var/obj/item/cell/emergency_light/cell
 	/// World time the emergency discharge was last settled (0 for none).
-	var/emergency_discharge_started = 0
-	var/start_with_cell = TRUE	// if true, this fixture generates a very weak cell at roundstart
-	var/emergency_mode = FALSE	// if true, the light is in emergency mode
-	var/no_emergency = FALSE	// if true, this light cannot ever have an emergency mode
-	var/bulb_emergency_brightness_mul = 0.5	// multiplier for this light's base brightness in emergency power mode
-	var/bulb_emergency_colour = "#FF3232"	// determines the colour of the light while it's in emergency mode
-	var/bulb_emergency_pow_mul = 1.5	// the multiplier for determining the light's power in emergency mode
-	var/bulb_emergency_pow_min = 1	// the minimum value for the light's power in emergency mode
-	var/nightshift_allowed = TRUE
-	var/brightness_range_ns
-	var/brightness_power_ns
+	var/emergency_discharge_started = 0 as num
+	var/start_with_cell = TRUE as num	// if true, this fixture generates a very weak cell at roundstart
+	var/emergency_mode = FALSE as num	// if true, the light is in emergency mode
+	var/no_emergency = FALSE as num	// if true, this light cannot ever have an emergency mode
+	var/bulb_emergency_brightness_mul = 0.5 as num	// multiplier for this light's base brightness in emergency power mode
+	var/bulb_emergency_colour = "#FF3232" as text	// determines the colour of the light while it's in emergency mode
+	var/bulb_emergency_pow_mul = 1.5 as num	// the multiplier for determining the light's power in emergency mode
+	var/bulb_emergency_pow_min = 1 as num	// the minimum value for the light's power in emergency mode
+	var/nightshift_allowed = TRUE as num
+	var/brightness_range_ns as num|null
+	var/brightness_power_ns as num|null
 	var/brightness_color_ns
-	var/overlay_color = LIGHT_COLOR_INCANDESCENT_TUBE
-	var/flickering = FALSE
+	var/overlay_color = LIGHT_COLOR_INCANDESCENT_TUBE as text
+	var/flickering = FALSE as num
 	/// TRUE: the lit glow is drawn on the lighting-above plane, over every mob (an overhead lamp, which hangs above heads). FALSE: it is
 	/// drawn with the fixture on its own plane and layer, so a mob in front of it covers it, with an emissive copy beneath that lets the glow through the dark.
-	var/overlay_above_everything = FALSE
+	var/overlay_above_everything = FALSE as num
 	/// The area's lights power state the fixture last acted on (so a channel change that changes nothing here does nothing). Null: a fixture
 	/// the map load left unpowered, which has lost no power: its emergency cell stays off until power has reached it and gone again.
-	var/tmp/last_area_power = null
+	var/tmp/last_area_power = null as num|null
 
 
 CAPABILITIES(/obj/machinery/light)
@@ -111,15 +111,15 @@ CAPABILITIES(/obj/machinery/light)
 	op("toggle_emergency", remote(), label("Toggle emergency lights"), wait(0), then(PROC_REF(toggle_emergency_lights)))
 	op("remote_flicker", remote(), gesture(GESTURE_ALT), when(req_actor_kind(/mob/living/silicon/ai)), label("Flicker"), wait(0),
 		then(PROC_REF(remote_flicker)))
-	op("open_casing", tool(TOOL_SCREWDRIVER), when(PROC_REF(socket_empty)), wait(0), then(PROC_REF(open_casing)))
-	op("tune", tool(TOOL_MULTITOOL), when(PROC_REF(bulb_can_be_tuned)), light_tune_parts(TYPE_PROC_REF(/obj/machinery/light, tune_needs_number), TYPE_PROC_REF(/obj/machinery/light, tune_needs_color)), then(PROC_REF(tuned)))
+	op("open_casing", tool(TOOL_SCREWDRIVER), when_proc(PROC_REF(socket_empty)), wait(0), then(PROC_REF(open_casing)))
+	op("tune", tool(TOOL_MULTITOOL), when_proc(PROC_REF(bulb_can_be_tuned)), light_tune_parts(TYPE_PROC_REF(/obj/machinery/light, tune_needs_number), TYPE_PROC_REF(/obj/machinery/light, tune_needs_color)), then(PROC_REF(tuned)))
 	examine_line(PROC_REF(examine_status))
 	examine_line(PROC_REF(examine_charge))
 	on_change(nameof(status), ANY, then(PROC_REF(status_changed)))
 	on_change(nameof(nightshift_enabled), ANY, then(PROC_REF(area_lighting_changed)))
 	on_change(nameof(area_emergency_off), ANY, then(PROC_REF(area_lighting_changed)))
 	every(PROC_REF(flicker_delay), then(PROC_REF(do_flicker)), when = nameof(flickering))
-	every(2 SECONDS, then(PROC_REF(auto_flicker_check)), when = PROC_REF(flicker_watching))
+	every(2 SECONDS, then(PROC_REF(auto_flicker_check)), when_proc = PROC_REF(flicker_watching))
 	param(nameof(construct_at_make), pos = 1, keep = FALSE, overrides = TRUE)
 	setup(PROC_REF(start_up_fixture), mapload = TRUE)
 
@@ -184,7 +184,7 @@ CAPABILITIES(/obj/machinery/light)
 	light_type = /obj/item/light/bulb/large
 	construct_type = /obj/machinery/light_construct/flamp
 	shows_alerts = FALSE
-	var/lamp_shade = 1
+	var/lamp_shade = 1 as num
 	overlay_color = LIGHT_COLOR_INCANDESCENT_BULB
 
 
@@ -309,39 +309,28 @@ CAPABILITIES(/obj/machinery/light)
 	if(!shows_alerts)
 		return
 	set_current_alert("atmos")
-	set_light_color("#6D6DFC")
-	brightness_color = "#6D6DFC"
-	refresh_light()
+	refresh_light(FALSE)
 
 /obj/machinery/light/proc/set_alert_fire()
 	if(!shows_alerts)
 		return
 	set_current_alert("fire")
-	set_light_color("#FF3030")
-	brightness_color = "#FF3030"
-	refresh_light()
+	refresh_light(FALSE)
 
 /obj/machinery/light/proc/reset_alert()
 	if(!shows_alerts)
 		return
 
+	// An alert changes the emitted color only. Leave the bulb, its tuning
+	// and the fixture's normal and night settings untouched.
 	set_current_alert(null)
-	var/obj/item/light/L = bulb() //This ensures any special bulbs will stay special!
-
-	if(L)
-		update_from_bulb(L)
-	else
-		brightness_color = nightshift_enabled ? initial(brightness_color_ns) : initial(brightness_color)
-
-	refresh_light()
+	refresh_light(FALSE)
 
 /obj/machinery/light/proc/set_alert_engineering()
 	if(!shows_alerts)
 		return
 	set_current_alert("eng")
-	set_light_color("#ff9900")
-	brightness_color = "#ff9900"
-	refresh_light()
+	refresh_light(FALSE)
 
 // ---- the light the fixture gives ----
 
@@ -362,9 +351,16 @@ CAPABILITIES(/obj/machinery/light)
 		if(current_alert) //Oh no, we're on fire! Or the atmos is bad! Let's change the color
 			correct_range = brightness_range
 			correct_power = brightness_power
-			correct_color = brightness_color
+			switch(current_alert)
+				if("fire")
+					correct_color = "#FF3030"
+				if("atmos")
+					correct_color = "#6D6DFC"
+				if("eng")
+					correct_color = "#ff9900"
+			correct_overlay = correct_color
 		if(glow_of(src).range != correct_range || glow_of(src).power != correct_power || glow_of(src).color != correct_color || overlay_color != correct_overlay)
-			if(!auto_flicker)
+			if(trigger && !auto_flicker)
 				switchcount++
 			if(rigged)
 				if(status == LIGHT_OK && trigger)
@@ -373,7 +369,7 @@ CAPABILITIES(/obj/machinery/light)
 					message_admins("LOG: Rigged light explosion, last touched by [forensic_data?.get_lastprint()]")
 
 					explode()
-			else if( prob( min(60, switchcount*switchcount*0.01) ) )
+			else if(trigger && prob(min(60, switchcount*switchcount*0.01)))
 				if(status == LIGHT_OK && trigger)
 					set_bulb_status(LIGHT_BURNED)
 					set_on(0)
@@ -428,8 +424,7 @@ CAPABILITIES(/obj/machinery/light)
 	return installed_light || stock_bulb
 
 /// The fitted bulb, made real if it was the stock one. Null when empty.
-/obj/machinery/light/proc/bulb()
-	RETURN_TYPE(/obj/item/light)
+/obj/machinery/light/proc/bulb() as /obj/item/light
 	if(stock_bulb)
 		stock_bulb = FALSE
 		var/obj/item/light/made = new light_type(src)
@@ -449,8 +444,7 @@ CAPABILITIES(/obj/machinery/light)
 	return cell || !isnull(stock_cell_charge)
 
 /// The emergency cell, made real if it was the stock one. Null when none.
-/obj/machinery/light/proc/emergency_cell()
-	RETURN_TYPE(/obj/item/cell/emergency_light)
+/obj/machinery/light/proc/emergency_cell() as /obj/item/cell/emergency_light
 	if(!isnull(stock_cell_charge))
 		var/charge = stock_cell_charge
 		stock_cell_charge = null
@@ -965,36 +959,36 @@ CAPABILITIES(/obj/machinery/light)
 	MATERIAL_BULK(MAT_STEEL, 60)
 
 	///LIGHT_OK, LIGHT_BURNED or LIGHT_BROKEN
-	var/status = LIGHT_OK
+	var/status = LIGHT_OK as num
 	///Base icon_state name to append suffixes for status
-	var/base_state
+	var/base_state as text|null
 	///Number of times switched on/off
-	var/switchcount = 0
+	var/switchcount = 0 as num
 	///Is this light set to explode
-	var/rigged = 0
+	var/rigged = 0 as num
 	///The chance (prob()) that this light will be broken at roundstart
-	var/broken_chance = 2
+	var/broken_chance = 2 as num
 
 	///The raidus in turfs this light will reach. It will be at it's most dim this many turfs away.
 	/// This is also used in power draw calculation for machinery/lights.
-	var/brightness_range = 8
+	var/brightness_range = 8 as num
 	///The light will fall off over more/less range based on this. The formula is complicated.
-	var/brightness_power = 1
+	var/brightness_power = 1 as num
 	///The color of the light emitted.
-	var/brightness_color = LIGHT_COLOR_INCANDESCENT_TUBE
+	var/brightness_color = LIGHT_COLOR_INCANDESCENT_TUBE as text
 
 	///Replaces brightness_range during nightshifts.
-	var/nightshift_range = 8
+	var/nightshift_range = 8 as num
 	///Replaces brightness_power during nightshifts.
-	var/nightshift_power = 0.45
+	var/nightshift_power = 0.45 as num
 	///Replaces brightness_color during nightshifts.
-	var/nightshift_color = LIGHT_COLOR_NIGHTSHIFT
+	var/nightshift_color = LIGHT_COLOR_NIGHTSHIFT as text
 
 
-	var/init_brightness_range = 8
-	var/init_brightness_power = 1
-	var/init_nightshift_range = 8
-	var/init_nightshift_power = 0.45
+	var/init_brightness_range = 8 as num
+	var/init_brightness_power = 1 as num
+	var/init_nightshift_range = 8 as num
+	var/init_nightshift_power = 0.45 as num
 
 /obj/item/light/tube
 	name = "light tube"

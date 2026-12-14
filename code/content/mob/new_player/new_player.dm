@@ -1,11 +1,11 @@
 //This file was auto-corrected by findeclaration.exe on 25.5.2012 20:42:33
 
 /mob/new_player
-	var/ready = 0
-	var/spawning = 0			//Referenced when you want to delete the new_player later on in the code.
-	var/totalPlayers = 0		//Player counts for the Lobby tab
-	var/totalPlayersReady = 0
-	var/has_respawned = FALSE	//Determines if we're using RESPAWN_MESSAGE
+	var/ready = 0 as num
+	var/spawning = 0 as num			//Referenced when you want to delete the new_player later on in the code.
+	var/totalPlayers = 0 as num		//Player counts for the Lobby tab
+	var/totalPlayersReady = 0 as num
+	var/has_respawned = FALSE as num	//Determines if we're using RESPAWN_MESSAGE
 	var/datum/tgui_window/lobby_window = null
 	var/datum/tgui_module/crew_manifest/new_player/manifest_dialog = null
 	var/datum/tgui_module/late_choices/late_choices_dialog = null
@@ -337,7 +337,7 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 		rel_set(src, nameof(late_choices_dialog), new /datum/tgui_module/late_choices(src))
 	late_choices_dialog.tgui_interact(src)
 
-/mob/new_player/proc/create_character(turf/T)
+/mob/new_player/proc/create_character(turf/T) as /mob/living/carbon/human
 	SHOULD_NOT_SLEEP(TRUE)
 	set_spawning(1)
 	close_spawn_windows()

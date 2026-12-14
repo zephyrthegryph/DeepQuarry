@@ -49,7 +49,7 @@
 // an Initialize() that remains read it; when Initialize() has returned (an atom) or the init ran (a plain datum), the var goes back to its
 // compiled default, so the instance holds no reference to it.
 
-/proc/param(var_name, schema = null, default = null, required = FALSE, pos = null, apply = null, keep = TRUE, overrides = FALSE, early = FALSE)
+/proc/param(var_name, schema = null, default = null, required = FALSE as num, pos = null, apply = null, keep = TRUE as num, overrides = FALSE as num, early = FALSE as num)
 	if(!istext(var_name))
 		declare_report("param(): the var is nameof(var), got [var_name]")
 		return null
@@ -75,9 +75,7 @@
 	/// built_from() parts.
 	var/list/parts
 	/// The type make() was asked for: a plain datum's New() takes only a record of its own type.
-	var/made_type
-
-SCHEMA(/datum/make_args, made_type, schema_path(/datum))
+	var/made_type //: path /datum
 
 /// The placeholder OWNER names (a type path, so it travels in a list): replaced by the creator wherever a make() or starts_args value holds it.
 /datum/lifeform_owner
@@ -114,7 +112,7 @@ SCHEMA(/datum/make_args, made_type, schema_path(/datum))
 		given = given ? given.Copy() : list()
 		var/slash = findlasttext(type, "/")
 		given["variant"] = copytext(type, slash + 1)
-		type = text2path(copytext(type, 1, slash))
+		type = text2type(copytext(type, 1, slash))
 	if(!ispath(type, /datum))
 		CRASH("make([type]): not a type")
 	var/datum/make_args/M = new
@@ -192,7 +190,8 @@ GLOBAL_REAL_VAR(list/param_given)
 				if(isatom(D))
 					part.move_for_construction(D)
 				held += part
-			D.vars[E.args["var"]] = held
+			if(!D.set_var_by_name(E.args["var"], held))
+				declare_report("params.dm: [D.type].[E.args["var"]] refused the engine's value: it does not fit the var's declared type")
 			given += E.args["var"]
 	if(M.by && !QDELETED(M.by))
 		// The made instance rolls from its creator's stream: the creator's live roller while it initializes, else its seed text and a serial.
@@ -213,14 +212,16 @@ GLOBAL_REAL_VAR(list/param_given)
 		var/var_name = E.args["var"]
 		if(!(var_name in holder.vars))
 			continue
-		var/value = holder.vars[var_name]
-		var/was_given = (var_name in given) || value != initial(holder.vars[var_name])
+		var/value = holder.get_var_by_name(var_name)
+		var/was_given = (var_name in given) || value != holder.initial_var_by_name(var_name)
 		if(!was_given)
 			var/default = E.args["default"]
 			if(istext(default) && hascall(holder, default))
-				holder.vars[var_name] = call(holder, default)() // ALLOW(api): a param's PROC_REF default, before init
+				if(!holder.set_var_by_name(var_name, call_named(holder, default)))
+					declare_report("params.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 			else if(!isnull(default))
-				holder.vars[var_name] = default // ALLOW(api): a param's declared default, before init
+				if(!holder.set_var_by_name(var_name, default))
+					declare_report("params.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 			else if(E.args["required"])
 				declare_report("[C.origin]: [holder.type] was made without its required param [var_name] (make(..., [var_name] = ...))")
 			continue
@@ -229,9 +230,11 @@ GLOBAL_REAL_VAR(list/param_given)
 			var/list/checked = schema_check(S, value, FALSE, holder)
 			if(checked[1] == SCHEMA_REJECT)
 				declare_report("[C.origin]: [holder.type].[var_name] = [value] refused by its schema: [checked[2]]")
-				holder.vars[E.args["var"]] = initial(holder.vars[E.args["var"]])
+				if(!holder.set_var_by_name(E.args["var"], holder.initial_var_by_name(E.args["var"])))
+					declare_report("params.dm: [holder.type].[E.args["var"]] refused the engine's value: it does not fit the var's declared type")
 			else
-				holder.vars[var_name] = checked[1] // ALLOW(api): a param's schema-normalised value, before init
+				if(!holder.set_var_by_name(var_name, checked[1]))
+					declare_report("params.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 
 /// /datum/New() of a type declaring a form: the top make() record of its type, if one is pending.
 /proc/make_pending_for(datum/D)
@@ -258,11 +261,12 @@ GLOBAL_REAL_VAR(list/param_given)
 			throw e
 		param_writing--
 		return
-	D.vars[var_name] = value // ALLOW(api): a param is written before init, as a map edit would be
+	if(!D.set_var_by_name(var_name, value))
+		declare_report("params.dm: [D.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 
 /// Above 0 while param_write() writes a relation before init (lifeform_published() ignores the write). A real global: atoms take
 /// positional params while the globals are still being made.
-GLOBAL_REAL_VAR(param_writing) = 0
+GLOBAL_REAL_VAR(param_writing) = 0 as num
 
 /// At init: each param declared with apply = is put into effect through its setter, with its value (given, defaulted or the compiled one).
 /// The keep = FALSE params are marked to drop when Initialize() returns (params_drop()).
@@ -271,7 +275,7 @@ GLOBAL_REAL_VAR(param_writing) = 0
 		var/datum/entry/E = C.item
 		var/var_name = E.args["var"]
 		try
-			call(holder, E.args["apply"])(holder.vars[var_name])
+			call_named(holder, E.args["apply"], holder.get_var_by_name(var_name))
 		catch(var/exception/e)
 			report_caught_exception(e, "param([var_name], apply = [E.args["apply"]]) on [holder.type]")
 		if(QDELETED(holder))
@@ -299,7 +303,7 @@ GLOBAL_REAL_VAR(list/param_early_done)
 		var/datum/entry/E = C.item
 		var/var_name = E.args["var"]
 		try
-			call(A, E.args["apply"])(A.vars[var_name])
+			call_named(A, E.args["apply"], A.get_var_by_name(var_name))
 		catch(var/exception/e)
 			report_caught_exception(e, "param([var_name], apply = [E.args["apply"]], early = TRUE) on [A.type]")
 		if(QDELETED(A))
@@ -330,7 +334,8 @@ GLOBAL_REAL_VAR(list/param_drop_pending)
 		else if(kind)
 			rel_set(holder, var_name, null)
 		else
-			holder.vars[E.args["var"]] = initial(holder.vars[E.args["var"]])
+			if(!holder.set_var_by_name(E.args["var"], holder.initial_var_by_name(E.args["var"])))
+				declare_report("params.dm: [holder.type].[E.args["var"]] refused the engine's value: it does not fit the var's declared type")
 
 /// Construction transport policies are provided by the world library.
 /turf/proc/replace_surface(type)

@@ -64,7 +64,7 @@ CAPABILITIES(/obj/structure/lift)
 	name = "elevator button"
 	desc = "A call button for an elevator. Be sure to hit it three hundred times."
 	icon_state = "button"
-	var/light_up = FALSE
+	var/light_up = FALSE as num
 	req_access = list(ACCESS_EVA)
 	var/datum/turbolift_floor/floor
 

@@ -6,29 +6,28 @@
 	anchored = TRUE
 	density = TRUE
 
-	circuit = VARIANT(/obj/item/circuitboard/bomb_tester)
 
-	var/icon_name = "generic"
+	var/icon_name = "generic" as text
 
 	var/obj/item/tank/tank1
 	var/obj/item/tank/tank2
 	var/obj/machinery/portable_atmospherics/canister/test_canister
 
-	var/sim_mode = BOMB_TESTER_MODE_SINGLE
-	var/sim_canister_output = 10*ONE_ATMOSPHERE
+	var/sim_mode = BOMB_TESTER_MODE_SINGLE as num
+	var/sim_canister_output = 10*ONE_ATMOSPHERE as num
 
-	var/simulating = 0
-	var/simulation_started = 0
+	var/simulating = 0 as num
+	var/simulation_started = 0 as num
 	/// after() timer that ends the running simulation, or 0.
-	var/simulation_delay = 20 SECONDS
+	var/simulation_delay = 20 SECONDS as num
 
-	var/simulation_results
+	var/simulation_results as text|null
 
 	var/datum/gas_mixture/faketank
 	var/faketank_integrity
 
 CAPABILITIES(/obj/machinery/bomb_tester)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/bomb_tester), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(idle = 50, active = 1.5 KILOWATTS))
 	default_parts()
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))

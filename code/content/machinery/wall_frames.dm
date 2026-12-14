@@ -3,11 +3,11 @@
 	desc = "Used for building frames."
 	icon = 'icons/obj/stock_parts.dmi'
 	icon_state = "frame_bitem"
-	var/build_machine_type
-	var/build_wall_only = FALSE
-	var/refund_amt = 5
-	var/refund_type = /obj/item/stack/material/steel
-	var/reverse = 0 //if resulting object faces opposite its dir (like light fixtures)
+	var/build_machine_type //: path|null
+	var/build_wall_only = FALSE as num
+	var/refund_amt = 5 as num
+	var/refund_type = /obj/item/stack/material/steel //: path
+	var/reverse = 0 as num //if resulting object faces opposite its dir (like light fixtures)
 	var/list/frame_types_floor
 	var/list/frame_types_wall
 
@@ -31,13 +31,13 @@ MSG_DEF_SELF(frame/wall_taken, "There's already an item on this wall!")
 /// decides what that is (mount_on()): a fixture or cabinet, or a machine at the first stage of its build graph (the APC frame).
 CAPABILITIES(/obj/item/frame)
 	op("self", in_hand(),
-		asks(/datum/prompt/choice/frame_type_floor, fields = list("title" = "Frame type request", "question" = "What kind of frame would you like to make?", "choices" = computed(PROC_REF(floor_choices)), "subject" = computed(PROC_REF(prompt_frame)), "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "frame_type", keeps = ALIVE, when = PROC_REF(floor_type_needed)),
+		asks(/datum/prompt/choice/frame_type_floor, fields = list("title" = "Frame type request", "question" = "What kind of frame would you like to make?", "choices" = computed(PROC_REF(floor_choices)), "subject" = computed(PROC_REF(prompt_frame)), "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "frame_type", keeps = ALIVE, when_proc = PROC_REF(floor_type_needed)),
 		then(PROC_REF(interaction_self)))
 	op("refund", tool(TOOL_WRENCH), label("Take apart"), then(PROC_REF(refund_materials)))
 	op("mount", at_target(/turf/simulated/wall), at_target(/obj/structure/window), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK),
 		label("Mount on the wall"), wait(0),
 		needs(req(PROC_REF(mount_facing), silent = TRUE), req_frame_mount()),
-		asks(/datum/prompt/choice/frame_type_wall, fields = list("title" = "Frame type request", "question" = "What kind of frame would you like to make?", "choices" = computed(PROC_REF(wall_choices)), "wall_turf" = computed(PROC_REF(mount_spot)), "wall_dir" = computed(PROC_REF(mount_direction)), "subject" = computed(PROC_REF(prompt_frame)), "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "frame_type", keeps = ALIVE, when = PROC_REF(wall_type_needed)),
+		asks(/datum/prompt/choice/frame_type_wall, fields = list("title" = "Frame type request", "question" = "What kind of frame would you like to make?", "choices" = computed(PROC_REF(wall_choices)), "wall_turf" = computed(PROC_REF(mount_spot)), "wall_dir" = computed(PROC_REF(mount_direction)), "subject" = computed(PROC_REF(prompt_frame)), "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "frame_type", keeps = ALIVE, when_proc = PROC_REF(wall_type_needed)),
 		then(PROC_REF(mount_on)))
 
 /obj/item/frame/proc/prompt_frame(datum/act/op/A)

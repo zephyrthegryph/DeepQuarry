@@ -4,8 +4,8 @@
 // plus the "Admin Verbs" button that opens this window. The window lists the rest by category, remembers the recently used ones, and
 // holds the server settings as one checkbox panel. Pins and the recent list are the admin's own player preferences.
 //
-// Running a verb from the window sends the same command the verb panel sends (the verb's name with dashes), so the verb's own arguments
-// prompt as they always did, and the verb's body checks the rights again (SSadmin_verbs.dynamic_invoke_verb). A setting checkbox calls the
+// Verbs with their own picker run through dynamic_invoke_verb directly. Other rows use the named command so Dream Seeker
+// can collect required arguments. Both paths check the rights again. A setting checkbox calls the
 // setting's ADMIN_VERB through dynamic_invoke_verb, so its rights check, its log line and its announcement are the verb's own.
 
 /// The pins preference value before the admin chose any: the default set applies.
@@ -34,12 +34,12 @@ GLOBAL_LIST_INIT(admin_verb_default_pin_ids, list(
 		"cmd_mod_say",
 		"dsay",
 		"debug_variables",
-		"advanced_proc_call",
-		"sdql2_query",
+		"jumptoturf",
+		"cmd_admin_delete",
 		"spawn_atom",
 		"spawn_panel",
-		"reload_configuration",
-		"cmd_controller_view_ui",
+		"investigate_show",
+		"jumptocoord",
 		"view_runtimes",
 		"cmd_admin_world_narrate",
 		"show_game_mode",
@@ -211,7 +211,8 @@ CAPABILITIES(/datum/admin_verb_browser)
 	var/list/known = admin_verb_id_set(admin_verbs_listed_for(C))
 	if(!(id in known))
 		return FALSE
-	var/list/pins = admin_verb_ids_known(admin_verb_pins_from_pref(C.prefs?.read_preference(/datum/preference/text/admin_verb_pins)), known)
+	// Keep temporarily unavailable pins (such as Start Now) across rounds.
+	var/list/pins = admin_verb_pins_from_pref(C.prefs?.read_preference(/datum/preference/text/admin_verb_pins))
 	admin_verb_write_pins(C, admin_verb_ids_flipped(pins, "[id]"))
 	C.init_verbs()
 	SStgui.update_uis(src)

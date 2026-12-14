@@ -1,6 +1,6 @@
 // The parts a door answers to (doc/rewrite/final_api.html, section 11 "The library"; the airlock is the reference user, doc/rewrite/conversion_guide.md).
 //
-//   bolts(drop = "drop_bolts", raise = "raise_bolts", starts = nameof(bolted_at_start))
+//   bolts(drop = PROC_REF(drop_bolts), raise = PROC_REF(raise_bolts), starts = nameof(bolted_at_start))
 //        STAT_BOLTED, a door's stat composed from sourced holds: the door's own motor (SRC_DOOR_BOLTS: a wire, a button, a radio command), and each
 //        hand that bolts it on its own account (an AI's button holds with the AI as its source, so its unbolt releases only its own hold). `drop`
 //        and `raise` name procs of the holder taking (forced) that move them and answer TRUE when they did. A map says a door starts bolted with the
@@ -21,7 +21,7 @@
 MSG_DEF_SELF(bolts/bolted, "The bolts are down.")
 MSG_DEF_SELF(bolts/not_bolted, "The bolts are up.")
 
-CAPABILITY_TYPE(bolts, CAP_BOLTS, /datum/capability/lib/bolts, key = NONE, drop = "drop_bolts", raise = "raise_bolts", starts = null, wire = null)
+CAPABILITY_TYPE(bolts, CAP_BOLTS, /datum/capability/lib/bolts, key = NONE, drop = null, raise = null, starts = null, wire = null)
 
 /// The door's bolts are down, whoever holds them.
 STAT(/obj/machinery/door, bolted, ANY)
@@ -48,7 +48,7 @@ SOURCE_DEF(door_bolts)
 /datum/capability/lib/bolts/on_holder_init(datum/act/eval/A)
 	var/wanted = starts
 	if(istext(wanted))
-		wanted = A.holder.vars[wanted]
+		wanted = A.holder.get_var_by_name(wanted)
 	if(wanted)
 		hold(A.holder, STAT_BOLTED, TRUE, SRC_DOOR_BOLTS)
 
@@ -59,11 +59,11 @@ SOURCE_DEF(door_bolts)
 	return istype(D) && cap_of(D, CAP_BOLTS) && D.bolted
 
 /// Drops (on) or raises the bolts of A through the holder's own mechanism; `forced` skips its refusals. TRUE when they moved.
-/proc/set_bolted(atom/A, on, forced = FALSE)
+/proc/set_bolted(atom/A, on, forced = FALSE as num)
 	var/datum/capability/lib/bolts/def = cap_of(A, CAP_BOLTS)
 	if(!def)
 		return FALSE
-	return !!call(A, on ? def.drop : def.raise)(forced)
+	return !!call_named(A, on ? def.drop : def.raise, forced)
 
 // ---- weld_shut ----
 
@@ -94,7 +94,7 @@ cap_keys(CAP_WELD_SHUT, WELDED = MSG(weld/not_welded))
 /datum/capability/lib/weld_shut/on_holder_init(datum/act/eval/A)
 	var/wanted = starts
 	if(istext(wanted))
-		wanted = A.holder.vars[wanted]
+		wanted = A.holder.get_var_by_name(wanted)
 	if(wanted)
 		key_set(A.holder, WELD_SHUT_WELDED, TRUE)
 

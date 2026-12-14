@@ -81,13 +81,13 @@
 //
 
 /datum/media_manager
-	var/url = ""				// URL of currently playing media
-	var/start_time = 0			// world.time when it started playing *in the source* (Not when started playing for us)
-	var/source_volume = 1		// Volume as set by source. Actual volume = "volume * source_volume"
-	var/rate = 1				// Playback speed.  For Fun(tm)
-	var/volume = 0.5			// Client's volume modifier. Actual volume = "volume * source_volume"
+	var/url = "" as text				// URL of currently playing media
+	var/start_time = 0 as num			// world.time when it started playing *in the source* (Not when started playing for us)
+	var/source_volume = 1 as num		// Volume as set by source. Actual volume = "volume * source_volume"
+	var/rate = 1 as num				// Playback speed.  For Fun(tm)
+	var/volume = 0.5 as num			// Client's volume modifier. Actual volume = "volume * source_volume"
 	var/tmp/client/owner	// Client this is actually running in
-	var/forced=0				// If true, current url overrides area media sources
+	var/forced=0 as num				// If true, current url overrides area media sources
 	// media playback via TGUI MediaPlayer hosted in the
 	// hidden rpane.mediapanel skin element. The skin element stays
 	// invisible (is-visible=false); the TGUI's React bundle loads into
@@ -95,7 +95,7 @@
 	// of CSS visibility. Replaces the legacy browse(player_html) +
 	// output("...:SetMusic") JS interop.
 	var/datum/tgui_window/media_window
-	var/const/WINDOW_ID = "rpane.mediapanel"
+	var/const/WINDOW_ID = SKIN_MEDIA_BROWSER
 
 CAPABILITIES(/datum/media_manager)
 	owns_one(nameof(media_window), /datum/tgui_window)
@@ -146,6 +146,14 @@ CAPABILITIES(/datum/media_manager)
 	)
 
 	tgui_interact(owner().mob)
+
+/// The server is shutting down: the page starts its own automatic reconnect (MediaPlayer.tsx), so a client whose chat column page never
+/// loaded still comes back. Logged per client, since the column page's own reconnect leaves no server-side trace either.
+/datum/media_manager/proc/send_roundrestart()
+	if(!owner() || !media_window)
+		return
+	log_tgui_lifecycle(owner(), "Round restart sent to the media panel page ([media_window.document_id], status [media_window.status]): it reconnects by itself.", window = media_window)
+	media_window.send_message("roundrestart")
 
 // Push a fresh state to the React side; it'll re-sync audio src/volume/time.
 /datum/media_manager/proc/send_update()

@@ -3,4 +3,4 @@
 	desc = "An unknown location."
 	invisibility = INVISIBILITY_ABSTRACT
 
-	var/height = 1     ///< The number of Z-Levels in the map.
+	var/height = 1 as num     ///< The number of Z-Levels in the map.

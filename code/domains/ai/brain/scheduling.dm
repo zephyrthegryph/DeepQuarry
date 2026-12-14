@@ -24,7 +24,7 @@ GLOBAL_VAR_INIT(ai_brain_cost_ms, 0)
 
 /datum/capability/ai_loop
 	/// AI_FASTPROCESSING.
-	var/loop_flag
+	var/loop_flag as num|null
 
 /// The mob's brain, if it is running one of these loops.
 /datum/capability/ai_loop/proc/brain_of(mob/living/L)
@@ -106,7 +106,7 @@ CAPABILITY_TYPE(ai_tactical, CAP_AI_TACTICAL, /datum/capability/ai_loop/tactical
 		return /datum/capability/ai_loop/tactical
 
 /// Sets a loop bit: AI_PROCESSING says the brain is awake (the action loop runs while it is), AI_FASTPROCESSING is the loop itself. Idempotent.
-/datum/ai_brain/proc/start_loop(flag)
+/datum/ai_brain/proc/start_loop(flag as num)
 	if(process_flags & flag)
 		return
 	process_flags |= flag
@@ -145,7 +145,7 @@ GLOBAL_VAR_INIT(ai_navigation_revision, 1)
 // --- Calm-brain parking ----------------------------------------------------------------------
 
 /// A calm brain with nothing to do leaves the loop until something wakes it (wake_loops()). FALSE if it has a threat, a behavior or a player.
-/datum/ai_brain/proc/park_calm()
+/datum/ai_brain/proc/park_calm() as num
 	if(!holder || primary_threat || active_behavior_type || holder.client)
 		return FALSE
 	parked = TRUE
@@ -155,11 +155,11 @@ GLOBAL_VAR_INIT(ai_navigation_revision, 1)
 	return TRUE
 
 /// Times a parked brain was woken (diagnostics and tests).
-/datum/ai_brain/var/tmp/wakes = 0
+/datum/ai_brain/var/tmp/wakes = 0 as num
 /// Calm strategic runs put off to the next run of the loop because the tick had no budget left (diagnostics and tests).
-/datum/ai_brain/var/tmp/budget_deferrals = 0
+/datum/ai_brain/var/tmp/budget_deferrals = 0 as num
 /// TRUE while the brain sleeps in park_calm().
-/datum/ai_brain/var/tmp/parked = FALSE
+/datum/ai_brain/var/tmp/parked = FALSE as num
 
 /// Wakes a parked brain now: its pack perceived something, it was hit, it was given a target. No-op unless it is parked.
 /datum/ai_brain/proc/wake_loops()
@@ -180,7 +180,7 @@ GLOBAL_VAR_INIT(ai_navigation_revision, 1)
 	return null
 
 /// The slow work waits `wait` from now.
-/datum/ai_brain/proc/defer_strategic(wait)
+/datum/ai_brain/proc/defer_strategic(wait as num)
 	strategic_wait = wait
 	STAMP(src, strategic_set_at, CLOCK_WORLD)
 

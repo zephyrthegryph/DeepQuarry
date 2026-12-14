@@ -5,9 +5,9 @@
 	density = TRUE
 	anchored = TRUE
 	icon_state = "outcrop"
-	var/mindrop = 5
-	var/upperdrop = 10
-	var/outcropdrop = /obj/item/ore/glass
+	var/mindrop = 5 as num
+	var/upperdrop = 10 as num
+	var/outcropdrop = /obj/item/ore/glass //: path
 
 CAPABILITIES(/obj/structure/outcrop)
 	configure(atom_rules(throwpass = 1))
@@ -19,7 +19,7 @@ CAPABILITIES(/obj/structure/outcrop)
 MSG_DEF(outcrop/hacking, span_notice("%U% begins to hack away at %T%."), span_notice("%U% begins to hack away at %T%."))
 
 /// Rolled before init (rolls()): one outcrop in a hundred shows an egg.
-/obj/structure/outcrop/var/has_egg = FALSE
+/obj/structure/outcrop/var/has_egg = FALSE as num
 
 /obj/structure/outcrop/draw(datum/look/look)
 	..()

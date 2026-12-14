@@ -45,7 +45,7 @@
 
 /client/proc/vv_topic_delete(mob/user, href_target)
 	var/datum/target = href_target
-	admin_delete(target, user)
+	admin_delete(target, user, R_DEBUG)
 	if (isturf(target)) // the turf's window opens as the question does, answered or cancelled
 		debug_variables(target)
 	return TRUE
@@ -89,8 +89,8 @@
 
 /// Revoking a capability granted through VV, from one datum or (`mass`) from every one of its type.
 /datum/ask_sequence/admin/vv_revoke
-	var/include_subtypes = FALSE
-	var/mass = FALSE
+	var/include_subtypes = FALSE as num
+	var/mass = FALSE as num
 
 /client/proc/vv_remove_behaviour(mob/user, datum/target, mass_remove)
 	var/list/names = list()
@@ -102,8 +102,8 @@
 		return
 	var/list/steps = list(question_step("capability", /datum/prompt/choice, question = "Choose a capability to revoke", title = "Revoke Capability", choices = names))
 	if(mass_remove)
-		steps += TYPE_PROC_REF(/client, vv_revoke_ask_subtypes)
-		steps += TYPE_PROC_REF(/client, vv_revoke_ask_mass)
+		steps += ask_call(TYPE_PROC_REF(/client, vv_revoke_ask_subtypes))
+		steps += ask_call(TYPE_PROC_REF(/client, vv_revoke_ask_mass))
 	ask_admin(/datum/ask_sequence/admin/vv_revoke, target, steps, PROC_REF(vv_capability_revoked), list("mass" = mass_remove))
 	return TRUE
 

@@ -75,26 +75,26 @@ GLOBAL_LIST_INIT(gas_path_by_idx, build_gas_path_table())
 /datum/gas
 	/// Numeric Rust gas ID (GAS_ID_*, generated from verdigris gas/ids.rs). This
 	/// is what crosses the FFI.
-	var/idx
-	var/id = ""
-	var/specific_heat = 0
-	var/name = ""
+	var/idx as num|null
+	var/id = "" as text
+	var/specific_heat = 0 as num
+	var/name = "" as text
 	///icon_state in icons/effects/atmospherics.dmi
-	var/gas_overlay = ""
-	var/moles_visible = null
+	var/gas_overlay = "" as text
+	var/moles_visible = null as num|null
 	///currently used by canisters
-	var/dangerous = FALSE
+	var/dangerous = FALSE as num
 	///How much the gas accelerates a fusion reaction
-	var/fusion_power = 0
+	var/fusion_power = 0 as num
 	/// relative rarity compared to other gases, used when setting up the reactions list.
-	var/rarity = 0
+	var/rarity = 0 as num
 	///Can gas of this type can purchased through cargo?
-	var/purchaseable = FALSE
+	var/purchaseable = FALSE as num
 	///How does a single mole of this gas sell for? Formula to calculate maximum value is in code\modules\cargo\exports\large_objects.dm. Doesn't matter for roundstart gasses.
-	var/base_value = 0
-	var/desc
+	var/base_value = 0 as num
+	var/desc as text|null
 	///RGB code for use when a generic color representing the gas is needed. Colors taken from contants.ts
-	var/primary_color
+	var/primary_color as text|null
 
 
 /datum/gas/oxygen
@@ -371,7 +371,7 @@ GLOBAL_LIST_INIT(gas_path_by_idx, build_gas_path_table())
 	vis_flags = NONE
 	// The visual offset we are "on".
 	// Can't use the traditional loc because we are stored in nullspace, and we can't set plane before init because of the helping that SET_PLANE_EXPLICIT does IN init
-	var/plane_offset = 0
+	var/plane_offset = 0 as num
 
 CAPABILITIES(/obj/effect/overlay/gas)
 	setup(PROC_REF(position_overlay_plane))

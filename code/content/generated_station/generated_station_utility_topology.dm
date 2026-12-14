@@ -5,8 +5,10 @@
 CAPABILITIES(/obj/structure/cable/generated_station)
 	param(nameof(icon_state), pos = 1)
 
+CAPABILITIES(/obj/machinery/power/smes/generated_station)
+	configure(machine_rules(circuit_type = TRAIT_NONE))
+
 /obj/machinery/power/smes/generated_station
-	circuit = null
 	initial_charge = 5e6
 	output_attempt = TRUE
 	output_level = 200000
@@ -16,7 +18,7 @@ CAPABILITIES(/obj/structure/cable/generated_station)
 	name = "compact station turbine"
 	desc = "A self-contained turbine-generator supplying the installation's main bus."
 	anchored = TRUE
-	var/generation_rate = 350000
+	var/generation_rate = 350000 as num
 
 /// A compact station turbine has no circulators or loops: it supplies its rate steadily while it is not broken.
 /obj/machinery/power/generator/generated_station/reconsider(datum/act/A)

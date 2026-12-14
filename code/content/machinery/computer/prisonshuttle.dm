@@ -16,12 +16,11 @@ GLOBAL_VAR_INIT(prison_shuttle_timeleft, 0)
 	icon_keyboard = "security_key"
 	icon_screen = "syndishuttle"
 	req_access = list(ACCESS_SECURITY)
-	circuit = VARIANT(/obj/item/circuitboard/prison_shuttle)
-	var/hacked = 0
-	var/allowedtocall = 0
-	var/prison_break = 0
+	var/hacked = 0 as num
+	var/allowedtocall = 0 as num
+	var/prison_break = 0 as num
 	/// The shuttle this console sent is in flight.
-	var/in_flight = FALSE
+	var/in_flight = FALSE as num
 
 /// The shuttle this console sent is in flight: prison_process() counts it down every half second.
 
@@ -60,6 +59,7 @@ CAPABILITIES(/obj/machinery/computer/prison_shuttle)
 	every(0.5 SECONDS, then(PROC_REF(prison_process)), when = nameof(in_flight))
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(can_open_console))), then(PROC_REF(interaction_open_ui_impl)))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/prison_shuttle)))
 
 /obj/machinery/computer/prison_shuttle/ui_data(datum/act/eval/A)
 	var/list/data = list()

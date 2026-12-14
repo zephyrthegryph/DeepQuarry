@@ -26,5 +26,9 @@
 /// Where a template's actor line is shown: in chat (the default), or as a balloon over the actor (a refusal that never wrote to chat).
 #define MSG_DISPLAY_CHAT 0
 #define MSG_DISPLAY_BALLOON 1
+/// Nothing is shown: the reason still ends the op and is read by on_interrupt() and results, but the actor is told nothing (a deliberate cancel).
+#define MSG_DISPLAY_NONE 2
 /// A template shown to the actor as a balloon alert, not a chat line: because = MSG(x) and starts() refusals route it to balloon_alert(). No tokens, plain text.
 #define MSG_BALLOON(name, text) /datum/msg/##name{self = text; display = MSG_DISPLAY_BALLOON}
+/// A reason the actor is never told: the player chose it themselves (closed the window, pressed Cancel or No).
+#define MSG_QUIET(name, text) /datum/msg/##name{self = text; display = MSG_DISPLAY_NONE}

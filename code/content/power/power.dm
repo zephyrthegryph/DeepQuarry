@@ -12,15 +12,15 @@
 	anchored = TRUE
 	/// The Rust power region this machine's node is on (polled, not pushed;
 	/// power_grid.dm), or 0.
-	var/power_region = 0
+	var/power_region = 0 as num
 	/// "entity@x,y,z" of the node last sent to Rust (power_send_node()), or null when it has none: a node already
 	/// there is not sent again.
-	var/tmp/power_node_at
+	var/tmp/power_node_at as text|null
 	use_power = USE_POWER_OFF
 	/// Persistent supply registered with set_power_supply() (W). Every
 	/// `/obj/machinery/power` is a `Producer` (verdigris/domains/power);
 	/// most never set a nonzero supply, which costs nothing.
-	var/power_supply_rate = 0
+	var/power_supply_rate = 0 as num
 
 REGISTRY_MEMBERSHIP(/obj/machinery/power, REGISTRY_POWER_MACHINES)
 
@@ -250,13 +250,25 @@ CAPABILITIES(/obj/machinery/power)
 	if(istype(M.loc,/obj/mecha))	return 0	//feckin mechs are dumb
 	return M.receive_power_shock(power_source, source, siemens_coeff)
 
+/// A shuttle with always-on service has an onboard feed even without an
+/// area APC. Give it the 10 kW point of the grid curve. A real APC, including
+/// a depleted one, always owns its area's supply.
+/area/proc/onboard_shock_supply()
+	return 0
+
+/area/shuttle/onboard_shock_supply()
+	return (!requires_power && !always_unpowered && !get_apc()) ? 10000 : 0
+
 /// The power domain hands the complete shock transaction to the receiving body's implementation.
 /mob/living/proc/receive_power_shock(power_source, obj/source, siemens_coeff = 1.0)
 	var/mob/living/M = src
 	var/area/source_area
+	var/onboard = 0
 	if(istype(power_source,/area))
 		source_area = power_source
 		power_source = source_area.get_apc()
+		if(!power_source)
+			onboard = source_area.onboard_shock_supply()
 	var/region = 0
 	var/obj/item/cell/cell
 	var/obj/machinery/power/apc/source_apc
@@ -277,7 +289,8 @@ CAPABILITIES(/obj/machinery/power)
 	else if(isnum(power_source))
 		region = power_source
 	else if (!power_source)
-		return 0
+		if(!onboard)
+			return 0
 	else
 		log_admin("ERROR: /proc/electrocute_mob([M], [power_source], [source]): wrong power_source")
 		return 0
@@ -297,9 +310,9 @@ CAPABILITIES(/obj/machinery/power)
 	if(region)
 		power_warn(region)
 
-	if (!cell && !region)
+	if (!cell && !region && !onboard)
 		return 0
-	var/PN_damage = region ? power_electrocute_damage(region) : 0
+	var/PN_damage = region ? power_electrocute_damage(region) : power_discharge_damage(onboard)
 	var/cell_damage = cell ? cell.get_electrocute_damage() : 0
 	var/shock_damage = 0
 	var/from_grid = FALSE

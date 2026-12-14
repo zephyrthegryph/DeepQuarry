@@ -11,7 +11,7 @@ CAPABILITIES(/obj/structure/undies_wardrobe)
 	ui_shape(categories = list_of(row(name = schema_text(), item_name = schema_text(), has_item = bool(), tweaks = list_of(row(ref = schema_text(), label = schema_text())))))
 	op("remove_underwear", ui_act("remove_underwear", arg("category", schema_text(64))), then(PROC_REF(ui_act_remove_underwear)))
 	op("change_underwear", ui_act("change_underwear", arg("category", schema_text(64))), needs(req(PROC_REF(wardrobe_usable))),
-		asks(/datum/prompt/choice/underwear, fields = list("choices" = computed(PROC_REF(underwear_names)), "default" = computed(PROC_REF(underwear_current)), "category" = arg_of("category"), "timeout" = 0), step = "item", when = PROC_REF(underwear_category_exists)),
+		asks(/datum/prompt/choice/underwear, fields = list("choices" = computed(PROC_REF(underwear_names)), "default" = computed(PROC_REF(underwear_current)), "category" = arg_of("category"), "timeout" = 0), step = "item", when_proc = PROC_REF(underwear_category_exists)),
 		then(PROC_REF(ui_act_change_underwear)))
 	op("tweak", ui_act("tweak", arg("category", schema_text(64)), arg("tweak", schema_text(32))), then(PROC_REF(ui_act_tweak)))
 	extend(TAG_UI, needs(req(PROC_REF(user_is_human), because = MSG(undies_wardrobe/not_human))))

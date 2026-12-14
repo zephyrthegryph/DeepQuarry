@@ -174,32 +174,32 @@ GLOBAL_TABLE(belly_default_lists, GLOBAL_PROC_REF(build_belly_default_lists))
 	var/list/defaults = GLOBAL_TABLE_GET(belly_default_lists)
 	var/list/type_lists = GLOB.belly_type_shared_lists[type]
 	for(var/var_name in defaults)
-		var/list/current = vars[var_name]
+		var/list/current = get_var_by_name(var_name)
 		if(isnull(current))
-			vars[var_name] = defaults[var_name] // ALLOW(api): interned shared lists swapped in by var name
+			set_var_by_name(var_name, defaults[var_name])
 			continue
 		if(!type_lists)
 			type_lists = list()
 			GLOB.belly_type_shared_lists[type] = type_lists
 		var/list/shared = type_lists[var_name]
 		if(shared)
-			vars[var_name] = shared // ALLOW(api): interned shared lists swapped in by var name
+			set_var_by_name(var_name, shared)
 		else
 			type_lists[var_name] = current
 
 /// After a load: every list equal to the shared one goes back to sharing it.
 /obj/belly/proc/belly_reshare_lists()
 	for(var/var_name in GLOBAL_TABLE_GET(belly_default_lists))
-		var/list/current = vars[var_name]
+		var/list/current = get_var_by_name(var_name)
 		var/list/shared = belly_shared_list(var_name)
 		if(current == shared)
 			continue
 		if(!islist(current))
 			if(isnull(current))
-				vars[var_name] = shared // ALLOW(api): interned shared lists swapped in by var name
+				set_var_by_name(var_name, shared)
 			continue
 		if(belly_lists_equal(current, shared))
-			vars[var_name] = shared // ALLOW(api): interned shared lists swapped in by var name
+			set_var_by_name(var_name, shared)
 
 /// TRUE if two lists hold the same entries (and values) in the same order, one level of nesting deep.
 /proc/belly_lists_equal(list/a, list/b)
@@ -230,7 +230,7 @@ GLOBAL_TABLE(belly_default_lists, GLOBAL_PROC_REF(build_belly_default_lists))
 /obj/belly/proc/belly_unshared_list_names()
 	. = list()
 	for(var/var_name in GLOBAL_TABLE_GET(belly_default_lists))
-		if(vars[var_name] != belly_shared_list(var_name))
+		if(get_var_by_name(var_name) != belly_shared_list(var_name))
 			. += var_name
 
 /// The lists this belly holds for itself rather than shares: customized shared-list vars and

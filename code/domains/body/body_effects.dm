@@ -36,44 +36,44 @@
 
 /datum/body_effect
 	abstract_type = /datum/body_effect
-	var/name
-	var/desc
+	var/name as text|null
+	var/desc as text|null
 	/// Body factors applied (per stack) while the effect is on.
 	var/alist/factors
-	var/on_created_text
-	var/on_expired_text
+	var/on_created_text as text|null
+	var/on_expired_text as text|null
 	/// MESSAGE_TYPE_* the chat panel files on_created_text and on_expired_text under; null lets the panel sort them by span class.
-	var/message_type
+	var/message_type as text|null
 	/// Hidden from OOC listings.
-	var/hidden = FALSE
+	var/hidden = FALSE as num
 	/// MODIFIER_STACK_EXTEND (reapplying refreshes to the longer duration), MODIFIER_STACK_FORBID
 	/// (reapplying does nothing) or MODIFIER_STACK_ALLOWED (each application is a stack with its
 	/// own timer).
-	var/stacks = MODIFIER_STACK_EXTEND
+	var/stacks = MODIFIER_STACK_EXTEND as num
 	/// Overlay icon_state (icons/mob/modifier_effects.dmi) drawn on the mob while the effect is on.
-	var/mob_overlay_state
+	var/mob_overlay_state as text|null
 	var/effect_color
 	/// Use icons/mob/modifier_effects_vr.dmi for the overlay.
-	var/icon_override = FALSE
+	var/icon_override = FALSE as num
 	/// A persistent trait of the character: recorded on the identity, so it follows cloning.
-	var/genetic = FALSE
+	var/genetic = FALSE as num
 	/// The client sees the world tinted this colour (or colour matrix) while the effect is on.
 	var/client_color
 	/// Wire colour replacement list while the effect is on (colourblindness).
 	var/list/wire_colors_replace
 	/// A filter added to the mob while the effect is on (a filter parameter list).
 	var/list/filter_parameters
-	var/filter_priority = 1
+	var/filter_priority = 1 as num
 	/// Deciseconds. When set, on_tick(L) runs this often (on the effect's clock) while it is on.
-	var/tick_interval = 0
+	var/tick_interval = 0 as num
 	/// Count duration and ticks in real time rather than the mob's (bio) clock. For effects
 	/// that must keep running while the body is in stasis (stasis itself).
-	var/world_clock = FALSE
+	var/world_clock = FALSE as num
 	/// Ends (silently) when the mob dies. Checked on each tick and on death.
-	var/end_on_death = FALSE
+	var/end_on_death = FALSE as num
 	/// An aura: ends when its origin is gone or further than this many tiles away. Checked
 	/// every tick; set tick_interval with it.
-	var/aura_max_distance = 0
+	var/aura_max_distance = 0 as num
 
 /// Called once when the first stack takes hold. Definitions are shared: keep no state here.
 /datum/body_effect/proc/on_start(mob/living/L)
@@ -94,7 +94,7 @@
 
 /// Override for special admission rules (robots excluded, ...). `suppress_output`: the caller
 /// reapplies it repeatedly (a reagent), so failure messages would spam.
-/datum/body_effect/proc/can_apply(mob/living/L, suppress_output = FALSE)
+/datum/body_effect/proc/can_apply(mob/living/L, suppress_output = FALSE as num)
 	return TRUE
 
 /// The overlay colour on `L` (effect_color unless the application sets its own).
@@ -109,9 +109,8 @@
 	return factors && (!isnull(factors[STAT_SCALE_MULT_X]) || !isnull(factors[STAT_SCALE_MULT_Y]))
 
 /// The shared definition for `path`.
-/proc/body_effect_def(path)
+/proc/body_effect_def(path) as /datum/body_effect
 	READS_FROM()
-	RETURN_TYPE(/datum/body_effect)
 	var/static/list/defs = list()
 	var/datum/body_effect/def = defs[path]
 	if(!def)
@@ -129,8 +128,7 @@
 // Body effect type -> per-application state (anything the definition keeps): lazy state field body_effect_data (a list).
 
 /// type -> stacks for every body effect on the mob (read only; empty list when none).
-/mob/living/proc/body_effects()
-	RETURN_TYPE(/list)
+/mob/living/proc/body_effects() as /list
 	var/static/list/none = list()
 	return stat_value(src, STAT_BODY_EFFECT_COUNTS) || none
 
@@ -138,7 +136,7 @@
 	var/list/active = body_effects()
 	return active[path] || 0
 
-/mob/living/proc/has_body_effect(path)
+/mob/living/proc/has_body_effect(path) as num
 	for(var/key in body_effects())
 		if(ispath(key, path))
 			return TRUE
@@ -209,10 +207,11 @@
 /// name). The slot owns the timer: firing, cancelling and deletion end it.
 /// `path` and anything after it are handed to `proc_ref` when it fires.
 /mob/living/proc/body_effect_after(datum/body_effect/def, name, delay, proc_ref, path, ...)
+	PROC_SLOT(proc_ref)
 	var/list/arguments = args.Copy(5)
 	if(def.world_clock)
-		return after_slot(arglist(list(null, body_effect_slot(def, name), delay, GLOBAL_PROC_REF(body_effect_world_timer), src, proc_ref) + arguments))
-	return after_slot(arglist(list(src, body_effect_slot(def, name), delay, proc_ref) + arguments))
+		return !!rx_after(null, delay, GLOBAL_PROC_REF(body_effect_world_timer), body_effect_slot(def, name), CLOCK_OWN, list(src, proc_ref, arguments), FALSE)
+	return !!rx_after(src, delay, proc_ref, body_effect_slot(def, name), CLOCK_OWN, arguments, FALSE)
 
 /mob/living/proc/body_effect_cancel(datum/body_effect/def, name)
 	cancel_after(def.world_clock ? null : src, body_effect_slot(def, name))
@@ -232,10 +231,11 @@
 	return name
 
 /// A world-clock body effect timer firing (weak: dropped if the mob is gone).
-/proc/body_effect_world_timer(mob/living/L, proc_ref, ...)
+/// A world-clock body effect timer: proc_ref is body_effect_after()'s proc-ref slot, carried in the timer row.
+/proc/body_effect_world_timer(mob/living/L, proc_ref, list/arguments)
 	if(QDELETED(L))
 		return
-	call(L, proc_ref)(arglist(args.Copy(3)))
+	PLANNED_CALL(L, proc_ref)(arglist(arguments))
 
 /// The names of the timed stacks of body effect `path`, oldest first (null when none). Each names a `body_effect` timer slot (body_effect_after());
 /// the slot owns the timer. The table is the lazy state field body_effect_timers: body effect type -> list of names.
@@ -279,7 +279,7 @@
 /// Applies body effect `path`. `duration` in deciseconds of the effect's clock; 0 or null holds
 /// it until removed. `origin`: whoever caused it (defaults to the mob). Returns TRUE when it took
 /// hold or was refreshed.
-/mob/living/proc/apply_body_effect(path, duration, atom/origin, suppress_output = FALSE)
+/mob/living/proc/apply_body_effect(path, duration, atom/origin, suppress_output = FALSE as num) as num
 	var/datum/body_effect/def = body_effect_def(path)
 	if(QDELETED(src))
 		return FALSE
@@ -369,7 +369,7 @@
 	end_body_effect(path, FALSE, TRUE)
 
 /// Ends every stack of `path` (and of its subtypes).
-/mob/living/proc/remove_body_effect(path, silent = FALSE)
+/mob/living/proc/remove_body_effect(path, silent = FALSE as num) as num
 	. = FALSE
 	for(var/key in body_effects().Copy())
 		if(ispath(key, path))
@@ -377,7 +377,7 @@
 			. = TRUE
 
 /// Ends one stack of `path` (or of the first subtype found); the effect ends with its last stack.
-/mob/living/proc/remove_body_effect_stack(path, silent = FALSE)
+/mob/living/proc/remove_body_effect_stack(path, silent = FALSE as num) as num
 	var/key = body_effect_of_type(path)
 	if(!key)
 		return FALSE
@@ -396,7 +396,7 @@
 	return TRUE
 
 /// `expired`: the last timed stack ran out (as opposed to removal or a cure).
-/mob/living/proc/end_body_effect(path, silent, expired = FALSE)
+/mob/living/proc/end_body_effect(path, silent, expired = FALSE as num)
 	var/datum/body_effect/def = body_effect_def(path)
 	for(var/name in body_effect_stack_names(path))
 		body_effect_cancel(def, name)
@@ -424,7 +424,7 @@
 	if(LAZYLEN(def.filter_parameters))
 		remove_filter("body_effect:[path]")
 
-/mob/living/proc/clear_body_effects(silent = FALSE)
+/mob/living/proc/clear_body_effects(silent = FALSE as num)
 	for(var/key in body_effects().Copy())
 		end_body_effect(key, silent)
 	STATE_SET(src, body_effect, body_effect_timers, null)
@@ -466,7 +466,7 @@
 			. += list(def.client_color)
 
 /// Overlay images for every body effect with a mob_overlay_state (update_modifier_visuals()).
-/mob/living/proc/body_effect_overlays(reset_color = FALSE)
+/mob/living/proc/body_effect_overlays(reset_color = FALSE as num)
 	. = null
 	for(var/path in body_effects())
 		var/datum/body_effect/def = body_effect_def(path)

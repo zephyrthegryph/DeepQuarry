@@ -13,7 +13,6 @@ import {
   parseAvailableChannels,
   parseCommonPrefix,
   parseRadioPrefix,
-  previewEntry,
   type RadioOption,
   radioColorName,
   settleChannel,
@@ -285,18 +284,6 @@ describe('every say popup channel', () => {
       'OOC',
       'LOOC',
     ]);
-  });
-
-  it('previews a radio message with its key', () => {
-    expect(previewEntry('Radio', { key: ':m', label: 'Medical' }, 'hi')).toBe(
-      ':m hi',
-    );
-    expect(previewEntry('Radio', { key: '', label: 'Common' }, 'hi')).toBe(
-      '; hi',
-    );
-    expect(previewEntry('Me', { key: ':m', label: 'Medical' }, 'waves')).toBe(
-      'waves',
-    );
   });
 });
 

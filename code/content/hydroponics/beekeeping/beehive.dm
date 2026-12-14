@@ -6,16 +6,16 @@
 	density = TRUE
 	anchored = TRUE
 
-	var/closed = 0
-	var/honeycombs = 0 // Percent
+	var/closed = 0 as num
+	var/honeycombs = 0 as num // Percent
 	var/list/frames	// List of frames inside.
-	var/maxFrames = 5
+	var/maxFrames = 5 as num
 
 
 /// Percent.
-/obj/machinery/beehive/var/bee_count = 0
+/obj/machinery/beehive/var/bee_count = 0 as num
 /// Timer (machine steps).
-/obj/machinery/beehive/var/smoked = 0
+/obj/machinery/beehive/var/smoked = 0 as num
 /// Bees inside or smoke still clearing: the hive has something to tick.
 /obj/machinery/beehive/proc/hive_active()
 	return bee_count || smoked
@@ -34,7 +34,7 @@ CAPABILITIES(/obj/machinery/beehive)
 	op("beehive_scan", item(/obj/item/analyzer/plant_analyzer), priority(OP_PRIORITY_DEFAULT - 1), label("Scan"), then(PROC_REF(interaction_beehive_scan)))
 	// A closed hive is not harvested (the click goes on); an open one gives a frame every 3 seconds while it holds a filled one.
 	op("beehive_harvest", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Harvest honeycombs"), when(req(PROC_REF(hive_open))), starts(PROC_REF(harvest_started)),
-		begins(MSG(beehive/harvesting)), wait(3 SECONDS, repeats = PROC_REF(harvest_more), after_step = PROC_REF(harvest_frame)), then(PROC_REF(harvest_finished)))
+		begins(MSG(beehive/harvesting)), wait(3 SECONDS, repeats = proc_value(PROC_REF(harvest_more)), after_step = PROC_REF(harvest_frame)), then(PROC_REF(harvest_finished)))
 
 /obj/machinery/beehive/draw(datum/look/look)
 	..()
@@ -208,13 +208,12 @@ MSG_DEF_SELF(beehive/bees_angry, span_notice("The bees won't let you take the ho
 	desc = "A machine used to turn honeycombs on the frame into honey and wax."
 	icon = 'icons/obj/beekeeping.dmi'
 	icon_state = "centrifuge"
-	circuit = VARIANT(/obj/item/circuitboard/honey_extractor)
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
 
-	var/processing = 0
-	var/honey = 0
+	var/processing = 0 as num
+	var/honey = 0 as num
 
 
 
@@ -294,7 +293,7 @@ MSG_DEF_SELF(honey_extractor/honey, "there is no honey in it")
 	icon_state = "honeyframe"
 	w_class = ITEMSIZE_SMALL
 
-	var/honey = 0
+	var/honey = 0 as num
 
 
 /obj/item/honey_frame/proc/appearance_has_honey()
@@ -351,7 +350,7 @@ CAPABILITIES(/obj/item/beehive_assembly)
 	desc = "Contains a queen bee and some worker bees. Everything you'll need to start a hive!"
 	icon = 'icons/obj/beekeeping.dmi'
 	icon_state = "beepack"
-	var/full = 1
+	var/full = 1 as num
 
 /// The look (the draw sweep: from its layers).
 /obj/item/bee_pack/draw(datum/look/look)
@@ -380,7 +379,7 @@ CAPABILITIES(/obj/item/beehive_assembly)
 MSG_DEF_SELF(honey_extractor/spinning, "The honey extractor is currently spinning, wait until it's finished.")
 
 CAPABILITIES(/obj/machinery/honey_extractor)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/honey_extractor), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(idle = 15, active = 200))
 	default_parts()
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(crowbar_used)))

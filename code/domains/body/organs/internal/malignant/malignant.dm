@@ -5,9 +5,9 @@
 	var/validBPspawns = list(BP_GROIN, BP_TORSO, BP_HEAD, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND, BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG) // copy of BP_ALL
 	var/surgeryAllowedSites = list(BP_GROIN, BP_TORSO, BP_HEAD, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND, BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG) // everything except engineered uses a BP_ALL copy
 
-	var/cooldown = 0
-	var/cooldownmin = 0
-	var/cooldownmax = 0
+	var/cooldown = 0 as num
+	var/cooldownmin = 0 as num
+	var/cooldownmax = 0 as num
 
 CAPABILITY_TYPE(malignant_identity, CAP_MALIGNANT_IDENTITY, /datum/capability/malignant_identity, key = NONE)
 
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 			growth.set_parent_organ(growth.force_location)
 	return
 
-/mob/living/carbon/human/proc/random_malignant_organ( allowtumors = TRUE, allowparasites = TRUE, allowengineered = TRUE)
+/mob/living/carbon/human/proc/random_malignant_organ( allowtumors = TRUE as num, allowparasites = TRUE as num, allowengineered = TRUE as num)
 	// get a list of valid malignant organs and spawn one
 	var/list/paths = list()
 	if(allowtumors)
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 		paths -= /obj/item/organ/internal/malignant/engineered/chemorgan // Don't use this one
 	return malignant_organ_spawn(pick(paths)) // place in body
 
-/mob/living/carbon/human/proc/malignant_organ_spawn(type_path)
+/mob/living/carbon/human/proc/malignant_organ_spawn(type_path) as num
 	if(!type_path)
 		return FALSE
 	if(is_dead())
@@ -94,8 +94,8 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 	name = "tumor"
 	icon_state = "tumor"
 
-	var/stage = 1
-	var/stage_progress = 0
+	var/stage = 1 as num
+	var/stage_progress = 0 as num
 
 
 
@@ -107,10 +107,10 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 	validBPspawns = list(BP_GROIN, BP_TORSO, BP_HEAD) // unlike tumors, we like certain other places!
 	can_reject = 0
 
-	var/feedchance = 1 	// fixed chance that parasite will feed this loop
-	var/growth = 1 		// some parasites grow! the feedmod vars get multiplied by it as it does!
-	var/feedmodmin = 1
-	var/feedmodmax = 2
+	var/feedchance = 1 as num 	// fixed chance that parasite will feed this loop
+	var/growth = 1 as num 		// some parasites grow! the feedmod vars get multiplied by it as it does!
+	var/feedmodmin = 1 as num
+	var/feedmodmax = 2 as num
 
 /obj/item/organ/internal/malignant/parasite/organ_tick(cycles)
 	. = ..()
@@ -133,7 +133,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 		if(nutrition_of(owner) > 0)
 			owner.adjust_nutrition(-rand(growth * feedmodmin, growth * feedmodmax))
 		else
-			owner.remove_blood(1 + rand( growth * feedmodmin, growth * feedmodmax))
+			owner.remove_blood(owner.blood_share(1 + rand( growth * feedmodmin, growth * feedmodmax)))
 	// by default, don't grow. Other parasites might thought!
 	return FALSE
 
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 	surgeryAllowedSites = list(BP_GROIN, BP_TORSO) // Lets keep these a little more restricted, due to size and complexity
 	supply_conversion_value = 100
 
-/obj/item/organ/internal/malignant/engineered/proc/update_degeneration(degradechance, intensity)
+/obj/item/organ/internal/malignant/engineered/proc/update_degeneration(degradechance, intensity) as num
 	if(degradechance == 0)
 		return FALSE
 	if(prob(degradechance))
@@ -267,7 +267,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/potato)
 	to_chat(A.actor, span_notice("You cut the mimetic potato."))
 	consume(src, A.actor)
 
-/obj/item/organ/internal/malignant/tumor/potato/proc/potato_wired(datum/act/op/A)
+/obj/item/organ/internal/malignant/tumor/potato/proc/potato_wired(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/stack/cable_coil/C = A.held
 	if(!C.use(5))
@@ -329,7 +329,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/potato)
 
 // Anything that punctures pops it.
 CAPABILITIES(/obj/item/organ/internal/malignant/tumor/pinata)
-	op("pop", item(/obj/item), label("Pop"), priority(OP_PRIORITY_PART), when(PROC_REF(punctured_by)), then(PROC_REF(popped)))
+	op("pop", item(/obj/item), label("Pop"), priority(OP_PRIORITY_PART), when_proc(PROC_REF(punctured_by)), then(PROC_REF(popped)))
 
 /obj/item/organ/internal/malignant/tumor/pinata/proc/punctured_by(datum/act/op/A)
 	return can_puncture(A.held)
@@ -504,7 +504,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/pinata)
 
 // Anything that punctures pops it.
 CAPABILITIES(/obj/item/organ/internal/malignant/tumor/moneyorgan)
-	op("pop", item(/obj/item), label("Pop"), priority(OP_PRIORITY_PART), when(PROC_REF(punctured_by)), then(PROC_REF(popped)))
+	op("pop", item(/obj/item), label("Pop"), priority(OP_PRIORITY_PART), when_proc(PROC_REF(punctured_by)), then(PROC_REF(popped)))
 
 /obj/item/organ/internal/malignant/tumor/moneyorgan/proc/punctured_by(datum/act/op/A)
 	return can_puncture(A.held)
@@ -619,9 +619,9 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/moneyorgan)
 	name = "organ lattice"
 	icon_state = "lattice"
 	desc = "A cellular framework made for engineering organs, it needs to grow before it can be mutated."
-	var/growth = 0 		// grows until it hits trigger
-	var/growth_trigger = 1
-	var/prepared = FALSE
+	var/growth = 0 as num 		// grows until it hits trigger
+	var/growth_trigger = 1 as num
+	var/prepared = FALSE as num
 	var/chem_target = null
 	supply_conversion_value = 0
 
@@ -707,10 +707,10 @@ CAPABILITIES(/obj/item/organ/internal/malignant/engineered/lattice)
 // Chemical dispensing organs, USES SUB TYPES
 /obj/item/organ/internal/malignant/engineered/chemorgan
 	name = "chem organ DO NOT USE THIS"
-	var/chemid = null
-	var/deg_chance = 0.1
-	var/deg_intensity = 1
-	var/side_effect_multiplier = 1
+	var/chemid = null as text|null
+	var/deg_chance = 0.1 as num
+	var/deg_intensity = 1 as num
+	var/side_effect_multiplier = 1 as num
 
 /obj/item/organ/internal/malignant/engineered/chemorgan/organ_tick(cycles)
 	. = ..()

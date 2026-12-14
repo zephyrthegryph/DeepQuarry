@@ -2,8 +2,8 @@
 * AI-specific *
 **************/
 /obj/item/camera/siliconcam
-	var/in_camera_mode = 0
-	var/photos_taken = 0
+	var/in_camera_mode = 0 as num
+	var/photos_taken = 0 as num
 	var/list/obj/item/photo/aipictures
 
 CAPABILITIES(/obj/item/camera/siliconcam)

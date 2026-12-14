@@ -8,20 +8,20 @@
 
 /obj/item/reagent_containers/blood
 	name = "IV pack"
-	var/base_name = " "
+	var/base_name = " " as text
 	desc = "Holds liquids used for transfusion."
-	var/base_desc = " "
+	var/base_desc = " " as text
 	icon = 'icons/obj/bloodpack.dmi'
 	icon_state = "empty"
 	item_state = "bloodpack_empty"
 	volume = 200
-	var/label_text = ""
+	var/label_text = "" as text
 
-	var/blood_type = null
-	var/reag_id = REAGENT_ID_BLOOD
+	var/blood_type = null as text|null
+	var/reag_id = REAGENT_ID_BLOOD as text
 	/// Species and colour of stock blood (blood_incompatible() reads the species).
-	var/blood_species = SPECIES_HUMAN
-	var/blood_colour = COLOR_BLOOD_HUMAN
+	var/blood_species = SPECIES_HUMAN as text
+	var/blood_colour = COLOR_BLOOD_HUMAN as text
 
 /obj/item/reagent_containers/blood/proc/remember_base_text()
 	base_name = name
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/item/reagent_containers/blood)
 	setup(PROC_REF(remember_base_text))
 	setup(PROC_REF(label_stock_blood))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_FOOD, pickup = SFX_ITEMS_PICKUP_FOOD))
-	configure(reagents(starts_from = list(nameof(reag_id) = PROC_REF(stock_blood_units)), data = list(nameof(reag_id) = PROC_REF(stock_blood_data))))
+	configure(reagents(starts_from = list(nameof(reag_id) = proc_value(PROC_REF(stock_blood_units))), data = list(nameof(reag_id) = proc_value(PROC_REF(stock_blood_data)))))
 	reagent_container(
 		volume = nameof(volume),
 		needle = TRUE,

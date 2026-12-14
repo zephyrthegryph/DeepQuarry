@@ -11,20 +11,20 @@
 	gender = PLURAL //Carn: for grammarically correct text-parsing
 	blood_sprite_state = "shoeblood"
 
-	var/can_hold_knife = 0
+	var/can_hold_knife = 0 as num
 	var/obj/item/holding // owned: the knife tucked in the boot, kept in its contents
 
-	var/shoes_under_pants = 0
+	var/shoes_under_pants = 0 as num
 
-	var/water_speed = 0		//Speed boost/decrease in water, lower/negative values mean more speed
-	var/snow_speed = 0		//Speed boost/decrease on snow, lower/negative values mean more speed
+	var/water_speed = 0 as num		//Speed boost/decrease in water, lower/negative values mean more speed
+	var/snow_speed = 0 as num		//Speed boost/decrease on snow, lower/negative values mean more speed
 
-	var/step_volume_mod = 1	//How quiet or loud footsteps in this shoe are
+	var/step_volume_mod = 1 as num	//How quiet or loud footsteps in this shoe are
 	// owned: the shoes worn under these (magboots), kept in their contents
 	var/obj/item/clothing/shoes/shoes = null	//If we are wearing shoes in our shoes. Used primarily for magboots.
-	var/blocks_footsteps = TRUE //Does this shoe block custom footstep sounds?
+	var/blocks_footsteps = TRUE as num //Does this shoe block custom footstep sounds?
 
-	var/overshoes = 0
+	var/overshoes = 0 as num
 	sprite_sheets = list(
 		SPECIES_TESHARI = 'icons/inventory/feet/mob_teshari.dmi',
 		SPECIES_VOX = 'icons/inventory/feet/mob_vox.dmi',
@@ -122,7 +122,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	if(COOLDOWN_FINISHED(src, recent_squish) && istype(pred))
 		COOLDOWN_START(src, recent_squish, 4 SECONDS)
 		for(var/mob/living/M in contents)
-			if(pred.vore_prefs.step_mechanics_pref && M.vore_prefs.step_mechanics_pref)
+			if(pref_allowed(pred, M, PREF_STEP, PREF_ROLE_PRED))
 				src.handle_inshoe_stepping(pred, M)
 			else if (prob(1)) // Same old inshoe mechanics
 				var/emote = DEFAULTPICK(inside_emotes, null)
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 				add_attack_logs(pred, prey, "Grabbed inshoe (walk, weaken(5))")
 
 		if(I_HURT)
-			var/size_damage_multiplier = pred.size_multiplier - prey.size_multiplier
+			var/size_damage_multiplier = pred.size_over(prey)
 
 			if(size_damage_multiplier < 0) // In case of odd situations such as wearing a shoe containing someone bigger than you.
 				size_damage_multiplier = 0
@@ -287,7 +287,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 /// Old MouseDrop_T.
 /obj/item/clothing/shoes/proc/interaction_drag(datum/act/op/A)
 	var/mob/living/user = A.actor
-	var/mob/living/target = A.held
+	var/mob/living/target = A.dragged
 	if(!istype(user)) return OP_DECLINE // If the user passed in isn't a living mob, exit
 	if(target != user) return OP_DECLINE // If the user didn't drag themselves, exit
 	if(user.incapacitated() || user?.buckled_to()) return OP_DECLINE // If user is incapacitated or src?.buckled_to(), exit

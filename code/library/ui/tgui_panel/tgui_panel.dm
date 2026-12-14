@@ -10,26 +10,61 @@
 /datum/tgui_panel
 	var/tmp/client/client
 	var/datum/tgui_window/window
-	var/broken = FALSE
-	var/initialized_at = 0
-	var/oldchat = FALSE
+	var/broken = FALSE as num
+	var/initialized_at = 0 as num
+	var/oldchat = FALSE as num
 	/// A long entry's packets received so far (speech.dm handle_packets()).
 	var/tmp/list/partial_packets
 	/// Each client notifies on protected playback, so this prevents spamming admins.
-	var/static/admins_warned = 0 // COOLDOWN, shared by every panel
+	var/static/admins_warned = 0 as num // COOLDOWN, shared by every panel
 	/// This client's budget for tgui.log (allow_client_log()): the minute's window, what it let through, what it turned away.
 	COOLDOWN_DECLARE(client_log_window)
-	var/client_log_used = 0
-	var/client_log_dropped = 0
+	var/client_log_used = 0 as num
+	var/client_log_dropped = 0 as num
 
 CAPABILITIES(/datum/tgui_panel)
 	owns_one(nameof(window), /datum/tgui_window)
 	ref_one(nameof(client))
 
+/// The browse document survives a browser refresh. The JS instance changes on every navigation.
+/datum/tgui_window/panel
+	var/instance as text|null
+	var/subscribed_document as text|null
+	var/list/previous_instances
+
+/// Startup errors and telemetry may precede the column bundle's subscription.
+/// Keep the queue and the silent-page watch intact until that document is ready.
+/datum/tgui_window/panel/became_ready()
+	if(document_id && subscribed_document == document_id)
+		return ..()
+
+/datum/tgui_window/panel/on_message(type, payload, href_list)
+	if(type != "ready" || status == TGUI_WINDOW_CLOSED || (href_list?["document_id"] && href_list["document_id"] != document_id))
+		return ..()
+	var/token = islist(payload) ? payload["instance"] : null
+	if(!istext(token) || !length(token) || length(token) > 80)
+		// A legacy page has only the browse token. A bare retry cannot replace a live page.
+		token = is_ready() && instance ? instance : document_id
+	if(token == instance)
+		send_message("panel/ack", list("instance" = token))
+		log_tgui_lifecycle(client(), "Acknowledged repeated ready for [token].", window = src)
+		return
+	if(previous_instances && (token in previous_instances))
+		log_tgui_lifecycle(client(), "Ignored retired panel instance [token].", window = src)
+		return
+	if(instance)
+		LAZYADD(previous_instances, instance)
+		if(length(previous_instances) > 16)
+			previous_instances.Cut(1, 2)
+	instance = token
+	subscribed_document = document_id
+	send_message("panel/ack", list("instance" = token))
+	return ..()
+
 /datum/tgui_panel/New(client/client, id)
 	rel_set(src, nameof(client), client)
-	rel_set(src, nameof(window), new /datum/tgui_window(client, id))
-	window.subscribe(src, PROC_REF(on_message))
+	rel_set(src, nameof(window), new /datum/tgui_window/panel(client, id))
+	window.subscribe_messages(src, PROC_REF(on_message))
 
 /datum/tgui_panel/Del()
 	window?.unsubscribe(src)
@@ -49,7 +84,7 @@ CAPABILITIES(/datum/tgui_panel)
  *
  * Initializes tgui panel.
  */
-/datum/tgui_panel/proc/initialize(force = FALSE)
+/datum/tgui_panel/proc/initialize(force = FALSE as num)
 	initialize_window()
 
 /// The page, its bundle (CSS and JS) and fonts go out now, at connect, like the stat panel's: a timer here waited for the whole
@@ -60,6 +95,7 @@ CAPABILITIES(/datum/tgui_panel)
 	// Perform a clean initialization
 	window.initialize(
 		strict_mode = TRUE,
+		inline_js = "Byond.panelInstance = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);",
 		assets = list(
 			get_asset_datum(/datum/asset/simple/tgui_panel),
 		))
@@ -69,7 +105,6 @@ CAPABILITIES(/datum/tgui_panel)
 	// Other setup
 	request_telemetry()
 	after(src, 5 SECONDS, PROC_REF(on_initialize_timed_out))
-	window.send_message("testTelemetryCommand")
 
 /datum/tgui_panel/proc/send_chat_spritesheet()
 	window.send_asset(get_asset_datum(/datum/asset/spritesheet_batched/chat))
@@ -137,7 +172,7 @@ CAPABILITIES(/datum/tgui_panel)
 
 /// The chat's connect messages to `window`: the round and chatlog settings ("connected") and the client's config (`update_type`: the
 /// column page's "update"; a floating chat window's "chat/config", since a tgui window's own update is its data).
-/datum/tgui_panel/proc/send_chat_config(datum/tgui_window/window, update_type = "update")
+/datum/tgui_panel/proc/send_chat_config(datum/tgui_window/window, update_type = "update" as text)
 	var/list/stored_rounds = CONFIG_GET(flag/chatlog_database_backend) ? vchatlog_get_recent_roundids(client().ckey) : null
 	window.send_message("connected", list(
 		"round_id" = GLOB.round_id, // Sends the round ID to the chat, requires round IDs

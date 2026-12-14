@@ -28,8 +28,8 @@ REGISTRY_MEMBERSHIP(/obj/singularity/narsie, REGISTRY_NARSIE)
 
 	current_size = 12
 	consume_range = 12 // How many tiles out do we eat.
-	var/announce=1
-	var/cause_hell = 1
+	var/announce=1 as num
+	var/cause_hell = 1 as num
 
 CAPABILITIES(/obj/singularity/narsie/large)
 	setup(PROC_REF(announce_arrival))
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 	when(nameof(calls_evac), after_init(10 SECONDS, then(PROC_REF(call_evac_after_init))))
 
 /// The first Nar-Sie to rise calls the evacuation (after_init()).
-/obj/singularity/narsie/large/var/calls_evac = FALSE
+/obj/singularity/narsie/large/var/calls_evac = FALSE as num
 
 /obj/singularity/narsie/large/proc/call_evac_after_init(datum/act/A)
 	narsie_call_evac()

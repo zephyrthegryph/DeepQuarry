@@ -17,12 +17,12 @@
 
 	on = FALSE
 
-	var/target_temp = T20C
+	var/target_temp = T20C as num
 
-	var/max_temp = T0C + 300
-	var/min_temp = T0C - 10
+	var/max_temp = T0C + 300 as num
+	var/min_temp = T0C - 10 as num
 
-	var/use_atmos = FALSE	// If true, this machine will use the temperature of the connected gas mixtures as the source of heat, rather than its internal controls.
+	var/use_atmos = FALSE as num	// If true, this machine will use the temperature of the connected gas mixtures as the source of heat, rather than its internal controls.
 
 	var/static/radial_examine = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_examine")
 	var/static/radial_use = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_use")
@@ -45,7 +45,7 @@
 	var/obj/item/reagent_containers/glass/OutputBeaker
 
 // A multiplier for the production amount. This should really only ever be lower than one, otherwise you end up with duping.
-	var/efficiency = 1
+	var/efficiency = 1 as num
 
 CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 	configure(cell_grid(w = 5, h = 2, holds = list(nameof(holding), nameof(cell), nameof(InputBeaker), nameof(OutputBeaker)), access = needs(req(PROC_REF(cell_reachable)))))
@@ -53,12 +53,12 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 	started_work(step = PROC_REF(work_step), starts = TRUE, wakes_on = list(nameof(on), STAT_OPERABLE), unpowered = TRUE)
 	op("distillery_toggle_power", inputs(hand(), menu()), ungated(), answers(INTENT_TOGGLE), when(req_actor_kind(/mob/living)), needs(req_capable()), label("Toggle Distillery Heating"), then(PROC_REF(interaction_distillery_toggle_power)))
 	op("distillery_toggle_mixing", menu(inspect_only = TRUE), when(req_actor_kind(/mob/living)), needs(req_capable()), label("Start Distillery Mixing"), then(PROC_REF(interaction_distillery_toggle_mixing)))
-	op("distillery_install_beaker", item(/obj/item/reagent_containers/glass), label("Install beaker"), when(PROC_REF(has_free_beaker_slot)),
+	op("distillery_install_beaker", item(/obj/item/reagent_containers/glass), label("Install beaker"), when_proc(PROC_REF(has_free_beaker_slot)),
 		asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(install_choices)), "radial" = TRUE, "autopick_single_option" = TRUE, "timeout" = 0), step = "slot"),
 		then(PROC_REF(install_beaker_chosen)))
 	op("distillery_radial", hand(), ungated(), label("Use"),
 		asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(radial_choices)), "radial" = TRUE, "autopick_single_option" = TRUE, "timeout" = 0), step = "choice"),
-		asks(/datum/prompt/number, fields = list("question" = "Choose a target temperature.", "title" = "Temperature.", "min_value" = nameof(min_temp), "max_value" = nameof(max_temp), "default" = T20C, "timeout" = 0), step = "temp", when = PROC_REF(chose_adjust_temp)),
+		asks(/datum/prompt/number, fields = list("question" = "Choose a target temperature.", "title" = "Temperature.", "min_value" = nameof(min_temp), "max_value" = nameof(max_temp), "default" = T20C, "timeout" = 0), step = "temp", when_proc = PROC_REF(chose_adjust_temp)),
 		then(PROC_REF(radial_chosen)))
 	reagents(600, holder = /datum/reagents/distilling)
 	owns_one(nameof(InputBeaker), /obj/item/reagent_containers/glass)
@@ -348,7 +348,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 
 /obj/machinery/portable_atmospherics/powered/reagent_distillery
 	/// Pinged at the target since it last left it.
-	var/tmp/distillery_pinged = FALSE
+	var/tmp/distillery_pinged = FALSE as num
 
 /// Sets the distillery's heat source (W; negative cools) and its coupling to
 /// a gas mixture (null: none). Its body is kept while either is active.

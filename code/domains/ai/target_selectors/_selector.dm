@@ -16,7 +16,7 @@ GLOBAL_LIST_EMPTY(target_selectors)
 
 /datum/target_selector
 	/// For debug only. Selectors are stateless.
-	var/name = "abstract selector"
+	var/name = "abstract selector" as text
 
 /// Override per subtype. Should return one of the candidates or null.
 /// Brain owns the world_model — selectors never run perception themselves.

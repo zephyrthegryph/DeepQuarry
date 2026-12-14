@@ -19,7 +19,7 @@ ADMIN_VERB(modify_server_news, R_SERVER|R_EVENT, "Modify Public News", "Modify t
 /datum/admin_server_news_review
 	var/tmp/mob/actor
 	var/client_ckey
-	var/stage = 0
+	var/stage = 0 as num
 	var/news_title
 	var/news_body
 

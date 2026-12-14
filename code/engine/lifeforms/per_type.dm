@@ -25,7 +25,8 @@
 //
 // The copy is one level deep: a list of lists shares its inner lists, so a nested table is not a starting list.
 
-/proc/per_type(var_name, build, copy_on_write = FALSE)
+/proc/per_type(var_name, build, copy_on_write = FALSE as num)
+	PROC_SLOT(build)
 	if(!istext(var_name) || !istext(build))
 		declare_report("per_type(): needs nameof(var) and PROC_REF(build)")
 		return null
@@ -34,7 +35,7 @@
 /// The stock build of a per_type() var that only interns the type's own value: per_type(nameof(attacktext), TYPE_PROC_REF(/datum, per_type_own)) makes every
 /// instance of the type share the first one's list (the table an Initialize() once interned by hand).
 /datum/proc/per_type_own(var_name)
-	return vars[var_name]
+	return get_var_by_name(var_name)
 
 /// type -> var -> the built table.
 /proc/per_type_tables()
@@ -53,15 +54,17 @@
 		if(!(var_name in holder.vars))
 			declare_report("[C.origin]: per_type(\"[var_name]\") on [holder.type]: no such var")
 			continue
-		if(E.args["cow"] && !isnull(holder.vars[var_name]))
+		if(E.args["cow"] && !isnull(holder.get_var_by_name(var_name)))
 			continue // a map edit or a param gave this instance its own list
 		if(!(var_name in mine))
-			mine[var_name] = call(holder, E.args["build"])(var_name) // build(var_name): one build proc may serve several vars
+			mine[var_name] = PLANNED_CALL(holder, E.args["build"])(var_name) // build(var_name): one build proc may serve several vars
 		if(E.args["cow"] && COW_LISTS_EAGER)
 			var/list/own = mine[var_name]
-			holder.vars[var_name] = own.Copy() // ALLOW(api): the measurement mode: a private list per instance, as the initializer allocated
+			if(!holder.set_var_by_name(var_name, own.Copy()))
+				declare_report("per_type.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 		else
-			holder.vars[var_name] = mine[var_name] // ALLOW(api): every instance's per_type var names the one shared table
+			if(!holder.set_var_by_name(var_name, mine[var_name]))
+				declare_report("per_type.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 		if(E.args["cow"] && !COW_LISTS_EAGER)
 			// Debug tracing (boot_phase_timers=1): the lists a starting list saved at init, one per bind (the initializer it replaced allocated one each), and their entries.
 			BOOT_PHASE_COUNT("cow list: starting lists bound, none allocated")
@@ -75,8 +78,7 @@
 
 /// The starting table of `holder`'s type for `var_name`: what a copy_on_write list holds until its first write. Every generated mutator of such a
 /// list compares its var with this before it writes, once (while the list's `v_version` is still 0), and copies the list if it is the same one.
-/proc/cow_table(datum/holder, var_name)
-	RETURN_TYPE(/list)
+/proc/cow_table(datum/holder, var_name) as /list
 	return per_type_tables()[holder.type]?[var_name]
 
 // ---- A shared per-type datum, copied on its holder's first write -----------------------------------------------------------------------------

@@ -5,14 +5,14 @@ SYSTEM_DEF(transfer)
 	needs = list(/datum/system/atoms)
 	periodic_runlevels = RUNLEVEL_GAME
 
-	VAR_PRIVATE/timerbuffer = 0 //buffer for time check
-	VAR_PRIVATE/currenttick = 0
-	VAR_PRIVATE/shift_hard_end = 0
-	VAR_PRIVATE/shift_last_vote = 0
+	VAR_PRIVATE/timerbuffer = 0 as num //buffer for time check
+	VAR_PRIVATE/currenttick = 0 as num
+	VAR_PRIVATE/shift_hard_end = 0 as num
+	VAR_PRIVATE/shift_last_vote = 0 as num
 
 /datum/system/transfer/reactions()
 	. = ..()
-	. += every(1 SECOND, PROC_REF(check_transfer), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(1 SECOND, PROC_REF(check_transfer), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/transfer/initialize()
 	initialized = TRUE

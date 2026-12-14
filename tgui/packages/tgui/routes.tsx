@@ -19,9 +19,14 @@ import {
   EmbeddedContext,
   setActiveEmbedded,
 } from './embedded';
+import { commandNoticeAtom, staleGenerationAtom } from './events/snapshot';
 import { backendStateAtom, configAtom, store } from './events/store';
 import { registerInterfacePreparer } from './interfacePreparation';
-import { LoadingScreen } from './interfaces/common/LoadingScreen';
+import {
+  LoadingScreen,
+  SnapshotRetry,
+} from './interfaces/common/LoadingScreen';
+import { LateChoices } from './interfaces/LateChoices';
 import { LobbyMenu } from './interfaces/LobbyMenu';
 import { MediaPlayer } from './interfaces/MediaPlayer';
 import { Window } from './layouts';
@@ -38,6 +43,7 @@ import { revealIfUnclaimed } from './reveal';
 // Resolved by name below, BEFORE the lazy context.
 const EAGER_INTERFACES: Record<string, ComponentType<any>> = {
   LobbyMenu,
+  LateChoices,
   MediaPlayer,
 };
 
@@ -57,7 +63,7 @@ const EAGER_INTERFACES: Record<string, ComponentType<any>> = {
 const requireInterface = require.context(
   './interfaces',
   true,
-  /^\.\/(?!.*\.test\.)(?!(?:fluffstation\/)?(?:LobbyMenu|MediaPlayer)(?:\/index)?\.(?:tsx?|jsx?)$)(fluffstation\/)?[^/]+(\/index)?\.(tsx?|jsx?)$/,
+  /^\.\/(?!.*\.test\.)(?!(?:fluffstation\/)?(?:LobbyMenu|LateChoices|MediaPlayer)(?:\/index)?\.(?:tsx?|jsx?)$)(fluffstation\/)?[^/]+(\/index)?\.(tsx?|jsx?)$/,
   'lazy',
 );
 
@@ -151,6 +157,12 @@ function resolveInterfacePath(name: string): string | null {
 const componentCache = new Map<string, ComponentType>();
 const moduleCache = new Map<string, Promise<any>>();
 const resolvedComponentCache = new Map<string, ComponentType>();
+
+/** A page can supply interfaces it already imports without making every
+ * floating TGUI window load that page's components. */
+export function registerResidentInterface(name: string, view: ComponentType) {
+  resolvedComponentCache.set(name, view);
+}
 
 function loadInterfaceModule(name: string, path: string): Promise<any> {
   const cached = moduleCache.get(name);
@@ -385,11 +397,36 @@ function InterfaceBoundary(props: { name: string; children: ReactNode }) {
   );
 }
 
+/** Surface stale data without unmounting a draft, moving focus or changing layout. */
+function RefreshNotice() {
+  const generation = useAtomValue(staleGenerationAtom);
+  const notice = useAtomValue(commandNoticeAtom);
+  if (!generation && !notice) return null;
+  return (
+    <div
+      role="status"
+      style={{
+        position: 'absolute',
+        bottom: '0.5rem',
+        left: '0.5rem',
+        background: '#282619',
+        color: '#f8dd96',
+        padding: '0.4rem',
+        zIndex: 10,
+      }}
+    >
+      {notice || 'Showing the last update. Waiting for fresh data.'}{' '}
+      {generation && <SnapshotRetry generation={generation} />}
+    </div>
+  );
+}
+
 export function RoutedComponent() {
-  const { suspended, config, debug } = useAtomValue(backendStateAtom);
+  const { suspended, suspending, config, debug } =
+    useAtomValue(backendStateAtom);
 
   // Suspended → render an empty window and DON'T reveal it (it should stay hidden).
-  if (suspended) {
+  if (suspended || suspending) {
     return <SuspendedWindow />;
   }
   if (config.refreshing) {
@@ -427,20 +464,55 @@ export function RoutedComponent() {
 
   profileStartup('route_requested', name);
 
-  // The Suspense fallback is null (not a <Window>): while the interface chunk loads,
-  // nothing is rendered and the host window stays as the DM left it (hidden for pooled
-  // windows). The window is revealed by <RevealWindow> only once the real content
-  // mounts — except for SELF_MANAGED interfaces (Tooltip), which winset their own
-  // is-visible and must not be auto-revealed (doing so flashes an empty overlay box).
+  // The bundled job picker can search while pending. Other native views
+  // use a bundled frame until the first data and interface module arrive.
+  // Dedicated controls (e.g. the tooltip) manage their own visibility.
+  const prefs = name === 'PreferencesMenu';
+  const size = config.window?.size;
+  const geometry = config.window?.default_geometry;
+  const frame =
+    config.window?.native_shell && name !== 'LateChoices' ? (
+      <Window
+        hideStatus
+        canClose={config.window.closable !== false}
+        width={
+          prefs
+            ? config.early_shell
+              ? 1500
+              : 560
+            : size?.[0] || geometry?.width || 420
+        }
+        height={
+          prefs
+            ? config.early_shell
+              ? 900
+              : 520
+            : size?.[1] || geometry?.height || 320
+        }
+        autoFit={false}
+        scrollbars={false}
+      >
+        <Window.Content>
+          <LoadingScreen
+            generation={config.opening ? config.window?.generation : undefined}
+          />
+        </Window.Content>
+      </Window>
+    ) : null;
   const content = (
     <InterfaceBoundary name={name}>
-      <Suspense fallback={null}>
-        <RoutedInterface name={name} />
+      <Suspense fallback={frame}>
+        {config.opening && frame ? frame : <RoutedInterface name={name} />}
       </Suspense>
     </InterfaceBoundary>
   );
 
-  return content;
+  return (
+    <>
+      {content}
+      <RefreshNotice />
+    </>
+  );
 }
 
 /**
@@ -459,6 +531,7 @@ export function EmbeddedInterface(props: { backend: EmbeddedBackend }) {
           onPointerDownCapture={() => setActiveEmbedded(backend)}
         >
           <EmbeddedRoute />
+          <RefreshNotice />
         </div>
       </EmbeddedContext.Provider>
     </Provider>
@@ -468,12 +541,12 @@ export function EmbeddedInterface(props: { backend: EmbeddedBackend }) {
 function EmbeddedRoute() {
   const { config } = useAtomValue(backendStateAtom);
   const name = config?.interface?.name;
-  if (!name) {
-    return null;
-  }
+  if (!name) return null;
+  if (config.opening)
+    return <LoadingScreen generation={config.window?.generation} />;
   return (
     <InterfaceBoundary name={name}>
-      <Suspense fallback={null}>
+      <Suspense fallback={<LoadingScreen />}>
         <EmbeddedInterfaceContent name={name} />
       </Suspense>
     </InterfaceBoundary>

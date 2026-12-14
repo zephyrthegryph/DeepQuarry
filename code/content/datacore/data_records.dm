@@ -1,8 +1,8 @@
 //This file was auto-corrected by findeclaration.exe on 25.5.2012 20:42:31
 
 /datum/data
-	var/name = "data"
-	var/size = 1.0
+	var/name = "data" as text
+	var/size = 1.0 as num
 
 /datum/data/function
 	name = "function"

@@ -64,6 +64,8 @@
 #define SHUTTLE_TRANSIT_DURATION_RETURN 120 // 2 minutes = 120 seconds - for some reason it takes less time to come back, go figure.
 
 // Shuttle moving status.
+// One cancellable timer per shuttle. The scheduler rejects stale operation tokens.
+#define SHUTTLE_ROUTE_TIMER "shuttle_route"
 #define SHUTTLE_IDLE      0
 #define SHUTTLE_WARMUP    1
 #define SHUTTLE_INTRANSIT 2

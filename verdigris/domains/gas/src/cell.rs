@@ -421,6 +421,7 @@ impl FieldKind for TurfGas {
 	}
 
 	const IMPLICIT_BULK: bool = true;
+	const VENTS_TO_SPACE: bool = true;
 
 	fn bulk_potential(side: Side<'_, GasCell>) -> (f32, f32) {
 		let p = side.cell.pressure_in(side.capacity);

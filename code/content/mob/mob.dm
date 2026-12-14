@@ -208,7 +208,7 @@ ACTION(world_mob_created, mob/mob, FIXED, notice = /datum/notice/world_mob_creat
 /mob/proc/cannot_stand()
 	return incapacitated(INCAPACITATION_KNOCKDOWN)
 
-/mob/proc/incapacitated(incapacitation_flags = INCAPACITATION_DEFAULT)
+/mob/proc/incapacitated(incapacitation_flags = INCAPACITATION_DEFAULT) as num
 	if((incapacitation_flags & INCAPACITATION_STUNNED) && has_status(STAT_STUNNED))
 		return 1
 
@@ -460,47 +460,52 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		return
 	abandon_mob_finish(A.answer.value == "Quit Round")
 
+/// Quits the round for this mob's mind: its objectives end, resleeving is given up, its job is freed and its records and manifest entry go. One
+/// action for the ghost's Quit This Round and for the lobby return.
+/mob/proc/quit_round_release()
+	if(!mind)
+		return
+	//Update any existing objectives involving this mob.
+	for(var/datum/objective/O in REGISTRY_MEMBERS(REGISTRY_OBJECTIVES))
+		if(O.target == mind)
+			if(O.owner && O.owner.current)
+				to_chat(O.owner.current,span_warning("You get the feeling your target is no longer within your reach..."))
+			spent(O)
+
+	//Resleeving cleanup
+	SStranscore.leave_round(src)
+
+	//Job slot cleanup
+	SSjob.free_role(mind.assigned_role)
+
+	//Their objectives cleanup
+	if(length(mind.objectives))
+		// each dying objective leaves mind.objectives on its own (works for the OWN or pair declaration)
+		for(var/datum/objective/O as anything in mind.objectives.Copy())
+			spent(O)
+		mind.set_special_role(null)
+
+	//Cut the PDA manifest (ugh)
+	if(GLOB.PDA_Manifest.len)
+		GLOB.PDA_Manifest.Cut()
+	for(var/datum/data/record/R in GLOB.data_core.medical)
+		if((R.fields["name"] == real_name))
+			spent(R)
+	for(var/datum/data/record/T in GLOB.data_core.security)
+		if((T.fields["name"] == real_name))
+			spent(T)
+	for(var/datum/data/record/G in GLOB.data_core.general)
+		if((G.fields["name"] == real_name))
+			spent(G)
+
+	//This removes them from being 'active' list on join screen
+	mind.set_assigned_role(null)
+	to_chat(src,span_notice("Your job has been free'd up, and you can rejoin as another character or quit. Thanks for properly quitting round, it helps the server!"))
+
 /// Leaves the body for the lobby; `quit_round` also frees the job and removes the records.
 /mob/proc/abandon_mob_finish(quit_round)
 	if(quit_round && mind)
-		//Update any existing objectives involving this mob.
-		for(var/datum/objective/O in REGISTRY_MEMBERS(REGISTRY_OBJECTIVES))
-			if(O.target == mind)
-				if(O.owner && O.owner.current)
-					to_chat(O.owner.current,span_warning("You get the feeling your target is no longer within your reach..."))
-				spent(O)
-
-		//Resleeving cleanup
-		if(mind)
-			SStranscore.leave_round(src)
-
-		//Job slot cleanup
-		var/job = mind.assigned_role
-		SSjob.free_role(job)
-
-		//Their objectives cleanup
-		if(length(mind.objectives))
-			// each dying objective leaves mind.objectives on its own (works for the OWN or pair declaration)
-			for(var/datum/objective/O as anything in mind.objectives.Copy())
-				spent(O)
-			mind.special_role = null
-
-		//Cut the PDA manifest (ugh)
-		if(GLOB.PDA_Manifest.len)
-			GLOB.PDA_Manifest.Cut()
-		for(var/datum/data/record/R in GLOB.data_core.medical)
-			if((R.fields["name"] == real_name))
-				spent(R)
-		for(var/datum/data/record/T in GLOB.data_core.security)
-			if((T.fields["name"] == real_name))
-				spent(T)
-		for(var/datum/data/record/G in GLOB.data_core.general)
-			if((G.fields["name"] == real_name))
-				spent(G)
-
-		//This removes them from being 'active' list on join screen
-		mind.assigned_role = null
-		to_chat(src,span_notice("Your job has been free'd up, and you can rejoin as another character or quit. Thanks for properly quitting round, it helps the server!"))
+		quit_round_release()
 
 	// Beyond this point, you're going to respawn
 
@@ -570,7 +575,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 /datum/prompt/choice/observe_target
 	title = "Select Target"
 	timeout = 0
-	var/is_admin = FALSE
+	var/is_admin = FALSE as num
 
 /mob/proc/observe_target_chosen(datum/act/request/A)
 	if(!A.answer)
@@ -647,11 +652,11 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 			to_chat(src, span_warning("They won't budge!"))
 			return
 
-		if((mob_size < M.mob_size) && (movement_of(src).pull_mobs != MOB_PULL_LARGER))
+		if((get_effective_size(FALSE) < M.get_effective_size(TRUE)) && (movement_of(src).pull_mobs != MOB_PULL_LARGER))
 			to_chat(src, span_warning("[M] is too large for you to move!"))
 			return
 
-		if((mob_size == M.mob_size) && (movement_of(src).pull_mobs == MOB_PULL_SMALLER))
+		if((get_effective_size(FALSE) == M.get_effective_size(TRUE)) && (movement_of(src).pull_mobs == MOB_PULL_SMALLER))
 			to_chat(src, span_warning("[M] is too heavy for you to move!"))
 			return
 
@@ -817,14 +822,21 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	return canmove
 
 /mob/proc/facedir(ndir)
-	if(!canface() || (client && (client.moving == TIME_NOW(CLOCK_WORLD) || !checkMoveCooldown())))
+	if(!canface())
 		DEBUG_INPUT("Denying Facedir for [src] (moving=[client?.moving])")
 		return 0
+	// Only explicit turn verbs enter here. A conflicting Alt lock would
+	// otherwise silently redirect this turn inside set_dir().
+	var/locked = STATE_GET(src, mob_misc, facing_dir)
+	if(locked && locked != ndir)
+		STATE_SET(src, mob_misc, facing_dir, null)
 	set_dir(ndir)
 	var/obj/buckled = src?.buckled_to()
 	if(buckled && buckle_of(buckled).movable)
 		buckled.set_dir(ndir)
-	setMoveCooldown(movement_delay())
+	// Keep the normal cost for an idle turn, leave an active step's deadline alone.
+	if(checkMoveCooldown() && !(isturf(loc) && (isspace(loc) || lastarea?.get_gravity() == 0)))
+		setMoveCooldown(movement_delay())
 	return 1
 
 /mob/verb/eastface()
@@ -1026,25 +1038,26 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		to_chat(src, span_filter_notice("You are now facing [dir2text(STATE_GET(src, mob_misc, facing_dir))]."))
 
 /mob/proc/set_face_dir(newdir)
-	if(newdir == STATE_GET(src, mob_misc, facing_dir))
+	var/locked = STATE_GET(src, mob_misc, facing_dir)
+	if(locked && (!newdir || newdir == locked))
 		STATE_SET(src, mob_misc, facing_dir, null)
-	else if(newdir)
-		set_dir(newdir)
-		STATE_SET(src, mob_misc, facing_dir, newdir)
-	else if(STATE_GET(src, mob_misc, facing_dir))
-		STATE_SET(src, mob_misc, facing_dir, null)
-	else
-		set_dir(dir)
-		STATE_SET(src, mob_misc, facing_dir, dir)
+		return
+	if(!newdir)
+		newdir = dir
+	// set_dir consults the current lock, so replace it before turning.
+	STATE_SET(src, mob_misc, facing_dir, newdir)
+	set_dir(newdir)
 
 /mob/set_dir()
-	if(STATE_GET(src, mob_misc, facing_dir))
+	var/locked = STATE_GET(src, mob_misc, facing_dir)
+	if(locked)
 		if(!canface() || lying || src?.buckled_to() || restrained())
 			STATE_SET(src, mob_misc, facing_dir, null)
-		else if(dir != STATE_GET(src, mob_misc, facing_dir))
-			return ..(STATE_GET(src, mob_misc, facing_dir))
-	else
-		return ..()
+		else
+			if(dir != locked)
+				return ..(locked)
+			return
+	return ..()
 
 /mob/verb/northfaceperm()
 	set hidden = 1
@@ -1596,8 +1609,8 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 	var/list/to_edit = STATE_PEEK(src, item_misc, user_vars_to_edit)
 	for(var/variable in remembered)
 		if(variable in user.vars)
-			if(user.vars[variable] == to_edit?[variable])
-				user.vars[variable] = remembered[variable] // ALLOW(api): remembered user vars restored by name (admin possession)
+			if(user.get_var_by_name(variable) == to_edit?[variable])
+				user.set_var_by_name(variable, remembered[variable])
 	STATE_SET(src, item_misc, user_vars_remembered, null)
 
 /obj/item/equipped(mob/living/user, slot_equipped)
@@ -1613,7 +1626,7 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 					if(!remembered)
 						remembered = list()
 						STATE_SET(src, item_misc, user_vars_remembered, remembered)
-					remembered[variable] = user.vars[variable]
+					remembered[variable] = user.get_var_by_name(variable)
 					user.vv_edit_var(variable, to_edit[variable])
 	else
 		item_restore_user_vars(user)

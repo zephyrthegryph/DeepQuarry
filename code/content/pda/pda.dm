@@ -11,22 +11,23 @@
 	sprite_sheets = list(SPECIES_TESHARI = 'icons/mob/species/teshari/id.dmi')
 
 	//Main variables
-	var/pdachoice = 1
+	var/pdachoice = 1 as num
 	var/owner = null
-	var/default_cartridge = 0 // Access level defined by cartridge
+	/// The cartridge the PDA starts with (access level defined by cartridge).
+	var/default_cartridge = null //: path /obj/item/cartridge|null
 	var/obj/item/cartridge/cartridge = null //current cartridge
 
 	//Secondary variables
-	var/model_name = "Thinktronic 5230 Personal Data Assistant"
+	var/model_name = "Thinktronic 5230 Personal Data Assistant" as text
 	var/tmp/datum/data/pda/utility/scanmode/scanmode
 
-	var/lock_code = "" // Lockcode to unlock uplink
+	var/lock_code = "" as text // Lockcode to unlock uplink
 
-	var/honkamt = 0 //How many honks left when infected with honk.exe
-	var/detonate = 1 // Can the PDA be blown up?
-	var/ttone = "beep" //The ringtone!
-	var/hidden = 0 // Is the PDA hidden from the PDA list?
-	var/touch_silent = 0 //If 1, no beeps on interacting.
+	var/honkamt = 0 as num //How many honks left when infected with honk.exe
+	var/detonate = 1 as num // Can the PDA be blown up?
+	var/ttone = "beep" as text //The ringtone!
+	var/hidden = 0 as num // Is the PDA hidden from the PDA list?
+	var/touch_silent = 0 as num //If 1, no beeps on interacting.
 
 	var/obj/item/card/id/id = null //Making it possible to slot an ID card into the PDA so it can function as both.
 	var/ownjob = null //related to above - this is assignment (potentially alt title)
@@ -34,36 +35,22 @@
 
 	var/obj/item/paicard/pai = null	// A slot for a personal AI device
 
-	var/spam_proof = FALSE // If true, it can't be spammed by random events.
+	var/spam_proof = FALSE as num // If true, it can't be spammed by random events.
 
 	var/tmp/datum/data/pda/app/current_app
 	var/tmp/datum/data/pda/app/lastapp
-	var/list/programs = list( // ALLOW(instance_list): d: edited in place per instance (1 writers)
-		new/datum/data/pda/app/main_menu,
-		new/datum/data/pda/app/notekeeper,
-		new/datum/data/pda/app/timeclock, // Add the timeclock to default apps
-		new/datum/data/pda/app/news,
-		new/datum/data/pda/app/messenger,
-		new/datum/data/pda/app/manifest,
-		new/datum/data/pda/app/contracts,
-		new/datum/data/pda/app/supply_orders,
-		new/datum/data/pda/app/service_receipts,
-		new/datum/data/pda/app/atmos_scanner,
-		new/datum/data/pda/app/nerdle,
-		new/datum/data/pda/app/game_launcher,
-		new/datum/data/pda/utility/scanmode/notes,
-		new/datum/data/pda/utility/flashlight)
+	var/list/programs
 	var/list/shortcut_cache
 	var/list/shortcut_cat_order
 	var/list/notifying_programs
 	/// A pen is in its slot (drawn as the pen on the edge); a new PDA holds one (Initialize makes it).
-	var/pen_slotted = TRUE
+	var/pen_slotted = TRUE as num
 	/// The flashlight app has the light on (drawn as the lit lamp).
-	var/flashlight_lit = FALSE
-	var/retro_mode = 0
+	var/flashlight_lit = FALSE as num
+	var/retro_mode = 0 as num
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 /obj/item/pda/draw(datum/look/look)
 	..()
@@ -80,6 +67,7 @@ CAPABILITIES(/obj/item/pda)
 	// Ten seconds of threatening to make it disappear in front of its owner (obj/item/proc/threat_eaten, code/game/objects/trash_eating.dm).
 	op("threaten_eat", ai(), wait(10 SECONDS), then(PROC_REF(threat_eaten)))
 	owns_one(nameof(cartridge), /obj/item/cartridge, starts = nameof(default_cartridge))
+	owns_many(nameof(programs), /datum/data/pda, starts = PROC_REF(starting_programs))
 	owns_one(nameof(pai), /obj/item/paicard)
 	drag_onto(PROC_REF(mousedrop_input))
 	interface("Pda", title = "Personal Data Assistant", state = nameof(GLOB.tgui_inventory_state), forwards = nameof(current_app), pressed = PROC_REF(pda_pressed))
@@ -94,7 +82,10 @@ CAPABILITIES(/obj/item/pda)
 	op("Ringtone", ui_act("Ringtone"), then(PROC_REF(ui_act_ringtone)))
 	op("vv_fakepdapropconvo", topic_in(VV_TOPIC, VV_HK_FAKE_CONVO), needs(req_rights(R_FUN)), then(PROC_REF(vv_topic_fake_convo)))
 	op("item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(interaction_item)))
-	op("alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), when(req_actor_kind(/mob/living/silicon, not = TRUE)), then(PROC_REF(interaction_alt)))
+	// Pin the ordinary hand click so our Alt action never steals pickup, in-hand use or an ID swipe.
+	without("pick_up_item")
+	op("pda_take", hand(), gesture(GESTURE_CLICK), label("Pick up"), when(req_empty_hand()), priority(OP_PRIORITY_DEFAULT - 10), then(PROC_REF(interaction_pick_up_item)))
+	op("alt", hand(), ungated(), gesture(GESTURE_ALT), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), when(req_actor_kind(/mob/living/silicon, not = TRUE)), then(PROC_REF(interaction_alt)))
 	op("pda_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(pda_self)))
 	// The Settings section's buttons: reset to the home screen and take the slotted pen out (the ID and the cartridge already eject there and by Alt-click).
 	op("ResetPda", ui_act("ResetPda"), then(PROC_REF(ui_act_reset_pda)))
@@ -179,6 +170,23 @@ CAPABILITIES(/obj/item/pda)
 	return 0
 
 REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
+
+/obj/item/pda/proc/starting_programs()
+	return list(
+		new/datum/data/pda/app/main_menu,
+		new/datum/data/pda/app/notekeeper,
+		new/datum/data/pda/app/timeclock, // Add the timeclock to default apps
+		new/datum/data/pda/app/news,
+		new/datum/data/pda/app/messenger,
+		new/datum/data/pda/app/manifest,
+		new/datum/data/pda/app/contracts,
+		new/datum/data/pda/app/supply_orders,
+		new/datum/data/pda/app/service_receipts,
+		new/datum/data/pda/app/atmos_scanner,
+		new/datum/data/pda/app/nerdle,
+		new/datum/data/pda/app/game_launcher,
+		new/datum/data/pda/utility/scanmode/notes,
+		new/datum/data/pda/utility/flashlight)
 
 /obj/item/pda/proc/item_pda_setup()
 	update_programs()
@@ -269,7 +277,7 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 		return P.start()
 	return 0
 
-/obj/item/pda/proc/find_program(type)
+/obj/item/pda/proc/find_program(type) as /datum/data/pda
 	var/datum/data/pda/A = locate_in_list(programs, type)
 	if(A)
 		return A
@@ -391,21 +399,17 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 		if (id)
 			remove_id(user)
 			return 1
-		else
-			var/obj/item/I = user.get_active_hand()
-			if (istype(I, /obj/item/card/id))
-				move_into(src, nameof(src.id), I, user)
-			return 1
-	else
-		var/obj/item/card/I = user.get_active_hand()
-		if (istype(I, /obj/item/card/id) && I:registered_name)
-			var/obj/old_id = rel_take(src, nameof(src.id)) // handed back below, not disposed of
-			if(!move_into(src, nameof(src.id), I, user))
-				rel_set(src, nameof(src.id), old_id)
-				return 0
-			user.put_in_hands(old_id)
-			return 1
-	return 0
+	var/obj/item/card/id/card = user.get_active_hand()
+	if(!istype(card) || (choice != 1 && !card.registered_name))
+		return FALSE
+	var/obj/item/card/id/old_id = id ? rel_take(src, nameof(id)) : null
+	if(!move_into(src, nameof(id), card, user))
+		if(old_id)
+			rel_set(src, nameof(id), old_id)
+		return FALSE
+	if(old_id)
+		user.put_in_hands(old_id)
+	return TRUE
 
 // access to status display signals
 
@@ -433,11 +437,13 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 			ownrank = idcard.rank
 			name = "PDA-[owner] ([ownjob])"
 			to_chat(user, span_notice("Card scanned."))
+			return OP_OK
 		else
 			//Basic safety check. If either both objects are held by user or PDA is on ground and card is in hand.
 			if(((src?.loc == user) && (C?.loc == user)) || (istype(loc, /turf) && in_range(src, user) && (C?.loc == user)) )
 				if(id_check(user, 2))
 					to_chat(user, span_notice("You put the ID into \the [src]'s slot."))
+					return OP_OK
 			return OP_PASS
 	else if(istype(C, /obj/item/paicard) && !src.pai)
 		if(!move_into(src, nameof(src.pai), C, user))
@@ -476,6 +482,8 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 
 //Some spare PDAs in a box
 /obj/item/storage/box/PDAs
+	// Reserve the grid before the eight PDAs and four cartridges enter.
+	grid_h = 3
 
 /// Two department cartridges, each rolled on its own.
 /obj/item/storage/box/PDAs/proc/roll_department_cartridges(datum/roller/R)
@@ -490,7 +498,7 @@ CAPABILITIES(/obj/item/storage/box/PDAs)
 
 // === merged from pda_vr.dm during hard-fork de-suffix (chain-verified, vr->ch order preserved) ===
 /obj/item/pda
-	var/delete_id = FALSE			//Guaranteed deletion of ID upon deletion of PDA
+	var/delete_id = FALSE as num			//Guaranteed deletion of ID upon deletion of PDA
 
 /obj/item/pda/multicaster/exploration
 	owner = "Exploration Department"

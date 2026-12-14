@@ -10,11 +10,11 @@
 	var/list/cartridges = list() // Associative, label -> cartridge
 	var/obj/item/reagent_containers/container = null
 
-	var/ui_title = "Chemical Dispenser"
+	var/ui_title = "Chemical Dispenser" as text
 
-	var/accept_drinking = 0
-	var/amount = 30
-	var/max_catriges = 30
+	var/accept_drinking = 0 as num
+	var/amount = 30 as num
+	var/max_catriges = 30 as num
 
 	use_power = USE_POWER_IDLE
 	anchored = TRUE
@@ -23,7 +23,7 @@
 	var/list/recording_recipe
 	/// Saves all the recipes recorded by the machine
 	var/list/saved_recipes
-	var/import_job = JOB_CHEMIST
+	var/import_job = JOB_CHEMIST as text|null
 
 CAPABILITIES(/obj/machinery/chemical_dispenser)
 	cell_grid(w = 1, h = 2, holds = nameof(container))
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/machinery/chemical_dispenser)
 	// the name, then (only when a recipe has that name) whether to overwrite it
 	op("save_recording", ui_act("save_recording"),
 		asks(/datum/prompt/text, fields = list("question" = "What do you want to name this recipe?", "title" = "Recipe Name?", "default" = "Recipe Name", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0), step = "a2"),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(recipe_overwrite_question)), "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "a3", when = PROC_REF(recipe_name_taken)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(recipe_overwrite_question)), "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "a3", when_proc = PROC_REF(recipe_name_taken)),
 		then(PROC_REF(ui_act_save_recording)))
 	op("dispense_recipe", ui_act("dispense_recipe", arg("recipe", schema_text(4096))), then(PROC_REF(ui_act_dispense_recipe)))
 	op("remove_recipe", ui_act("remove_recipe", arg("recipe", schema_text(4096))), then(PROC_REF(ui_act_remove_recipe)))

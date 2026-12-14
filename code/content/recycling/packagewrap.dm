@@ -4,7 +4,7 @@
 	icon = 'icons/obj/items.dmi'
 	icon_state = "deliveryPaper"
 	w_class = ITEMSIZE_NORMAL
-	var/amount = 25.0
+	var/amount = 25.0 as num
 
 CAPABILITIES(/obj/item/packageWrap)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_WRAPPER))
@@ -110,9 +110,9 @@ CAPABILITIES(/obj/item/packageWrap)
 /obj/item/packageWrap/borg
 	name = "packaging dispenser"
 	desc = "Wraps various items so they can be tagged and shipped through disposals. Refills over time."
-	var/recharge_ticker = 0
+	var/recharge_ticker = 0 as num
 	/// TRUE while the dispenser is short (wrap_used() sets it): the slow step refills it; full, it parks.
-	var/tmp/refilling = FALSE
+	var/tmp/refilling = FALSE as num
 
 CAPABILITIES(/obj/item/packageWrap/borg)
 	every(2 SECONDS, then(PROC_REF(refill_step)), when = nameof(refilling))

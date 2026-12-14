@@ -68,11 +68,11 @@ test('two embedded windows in one page each read their own data and act on their
   expect(store.get(gameDataAtom)).toEqual({ name: 'global' });
 });
 
-test('a data update merges into the window it is for', () => {
+test('a data update replaces the dynamic block for its window', () => {
   const backend = host('w1', []);
   applyEmbeddedMessage(backend, 'update', { data: { a: 1, b: 1 } });
   applyEmbeddedMessage(backend, 'update', { data: { b: 2 } });
   applyEmbeddedMessage(backend, 'ping', { data: { a: 9 } });
-  expect(backend.store.get(gameDataAtom)).toEqual({ a: 1, b: 2 });
+  expect(backend.store.get(gameDataAtom)).toEqual({ b: 2 });
   expect(activeEmbedded()).toBeNull();
 });

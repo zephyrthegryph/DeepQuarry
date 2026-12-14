@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "A ghost no longer carries its body's flat light, emissive blocker or glow overlays and render target name, which showed as a dark silhouette around it"
+  - qol: "Ghosts quit the round from a Quit round button in the escape menu; the Quit This Round verb is no longer in the verb tabs"
+  - bugfix: "Quit This Round and the lobby return now share one cleanup that frees the job, objectives, records and resleeving, and log what they did"

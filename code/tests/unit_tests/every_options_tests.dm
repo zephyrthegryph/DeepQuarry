@@ -198,7 +198,7 @@ CAPABILITY_DEF(every_options_member_ticker, CAP_EVERY_OPTIONS_MEMBER_TICKER, key
 GLOBAL_LIST_EMPTY(every_dispatch_seen)
 
 /// An every() handler for the dispatch fault test: throws for "bad", records the rest.
-/proc/every_dispatch_row(tag)
+/proc/every_dispatch_row_probe(tag)
 	if(tag == "bad")
 		CRASH("deliberate every() row fault")
 	GLOB.every_dispatch_seen += tag
@@ -208,7 +208,7 @@ GLOBAL_LIST_EMPTY(every_dispatch_seen)
 	var/datum/work_item/every_dispatch/W = new(TYPE_PROC_REF(/datum/work_item/every_dispatch, perform), WORK_EVERY_TICK)
 	GLOB.every_dispatch_seen = list()
 	for(var/tag in list("first", "bad", "last"))
-		LAZYADD(W.pending, list(list(GLOBAL_PROC_REF(every_dispatch_row), list(list(tag), null))))
+		LAZYADD(W.pending, new /datum/every_dispatch_row(GLOBAL_PROC_REF(every_dispatch_row_probe), list(list(tag), null)))
 	var/list/saved_capture = GLOB.caught_capture
 	GLOB.caught_capture = list()
 	var/result = STEP_YIELD

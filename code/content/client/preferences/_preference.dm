@@ -85,12 +85,12 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 	/// The key inside the savefile to use.
 	/// This is also sent to the UI.
 	/// Once you pick this, don't change it.
-	var/savefile_key
+	var/savefile_key as text|null
 
 	/// The category of preference, for use by the PreferencesMenu.
 	/// This isn't used for anything other than as a key for UI data.
 	/// It is up to the PreferencesMenu UI itself to interpret it.
-	var/category = "misc"
+	var/category = "misc" as text
 
 	/// Do not instantiate if type matches this.
 	abstract_type = /datum/preference
@@ -98,19 +98,19 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 	/// What savefile should this preference be read from?
 	/// Valid values are PREFERENCE_CHARACTER and PREFERENCE_PLAYER.
 	/// See the documentation in [code/__DEFINES/preferences.dm].
-	var/savefile_identifier
+	var/savefile_identifier as text|null
 
 	/// The priority of when to apply this preference.
 	/// Used for when you need to rely on another preference.
-	var/priority = PREFERENCE_PRIORITY_DEFAULT
+	var/priority = PREFERENCE_PRIORITY_DEFAULT as num
 
 	/// If set, will be available to randomize, but only if the preference
 	/// is for PREFERENCE_CHARACTER.
-	var/can_randomize = TRUE
+	var/can_randomize = TRUE as num
 
 	/// A PREFERENCE_CHARACTER pref whose value also shows on the mob the player is playing right now: an
 	/// edit made in character setup during the round reaches that mob at once, as a change made in game did before.
-	var/applies_live = FALSE
+	var/applies_live = FALSE as num
 
 
 
@@ -241,8 +241,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 	return
 
 /// Returns which savefile to use for a given savefile identifier
-/datum/preferences/proc/get_save_data_for_savefile_identifier(savefile_identifier)
-	RETURN_TYPE(/list)
+/datum/preferences/proc/get_save_data_for_savefile_identifier(savefile_identifier) as /list
 
 	// Keyed on the savefile, not on client(): a prefs datum outlives its client (disconnects,
 	// round-end persistence on GLOB.preferences_datums, headless loads), and gating on client()
@@ -351,9 +350,13 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 /datum/preferences/proc/write_preference(datum/preference/preference, preference_value)
 	var/save_data = get_save_data_for_savefile_identifier(preference.savefile_identifier)
 	var/new_value = preference.pref_deserialize(preference_value, src)
+	var/changed = LAZYACCESS(value_cache, preference.type) != new_value // (a list compares by identity: always a change)
 	var/success = preference.write(save_data, new_value)
 	if(success)
 		set_value_cache_at(preference.type, new_value)
+		// The trait hook rewrites its flags on every preview render: an unchanged value leaves the editors' data alone.
+		if(changed)
+			note_editor_data_changed()
 	return success
 
 /// Writes a value and saves to disk immediately
@@ -421,6 +424,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 
 		LAZYOR(recently_updated_keys, preference.type)
 		set_value_cache_at(preference.type, new_value)
+		note_editor_data_changed()
 		save_batch_dirty = TRUE
 
 		// invalidate ONLY the editor static_data cache entries that
@@ -498,6 +502,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 // character button) wrap a series of update_preference calls in this so disk writes
 // coalesce. Pass the owner, a PROC_REF on it and its arguments: update_many(src, PROC_REF(my_proc), list(arg1, arg2, ...)).
 /datum/preferences/proc/update_many(datum/owner, handler, list/with = null)
+	PROC_SLOT(handler)
 	begin_update_batch()
 	holder_call(owner, handler, with)
 	end_update_batch()
@@ -577,7 +582,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 /datum/preference/choiced
 	/// If this is TRUE, an icon will be generated for every value.
 	/// If you implement this, you must implement `icon_for(value)` for every possible value.
-	var/should_generate_icons = FALSE
+	var/should_generate_icons = FALSE as num
 
 	/// If the preference is a main feature (PREFERENCE_CATEGORY_FEATURES or PREFERENCE_CATEGORY_CLOTHING)
 	/// this is the name of the feature that will be presented.
@@ -720,7 +725,7 @@ TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
 /datum/preference/color
 	abstract_type = /datum/preference/color
 	/// Whether this field may store a palette slot's name instead of a hex (types/character/color_palette.dm).
-	var/linkable = FALSE
+	var/linkable = FALSE as num
 
 /// The slot `value` names, when this field can link to one.
 /datum/preference/color/proc/linked_slot(value)
@@ -795,13 +800,13 @@ TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
 /// A numeric preference with a minimum and maximum value
 /datum/preference/numeric
 	/// The minimum value
-	var/minimum
+	var/minimum as num|null
 
 	/// The maximum value
-	var/maximum
+	var/maximum as num|null
 
 	/// The step of the number, such as 1 for integers or 0.5 for half-steps.
-	var/step = 1
+	var/step = 1 as num
 
 	abstract_type = /datum/preference/numeric
 
@@ -879,7 +884,7 @@ TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
 	abstract_type = /datum/preference/toggle
 
 	/// The default value of the toggle, if create_default_value is not specified
-	var/default_value = TRUE
+	var/default_value = TRUE as num
 
 /datum/preference/toggle/create_default_value()
 	return default_value
@@ -943,10 +948,10 @@ TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
 	abstract_type = /datum/preference/text
 
 	/// What is the maximum length of the value allowed in this field?
-	var/maximum_value_length = 256
+	var/maximum_value_length = 256 as num
 
 	/// Should we strip HTML the input or simply restrict it to the maximum_value_length?
-	var/should_strip_html = TRUE
+	var/should_strip_html = TRUE as num
 
 /// Sanitize a raw string value coming from a player (tgui_act, Topic, or savefile load).
 /// Strips HTML markup when should_strip_html is set and enforces the character length cap.

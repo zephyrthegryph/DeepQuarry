@@ -12,13 +12,13 @@ If the spell_projectile is seeking, it will update its target every process and 
 
 	var/proj_type = /obj/item/projectile/spell_projectile //use these. They are very nice
 
-	var/proj_step_delay = 1 //lower = faster
-	var/cast_prox_range = 1
+	var/proj_step_delay = 1 as num //lower = faster
+	var/cast_prox_range = 1 as num
 
 /datum/spell/targeted/projectile/cast(list/targets, mob/user, target_zone)
 
 	if(istext(proj_type))
-		proj_type = text2path(proj_type) // sanity filters
+		proj_type = text2type(proj_type) // sanity filters
 
 	for(var/atom/target in targets)
 		var/obj/item/projectile/projectile = new proj_type(user.loc, user.dir)

@@ -54,7 +54,16 @@ export type Stall = {
   at: string;
 };
 
+export type HostWindow = {
+  seconds: number;
+  count: number;
+  over: number;
+  slow: number;
+  stages: { name: string; ms: number[] }[];
+};
+
 export type McHealthData = {
+  host_windows?: HostWindow[] | null;
   tick_budget_ms: number;
   target_tps: number;
   current_usage: number;

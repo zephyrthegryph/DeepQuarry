@@ -99,6 +99,25 @@ fn rows<'a>(cx: &'a GenCx, out: &mut GenOut) -> Vec<Row<'a>> {
     rows
 }
 
+/// `PROC_REF(x)` in `text` as `TYPE_PROC_REF(ty, x)` (a `TYPE_PROC_REF` / `GLOBAL_PROC_REF` is kept).
+fn type_proc_refs(text: &str, ty: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("PROC_REF(") {
+        let before = &rest[..i];
+        let qualified = before.ends_with("TYPE_") || before.ends_with("GLOBAL_");
+        out.push_str(before);
+        if qualified {
+            out.push_str("PROC_REF(");
+        } else {
+            out.push_str(&format!("TYPE_PROC_REF({}, ", ty));
+        }
+        rest = &rest[i + "PROC_REF(".len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
 fn emit(cx: &GenCx, out: &mut GenOut, rows: &[Row], vars: &HashMap<String, HashSet<String>>, test_only: bool) {
     for r in rows.iter().filter(|r| crate::sem::gen::test_only(&r.m.rel) == test_only) {
         let base_opt = r.opts.iter().find(|(k, _)| k == "base").map(|(_, v)| v.clone());
@@ -106,16 +125,17 @@ fn emit(cx: &GenCx, out: &mut GenOut, rows: &[Row], vars: &HashMap<String, HashS
         let is_virtual = r.opts.iter().any(|(k, v)| k == "virtual" && v == "TRUE");
         if !is_virtual && !BUILTIN_VARS.contains(&r.name.as_str()) && !declares_var(vars, &r.ty, &r.name) {
             let base = base_opt.clone().unwrap_or_else(|| rule_base(&r.rule).to_string());
-            out.line(format!("{}/var/{} = {} // ALLOW(base_vars): a stat's var is its settled value (STAT, code/engine/stats)", r.ty, r.name, base));
+            // A number base (the rules' TRUE/FALSE/0/1 or a numeric `base`) declares the var `as num`; a `null` base leaves it untyped.
+            let kind = if base == "TRUE" || base == "FALSE" || base.parse::<f64>().is_ok() { " as num" } else { "" };
+            out.line(format!("{}/var/{} = {}{} // ALLOW(base_vars): a stat's var is its settled value (STAT, code/engine/stats)", r.ty, r.name, base, kind));
         }
         let mut opts = vec![format!("id = STAT_{}", up(&r.name))];
+        // The row is built in the decl's spec(), not on the stat's type: a `PROC_REF(x)` option (a formula) names the type's proc as TYPE_PROC_REF(type, x).
         for (k, v) in r.opts.iter().filter(|(k, _)| k != "virtual") {
-            opts.push(format!("{} = {}", k, v));
+            opts.push(format!("{} = {}", k, type_proc_refs(v, &r.ty)));
         }
-        out.line(format!("{}/proc/__stat_{}()", r.ty, r.name));
-        out.line(format!("\treturn list(\"{}\", \"{}\", list({}))", r.name, r.rule, opts.join(", ")));
         out.line(format!("/datum/stat_decl{}/__{}/spec()", r.ty, r.name));
-        out.line(format!("\treturn list({}, {}/proc/__stat_{})", r.ty, r.ty, r.name));
+        out.line(format!("\treturn list({}, list(\"{}\", \"{}\", list({})))", r.ty, r.name, r.rule, opts.join(", ")));
         out.blank();
     }
     let _ = cx;
@@ -177,9 +197,9 @@ mod tests {
         assert!(text.contains("/mob/living/var/acts_via = ORIGIN_ALL //"), "{}", text);
         assert!(!text.contains("/atom/var/density"), "BYOND's own vars are never declared: {}", text);
         assert!(text.contains("/mob/living/var/stun = null //"), "{}", text);
-        assert!(text.contains("/obj/machinery/proc/__stat_operable()\n\treturn list(\"operable\", \"ALL\", list(id = STAT_OPERABLE))"), "{}", text);
+        assert!(!text.contains("__stat_operable()"), "{}", text);
         assert!(text.contains("list(id = STAT_STUN, units = LIFE_CYCLE, reapply = REAPPLY_MAX)"), "{}", text);
-        assert!(text.contains("/datum/stat_decl/obj/machinery/__operable/spec()\n\treturn list(/obj/machinery, /obj/machinery/proc/__stat_operable)"), "{}", text);
+        assert!(text.contains("/datum/stat_decl/obj/machinery/__operable/spec()\n\treturn list(/obj/machinery, list(\"operable\", \"ALL\", list(id = STAT_OPERABLE)))"), "{}", text);
     }
 
     #[test]

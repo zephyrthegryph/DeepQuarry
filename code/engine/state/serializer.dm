@@ -62,7 +62,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 			continue
 		if(name in derived)
 			continue
-		if(!issaved(D.vars[name]))
+		if(!D.saved_var_by_name(name))
 			continue
 		schema.saved_vars += name
 	// Capability bits moved out of atom vars; retain the original saved key and blob format.
@@ -104,7 +104,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	return FALSE
 
 /datum/state_context
-	var/flags = NONE
+	var/flags = NONE as num
 	/// Reasons the call failed; null when it succeeded.
 	var/list/errors
 	/// Serialize: the datum's handle -> child ID for every atom in the subtree.
@@ -114,7 +114,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	/// Materialize: list(target, blob) pairs whose vars are applied once the tree exists.
 	var/list/pending
 
-/datum/state_context/New(flags)
+/datum/state_context/New(flags as num)
 	..()
 	src.flags = flags
 
@@ -200,17 +200,17 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 			if(bits && !(variant && (name in variant) && variant[name] == bits))
 				delta[name] = bits
 			continue
-		var/value = D.vars[name]
+		var/value = D.get_var_by_name(name)
 		if(variant && (name in variant) && variant[name] == value)
 			continue
 		var/codec_path = schema.codecs[name]
-		if(!codec_path && !islist(value) && value == initial(D.vars[name]))
+		if(!codec_path && !islist(value) && value == D.initial_var_by_name(name))
 			continue
 		if(!codec_path && (isdatum(value) || islist(value)))
 			codec_path = state_ownership_codec(D, name, value)
 		var/encoded
 		if(codec_path)
-			var/default = initial(D.vars[name])
+			var/default = D.initial_var_by_name(name)
 			if(value == default)
 				continue
 			var/datum/state_codec/codec = state_codec(codec_path)
@@ -309,13 +309,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 		return null
 	// Legacy flat blobs (the pre-L1 /datum/proc/serialize()): every key but "type" is a var.
 	if(isnull(blob[STATE_KEY_VERSION]) && isnull(blob[STATE_KEY_VARS]))
-		var/list/vars = list()
+		var/list/flat = list()
 		for(var/key in blob)
 			if(key != STATE_KEY_TYPE)
-				vars[key] = blob[key] // ALLOW(api): state serializer: restores saved vars
-		for(var/key in vars)
+				flat[key] = blob[key]
+		for(var/key in flat)
 			blob -= key
-		blob[STATE_KEY_VARS] = vars
+		blob[STATE_KEY_VARS] = flat
 		blob[STATE_KEY_VERSION] = STATE_VERSION_LEGACY
 	var/type_text = blob[STATE_KEY_TYPE]
 	var/path
@@ -325,13 +325,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			return null
 		blob[STATE_KEY_TYPE] = "[path]"
 	else
-		path = text2path(type_text)
+		path = text2type(type_text)
 	if(!path)
 		refuse("unknown type [type_text] and no migration for it")
 		return null
 	return path
 
-/datum/state_context/proc/materialize_root(list/blob, loc)
+/datum/state_context/proc/materialize_root(list/blob, loc) as /datum
 	by_id = list()
 	pending = list()
 	var/datum/D = create_tree(blob, loc, "")
@@ -360,7 +360,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	return !errors
 
 /// Creates the object for `blob` and, recursively, its contents. Vars are applied later.
-/datum/state_context/proc/create_tree(list/blob, loc, id)
+/datum/state_context/proc/create_tree(list/blob, loc, id) as /datum
 	var/path = migrate_blob(blob)
 	if(!path)
 		return null
@@ -394,9 +394,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	// delta sets them again if the saved object had them.
 	if(length(removed))
 		for(var/name in A.vars)
-			var/value = A.vars[name]
+			var/value = A.get_var_by_name(name)
 			if(isdatum(value) && (value in removed))
-				A.vars[name] = null // ALLOW(api): state serializer: restores saved vars
+				A.set_var_by_name(name, null)
 	var/index = 0
 	for(var/list/child_blob as anything in blob[STATE_KEY_CONTENTS])
 		index++
@@ -439,20 +439,20 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	return TRUE
 
 /datum/state_context/proc/apply_vars(datum/D, list/blob)
-	var/list/vars = blob[STATE_KEY_VARS] || list()
+	var/list/saved = blob[STATE_KEY_VARS] || list()
 	var/from_version = blob[STATE_KEY_VERSION]
 	if(isnull(from_version))
 		from_version = STATE_VERSION_DEFAULT
 	if(from_version != D.state_version)
-		D.state_migrate(vars, from_version)
-	D.state_pre_apply(vars, flags)
+		D.state_migrate(saved, from_version)
+	D.state_pre_apply(saved, flags)
 	var/datum/state_schema/schema = state_schema_for(D)
 	// The delta is the difference from initial(), so every other saved scalar
 	// goes back to its default: Initialize() may have rolled something else.
 	var/list/excluded = D.state_exclude()
 	var/list/variant = D.state_variant_baseline()
 	for(var/name in schema.saved_vars)
-		if((name in vars) || (name in excluded) || (name in variant) || schema.codecs[name])
+		if((name in saved) || (name in excluded) || (name in variant) || schema.codecs[name])
 			continue
 		if(isatom(D) && name == OP_KEY_CAP_STATE)
 			var/atom/holder = D
@@ -460,18 +460,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			if(runtime)
 				runtime.bits = 0
 			continue
-		var/value = D.vars[name]
+		var/value = D.get_var_by_name(name)
 		if(islist(value))
 			continue
-		var/default = initial(D.vars[name])
+		var/default = D.initial_var_by_name(name)
 		if(value == default || islist(default))
 			continue
 		// A var with an ownership kind goes back through its accessor: a raw reset would leave
 		// an owned child stamped to D (an orphan) or a relation's reverse index behind.
 		if(state_reset_owned_var(D, name, default))
 			continue
-		D.vars[name] = default // ALLOW(api): state serializer: restores saved vars
-	for(var/name in vars)
+		D.set_var_by_name(name, default)
+	for(var/name in saved)
 		if(!(name in schema.saved_vars))
 			// The pre-L1 loader ignored keys it did not save; keep doing that for legacy blobs.
 			if(from_version != STATE_VERSION_LEGACY)
@@ -479,14 +479,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			continue
 		if(isatom(D) && name == OP_KEY_CAP_STATE)
 			var/atom/holder = D
-			capability_runtime(holder).bits = decode_value(vars[name])
+			capability_runtime(holder).bits = decode_value(saved[name])
 			continue
-		var/codec_path = schema.codecs[name] || state_ownership_decode_codec(D, name, vars[name])
+		var/codec_path = schema.codecs[name] || state_ownership_decode_codec(D, name, saved[name])
 		if(codec_path)
 			var/datum/state_codec/codec = state_codec(codec_path)
-			codec.decode(D, name, vars[name], src)
+			codec.decode(D, name, saved[name], src)
 		else
-			D.vars[name] = decode_value(vars[name]) // ALLOW(api): state serializer: restores saved vars
+			if(!D.set_var_by_name(name, decode_value(saved[name])))
+				refuse("[D.type].[name]: the saved value does not fit the var's declared type")
 	if(istype(D, /obj))
 		var/obj/holder = D
 		var/list/encoded_extra = blob[STATE_KEY_EXTRA]
@@ -508,8 +509,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			refuse("[D.type] has legacy component [component_type], which no longer exists")
 			continue
 		var/datum/state_schema/schema = state_schema_for(D)
-		var/list/vars = component_blob[STATE_KEY_VARS] || list()
-		for(var/name in vars)
+		var/list/saved = component_blob[STATE_KEY_VARS] || list()
+		for(var/name in saved)
 			var/target = var_map[name]
 			if(!target || !(target in D.vars))
 				refuse("[D.type] cannot take legacy [component_type] var [name]")
@@ -517,9 +518,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			var/codec_path = schema.codecs[target]
 			if(codec_path)
 				var/datum/state_codec/codec = state_codec(codec_path)
-				codec.decode(D, target, vars[name], src)
+				codec.decode(D, target, saved[name], src)
 			else
-				D.vars[target] = decode_value(vars[name]) // ALLOW(api): state serializer: restores legacy component vars
+				D.set_var_by_name(target, decode_value(saved[name]))
 
 /// The ownership codec for a saved value with no codec of its own: from the var's declaration,
 /// or from the shape the ownership codecs write (state_ownership_codec()).
@@ -551,7 +552,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	D.state_post_apply(blob, NONE)
 
 /// A datum from a nested blob (the owned codec): new, then its vars.
-/datum/state_context/proc/materialize_datum(list/blob)
+/datum/state_context/proc/materialize_datum(list/blob) as /datum
 	var/path = migrate_blob(blob)
 	if(!path)
 		return null
@@ -570,7 +571,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			var/inner = L[key]
 			switch(key)
 				if(STATE_WRAP_PATH)
-					return text2path(inner)
+					return text2type(inner)
 				if(STATE_WRAP_CHILD)
 					if(!(inner in by_id))
 						refuse("child [inner] is not in the subtree")
@@ -615,8 +616,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	var/datum/ledger/L = ledger_peek(A)
 	return L ? L.ordered() : A.contents
 
-/proc/state_registry_adapter()
-	RETURN_TYPE(/datum/state_registry_adapter)
+/proc/state_registry_adapter() as /datum/state_registry_adapter
 	if(!GLOB.state_registry_adapter)
 		GLOB.state_registry_adapter = new /datum/state_registry_adapter
 	return GLOB.state_registry_adapter

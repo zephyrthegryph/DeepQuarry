@@ -7,7 +7,7 @@
 	layer = DECAL_LAYER
 	density = FALSE
 	anchored = TRUE
-	var/hatch_open = FALSE
+	var/hatch_open = FALSE as num
 	var/plating_color = null
 	var/plated_tile
 	var/static/plating_colors = list(
@@ -17,7 +17,7 @@
 		/obj/item/stack/tile/floor/techmaint = "#4d585b",
 		/obj/item/stack/tile/floor/techgrey = "#363f43")
 	max_integrity = 100
-	var/delete_me = FALSE
+	var/delete_me = FALSE as num
 
 /// A catwalk marked by a later-initializing twin is deleted; otherwise it absorbs the older catwalks on its tile and connects.
 /obj/structure/catwalk/proc/settle_on_tile(mapload)
@@ -131,11 +131,11 @@ CAPABILITIES(/obj/structure/catwalk)
 	anchored = TRUE
 	plane = DECAL_PLANE
 	layer = DECAL_LAYER
-	var/tile = /obj/item/stack/tile/floor
-	var/platecolor = "#858a8f"
+	var/tile = /obj/item/stack/tile/floor //: path
+	var/platecolor = "#858a8f" as text
 
 CAPABILITIES(/obj/effect/catwalk_plated)
-	map_resolver(GLOBAL_PROC_REF(resolve_catwalk_plated), vars = list("platecolor", "tile"))
+	map_resolver(GLOBAL_PROC_REF(resolve_catwalk_plated), reads = list("platecolor", "tile"))
 
 /// The map resolver of plated catwalk spawners: once the load is in place, a plated catwalk (unless
 /// the tile already has one).

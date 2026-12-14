@@ -8,7 +8,7 @@ MSG_DEF_SELF(read_once_probe/unavailable, "probe is unavailable")
 
 CAPABILITIES(/obj/read_once_menu_probe)
 	op("sample", menu(), label("Sample"), needs(req(PROC_REF(sample_refusal))), then(PROC_REF(record_sample)))
-	op("conditional", menu(), label("Conditional"), when(PROC_REF(allow_sample)), then(PROC_REF(record_sample)))
+	op("conditional", menu(), label("Conditional"), when_proc(PROC_REF(allow_sample)), then(PROC_REF(record_sample)))
 
 /obj/read_once_menu_probe/proc/allow_sample(datum/act/op/A)
 	var/answer = admission_helper()

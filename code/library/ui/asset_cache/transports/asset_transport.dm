@@ -1,11 +1,11 @@
 /// Base browse_rsc asset transport
 /datum/asset_transport
-	var/name = "Simple browse_rsc asset transport"
+	var/name = "Simple browse_rsc asset transport" as text
 	var/static/list/preload
 	/// Don't mutate the filename of assets when sending via browse_rsc.
 	/// This is to make it easier to debug issues with assets, and allow server operators to bypass issues that make it to production.
 	/// If turning this on fixes asset issues, something isn't using get_asset_url and the asset isn't marked legacy, fix one of those.
-	var/dont_mutate_filenames = FALSE
+	var/dont_mutate_filenames = FALSE as num
 
 /// Called when the transport is loaded by the config controller, not called on the default transport unless it gets loaded by a config change.
 /datum/asset_transport/proc/Load()
@@ -152,7 +152,7 @@
 /// Precache files without clogging up the browse() queue, used for passively sending files on connection start.
 /// Sends `filerate` files, then waits for the client's ack (event-driven, no polling) before
 /// sending the next batch from `start`.
-/datum/asset_transport/proc/send_assets_slow(client/client, list/files, filerate = SLOW_ASSET_SEND_RATE, start = 1)
+/datum/asset_transport/proc/send_assets_slow(client/client, list/files, filerate = SLOW_ASSET_SEND_RATE, start = 1 as num)
 	if(!client || QDELETED(client) || !client.session)
 		return
 	var/sent = 0
@@ -164,7 +164,7 @@
 
 /// Check the config is valid to load this transport
 /// Returns TRUE or FALSE
-/datum/asset_transport/proc/validate_config(log = TRUE)
+/datum/asset_transport/proc/validate_config(log = TRUE as num)
 	return TRUE
 
 #undef ASSET_CACHE_TELL_CLIENT_AMOUNT

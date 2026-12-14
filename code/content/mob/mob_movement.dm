@@ -192,6 +192,7 @@
 	// May seem dumb, but it's faster to look up a var on my_mob than dereferencing mob on client, then dereferencing the var on that mob
 	// Having it in a var here means it's more available to look up things on. It won't speed up that second dereference, though.
 	var/mob/my_mob = mob
+	my_mob.input_activity() // a step is real input: it brings an AFK mob back at once
 
 	// Nothing to do in nullspace
 	if(!my_mob.loc)
@@ -206,6 +207,14 @@
 	// We're controlling an object which is when admins possess an object.
 	if(possessed_obj_of(my_mob))
 		Move_object(direct)
+
+	// The exterior stays in world coordinates. Rotate only the player's
+	// input while braced against a moving hull, never an inertial step.
+	if(direct && istype(loc, /turf/space) && world.params[MERCHANT_GRID_PARAMETER] == "1")
+		var/contact_dir = flight_contact_dir(tile = loc, direction = direct)
+		if(contact_dir && contact_dir != direct)
+			direct = contact_dir
+			n = get_step(loc, direct)
 
 	// Ghosty mob movement
 	if(my_mob.is_incorporeal())
@@ -237,6 +246,13 @@
 	next_move_dir_add = 0	// This one I *think* exists so you can tap move and it will move even if delay isn't quite up.
 	next_move_dir_sub = 0 	// I'm not really sure why next_move_dir_sub even exists.
 
+	// Only steer a blocked stride or an approach in space. Keep get_step, reach, AI and
+	// collision queries exact, and run the normal movement checks below.
+	if(direct && isturf(loc) && (!n || (istype(loc, /turf/space) && istype(n, /turf/space))) && world.params[MERCHANT_GRID_PARAMETER] == "1")
+		var/turf/edge = flight_walk_edge(tile = loc, direction = direct)
+		if(edge)
+			n = edge
+			direct = get_dir(loc, edge)
 	if(!n || !direct)
 		return
 
@@ -276,6 +292,10 @@
 	// Can't control ourselves when drifting
 	if((isspace(loc) || my_mob.lastarea?.get_gravity() == 0) && isturf(loc))
 		if(!my_mob.Process_Spacemove(0))
+			// Without traction, directional input still turns the body.
+			// Keep inertia, an explicit facing lock and the move deadline.
+			if(my_mob.canface() && !my_mob.restrained() && !my_mob.buckled_to())
+				my_mob.set_dir(direct)
 			return 0
 
 	// Inside an object, tell it we moved
@@ -375,8 +395,20 @@
 		. = my_mob.SelfMove(n, direct, total_delay)
 		move_cost_end(cost_started, my_mob, cost_from, cost_marks, cost_chunks, cost_lights)
 
+	// The same stride can be diagonal outside and cardinal on deck.
+	// Resolve facing in the frame we actually reached.
+	var/edge_step = FALSE
+	if(my_mob.loc == n && isturf(n) && isturf(pre_move_loc) && world.params[MERCHANT_GRID_PARAMETER] == "1")
+		var/turf/arrived = n
+		var/turf/departed = pre_move_loc
+		if(arrived.z != departed.z || abs(arrived.x - departed.x) > 1 || abs(arrived.y - departed.y) > 1)
+			var/arrival_dir = STATE_PEEK(my_mob, movement_log, last_move)
+			if(arrival_dir)
+				edge_step = IS_CARDINAL(arrival_dir) || IS_CARDINAL(direct)
+				direct = arrival_dir
+
 	// If we ended up moving diagonally, increase delay.
-	if((direct & (direct - 1)) && mob.loc == n)
+	if(!edge_step && (direct & (direct - 1)) && mob.loc == n)
 		total_delay *= SQRT_2
 
 	//total_delay = DS2NEARESTTICK(total_delay) //Rounded to the next tick in equivalent ds
@@ -443,8 +475,8 @@
 //Set your incorporeal movespeed
 //Important to note: world.time is always in deciseconds. Higher tickrates mean more subdivisions of world.time (20fps = 0.5, 40fps = 0.25)
 /client
-	var/is_leaving_belly = FALSE
-	var/incorporeal_speed = 0.5
+	var/is_leaving_belly = FALSE as num
+	var/incorporeal_speed = 0.5 as num
 
 /client/verb/set_incorporeal_speed()
 	set hidden = TRUE // the Menu page
@@ -498,7 +530,13 @@
 
 	switch(mob.incorporeal_move)
 		if(1)
-			var/turf/T = get_step(mob, direct)
+			var/turf/T
+			if(isobserver(mob) && mobloc && world.params[MERCHANT_GRID_PARAMETER] == "1")
+				T = flight_ghost_step(tile = mobloc, direction = direct)
+				if(T)
+					direct = flight_frame_dir(departure = mobloc, arrival = T, direction = direct)
+			else
+				T = get_step(mob, direct)
 			if(!T)
 				return
 			var/area/A = T.loc	//RS Port #658
@@ -519,7 +557,7 @@
 						var/mob/observer/dead/D = mob
 						D.return_to_spawn()
 					return
-			mob.forceMove(get_step(mob, direct))
+			mob.forceMove(T)
 			mob.set_dir(direct)
 			//RS Port #658 End
 		if(2)
@@ -578,7 +616,12 @@
 	if(is_incorporeal())
 		return
 
-	if(!Check_Dense_Object()) //Nothing to push off of so end here
+	// A projected hull does not appear in oview(). Allow deliberate
+	// push-off here without arresting outbound drift on the first tile.
+	var/hull_grip = FALSE
+	if(!check_drift && istype(loc, /turf/space) && world.params[MERCHANT_GRID_PARAMETER] == "1")
+		hull_grip = flight_contact_dir(tile = loc, direction = NORTH)
+	if(!hull_grip && !Check_Dense_Object()) //Nothing to push off of so end here
 		update_floating(0)
 		return 0
 

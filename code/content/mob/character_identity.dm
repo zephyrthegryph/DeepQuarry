@@ -24,7 +24,7 @@
 	var/ooc_notes_dislikes
 	var/ooc_notes_favs
 	var/ooc_notes_maybes
-	var/ooc_notes_style = FALSE
+	var/ooc_notes_style = FALSE as num
 	/// Languages the character knows (the same list the embodying mob speaks with).
 	var/list/languages
 	/// Flavour text by zone (the same list the embodying human examines with).
@@ -32,14 +32,13 @@
 	/// Persistent traits: genetic body effect types the character carries.
 	var/list/genetic_effects
 	/// world.time the character's last body died (0 = alive).
-	var/time_of_death = 0
+	var/time_of_death = 0 as num
 
 CAPABILITIES(/datum/character_identity)
 	ref_one(nameof(dna))
 
 /// The identity's DNA, or null if the datum was replaced and deleted.
-/datum/character_identity/proc/get_dna()
-	RETURN_TYPE(/datum/dna)
+/datum/character_identity/proc/get_dna() as /datum/dna
 	if(QDELETED(dna()))
 		rel_clear(src, nameof(dna))
 	return dna()
@@ -132,8 +131,7 @@ CAPABILITIES(/datum/character_identity)
 	var/datum/character_identity/identity
 
 /// The mind's identity, adopting its current body's if it has none yet.
-/datum/mind/proc/get_identity()
-	RETURN_TYPE(/datum/character_identity)
+/datum/mind/proc/get_identity() as /datum/character_identity
 	if(!identity && isliving(current))
 		var/mob/living/L = current
 		rel_set(src, nameof(identity), L.identity())

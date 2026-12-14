@@ -22,7 +22,7 @@ Thus, the two variables affect pump operation are set in New():
 	construction_type = /obj/item/pipe/directional
 	pipe_state = "pump"
 	level = 1
-	var/base_icon = "pump"
+	var/base_icon = "pump" as text
 
 	name = "gas pump"
 	desc = "A pump that moves gas from one place to another."
@@ -40,9 +40,9 @@ Thus, the two variables affect pump operation are set in New():
 
 	use_power = USE_POWER_OFF
 
-	var/max_pressure_setting = 15000	//kPa
+	var/max_pressure_setting = 15000 as num	//kPa
 
-	var/frequency = ZERO_FREQ
+	var/frequency = ZERO_FREQ as num
 	var/id = null
 	var/datum/radio_frequency/radio_connection
 
@@ -80,7 +80,7 @@ Thus, the two variables affect pump operation are set in New():
 
 //Radio remote control
 
-/obj/machinery/atmospherics/binary/pump/proc/set_frequency(new_frequency)
+/obj/machinery/atmospherics/binary/pump/proc/set_frequency(new_frequency as num)
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/pump)
 	op("power", ui_act("power"), then(PROC_REF(power_switched)))
 	// "set" asks for the value; "min" and "max" set it at once
 	op("set_press", ui_act("set_press", arg("press", schema_text(4096))),
-		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_press_question)), "title" = "Pressure control", "default" = computed(PROC_REF(set_press_default)), "max_value" = nameof(max_pressure_setting), "timeout" = 0), step = "k231", when = PROC_REF(press_is_set)),
+		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_press_question)), "title" = "Pressure control", "default" = computed(PROC_REF(set_press_default)), "max_value" = nameof(max_pressure_setting), "timeout" = 0), step = "k231", when_proc = PROC_REF(press_is_set)),
 		then(PROC_REF(ui_act_set_press)))
 
 /obj/machinery/atmospherics/binary/pump/proc/power_switched(datum/act/op/A)

@@ -35,15 +35,15 @@
 	/// Movables this frame created from templates, when the caller asked for them.
 	var/list/created_atoms
 	/// Chunks initialized and yields taken (tests and the boot log read them).
-	var/chunks = 0
-	var/yields = 0
-	var/closed = FALSE
+	var/chunks = 0 as num
+	var/yields = 0 as num
+	var/closed = FALSE as num
 	/// Reverse-index rows this frame (as owner) queued for the close, and for how many targets (views.dm, rel_pending).
-	var/rel_index_queued = 0
-	var/rel_index_targets = 0
+	var/rel_index_queued = 0 as num
+	var/rel_index_targets = 0 as num
 	/// Stat settles this frame (as owner) queued for the close, and for how many targets (recompute.dm, stat_settle_defer).
-	var/stat_settles_queued = 0
-	var/stat_settle_targets = 0
+	var/stat_settles_queued = 0 as num
+	var/stat_settle_targets = 0 as num
 
 // Links between open frames; nothing here owns what it names.
 
@@ -59,8 +59,10 @@
 /datum/system/atoms
 	/// The frame currently initializing atoms, or null (no batch, or its frame is yielding).
 	var/tmp/datum/materialize_batch/active_batch
-	/// Test hook: when set to list(owner, PROC_REF), every chunk boundary suspends the frame and calls owner.proc(batch).
+	/// Test hook (set_batch_yield_probe()): when set to list(owner), every chunk boundary suspends the frame and calls owner.handler(batch).
 	var/tmp/list/batch_yield_probe
+	/// The probe's handler: set_batch_yield_probe()'s proc-ref slot.
+	var/tmp/batch_yield_handler
 
 
 /// Opens a frame for one InitializeAtoms() call and makes it the active one.
@@ -114,6 +116,13 @@
 	batch_suspend(batch)
 	batch_resume(batch)
 
+/// Test hook: every chunk boundary suspends the frame and calls owner.handler(batch); a null owner clears it.
+/datum/system/atoms/proc/set_batch_yield_probe(datum/owner, handler)
+	PROC_SLOT(handler)
+	batch_yield_probe = owner ? list(owner) : null
+	batch_yield_handler = handler
+	tracked_changed(src, nameof(batch_yield_probe))
+
 /// Suspends a frame at a chunk boundary: while it is suspended no frame is active (rule 5 above).
 /datum/system/atoms/proc/batch_suspend(datum/materialize_batch/batch)
 	var/list/probe = batch_yield_probe
@@ -123,7 +132,7 @@
 	active_batch = null
 	clear_tracked_initalize(batch.source)
 	if(probe)
-		holder_call(probe[1], probe[2], list(batch))
+		holder_call(probe[1], batch_yield_handler, list(batch))
 
 /// Resumes a suspended frame.
 /datum/system/atoms/proc/batch_resume(datum/materialize_batch/batch)
@@ -139,12 +148,12 @@
 	var/list/atoms
 	/// InitializeAtoms()' second argument: filled with the movables the run created.
 	var/list/atoms_to_return
-	var/index = 1
-	var/begun = FALSE
+	var/index = 1 as num
+	var/begun = FALSE as num
 
 /// One step of the run: opens the frame the first time, resumes it otherwise, then initializes a chunk (with
 /// `sync`, every chunk) and suspends the frame (JOB_MORE) or closes it (JOB_DONE).
-/datum/atom_init_job/proc/run_step(datum/act/timer/A, sync = FALSE)
+/datum/atom_init_job/proc/run_step(datum/act/timer/A, sync = FALSE as num)
 	var/datum/system/atoms/S = SSatoms
 	if(!begun)
 		begun = TRUE
@@ -157,7 +166,7 @@
 
 /// Initializes the next atoms of an atom_init_job (every remaining chunk with `sync`), then suspends the
 /// frame (JOB_MORE) or closes it (JOB_DONE).
-/datum/system/atoms/proc/initialize_atoms_chunk(datum/atom_init_job/I, sync)
+/datum/system/atoms/proc/initialize_atoms_chunk(datum/atom_init_job/I, sync) as num
 	var/datum/materialize_batch/batch = I.run[ATOM_RUN_BATCH]
 	var/list/atoms = I.atoms
 	var/total = length(atoms)

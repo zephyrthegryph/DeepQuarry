@@ -22,14 +22,8 @@ import {
   type StatStore,
   searchAll,
   type Verb,
-  verbCommand,
   verbGroupsOf,
 } from './store';
-
-/** Commands that may take focus run after our own focus handling. */
-function runVerb(name: string) {
-  setTimeout(() => Byond.command(verbCommand(name)), 0);
-}
 
 function clickItem(event: MouseEvent, src: string) {
   event.preventDefault();
@@ -44,12 +38,12 @@ function clickItem(event: MouseEvent, src: string) {
   Byond.topic(params);
 }
 
-function VerbGrid({ verbs }: { verbs: Verb[] }) {
+function VerbGrid({ verbs, store }: { verbs: Verb[]; store: StatStore }) {
   return (
     <div className="verb-grid">
       {verbs.map((verb) => (
         <div key={verb[1]} title={verb[2] || verb[1]}>
-          <Button fluid ellipsis onClick={() => runVerb(verb[1])}>
+          <Button fluid ellipsis onClick={() => store.runVerb(verb[1])}>
             {verb[1]}
           </Button>
         </div>
@@ -183,25 +177,22 @@ function Debug({ state, store }: { state: State; store: StatStore }) {
 }
 
 /** The panel's search, in its tab row: runs the first of `found` on Enter. */
-export function StatSearch(props: {
-  query: string;
-  setQuery: (query: string) => void;
-  store: StatStore;
-}) {
-  const { query, setQuery, store } = props;
+export function StatSearch({ store }: { store: StatStore }) {
   useSyncExternalStore(store.subscribe, store.getVersion);
+  const { query } = store.state;
   const found = searchAll(store.state, query, MENU_SECTIONS);
   return (
     <Input
       className="stat-search"
       placeholder="Search (/)"
       value={query}
-      onChange={setQuery}
+      alwaysUpdate
+      onChange={(value) => store.setQuery(value)}
       onEnter={() => {
         if (found.length) store.activate(found[0]);
-        setQuery('');
+        store.setQuery('');
       }}
-      onEscape={() => setQuery('')}
+      onEscape={() => store.setQuery('')}
     />
   );
 }
@@ -285,12 +276,12 @@ function Group(props: { name: string; count?: number; children: ReactNode }) {
   );
 }
 
-function VerbGroups({ state, view }: { state: State; view: PanelView }) {
+function VerbGroups({ store, view }: { store: StatStore; view: PanelView }) {
   return (
     <>
-      {verbGroupsOf(state, view).map(({ group, verbs }) => (
+      {verbGroupsOf(store.state, view).map(({ group, verbs }) => (
         <Group key={group} name={group} count={verbs.length}>
-          <VerbGrid verbs={verbs} />
+          <VerbGrid store={store} verbs={verbs} />
         </Group>
       ))}
     </>
@@ -308,23 +299,21 @@ function ticketHref(token: string | null) {
 
 function StatusView({ state }: { state: State }) {
   return (
-    <>
-      <div className="stat-status">
-        {state.statusParts.map((part, index) =>
-          part.trim() ? (
-            <div className="status-line" key={index}>
-              {part}
-            </div>
-          ) : (
-            <br key={index} />
-          ),
-        )}
-      </div>
-    </>
+    <div className="stat-status">
+      {state.statusParts.map((part, index) =>
+        part.trim() ? (
+          <div className="status-line" key={index}>
+            {part}
+          </div>
+        ) : (
+          <br key={index} />
+        ),
+      )}
+    </div>
   );
 }
 
-function ActionsView({ state }: { state: State }) {
+function ActionsView({ state, store }: { state: State; store: StatStore }) {
   const spellTabs = [...new Set(state.spells.map((spell) => spell[0]))];
   return (
     <>
@@ -333,7 +322,7 @@ function ActionsView({ state }: { state: State }) {
           <AbilitiesTab data={state.abilities} receivedAt={state.abilitiesAt} />
         </Group>
       )}
-      <VerbGroups state={state} view="Actions" />
+      <VerbGroups store={store} view="Actions" />
       {spellTabs.map((tab) => (
         <Group key={tab} name={tab}>
           <LinkTable
@@ -355,17 +344,17 @@ function ActionsView({ state }: { state: State }) {
   );
 }
 
-function StaffView({ state }: { state: State }) {
+function StaffView({ state, store }: { state: State; store: StatStore }) {
   return (
     <>
-      <Group name="Tickets" count={state.tickets.length}>
+      <Group name="Tickets" count={state.openTickets}>
         {state.tickets.length ? (
           <LinkTable rows={state.tickets} href={ticketHref(state.hrefToken)} />
         ) : (
           <div className="stat-empty">No open tickets.</div>
         )}
       </Group>
-      <VerbGroups state={state} view="Staff" />
+      <VerbGroups store={store} view="Staff" />
     </>
   );
 }
@@ -396,7 +385,7 @@ function ServerView({ state, store }: { state: State; store: StatStore }) {
           location={state.mcLocation}
         />
       )}
-      {page === 'Tools' && <VerbGroups state={state} view="Server" />}
+      {page === 'Tools' && <VerbGroups store={store} view="Server" />}
       {page === 'Queries' && (
         <LinkTable
           rows={state.sdql2}
@@ -412,16 +401,16 @@ function ServerView({ state, store }: { state: State; store: StatStore }) {
 function ViewContent({ state, store }: { state: State; store: StatStore }) {
   switch (state.view) {
     case 'Actions':
-      return <ActionsView state={state} />;
+      return <ActionsView state={state} store={store} />;
     case 'Game':
       return (
         <>
           <MenuPage />
-          <VerbGroups state={state} view="Game" />
+          <VerbGroups store={store} view="Game" />
         </>
       );
     case 'Staff':
-      return <StaffView state={state} />;
+      return <StaffView state={state} store={store} />;
     case 'Inspect':
       return <InspectTab data={state.inspect} />;
     case 'Server':
@@ -439,14 +428,13 @@ function ViewContent({ state, store }: { state: State; store: StatStore }) {
  * split out of the stack, offers to switch to it.
  */
 export function StatWindow(props: {
-  query: string;
   store: StatStore;
   view: PanelView;
 }) {
   const { store, view } = props;
   useSyncExternalStore(store.subscribe, store.getVersion);
-  const { query } = props;
   const { state } = store;
+  const { query } = state;
   const found = searchAll(state, query, MENU_SECTIONS);
   const overlay = overlayOf(state, store);
   if (state.view !== view) {

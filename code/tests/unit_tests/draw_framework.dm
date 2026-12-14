@@ -411,6 +411,19 @@
 	var/turned = emissive_blocker_generic(A.icon, A.icon_state, A.alpha, turn(A.dir, 90), A.appearance_flags)
 	TEST_ASSERT_EQUAL(turned, A.priority_overlays, "dir only keys the cache: the overlay takes its holder's dir, so the same appearance serves every dir")
 
+	// The shared value is an immutable appearance, including on a door.
+	// Check both the first replacement and a return to the original state.
+	var/original = A.icon_state
+	A.look_set_icon_state("blocker-test")
+	A.look_changed_sprite(A.icon, original)
+	var/mutable_appearance/changed = new(A.priority_overlays)
+	TEST_ASSERT_EQUAL(changed.icon_state, "blocker-test", "the blocker follows the new state")
+	TEST_ASSERT_EQUAL(B.priority_overlays, turned, "the other holder keeps the shared original")
+	A.look_set_icon_state(original)
+	A.look_changed_sprite(A.icon, "blocker-test")
+	var/mutable_appearance/restored = new(A.priority_overlays)
+	TEST_ASSERT_EQUAL(restored.icon_state, original, "the blocker follows the return transition")
+
 /// diff_appearances() compares two appearances through their realized overlays (the debug path the /image realized_* lists serve).
 /datum/unit_test/diff_appearances_overlays/Run()
 	var/mutable_appearance/first = mutable_appearance('icons/effects/effects.dmi', "nothing")

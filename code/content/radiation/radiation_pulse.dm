@@ -60,7 +60,7 @@
 	/// Path transmission to each of `targets` (-1 = out of range); null until traced.
 	var/list/transmissions
 	/// Index into `targets` of the next one to apply.
-	var/next_target = 1
+	var/next_target = 1 as num
 
 /// How many targets this pulse still has to visit.
 /datum/radiation_pulse_information/proc/remaining_targets()
@@ -70,7 +70,7 @@
 /// rad_insulation (admin var edits and tracked_lint go through it); the batch flush to Rust stays in the radiation
 /// world service (flush_shielding), one FFI call for every dirty turf.
 SETTER(/atom, rad_insulation)
-/atom/proc/set_rad_insulation(new_insulation)
+/atom/proc/set_rad_insulation(new_insulation as num)
 	if(rad_insulation == new_insulation)
 		return
 	rad_insulation = new_insulation

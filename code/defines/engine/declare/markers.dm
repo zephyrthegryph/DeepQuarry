@@ -12,7 +12,7 @@
 // "Name clashes").
 //
 // `analyze gen` reads these from source and writes the DM they stand for into code/engine/_generated/ (E1: ids.dm and declare.dm; E5:
-// reads.dm and system_accessors.dm). SCHEMA is a real macro (code/defines/engine/declare/declare.dm): a tracked var's setter is DM code.
+// reads.dm and system_accessors.dm). A field schema is a `//:` annotation, compiled into code/engine/_generated/field_types.dm.
 
 /// One composition root per type: registers T's entry list with the table builder. `analyze gen declare` writes T's declared_entries().
 /// A block: the marker line is a header (an override of /datum/proc/__capabilities() on T, which nothing calls) and the entries are its indented statements, one per line, no
@@ -34,9 +34,12 @@
 /// diagnostics. The feature is an identifier, unique per type. Design: doc/rewrite/proposals/capability_contributions.md.
 #define CAPABILITIES_PART(T, feature) ##T/proc/__capabilities_part_##feature()
 /// STATIC_ENTRY(kind) names an entry constructor (`loot`, `map_resolver`) whose entries a CAPABILITIES block may carry but that are read without an
-/// instance of the type: `analyze gen declare` leaves them out of declared_entries() and writes them into declared_static_blocks(), which the
-/// static_entries system compiles at world setup (code/engine/declare/static_entries.dm). The kind's /datum/entry_engine sets static_kind = TRUE.
+/// instance of the type: `analyze gen declare` leaves them out of declared_entries() and writes the block into a proc of its own
+/// (declared_static_block_procs()), compiled the first time a type under it asks for its static table (static_table_of(),
+/// code/engine/declare/static_entries.dm). The kind's /datum/entry_engine sets static_kind = TRUE.
 #define STATIC_ENTRY(kind)
+/// The rustg clock static_table_build() times each first use with (the boot log's slowest first use).
+#define STATIC_ENTRIES_CLOCK "static_entries_clock"
 /// A capability whose body returns entries: CAPABILITY_DEF(name, CAP_X, key =, stacks =, param = default, ...).
 #define CAPABILITY_DEF(name, cap_id, params...)
 /// A capability with code of its own: CAPABILITY_TYPE(name, CAP_X, /datum/capability/x, key =, stacks =, param = default, ...).

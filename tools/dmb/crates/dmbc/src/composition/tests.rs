@@ -159,9 +159,10 @@ fn builtin_global_vars_uses_variable_record_domain_without_footer_allocation() {
     let pinned = Dmb::from_bytes(bytes).unwrap();
     let record = pinned.variables.len() as u32;
     let mut inventory = dm_link::LinkInventory::default();
+    // The builtin record is a row of the one variable table, after the engine's records (lane 11, N1).
     inventory
         .reserved_prefixes
-        .insert(dm_link::Table::VariableRecord, record);
+        .insert(dm_link::Table::Variable, record);
     inventory.entries.push(dm_link::Entry {
         key: Key::BuiltinGlobalVars,
         content: Arc::<[u8]>::from(b"builtin-vars-kind82".as_slice()).into(),

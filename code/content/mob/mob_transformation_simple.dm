@@ -8,7 +8,7 @@
 	question = "Mob type path:"
 	timeout = 0
 	var/turf/location
-	var/location_expected = FALSE
+	var/location_expected = FALSE as num
 	var/new_name
 	var/delete_old_mob
 	var/subspecies
@@ -49,7 +49,7 @@ CAPABILITIES(/datum/prompt/text/mob_type)
 		return
 
 	if(istext(new_type))
-		new_type = text2path(new_type)
+		new_type = text2type(new_type)
 
 	if( !ispath(new_type) )
 		to_chat(src, "Invalid type path (new_type = [new_type]) in change_mob_type(). Contact a coder.")

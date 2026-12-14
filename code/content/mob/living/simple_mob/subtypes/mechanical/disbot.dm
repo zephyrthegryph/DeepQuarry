@@ -49,13 +49,13 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/infectionbot)
 	harm_intent_damage = 3
 	melee_damage_lower = 6
 	melee_damage_upper = 9
-	attacktext = "drugged"
+	attacktext = list("drugged")
 	attack_sound = SFX_WEAPONS_BITE
 
 
-	var/poison_chance = 100
-	var/poison_per_bite = 10
-	var/poison_type = REAGENT_ID_EXPIREDMEDICINE
+	var/poison_chance = 100 as num
+	var/poison_per_bite = 10 as num
+	var/poison_type = REAGENT_ID_EXPIREDMEDICINE as text
 
 /datum/say_list/disbot
 	speak = list("ATTEMPTING TO CONTACT A.R.K, ATTEMPT 1e26+3","DIRT SAMPLE COLLECTED, DIRT QUOTA 124871/155 CONFIRMED.")

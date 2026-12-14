@@ -24,8 +24,8 @@ GLOBAL_LIST_INIT(slime_default_emotes, list(
 	icon_state = "slime baby"
 	icon_living = "slime baby"
 	icon_dead = "slime baby dead"
-	var/shiny = FALSE // If true, will add a 'shiny' overlay.
-	var/icon_state_override = null // Used for special slime appearances like the rainbow slime.
+	var/shiny = FALSE as num // If true, will add a 'shiny' overlay.
+	var/icon_state_override = null as text|null // Used for special slime appearances like the rainbow slime.
 	color = "#CACACA"
 	glow_range = 3
 	glow_intensity = 2
@@ -65,14 +65,14 @@ GLOBAL_LIST_INIT(slime_default_emotes, list(
 	friendly = list("pokes")
 
 
-	var/cores = 1 // How many cores you get when placed in a Processor.
+	var/cores = 1 as num // How many cores you get when placed in a Processor.
 	var/obj/item/clothing/head/hat = null // The hat the slime may be wearing.
-	var/slime_color = "grey" // Used for updating the name and for slime color-ism.
-	var/unity = FALSE // If true, slimes will consider other colors as their own.  Other slimes will see this slime as the same color as well.
+	var/slime_color = "grey" as text // Used for updating the name and for slime color-ism.
+	var/unity = FALSE as num // If true, slimes will consider other colors as their own.  Other slimes will see this slime as the same color as well.
 	var/coretype = /obj/item/slime_extract/grey // What core is inside the slime, and what you get from the processor.
-	var/reagent_injected = null // Some slimes inject reagents on attack.  This tells the game what reagent to use.
-	var/injection_amount = 5 // This determines how much.
-	var/mood = ":3" // Icon to use to display 'mood', as an overlay.
+	var/reagent_injected = null as text|null // Some slimes inject reagents on attack.  This tells the game what reagent to use.
+	var/injection_amount = 5 as num // This determines how much.
+	var/mood = ":3" as text // Icon to use to display 'mood', as an overlay.
 
 
 
@@ -197,7 +197,7 @@ TYPE_TABLE(/mob/living/simple_mob/slime, ventcrawl_get_item_whitelist, list( \
 
 // Called when hit with an active slimebaton (or xeno taser).
 // Subtypes react differently.
-/mob/living/simple_mob/slime/proc/slimebatoned(mob/living/user, amount)
+/mob/living/simple_mob/slime/proc/slimebatoned(atom/movable/user, amount)
 	return
 
 /mob/living/simple_mob/slime/speech_bubble_appearance()

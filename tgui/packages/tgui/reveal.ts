@@ -27,8 +27,14 @@
  */
 
 import { getNativeWindowPosition, type ResolvedWindowGeometry } from './drag';
+import { measureOpen } from './events/latency';
 import { sendByondMessage } from './events/sendMessage';
-import { configAtom, store, suspendedAtom } from './events/store';
+import {
+  configAtom,
+  store,
+  suspendedAtom,
+  suspendingAtom,
+} from './events/store';
 import { profileStartup } from './profiling/hooks';
 import {
   observedNativeGeometry,
@@ -81,6 +87,7 @@ export function isProfiling(): boolean {
 function isCurrentGeneration(generation?: number): boolean {
   return (
     !store.get(suspendedAtom) &&
+    !store.get(suspendingAtom) &&
     (generation === undefined ||
       generation === store.get(configAtom)?.window?.generation)
   );
@@ -324,10 +331,13 @@ export async function revealWindow(
     return false;
   }
   const nativeGeometry = buildNativeGeometryPayload(geometry);
-  const warmGeometry =
-    Boolean(config?.window?.geometry_preapplied) &&
-    browserViewportMatches(nativeGeometry.size) &&
-    browserPositionMatches(nativeGeometry.pos);
+  if (nativeShell && hasRevealed(currentGeneration)) {
+    // Keep the frame visible and at its current position during a content
+    // swap. It may have moved while loading the interface.
+    if (nativeGeometry.size)
+      Byond.winset(Byond.windowId, { size: nativeGeometry.size });
+    return true;
+  }
   profileTransition('reveal-start', {
     requested_size: nativeGeometry.size,
     requested_pos: nativeGeometry.pos,
@@ -341,7 +351,7 @@ export async function revealWindow(
     Byond.winset(Byond.windowId, { alpha: 0, 'is-visible': true });
     profileTransition('transparent-native-show-sent');
   }
-  if ((nativeGeometry.size || nativeGeometry.pos) && !warmGeometry) {
+  if (nativeGeometry.size || nativeGeometry.pos) {
     // Keep the shell hidden while DreamSeeker applies geometry. A single
     // winset containing is-visible can be painted in property order on cold
     // browser windows, exposing the template size for one frame. winget is a
@@ -401,18 +411,20 @@ export async function revealWindow(
   profileStartup('window_revealed', config?.interface?.name, {
     generation: currentGeneration,
     verifiedGeometry: Boolean(nativeGeometry.size || nativeGeometry.pos),
-    warmGeometry,
   });
   profileTransition('opacity-reveal-sending', {
     requested_size: nativeGeometry.size,
     requested_pos: nativeGeometry.pos,
   });
-  if (nativeShell) traceAlpha(255, 'reveal-opaque');
+  // A fallback browse can inherit alpha=0 from a prewarmed clone even
+  // when the server could not confirm the shell type before opening.
+  traceAlpha(255, 'reveal-opaque');
   Byond.winset(
     Byond.windowId,
-    nativeShell ? { alpha: 255 } : { 'is-visible': true },
+    nativeShell ? { alpha: 255 } : { alpha: 255, 'is-visible': true },
   );
   revealedGeneration = currentGeneration;
+  measureOpen(currentGeneration);
   profileTransition('opacity-reveal-sent');
   if (isProfiling()) void samplePresentedTransition(currentGeneration);
   Byond.sendMessage('visible', {

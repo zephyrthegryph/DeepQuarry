@@ -20,7 +20,7 @@ Thus, the two variables affect pump operation are set in New():
 	construction_type = /obj/item/pipe/directional
 	pipe_state = "volumepump"
 	level = 1
-	var/base_icon = "pump"
+	var/base_icon = "pump" as text
 
 	name = "volumetric gas pump"
 	desc = "A pump that moves gas by volume"
@@ -28,14 +28,14 @@ Thus, the two variables affect pump operation are set in New():
 	use_power = USE_POWER_OFF
 	power_rating = 15000	//15000 W ~ 20.4 HP
 
-	var/max_transfer_rate = ATMOS_DEFAULT_VOLUME_PUMP	// Ls
+	var/max_transfer_rate = ATMOS_DEFAULT_VOLUME_PUMP as num	// Ls
 	init_transfer_rate = 20 // L/s, the Rust-owned setting (get_transfer_rate() / set_transfer_rate())
 
-	var/frequency = ZERO_FREQ
+	var/frequency = ZERO_FREQ as num
 	var/id = null
 	var/datum/radio_frequency/radio_connection
 
-	var/overclocked = FALSE
+	var/overclocked = FALSE as num
 
 /// The pump's flow law is its own VolumePump component (rust_bindings.md section 14): the device edge is the pump's entity, and the native
 /// staging reads transfer_rate, power_scale, running and overclocked from it. What DM publishes is the edge itself, between its two ports
@@ -71,7 +71,7 @@ Thus, the two variables affect pump operation are set in New():
 	if(vg_entity)
 		push_overclocked(volume_pump_input_overclocked())
 
-/obj/machinery/atmospherics/binary/volume_pump/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/binary/volume_pump/rust_device_stepped(moles as num, power_w, target_reached)
 	set_last_flow_rate(0)
 	set_last_power_draw(0)
 	if(moles <= 0)
@@ -151,7 +151,7 @@ Thus, the two variables affect pump operation are set in New():
 
 //Radio remote control
 
-/obj/machinery/atmospherics/binary/volume_pump/proc/set_frequency(new_frequency)
+/obj/machinery/atmospherics/binary/volume_pump/proc/set_frequency(new_frequency as num)
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)
@@ -232,7 +232,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/volume_pump)
 	op("power", ui_act("power"), then(PROC_REF(power_switched)))
 	// "set" asks for the value; "min" and "max" set it at once
 	op("set_press", ui_act("set_press", arg("press", schema_text(4096))),
-		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_press_question)), "title" = "Flow Control", "default" = computed(PROC_REF(set_press_default)), "max_value" = nameof(max_transfer_rate), "timeout" = 0), step = "k269", when = PROC_REF(press_is_set)),
+		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_press_question)), "title" = "Flow Control", "default" = computed(PROC_REF(set_press_default)), "max_value" = nameof(max_transfer_rate), "timeout" = 0), step = "k269", when_proc = PROC_REF(press_is_set)),
 		then(PROC_REF(ui_act_set_press)))
 
 /obj/machinery/atmospherics/binary/volume_pump/proc/power_switched(datum/act/op/A)
@@ -245,7 +245,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/volume_pump)
 	return OP_OK
 
 /// The multitool lifts the pump's pressure limiter, or puts it back.
-/obj/machinery/atmospherics/binary/volume_pump/proc/overclock_toggled(datum/act/op/A)
+/obj/machinery/atmospherics/binary/volume_pump/proc/overclock_toggled(datum/act/op/A) as num
 	set_overclocked(!overclocked)
 	return OP_OK
 

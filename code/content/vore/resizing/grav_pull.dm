@@ -3,9 +3,9 @@
 //	In this case, "number" refers to the range.  directions is ignored.
 //
 /datum/effect/effect/system/grav_pull
-	var/pull_radius = 3
-	var/pull_anchored = 0
-	var/break_windows = 0
+	var/pull_radius = 3 as num
+	var/pull_anchored = 0 as num
+	var/break_windows = 0 as num
 
 /datum/effect/effect/system/grav_pull/set_up(range, num, loca)
 	pull_radius = range

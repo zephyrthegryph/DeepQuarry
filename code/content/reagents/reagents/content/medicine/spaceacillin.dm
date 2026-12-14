@@ -12,7 +12,7 @@
 	mrate_static = TRUE
 	overdose = REAGENTS_OVERDOSE
 	scannable = SCANNABLE_BENEFICIAL
-	var/last_message_at = 0 // when the last status message was sent (-1: the effect ended)
+	var/last_message_at = 0 as num // when the last status message was sent (-1: the effect ended)
 	supply_conversion_value = REFINERYEXPORT_VALUE_COMMON
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 	medallergen_type = MEDALLERGEN_SPACACIL

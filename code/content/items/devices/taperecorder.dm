@@ -8,10 +8,12 @@ MATERIAL_MIX(/obj/item/taperecorder, list(MAT_STEEL = 60,MAT_GLASS = 30))
 	w_class = ITEMSIZE_SMALL
 
 
-	var/emagged = 0.0
-	var/playing = 0.0
-	var/playsleepseconds = 0.0
-	var/obj/item/rectape/mytape = /obj/item/rectape/random
+	var/emagged = 0.0 as num
+	var/playing = 0.0 as num
+	var/playsleepseconds = 0.0 as num
+	var/obj/item/rectape/mytape
+	/// The type mytape starts as (owns_one(starts = nameof(mytape_type))).
+	var/mytape_type = /obj/item/rectape/random //: path /obj/item/rectape|null
 	COOLDOWN_DECLARE(canprint)
 
 CAPABILITIES(/obj/item/taperecorder)
@@ -24,7 +26,7 @@ CAPABILITIES(/obj/item/taperecorder)
 	membership(joins = REGISTRY_LISTENING_OBJECTS)
 	// The tape fills one second at a time while recording.
 	every(1 SECOND, then(PROC_REF(record_tick)), when = nameof(recording))
-	owns_one(nameof(mytape), /obj/item/rectape, starts = nameof(mytape))
+	owns_one(nameof(mytape), /obj/item/rectape, starts = nameof(mytape_type))
 	emag(list(needs(req(PROC_REF(emag_refusal))), then(PROC_REF(on_emag))), repeatable = TRUE, powered = FALSE)
 	// a tape goes in when there is none
 	op("insert_tape", item(/obj/item/rectape), label("Insert tape"), needs(req(PROC_REF(has_no_tape))), then(PROC_REF(interaction_item)))
@@ -40,7 +42,7 @@ CAPABILITIES(/obj/item/taperecorder)
 	op("playback", menu(button = "Playback Tape"), label("Playback Tape"), needs(carried(), req(PROC_REF(playback_refusal))), then(PROC_REF(verb_playback)))
 	op("print", menu(button = "Print Transcript"), label("Print Transcript"), needs(carried(), req(PROC_REF(print_refusal))), then(PROC_REF(verb_print)))
 
-/obj/item/taperecorder/var/recording = 0
+/obj/item/taperecorder/var/recording = 0 as num
 // The requirements as op parts: each old check is TRUE or why not.
 
 /obj/item/taperecorder/proc/has_no_tape(datum/act/op/A)
@@ -440,11 +442,11 @@ MATERIAL_MIX(/obj/item/rectape, list(MAT_STEEL=20, MAT_GLASS=5))
 	icon_state = "tape_white"
 	item_state = "analyzer"
 	w_class = ITEMSIZE_TINY
-	var/max_capacity = 1800
-	var/used_capacity = 0
+	var/max_capacity = 1800 as num
+	var/used_capacity = 0 as num
 	var/list/storedinfo
 	var/list/timestamp = new/list() // ALLOW(instance_list): d: index-parallel with storedinfo
-	var/ruined = 0
+	var/ruined = 0 as num
 
 /// The look (the draw sweep: from its layers).
 /obj/item/rectape/draw(datum/look/look)
@@ -458,7 +460,7 @@ CAPABILITIES(/obj/item/rectape)
 	configure(item_combat(force = 1))
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 	op("item", item(/obj/item/pen), label("Label"),
-		asks(/datum/prompt/text, fields = list("title" = "Tape labeling", "question" = "What would you like to label the tape?", "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "label", when = PROC_REF(labelable)),
+		asks(/datum/prompt/text, fields = list("title" = "Tape labeling", "question" = "What would you like to label the tape?", "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "label", when_proc = PROC_REF(labelable)),
 		then(PROC_REF(label_entered)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), needs(req(PROC_REF(screwdriver_refusal), silent = TRUE)), starts(PROC_REF(screwdriver_started)), begins(PROC_REF(screwdriver_begins)), wait(12 SECONDS), then(PROC_REF(screwdriver_act_tool_done)))
 

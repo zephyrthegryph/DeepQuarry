@@ -17,9 +17,9 @@
 	dissipate = 1
 	dissipate_delay = 5
 	dissipate_strength = 1
-	var/miniball = FALSE
-	var/energy_to_raise = 32
-	var/energy_to_lower = -20
+	var/miniball = FALSE as num
+	var/energy_to_raise = 32 as num
+	var/energy_to_lower = -20 as num
 	resistance_flags = BOMB_PROOF
 
 CAPABILITIES(/obj/singularity/energy_ball)

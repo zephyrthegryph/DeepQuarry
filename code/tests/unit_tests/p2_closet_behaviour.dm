@@ -1394,22 +1394,22 @@
 		inside++
 	TEST_ASSERT_EQUAL(inside, 1, "one person fits")
 
-/// The large bag holds a dozen.
-/datum/unit_test/p2_closet/large_bag_holds_a_dozen
-/datum/unit_test/p2_closet/large_bag_holds_a_dozen/run_gate()
+/// The large bag holds six people: its grid is the largest, 12x10 cells, and a person takes 20 (4x5).
+/datum/unit_test/p2_closet/large_bag_holds_six
+/datum/unit_test/p2_closet/large_bag_holds_six/run_gate()
 	var/turf/at = tile(2, 2)
 	var/obj/structure/closet/body_bag/large/B = make(/obj/structure/closet/body_bag/large, at)
 	var/mob/living/carbon/human/H = person(tile(1, 2))
 	open_it(H, B)
 	var/list/people = list()
-	for(var/i in 1 to 13)
+	for(var/i in 1 to 7)
 		people += allocate(/mob/living/carbon/human, at)
 	close_it(H, B)
 	var/inside = 0
 	for(var/mob/living/carbon/human/P as anything in people)
 		if(P.loc == B)
 			inside++
-	TEST_ASSERT_EQUAL(inside, 11, "eleven fit (the capacity is one short of a dozen)")
+	TEST_ASSERT_EQUAL(inside, 6, "six fit (12x10 cells at 20 a person), the seventh stays out")
 
 /// A pen labels a bag: the person types the label; wirecutters cut it off.
 /datum/unit_test/p2_closet/pen_labels_a_bag
@@ -1723,7 +1723,7 @@
 	var/mob/living/carbon/human/helper = person(tile(1, 2))
 	var/mob/living/carbon/human/pred = person(at)
 	var/mob/living/carbon/human/prey = person(at)
-	prey.vore_prefs.set_devourable(FALSE)
+	pref_set(prey, PREF_DEVOUR, PREF_NO)
 	open_it(helper, C)
 	pred.forceMove(at)
 	prey.forceMove(at)
@@ -1732,7 +1732,7 @@
 	p2cl_devour(C, pred)
 	test_time(1 SECOND)
 	TEST_ASSERT(!p2cl_has_question(pred), "no question while nobody inside can be eaten")
-	prey.vore_prefs.set_devourable(TRUE)
+	pref_set(prey, PREF_DEVOUR, PREF_YES)
 	p2cl_devour(C, pred)
 	test_time(1 SECOND)
 	TEST_ASSERT(p2cl_has_question(pred), "the predator is asked whom to eat")
@@ -1744,7 +1744,7 @@
 	var/obj/structure/closet/C = make(/obj/structure/closet, at)
 	var/mob/living/carbon/human/helper = person(tile(1, 2))
 	var/mob/living/carbon/human/prey = person(at)
-	prey.vore_prefs.set_devourable(TRUE)
+	pref_set(prey, PREF_DEVOUR, PREF_YES)
 	open_it(helper, C)
 	prey.forceMove(at)
 	close_it(helper, C)

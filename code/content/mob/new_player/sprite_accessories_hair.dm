@@ -10,7 +10,7 @@
 	name = DEVELOPER_WARNING_NAME
 	icon = 'icons/mob/human_face_m.dmi'	  // default icon for all hairs
 	var/icon_add = 'icons/mob/human_face.dmi'
-	var/flags
+	var/flags as num|null
 
 /datum/sprite_accessory/hair/eighties
 	name = "80s"
@@ -1947,9 +1947,9 @@
 	icon = 'icons/mob/vore/hair_accessories_vr.dmi'
 	do_colouration = 0 // Set to 1 to blend (ICON_ADD) hair color
 
-	var/ignores_lighting = 0 // Whether or not this hair accessory will ignore lighting and glow in the dark.
+	var/ignores_lighting = 0 as num // Whether or not this hair accessory will ignore lighting and glow in the dark.
 	color_blend_mode = ICON_ADD // Only appliciable if do_coloration = 1
-	var/desc = DEVELOPER_WARNING_NAME
+	var/desc = DEVELOPER_WARNING_NAME as text
 
 /datum/sprite_accessory/hair_accessory/verie_hair_glow
 	name = "veries hair glow"

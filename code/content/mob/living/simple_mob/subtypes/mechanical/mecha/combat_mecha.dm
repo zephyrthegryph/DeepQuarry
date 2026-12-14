@@ -12,13 +12,13 @@
 	attacktext = list("punched", "slammed", "uppercutted", "pummeled")
 
 
-	var/weaken_amount = 2 // Be careful with this number. High values can equal a permastun.
+	var/weaken_amount = 2 as num // Be careful with this number. High values can equal a permastun.
 
 // Melee hits knock back by one tile (or more if already stunned to help prevent permastuns).
 /mob/living/simple_mob/mechanical/mecha/combat/apply_melee_effects(atom/A)
 	if(isliving(A))
 		var/mob/living/L = A
-		if(L.mob_size <= MOB_MEDIUM)
+		if(MOB_EFFECTIVE_CLASS(L) <= MOB_MEDIUM)
 			act_message(src, L, null, MSG_OTHERS(span_danger("%U% sends %T% flying with their mechanized fist!")))
 			play_sfx(src, SFX_PUNCH)
 			L.status_at_least(STAT_WEAKENED, weaken_amount)

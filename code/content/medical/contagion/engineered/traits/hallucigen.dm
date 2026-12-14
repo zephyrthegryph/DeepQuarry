@@ -28,7 +28,7 @@ Bonus
 	symptom_delay_min = 10 SECONDS
 	symptom_delay_max = 70 SECONDS
 
-	var/fake_healthy = FALSE
+	var/fake_healthy = FALSE as num
 
 	prefixes = list("Narcotic ", "Narco", "Psycho-")
 	suffixes = list(" Psychosis")

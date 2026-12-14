@@ -23,7 +23,7 @@ CAPABILITIES(/datum/lookup_read_scope)
 	owns_many(nameof(bindings), /datum/lookup_read_binding)
 	ref_many(nameof(participants), /datum, on_other_deleted = OTHER_DELETE_ME)
 
-/datum/lookup_read_scope/proc/ensure(datum/reader, datum/root, list/spec)
+/datum/lookup_read_scope/proc/ensure(datum/reader, datum/root, list/spec) as /datum/lookup_read_binding
 	READS_FROM()
 	var/key = "[handle_text(handle_of(reader))]|[spec["key"]]|[root ? handle_text(handle_of(root)) : "literal"]"
 	var/datum/lookup_read_binding/existing = bindings?[key]
@@ -114,7 +114,7 @@ CAPABILITIES(/datum/lookup_read_scope)
 	var/root_ref
 	var/list/spec
 	var/list/watching
-	var/rebinding = FALSE
+	var/rebinding = FALSE as num
 
 /datum/lookup_read_binding/proc/bind(datum/reader, datum/root, list/definition)
 	READS_FROM()
@@ -189,15 +189,15 @@ CAPABILITIES(/datum/lookup_read_scope)
 				rebinding = FALSE
 				CRASH("lookup [spec["key"]] requires actual field [walk.type].[name]; virtual/getter arguments need a typed read descriptor")
 			add_read(walk, name)
-			argument = walk.vars[name]
+			argument = walk.get_var_by_name(name)
 			walk = isdatum(argument) ? argument : null
 	if(!resolved)
 		rebinding = FALSE
 		return // do not watch an invented null registry identity for an absent relation path
-	var/datum/registry = call(spec["registry"])()
+	var/datum/registry = lookup_binding_call(spec["registry"])
 	if(registry && !QDELING(registry))
-		add_read(registry, call(spec["identity_key"])(argument))
-	var/datum/selected = call(spec["lookup"])(argument)
+		add_read(registry, lookup_binding_call(spec["identity_key"], argument))
+	var/datum/selected = lookup_binding_call(spec["lookup"], argument)
 	if(selected && !QDELING(selected))
 		add_read(selected, spec["field"])
 	rebinding = FALSE
@@ -208,7 +208,7 @@ CAPABILITIES(/datum/lookup_read_scope)
 /// walks the chain again (a new wanted issue, a channel added).
 /datum/lookup_read_binding/proc/rebind_global()
 	READS_FROM()
-	var/list/at = list(global.vars[spec["global"]])
+	var/list/at = list(global_var_by_name(spec["global"]))
 	for(var/list/step as anything in spec["chain"])
 		var/name = step[1]
 		var/list/next = list()
@@ -221,12 +221,12 @@ CAPABILITIES(/datum/lookup_read_scope)
 					add_read(D, watched)
 				if(!hascall(D, name))
 					CRASH("global read [spec["key"]]: [D.type] has no proc [name]()")
-				value = call(D, name)()
+				value = lookup_chain_call(D, name) // the generated direct call (reads.dm)
 			else
 				if(!(name in D.vars))
 					CRASH("global read [spec["key"]]: [D.type] has no var [name]")
 				add_read(D, name)
-				value = D.vars[name]
+				value = D.get_var_by_name(name)
 			if(step[3])
 				if(islist(value))
 					var/list/members = value

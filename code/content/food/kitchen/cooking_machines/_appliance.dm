@@ -5,35 +5,35 @@
 	name = "cooker"
 	desc = "You shouldn't be seeing this!"
 	icon = 'icons/obj/cooking_machines.dmi'
-	var/appliancetype = 0
+	var/appliancetype = 0 as num
 	density = TRUE
 	anchored = TRUE
 	/// Starts with its switch off.
-	var/starts_off = FALSE
+	var/starts_off = FALSE as num
 
 	use_power = USE_POWER_IDLE
 
-	var/cooking_power = 0			// Effectiveness/speed at cooking
-	var/cooking_coeff = 0			// Optimal power * proximity to optimal temp; used to calc. cooking power.
-	var/heating_power = 1000		// Effectiveness at heating up; not used for mixers, should be equal to active_power_usage
-	var/max_contents = 1			// Maximum number of things this appliance can simultaneously cook
-	var/on_icon						// Icon state used when cooking.
-	var/off_icon					// Icon state used when not cooking.
-	var/cook_type					// A string value used to track what kind of food this machine makes.
-	var/can_cook_mobs				// Whether or not this machine accepts grabbed mobs.
-	var/mob_injury_kind = INJURY_BLUNT	// What a mob stuffed inside suffers: burns for cooking appliances, bruising for cereal/candy
+	var/cooking_power = 0 as num			// Effectiveness/speed at cooking
+	var/cooking_coeff = 0 as num			// Optimal power * proximity to optimal temp; used to calc. cooking power.
+	var/heating_power = 1000 as num		// Effectiveness at heating up; not used for mixers, should be equal to active_power_usage
+	var/max_contents = 1 as num			// Maximum number of things this appliance can simultaneously cook
+	var/on_icon as text|null						// Icon state used when cooking.
+	var/off_icon as text|null					// Icon state used when not cooking.
+	var/cook_type as text|null					// A string value used to track what kind of food this machine makes.
+	var/can_cook_mobs as num|null				// Whether or not this machine accepts grabbed mobs.
+	var/mob_injury_kind = INJURY_BLUNT as num	// What a mob stuffed inside suffers: burns for cooking appliances, bruising for cereal/candy
 	var/food_color					// Colour of resulting food item.
-	var/cooked_sound = SFX_MACHINES_DING				// Sound played when cooking completes.
-	var/can_burn_food = FALSE		// Can the object burn food that is left inside?
+	var/cooked_sound = SFX_MACHINES_DING as text				// Sound played when cooking completes.
+	var/can_burn_food = FALSE as num		// Can the object burn food that is left inside?
 	var/list/cooking_objs	// List of things being cooked
 
 	// If the machine has multiple output modes, define them here.
 	var/selected_option
 	var/list/output_options
 
-	var/container_type = null
+	var/container_type = null //: path|null
 
-	var/food_safety = FALSE	// If true, the appliance automatically ejects food instead of burning it
+	var/food_safety = FALSE as num	// If true, the appliance automatically ejects food instead of burning it
 
 	var/static/radial_eject = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_eject")
 	var/static/radial_power = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_power")
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/machinery/appliance)
 	op("change_output", ui_act("change_output", arg("value")), then(PROC_REF(ui_act_change_output)))
 	op("slot", ui_act("slot", arg("slot", num())), then(PROC_REF(ui_act_slot)))
 	op("remove_menu", ui_act("remove_menu"),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(removal_question)), "title" = "Remove ingredients", "choices" = computed(PROC_REF(removal_options)), "timeout" = 0), step = "selection", when = PROC_REF(removal_asks)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(removal_question)), "title" = "Remove ingredients", "choices" = computed(PROC_REF(removal_options)), "timeout" = 0), step = "selection", when_proc = PROC_REF(removal_asks)),
 		then(PROC_REF(ui_act_remove_menu)))
 	op("appliance_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(can_take_item_holds))), then(PROC_REF(appliance_interaction_item)))
 	op("appliance_interaction_hand", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(appliance_interaction_hand)))
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/machinery/appliance)
 	on_change(STAT_SWITCHED_ON, ANY, then(PROC_REF(loop_sync)))
 
 /// Whether or not the machine is currently operating (cooking its contents).
-/obj/machinery/appliance/var/cooking = FALSE
+/obj/machinery/appliance/var/cooking = FALSE as num
 
 /// The machine's running sound follows what it is doing: a type with a loop of its own syncs it here.
 /obj/machinery/appliance/proc/loop_sync(datum/act/A)
@@ -382,7 +382,8 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	else if(istype(I, /obj/item/holder))
 		var/obj/item/holder/H = I
 		if (H.held_mob)
-			work += ((H.held_mob.mob_size * H.held_mob.size_multiplier) * (H.held_mob.mob_size * H.held_mob.size_multiplier) * 2)+2
+			var/held_class = H.held_mob.get_effective_size(FALSE) * MOB_MEDIUM // its body class at its scale
+			work += (held_class * held_class * 2) + 2
 
 	CI.max_cookwork += work
 
@@ -411,7 +412,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	for(var/obj/item/holder/H in CI.container().contents)
 		var/mob/living/M = H.held_mob
 		if(M)
-			M.injure(mob_injury_kind, rand(1,3) * (1/M.size_multiplier), pick(BP_ALL), source = src)
+			M.injure(mob_injury_kind, rand(1,3) * (1/M.get_effective_size(FALSE)), pick(BP_ALL), source = src)
 
 	return TRUE
 
@@ -851,12 +852,13 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 
 		//The quantity of protein is based on the meat_amount, but multiplied by 2
 
-	var/size_reagent = (src.mob_size * src.mob_size) * 3//The quantity of protein is set to 3x mob size squared
+	var/size_class = get_effective_size(FALSE) * MOB_MEDIUM // its body class at its scale
+	var/size_reagent = (size_class * size_class) * 3//The quantity of protein is set to 3x mob size squared
 	if (size_reagent > STATE_GET(src, living_misc, composition_reagent_quantity))//We take the larger of the two
 		STATE_SET(src, living_misc, composition_reagent_quantity, size_reagent)
 
 //This function creates a food item which represents a dead mob
-/obj/machinery/appliance/proc/create_mob_food(obj/item/holder/H, datum/cooking_item/CI)
+/obj/machinery/appliance/proc/create_mob_food(obj/item/holder/H, datum/cooking_item/CI) as /obj/item/reagent_containers/food/snacks/variable/mob
 	if (!istype(H) || !H.held_mob)
 		spent(H)
 		return null
@@ -867,7 +869,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	victim.calculate_composition()
 
 	var/obj/item/reagent_containers/food/snacks/variable/mob/result = new /obj/item/reagent_containers/food/snacks/variable/mob(CI.container())
-	result.set_w_class(victim.mob_size)
+	result.set_w_class(victim.get_effective_size(FALSE) * MOB_MEDIUM)
 	result.reagents.add_reagent(living_rules_of(victim).composition_reagent, STATE_GET(victim, living_misc, composition_reagent_quantity))
 
 	if (victim.reagents)
@@ -895,9 +897,9 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 
 /datum/cooking_item
 	var/max_cookwork
-	var/cookwork
-	var/overcook_mult = 6 // How long it takes to overcook. This is max_cookwork x overcook mult. If you're changing this, mind that at 3x, a max_cookwork of 30 becomes 90 ticks for the purpose of burning, and a max_cookwork of 4 only has 12 before burning! // doubled to 6
-	var/result_type = 0
+	var/cookwork as num|null
+	var/overcook_mult = 6 as num // How long it takes to overcook. This is max_cookwork x overcook mult. If you're changing this, mind that at 3x, a max_cookwork of 30 becomes 90 ticks for the purpose of burning, and a max_cookwork of 4 only has 12 before burning! // doubled to 6
+	var/result_type = 0 as num
 	var/tmp/obj/item/reagent_containers/cooking_container/container
 	var/combine_target = null
 
@@ -908,10 +910,10 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 		//3 Combination cooking, EG Donut Bread, Donk pocket pizza, etc
 		//4:Specific recipe cooking. EG: Turning raw potato sticks into fries
 
-	var/burned = 0
+	var/burned = 0 as num
 
-	var/oil = 0
-	var/max_oil = 0//Used for fryers.
+	var/oil = 0 as num
+	var/max_oil = 0 as num//Used for fryers.
 
 CAPABILITIES(/datum/cooking_item)
 	ref_one(nameof(container), /obj/item/reagent_containers/cooking_container)

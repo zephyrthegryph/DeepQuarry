@@ -80,7 +80,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 // Energises the supermatter. Errors when unable to locate supermatter.
 /obj/effect/engine_setup/core/
 	name = "Supermatter Core Marker"
-	var/energy_setting = 0
+	var/energy_setting = 0 as num
 
 /obj/effect/engine_setup/core/activate(last = 0, mob/actor)
 	if(!last)
@@ -101,8 +101,8 @@ REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 // Tries to enable the SMES on max input/output settings, unless the vars are changed. THIS SHOULD NOT BE PLACED ON THE MAIN SMES OR THE ENGINE WILL OVERHEAT
 /obj/effect/engine_setup/smes/
 	name = "SMES Marker"
-	var/target_input_level		//These are in watts, the display is in kilowatts. Add three zeros to the value you want.
-	var/target_output_level		//These are in watts, the display is in kilowatts. Add three zeros to the value you want.
+	var/target_input_level as num|null		//These are in watts, the display is in kilowatts. Add three zeros to the value you want.
+	var/target_output_level as num|null		//These are in watts, the display is in kilowatts. Add three zeros to the value you want.
 
 /obj/effect/engine_setup/smes/main
 	target_input_level = 750000
@@ -173,7 +173,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 // Closes the monitoring room shutters so the first Engi to show up doesn't get microwaved
 /obj/effect/engine_setup/shutters/
 	name = "Shutter Button Marker"
-	var/target_button = "Engine Monitoring Room Blast Doors"	// This needs to be set to whatever the shutter button is called
+	var/target_button = "Engine Monitoring Room Blast Doors" as text	// This needs to be set to whatever the shutter button is called
 
 /obj/effect/engine_setup/shutters/activate(last = 0, mob/actor)
 	if(!target_button)

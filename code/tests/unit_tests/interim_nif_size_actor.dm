@@ -1,6 +1,9 @@
 // Keep unrelated default software out of the actual implanted NIF fixture.
 /obj/item/nif/interim_size_actor
-	starting_software = null
+
+/// starting_software is a per_type() starting list: a null var means "use the type's table", so the fixture opts out through its build.
+/obj/item/nif/interim_size_actor/build_starting_software()
+	return null
 
 /datum/nifsoft/sizechange/interim_cost_probe
 	a_drain = 2

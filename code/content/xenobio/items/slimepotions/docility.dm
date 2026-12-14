@@ -6,7 +6,7 @@
 	name = "slime docility agent"
 	desc = "A potent chemical mix that nullifies a slime's hunger, causing it to become docile and tame.  It might also work on other creatures?"
 	icon_state = "potlightpink"
-	var/currently_using = FALSE						// To avoid same potion being usable multiple times
+	var/currently_using = FALSE as num						// To avoid same potion being usable multiple times
 
 /obj/item/slimepotion/docility/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
 	if(!istype(M, /mob/living/simple_mob))

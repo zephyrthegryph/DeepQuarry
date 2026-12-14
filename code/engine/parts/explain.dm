@@ -151,7 +151,7 @@
 			. += "  near miss: [R.near_miss.oplan.key]: [reason_text(R.near_miss.dropped_reason)]"
 
 /// explain_click(): the explanation of a click as text lines (one string, newline separated), or a list when `as_list`.
-/proc/explain_click(mob/actor, atom/target, obj/held, gesture = GESTURE_CLICK, as_list = FALSE)
+/proc/explain_click(mob/actor, atom/target, obj/held, gesture = GESTURE_CLICK, as_list = FALSE as num)
 	var/datum/op_resolution/R = op_resolve(actor, target, held, ORIGIN_CLICK, actor_authority(actor), gesture, null, TRUE)
 	var/list/lines = op_explain_lines(R)
 	return as_list ? lines : jointext(lines, "\n")

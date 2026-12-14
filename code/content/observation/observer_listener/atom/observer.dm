@@ -13,7 +13,7 @@
 	var/list/destroy_listeners = peek_listener_list_from_event(src, OBSERVER_EVENT_DESTROY)
 	if(destroy_listeners)
 		for(var/destroy_listener in destroy_listeners)
-			call(destroy_listener, destroy_listeners[destroy_listener])(src)
+			call_named(destroy_listener, destroy_listeners[destroy_listener], src)
 	// Component qdels with the atom; no manual cleanup needed.
 	..()
 	// alternate appearances (code/modules/entopics/alternate_appearance.dm) leave everyone who saw them.

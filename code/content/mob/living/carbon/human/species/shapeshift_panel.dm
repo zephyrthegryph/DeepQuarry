@@ -29,7 +29,7 @@ GLOBAL_ALIST_EMPTY(shapeshift_panels)
 	var/mob/living/shifter
 	/// The values the preview was drawn for, and how many more refreshes draw it again.
 	var/preview_key
-	var/preview_settle = 0
+	var/preview_settle = 0 as num
 	var/preview_image
 
 /datum/shapeshift_panel/New(mob/living/shifter_mob)
@@ -203,7 +203,7 @@ GLOBAL_LIST_INIT(shapeshift_panel_commands, list(
 				continue
 			if(!shifter.shapeshift_command_granted(command))
 				return FALSE
-			call(shifter, command[5])()
+			call_named(shifter, command[5])
 			set_preview_settle(SHIFT_PREVIEW_SETTLE)
 			SStgui.update_uis(src)
 			return TRUE

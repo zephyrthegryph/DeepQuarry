@@ -9,8 +9,10 @@
 	item_state = "defibunit"
 	w_class = ITEMSIZE_LARGE
 
-	var/paddle_path = /obj/item/shockpaddles/linked
+	var/paddle_path = /obj/item/shockpaddles/linked //: path
 	var/obj/item/cell/bcell = null
+	/// The type bcell starts as (owns_one(starts = nameof(bcell_type))).
+	var/bcell_type = null //: path /obj/item/cell|null
 
 CAPABILITIES(/obj/item/defib_kit)
 	cell_grid(w = 1, h = 2, holds = nameof(bcell), access = needs(req(PROC_REF(grid_screwdriver_held))))
@@ -22,7 +24,7 @@ CAPABILITIES(/obj/item/defib_kit)
 	configure(item_combat(force = 5))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
-	owns_one(nameof(bcell), /obj/item/cell, starts = nameof(bcell))
+	owns_one(nameof(bcell), /obj/item/cell, starts = nameof(bcell_type))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 	op("item", item(/obj/item), label("Load"), then(PROC_REF(interaction_item)))
@@ -36,7 +38,7 @@ CAPABILITIES(/obj/item/defib_kit)
 	make_tethered(paddle_path)
 
 /obj/item/defib_kit/loaded //starts with a cell
-	bcell = /obj/item/cell/apc
+	bcell_type = /obj/item/cell/apc
 
 /obj/item/defib_kit/proc/get_paddles()
 	return tethered_handheld()
@@ -132,7 +134,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	configure(item_worn(slots = SLOT_BELT))
 
 /obj/item/defib_kit/compact/loaded
-	bcell = /obj/item/cell/high
+	bcell_type = /obj/item/cell/high
 
 /obj/item/defib_kit/compact/combat
 	name = "combat defibrillator"
@@ -140,7 +142,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	paddle_path = /obj/item/shockpaddles/linked/combat
 
 /obj/item/defib_kit/compact/combat/loaded
-	bcell = /obj/item/cell/high
+	bcell_type = /obj/item/cell/high
 
 /obj/item/shockpaddles/linked/combat
 	combat = 1
@@ -158,16 +160,16 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	gender = PLURAL
 	w_class = ITEMSIZE_LARGE
 
-	var/safety = 1 //if you can zap people with the paddles on harm mode
-	var/combat = 0 //If it can be used to revive people wearing thick clothing (e.g. spacesuits)
-	var/cooldowntime = (6 SECONDS) // How long in deciseconds until the defib is ready again after use.
-	var/chargetime = (2 SECONDS)
-	var/chargecost = 1250 //units of charge per zap	//With the default APC level cell, this allows 4 shocks
-	var/burn_damage_amt = 5
-	var/use_on_synthetic = 0 //If 1, this is only useful on FBPs, if 0, this is only useful on fleshies
+	var/safety = 1 as num //if you can zap people with the paddles on harm mode
+	var/combat = 0 as num //If it can be used to revive people wearing thick clothing (e.g. spacesuits)
+	var/cooldowntime = (6 SECONDS) as num // How long in deciseconds until the defib is ready again after use.
+	var/chargetime = (2 SECONDS) as num
+	var/chargecost = 1250 as num //units of charge per zap	//With the default APC level cell, this allows 4 shocks
+	var/burn_damage_amt = 5 as num
+	var/use_on_synthetic = 0 as num //If 1, this is only useful on FBPs, if 0, this is only useful on fleshies
 
-	var/wielded = 0
-	var/cooldown = 0
+	var/wielded = 0 as num
+	var/cooldown = 0 as num
 
 
 /obj/item/shockpaddles/proc/start_cooldown(delay)
@@ -299,7 +301,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 		blood_volume *= 0.7
 	else if(heart.damage > 5) // so ONE heart damage isnt 20% of blood missing, now its 5
 		blood_volume *= 0.9
-	return blood_volume < H.species.blood_volume*H.species.blood_level_fatal
+	return blood_volume < H.blood_capacity()*H.species.blood_level_fatal
 
 /obj/item/shockpaddles/proc/check_charge(charge_amt)
 	return 0
@@ -307,8 +309,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 /obj/item/shockpaddles/proc/checked_use(charge_amt)
 	return 0
 
-/obj/item/shockpaddles/proc/get_power_cell()
-	RETURN_TYPE(/obj/item/cell)
+/obj/item/shockpaddles/proc/get_power_cell() as /obj/item/cell
 	return null
 
 /obj/item/shockpaddles/proc/power_output_envelope(charge_amt)
@@ -626,12 +627,12 @@ CAPABILITIES(/obj/item/shockpaddles)
 
 /obj/item/shockpaddles/standalone
 	desc = "A pair of shockpaddles powered by an experimental miniaturized reactor" //Inspired by the advanced e-gun
-	var/last_event = 0
+	var/last_event = 0 as num
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
 	var/active = null
 
 /// Reactor overload ticks left after an EMP; it irradiates the area while nonzero.
-/obj/item/shockpaddles/standalone/var/fail_counter = 0
+/obj/item/shockpaddles/standalone/var/fail_counter = 0 as num
 CAPABILITIES(/obj/item/shockpaddles/standalone)
 	every(2 SECONDS, then(PROC_REF(standalone_step)), when = nameof(fail_counter))
 
@@ -686,7 +687,7 @@ CAPABILITIES(/obj/item/shockpaddles/standalone)
 	paddle_path = /obj/item/shockpaddles/linked/jumper
 
 /obj/item/defib_kit/jumper_kit/loaded
-	bcell = /obj/item/cell/high
+	bcell_type = /obj/item/cell/high
 
 /obj/item/shockpaddles/linked/jumper
 	name = "jumper cables"

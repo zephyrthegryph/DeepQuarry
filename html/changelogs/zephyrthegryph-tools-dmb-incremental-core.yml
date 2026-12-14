@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "Native compiler: a body edit that adds or removes a local variable now takes the incremental path (about 4-8 s instead of 12-15 s); decline reasons in the compile stats name the unit and every differing part"

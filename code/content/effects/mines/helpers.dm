@@ -6,7 +6,7 @@
 	desc = "A small explosive mine with 'HE' and a grenade symbol on the side."
 	icon = 'icons/obj/weapons.dmi'
 	icon_state = "landmine"
-	var/countdown = 10
+	var/countdown = 10 as num
 	var/minetype = /obj/effect/mine		//This MUST be an /obj/effect/mine type, or it'll runtime.
 
 	var/obj/item/trap = null
@@ -117,7 +117,7 @@ MSG_DEF(mine/priming, span_infoplain("You start priming %T%. Hold still!"), "%U%
 
 // This tells AI mobs to not be dumb and step on mines willingly.
 /obj/item/mine/is_safe_to_step(mob/living/L)
-	if(!(get_hovering(L) || L.flying || L.is_incorporeal() || L.mob_size <= MOB_TINY))
+	if(!(get_hovering(L) || L.flying || L.is_incorporeal() || L.get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_TINY)))
 		return FALSE
 	return ..()
 

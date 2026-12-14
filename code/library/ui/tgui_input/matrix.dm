@@ -6,7 +6,7 @@
  */
 /datum/tgui_input_colormatrix
 	/// Boolean field describing if the tgui_input_colormatrix was closed by the user.
-	var/closed
+	var/closed as num|null
 	/// The entry that the user has return_typed in.
 	var/entry
 	/// The prompt's body, if any, of the TGUI window.
@@ -20,7 +20,7 @@
 	/// our default list should not be edited as it might be a reference
 	var/list/color_matrix_last
 	/// The time at which the number input was created, for displaying timeout progress.
-	var/start_time = 0
+	var/start_time = 0 as num
 	/// The lifespan of the color matrix input, after which the window will close and delete itself.
 	var/timeout
 	/// The title of the TGUI window
@@ -30,23 +30,23 @@
 	/// Internal var to remember if we only passed a path before
 	var/was_path
 
-	var/activecolor = "#FFFFFF"
-	var/active_mode = COLORMATE_HSV
+	var/activecolor = "#FFFFFF" as text
+	var/active_mode = COLORMATE_HSV as num
 
-	var/build_hue = 0
-	var/build_sat = 1
-	var/build_val = 1
+	var/build_hue = 0 as num
+	var/build_sat = 1 as num
+	var/build_val = 1 as num
 
 	/// Minimum lightness for normal mode
-	var/minimum_normal_lightness = 50
+	var/minimum_normal_lightness = 50 as num
 	/// Minimum lightness for matrix mode, tested using 4 test colors of full red, green, blue, white.
-	var/minimum_matrix_lightness = 75
+	var/minimum_matrix_lightness = 75 as num
 	/// Minimum matrix tests that must pass for something to be considered a valid color (see above)
-	var/minimum_matrix_tests = 2
+	var/minimum_matrix_tests = 2 as num
 	/// Temporary messages
-	var/temp
+	var/temp as text|null
 
-/datum/tgui_input_colormatrix/New(mob/user, message, title, atom/movable/target, list/default, matrix_only, timeout, ui_state, was_path)
+/datum/tgui_input_colormatrix/New(mob/user, message, title, atom/movable/target, list/default, matrix_only, timeout, datum/tgui_state/ui_state, was_path)
 	src.default = default
 	src.message = message
 	rel_set(src, nameof(target), target)
@@ -136,13 +136,13 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 	data["temp"] = temp || null
 	return data
 
-/datum/tgui_input_colormatrix/proc/ui_act_switch_modes(datum/act/op/A, mode)
+/datum/tgui_input_colormatrix/proc/ui_act_switch_modes(datum/act/op/A, mode as num)
 	if(matrix_only && active_mode < 3)
 		return FALSE
 	set_active_mode(mode)
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/choose_color_title(datum/act/op/A)
+/datum/tgui_input_colormatrix/proc/choose_color_title(datum/act/op/A) as text
 	return "[title] colour picking"
 
 /datum/tgui_input_colormatrix/proc/active_color_default(datum/act/op/A)
@@ -193,15 +193,15 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 				set_color_matrix_last_at(i, clamp(number, -10, 10))
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_set_hue(datum/act/op/A, buildhue)
+/datum/tgui_input_colormatrix/proc/ui_act_set_hue(datum/act/op/A, buildhue as num)
 	set_build_hue(buildhue)
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_set_sat(datum/act/op/A, buildsat)
+/datum/tgui_input_colormatrix/proc/ui_act_set_sat(datum/act/op/A, buildsat as num)
 	set_build_sat(buildsat)
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_set_val(datum/act/op/A, buildval)
+/datum/tgui_input_colormatrix/proc/ui_act_set_val(datum/act/op/A, buildval as num)
 	set_build_val(buildval)
 	return TRUE
 

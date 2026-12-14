@@ -4,7 +4,7 @@
 	icon_state = "anomaly_core"
 
 	var/anomaly_type = /obj/effect/anomaly
-	var/worth = 250 // Pricey... Should be hard-ish to obtain.
+	var/worth = 250 as num // Pricey... Should be hard-ish to obtain.
 	special_handling = TRUE
 
 /obj/item/assembly/signaler/anomaly/proc/register_sellable(datum/act/timer/A)

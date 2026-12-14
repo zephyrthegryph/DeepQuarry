@@ -9,8 +9,8 @@
 	icon = 'icons/obj/64x32guns_ch.dmi'
 	icon_state = "asval"
 	icon_expected_width = 64
-	var/is_picked_up = FALSE
-	var/is_long = TRUE
+	var/is_picked_up = FALSE as num
+	var/is_long = TRUE as num
 
 /obj/item/gun/projectile/automatic/serdy/update_transform()
 	. = ..()
@@ -975,7 +975,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/molniya)
 	trigger_reached = FALSE
 
 /obj/item/gun/projectile/automatic/serdy/kord/afteratt(atom/A, mob/living/user, adjacent, params)
-	if(user.size_multiplier <= 0.5) //They're 50% or lower. If they fire this gun, they're gonna get obliterated.
+	if(user.get_effective_size(TRUE) <= 0.5) //They're 50% or lower. If they fire this gun, they're gonna get obliterated.
 		to_chat(user,span_warning("You struggle to reach the trigger. Maybe shooting such a big gun isn't such a good idea..."))
 		if(!trigger_reached) //Give them a chance to take it back.
 			// the five-second reach is an op: op("trigger_reach", ai(), takes("aim", "adjacent", "params"), wait(5 SECONDS), then(PROC_REF(trigger_reached_done)))
@@ -985,7 +985,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/molniya)
 
 /obj/item/gun/projectile/automatic/serdy/kord/handle_post_fire(mob/living/user, atom/target, pointblank=0, reflex=0)
 	. = ..()
-	var/unhappy_factor = 1.3333333*(user.size_multiplier - 0.5) //Unhappy factor based on size. Below 50% is a really bad day, and above 125% is fine, everything inbetween is varying.
+	var/unhappy_factor = 1.3333333*(user.get_effective_size(TRUE) - 0.5) //Unhappy factor based on size. Below 50% is a really bad day, and above 125% is fine, everything inbetween is varying.
 	if(unhappy_factor >= 1) //They're fine
 		return
 
@@ -1434,8 +1434,8 @@ CAPABILITIES(/obj/item/gun/projectile/revolvingrifle)
 	icon = 'icons/obj/64x32guns_ch.dmi'
 	icon_state = "winchester"
 	icon_expected_width = 64
-	var/is64x32 = TRUE
-	var/is_picked_up = FALSE
+	var/is64x32 = TRUE as num
+	var/is_picked_up = FALSE as num
 
 CAPABILITIES(/obj/item/gun/projectile/shotgun/pump)
 	configure(atom_rules(description_fluff = "The leading civilian-sector high-quality small arms brand of Hephaestus Industries, \
@@ -1484,12 +1484,12 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump)
 
 /obj/item/gun/projectile/shotgun/doublebarrel
 	desc = "A classic, external hammer double barrel shotgun. This one has Sif-blue furniture. Chambered in 12 gauge."
-	var/shotgun_variant = "N"
+	var/shotgun_variant = "N" as text
 	manual_chamber = FALSE
 	icon = 'icons/obj/64x32guns_ch.dmi'
 	icon_state = "dshotgunN"
 	icon_expected_width = 64
-	var/is_picked_up = FALSE
+	var/is_picked_up = FALSE as num
 
 /obj/item/gun/projectile/shotgun/doublebarrel/process_accuracy(obj/projectile, mob/living/user, atom/target, burst, held_twohanded)
 	. = ..()

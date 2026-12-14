@@ -24,7 +24,7 @@ import { useBackend } from '../backend';
 import {
   centerOverMap as centerOverMapPlace,
   dragStartHandler,
-  growWindowHeight,
+  fitNativeFrame,
   type ResolvedWindowGeometry,
   recallWindowGeometry,
   resizeStartHandler,
@@ -37,27 +37,33 @@ import {
 } from '../drag';
 import { EmbeddedContext } from '../embedded';
 import { suspendStart } from '../events/handlers/suspense';
+import { configAtom, store } from '../events/store';
 import { parseFloatAt, underPointer } from '../floatPlacement';
 import { listenForKeyEvents } from '../hotkeys';
 import { createLogger } from '../logging';
 import { profileStartup } from '../profiling/hooks';
 import { profileTransition } from '../profiling/transitions';
-import { claimReveal, isProfiling, revealWindow, traceAlpha } from '../reveal';
+import {
+  claimReveal,
+  hasRevealed,
+  isProfiling,
+  revealWindow,
+  traceAlpha,
+} from '../reveal';
 import { getStaticWindowGeometry } from '../windowGeometry';
 import { resolveTheme, useConsoleScanlines } from './consoleTheme';
 import {
   FIT_MIN_HEIGHT,
-  fitOverflow,
   fitTarget,
   fitWidthDelta,
   fitWidthTarget,
   measureFitHeight,
   measureFitWidth,
   measureMinSize,
-  measureNaturalBottom,
   raiseDelta,
   raiseToContent,
 } from './fitWindow';
+import { focusPromptInput } from './focusInput';
 import { Layout } from './Layout';
 import { TitleBar } from './TitleBar';
 
@@ -65,26 +71,15 @@ const logger = createLogger('Window');
 const DEFAULT_SIZE: [number, number] = [400, 600];
 let resetPositionSubscribed = false;
 
-function parsePreappliedGeometry(geometry?: {
-  pos?: string;
-  size?: string;
-}): ResolvedWindowGeometry | undefined {
-  const size = geometry?.size?.match(/^(\d+)x(\d+)$/);
-  const pos = geometry?.pos?.match(/^(-?\d+),(-?\d+)$/);
-  if (!size || !pos) return;
-  return {
-    size: [Number(size[1]), Number(size[2])],
-    pos: [Number(pos[1]), Number(pos[2])],
-  };
-}
-
 let floatDoneSubscribed = false;
 
 /** The column page finished a live drag of this window (it floated with the button down): its place is kept like any other drag's. */
 function ensureFloatDoneSubscription(): void {
   if (floatDoneSubscribed) return;
   floatDoneSubscribed = true;
-  Byond.subscribeTo('floatdone', () => {
+  Byond.subscribeTo('floatdone', (payload) => {
+    if (payload?.generation !== store.get(configAtom).window?.generation)
+      return;
     logger.log('live float drag done, storing geometry');
     storeWindowGeometry();
   });
@@ -111,14 +106,16 @@ type Props = Partial<{
   framed: boolean;
   /** An out-of-world window (menu, settings, character setup): never gated by distance or state, so the title bar shows no status eye. */
   hideStatus: boolean;
-  /** Grow the window until all of its content shows (see fitWindow.ts). */
-  fitContent: boolean;
+  /** A prompt: once the window is shown, the keyboard focus goes to its entry field (see focusInput.ts), so Enter submits at once. */
+  focusInput: boolean;
   /**
    * Fit the window's height to its content (default on; see fitWindow.ts measureFitHeight): on open and whenever the content
    * changes, clamped to the screen, never after the player resized the window. Off for a window whose content fills
    * whatever it is given (a camera or map view).
    */
   autoFit: boolean;
+  /** Refit each new prompt, even if the player resized a previous prompt of this interface. */
+  fitPerOpen: boolean;
   /**
    * A window whose content changes shape by tab or page names the one on show here. Each time it changes the window refits its
    * width as well as its height to the new content (and one the player sized is only raised to the content's minimum, never
@@ -276,8 +273,9 @@ function NativeWindow(props: Props) {
     fitted,
     framed,
     hideStatus,
-    fitContent,
+    focusInput,
     autoFit = true,
+    fitPerOpen,
     fitKey,
     minHeight,
     centerOverMap,
@@ -322,6 +320,9 @@ function NativeWindow(props: Props) {
     // Claim during the layout-effect phase, before the route wrapper's passive
     // effect can perform its no-geometry fallback reveal.
     claimReveal();
+    // An asset arrival replaces the loading contents of the current frame.
+    if (config?.window?.native_shell && hasRevealed(config.window.generation))
+      return;
     profileTransition('layout-hide-start');
     if (config?.window?.native_shell) {
       traceAlpha(0, 'layout-hide');
@@ -358,7 +359,10 @@ function NativeWindow(props: Props) {
           options.size = [width, height];
         }
         if (config.window?.key) {
-          setWindowKey(config.window.key);
+          setWindowKey(
+            config.window.key,
+            fitPerOpen ? (config.window.generation ?? 0) : undefined,
+          );
         }
         // Apply size/position BEFORE revealing — awaited so the window never
         // paints at default geometry first and then resizes (cold-open flicker).
@@ -368,10 +372,7 @@ function NativeWindow(props: Props) {
         let geometry: ResolvedWindowGeometry | undefined;
         try {
           if (!fitted) {
-            geometry = await recallWindowGeometry(
-              options,
-              parsePreappliedGeometry(config.window?.preapplied_geometry),
-            );
+            geometry = await recallWindowGeometry(options);
           }
         } catch (error) {
           logger.error('failed to resolve window geometry', error);
@@ -437,16 +438,23 @@ function NativeWindow(props: Props) {
         }
         const revealed = await revealWindow(
           config.window?.generation,
-          geometry,
+          geometry && fitNativeFrame(geometry),
         );
         floatTrace('reveal-done', { revealed });
         // The window has its opening size now: auto-fit may start (a fit sent before would be overwritten by the reveal).
         setRevealedGeometry(true);
+        if (focusInput) {
+          // The page focused its field while the window was hidden, where the browser control takes no focus: do it now it is shown.
+          focusPromptInput(restRef.current);
+        }
         void floatTraceNative();
         if (float) {
           pendingFloat.current = null;
           // Tells the column page this window is up, so a drag still going on moves it (wm/floated).
-          Byond.sendMessage('wm/floated', { window: Byond.windowId });
+          Byond.sendMessage('wm/floated', {
+            window: Byond.windowId,
+            generation: config.window?.generation,
+          });
         }
         if (under) {
           // Remembered, so the next geometry recall (float_at is sent once) keeps it there.
@@ -473,7 +481,9 @@ function NativeWindow(props: Props) {
     config.window?.generation,
     config.window?.key,
     config.window?.locked,
+    fitPerOpen,
     fitted,
+    focusInput,
     height,
     isReadyToRender,
     scale,
@@ -482,45 +492,17 @@ function NativeWindow(props: Props) {
   ]);
 
   const restRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const rest = restRef.current;
-    if (!fitContent || !rest || suspended) {
-      return;
-    }
-    const fit = () => {
-      const root =
-        rest.querySelector<HTMLElement>('.Window__contentPadding') ?? rest;
-      const grow = fitOverflow(measureNaturalBottom(root), window.innerHeight);
-      if (grow > 0) {
-        growWindowHeight(grow);
-      }
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(rest);
-    for (const child of Array.from(rest.children)) {
-      observer.observe(child);
-    }
-    return () => observer.disconnect();
-  }, [fitContent, suspended, isReadyToRender]);
 
   // The fitKey the window was last fitted to (the width is refitted when it changes).
   const fittedKey = useRef<string | undefined>(fitKey);
   // Auto-fit (fitWindow.ts): the window's height follows its content, on open and as the content changes.
   useLayoutEffect(() => {
     const rest = restRef.current;
-    // Read by the render checks (tools/tgui_preview): whether this window fits itself (a fitContent prompt fits on open).
+    // Read by the render checks (tools/tgui_preview): whether this window fits itself.
     document.documentElement.dataset.tguiAutofit =
       autoFit && !fitted ? 'on' : 'off';
     document.documentElement.dataset.tguiDeclaredWidth = String(width ?? '');
-    if (
-      !autoFit ||
-      fitContent ||
-      fitted ||
-      !rest ||
-      suspended ||
-      !revealedGeometry
-    ) {
+    if (!autoFit || fitted || !rest || suspended || !revealedGeometry) {
       return;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -585,16 +567,7 @@ function NativeWindow(props: Props) {
       mutate.disconnect();
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [
-    autoFit,
-    fitContent,
-    fitted,
-    suspended,
-    revealedGeometry,
-    minHeight,
-    width,
-    fitKey,
-  ]);
+  }, [autoFit, fitted, suspended, revealedGeometry, minHeight, width, fitKey]);
 
   const fancy = config.window?.fancy;
   const dockable = !!config.window?.dockable;
@@ -638,6 +611,7 @@ function NativeWindow(props: Props) {
               onClick={() =>
                 // The body height goes with it: the column entry opens as tall as this window was.
                 Byond.sendMessage('wm/dock', {
+                  generation: config.window?.generation,
                   height: Math.round(
                     restRef.current?.getBoundingClientRect().height ?? 0,
                   ),

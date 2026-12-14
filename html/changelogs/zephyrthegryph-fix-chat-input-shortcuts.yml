@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "The chat input no longer has bold, italic and underline buttons or a live preview; Ctrl+B, Ctrl+I and Ctrl+U format the selection (or open an empty pair), and pressing again unwraps it."

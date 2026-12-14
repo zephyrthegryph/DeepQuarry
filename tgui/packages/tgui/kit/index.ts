@@ -17,16 +17,9 @@ export {
   type OrderBox,
 } from './liveOrder';
 export { moveBefore } from './reorder';
-export {
-  FormattedBackdrop,
-  FormattedText,
-  LanguagePreview,
-} from './speech/LanguagePreview';
-export {
-  buildPreview,
-  type LanguageRules,
-  type Preview,
-} from './speech/parseLanguages';
+export { FormatButtons } from './speech/FormatButtons';
+export { FormattedBackdrop, FormattedText } from './speech/FormattedText';
+export type { LanguageRules } from './speech/parseLanguages';
 export {
   activeAt,
   SHORTCUT_MARKERS,

@@ -8,15 +8,15 @@
 	var/self_verb_descriptor = list("squeeze", "push", "hug")
 	var/short_emote_descriptor = list("lays", "forces out", "pushes out")
 	random_emote = list("lets out an embarrassed moan", "yelps in embarrassment", "quietly groans in a mixture of discomfort and pleasure")
-	var/eggtype = /obj/item/reagent_containers/food/snacks/egg
-	var/cascade
+	var/eggtype = /obj/item/reagent_containers/food/snacks/egg //: path
+	var/cascade as num|null
 
 TYPE_TABLE(/obj/item/implant/reagent_generator/egg, reagent_implant_self_emotes, list("lay", "force out", "push out"))
 
 /// Squeezing an egg out of the host takes twelve seconds beside them; with cascading on, the host then lays the rest, one every three seconds.
 CAPABILITIES(/obj/item/implant/reagent_generator/egg)
 	op("squeeze", ai(), takes("host"), wait(12 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(squeeze_done)))
-	op("cascade", ai(), takes("host", "egg"), wait(3 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY, repeats = PROC_REF(cascade_more), after_step = PROC_REF(cascade_lap)))
+	op("cascade", ai(), takes("host", "egg"), wait(3 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY, repeats = proc_value(PROC_REF(cascade_more)), after_step = PROC_REF(cascade_lap)))
 
 /obj/item/implant/reagent_generator/egg/post_implant(mob/living/carbon/source)
 	set_generating(TRUE)
@@ -153,13 +153,13 @@ CAPABILITIES(/obj/item/implant/reagent_generator/egg)
 	desc = "This is an implant that has attached storage and generates a reagent."
 	implant_color = "r"
 	var/list/generated_reagents
-	var/reagent_name = REAGENT_ID_WATER //What is shown when reagents are removed, doesn't need to be an actual reagent
-	var/gen_cost = 0.5 //amount of nutrient taken from the host per process tick
-	var/transfer_amount = 30 //amount transferred when using verb
-	var/usable_volume = 120
+	var/reagent_name = REAGENT_ID_WATER as text //What is shown when reagents are removed, doesn't need to be an actual reagent
+	var/gen_cost = 0.5 as num //amount of nutrient taken from the host per process tick
+	var/transfer_amount = 30 as num //amount transferred when using verb
+	var/usable_volume = 120 as num
 
 	var/list/empty_message
-	var/list/full_message = "You feel as though your internal reagent implant is full."
+	var/full_message = "You feel as though your internal reagent implant is full." //: text|list(text)
 	var/list/emote_descriptor
 	var/list/random_emote //An emote the person with the implant may be forced to perform after a prob check, such as [X] meows.
 
@@ -168,7 +168,7 @@ TYPE_TABLE_DECLARE(/obj/item/implant/reagent_generator, reagent_implant_self_emo
 
 
 /// Makes its reagents every 2 s from implantation on.
-/obj/item/implant/reagent_generator/var/generating = FALSE
+/obj/item/implant/reagent_generator/var/generating = FALSE as num
 CAPABILITIES(/obj/item/implant/reagent_generator)
 	per_type(nameof(emote_descriptor), PROC_REF(build_emote_descriptor), copy_on_write = TRUE)
 	per_type(nameof(generated_reagents), PROC_REF(build_generated_reagents), copy_on_write = TRUE)

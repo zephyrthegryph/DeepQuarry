@@ -1,6 +1,6 @@
 // A client is not a datum and can't hold a relation view, so it names its tickets by id.
-/client/var/tmp/current_ticket_id	//the id of the current ticket the (usually) not-admin client is dealing with; read with current_ticket()
-/client/var/tmp/selected_ticket_id	//the id of the ticket being viewed in the Tickets Panel (usually) admin/mentor client; read with selected_ticket()
+/client/var/tmp/current_ticket_id as num|null	//the id of the current ticket the (usually) not-admin client is dealing with; read with current_ticket()
+/client/var/tmp/selected_ticket_id as num|null	//the id of the ticket being viewed in the Tickets Panel (usually) admin/mentor client; read with selected_ticket()
 
 /proc/get_ahelp_channel()
 	var/datum/tgs_api/v5/api = TGS_READ_GLOBAL(tgs)
@@ -58,7 +58,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 		return
 	new_ticket.metrics_state_event()
 	// own_move() appended it; slide it back to its sorted position.
-	var/list/ticket_list = vars[list_var]
+	var/list/ticket_list = get_var_by_name(list_var)
 	var/num_tickets = length(ticket_list)
 	for(var/I in 1 to num_tickets - 1)
 		var/datum/ticket/T = ticket_list[I]
@@ -162,7 +162,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 	L[++L.len] = list("Closed Tickets:", "[cstatclick.update("[closed_mentor_tickets]")]", null, REF(cstatclick))
 	L[++L.len] = list("Resolved Tickets:", "[rstatclick.update("[resolved_mentor_tickets]")]", null, REF(rstatclick))
 
-	return L
+	var/open_count = length(mentor_tickets)
+	if(check_rights_for(target, R_ADMIN|R_SERVER|R_MOD))
+		open_count += length(admin_tickets)
+	return list("rows" = L, "open" = open_count)
 
 //Reassociate still open ticket if one exists
 /datum/tickets/proc/ClientLogin(client/C, only_alert = FALSE)
@@ -230,19 +233,19 @@ CAPABILITIES(/obj/effect/statclick/ticket_list)
 //
 
 /datum/ticket
-	var/id
+	var/id as num|null
 	var/name
-	var/level = 0 // 0 = Mentor, 1 = Admin
+	var/level = 0 as num // 0 = Mentor, 1 = Admin
 	var/list/tags
-	var/state = AHELP_ACTIVE
+	var/state = AHELP_ACTIVE as num
 
-	var/opened_at = 0
-	var/closed_at = 0
+	var/opened_at = 0 as num
+	var/closed_at = 0 as num|null
 
 	var/tmp/client/initiator	//semi-misnomer, it's the person who ahelped/was bwoinked
 	/// The handling admin's ckey (a client is not a datum, so it is held by key); read with handler_client().
 	var/handler_ckey
-	var/handler = "/Unassigned\\" // The admin handling the ticket
+	var/handler = "/Unassigned\\" as text // The admin handling the ticket
 	var/initiator_ckey
 	var/initiator_key_name
 
@@ -250,7 +253,7 @@ CAPABILITIES(/obj/effect/statclick/ticket_list)
 
 	var/obj/effect/statclick/ticket/statclick
 
-	var/static/ticket_counter = 0
+	var/static/ticket_counter = 0 as num
 
 CAPABILITIES(/datum/ticket)
 	owns_one(nameof(statclick), /obj/effect/statclick/ticket)

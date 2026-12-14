@@ -6,15 +6,15 @@
 	icon_state = "grenade"
 	item_state = "grenade"
 
-	var/active = 0
-	var/det_time = 50
-	var/loadable = TRUE
-	var/arm_sound = SFX_WEAPONS_ARMBOMB
-	var/hud_state = "grenade_he" // TGMC Ammo HUD Port
-	var/hud_state_empty = "grenade_empty" // TGMC Ammo HUD Port
+	var/active = 0 as num
+	var/det_time = 50 as num|null
+	var/loadable = TRUE as num|null
+	var/arm_sound = SFX_WEAPONS_ARMBOMB as text
+	var/hud_state = "grenade_he" as text // TGMC Ammo HUD Port
+	var/hud_state_empty = "grenade_empty" as text // TGMC Ammo HUD Port
 
 	///Var for special attack_self handling
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 
 /obj/item/grenade/proc/clown_check(mob/living/user)

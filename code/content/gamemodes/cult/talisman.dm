@@ -1,7 +1,7 @@
 /obj/item/paper/talisman
 	icon_state = "paper_talisman"
 	var/imbue = null
-	var/uses = 0
+	var/uses = 0 as num
 	info = "<center><img src='talisman.png'></center><br/><br/>"
 
 // Its own self-use ops come before the paper's (the old EXTEND listed the child's specs first).

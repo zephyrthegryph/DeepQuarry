@@ -80,7 +80,7 @@
 		return
 	if(!isliving(speaker))
 		return
-	if(!speaker.vore_prefs.devourable || !speaker.vore_prefs.allowmobvore || !speaker.vore_prefs.can_be_drop_prey)
+	if(!pref_allowed(speaker, src, PREF_DEVOUR, PREF_ROLE_PREY) || !pref_allowed(speaker, src, PREF_MOB_VORE, PREF_ROLE_PREY) || !pref_allowed(speaker, src, PREF_SPONT_PREY, PREF_ROLE_PREY))
 		return
 	if(speaker.z != z)
 		return

@@ -4,12 +4,12 @@
 	desc = "This item spawns stack of 50 of a given material."
 	icon = 'icons/misc/mark.dmi'
 	icon_state = "x4"
-	var/type_to_spawn = null
-	var/variant
+	var/type_to_spawn = null //: path|null
+	var/variant as text|null
 
 CAPABILITIES(/obj/fiftyspawner)
 	variants(nameof(variant), PROC_REF(variant_table))
-	map_resolver(GLOBAL_PROC_REF(resolve_fiftyspawner), vars = list("type_to_spawn", "variant"))
+	map_resolver(GLOBAL_PROC_REF(resolve_fiftyspawner), reads = list("type_to_spawn", "variant"))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/fiftyspawner/proc/variant_table()

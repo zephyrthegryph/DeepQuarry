@@ -3,7 +3,7 @@
 	name = "ring"
 	desc = "A plain metal band."
 	icon_state = "material"
-	var/battery_type = /obj/item/cell/device/weapon/recharge
+	var/battery_type = /obj/item/cell/device/weapon/recharge //: path
 	var/obj/item/cell/battery = null
 // The battery is built in (nothing removes it): it goes with the ring, not onto the floor.
 

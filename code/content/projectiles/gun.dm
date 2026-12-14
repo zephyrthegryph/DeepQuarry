@@ -6,7 +6,7 @@
 	Obviously not compatible with variables that take a null value. If a setting is not present, then the corresponding var will not be modified.
 */
 /datum/firemode
-	var/name = "default"
+	var/name = "default" as text
 	var/list/settings
 
 /datum/firemode/New(obj/item/gun/gun, list/properties = null)
@@ -19,16 +19,16 @@
 		if(propname == "mode_name")
 			name = propvalue
 		if(isnull(propvalue))
-			LAZYSET(settings, propname, gun.vars[propname]) //better than initial() as it handles list vars like burst_accuracy
+			LAZYSET(settings, propname, gun.get_var_by_name(propname)) //better than initial() as it handles list vars like burst_accuracy
 		else
 			LAZYSET(settings, propname, propvalue)
 
 /datum/firemode/proc/apply_to(obj/item/gun/gun)
 	for(var/propname in settings)
 		var/propvalue = LAZYACCESS(settings, propname)
-		if(gun.vars[propname] == propvalue)
+		if(gun.get_var_by_name(propname) == propvalue)
 			continue
-		gun.vars[propname] = propvalue // ALLOW(api): firemode settings table applied to the gun
+		gun.set_var_by_name(propname, propvalue)
 		tracked_changed(gun, propname) // a setting the gun tracks (modifystate, charge_cost) redraws what reads it
 
 //Parent gun type. Guns are weapons that can be aimed at mobs and act over a distance
@@ -44,62 +44,62 @@
 	item_state = "gun"
 	w_class = ITEMSIZE_NORMAL
 
-	var/automatic = 0	//If set, holding LMB sustains fire: the trigger is re-pulled
+	var/automatic = 0 as num	//If set, holding LMB sustains fire: the trigger is re-pulled
 						//at fire_delay cadence until released. Each pull respects the
 						//current firemode (so a burst gun fires repeated bursts). See autofire.dm.
-	var/burst = 1
-	var/fire_delay = 6 	//delay after shooting before the gun can be used again
-	var/burst_delay = 2	//delay between shots, if firing in bursts
-	var/move_delay = 1
+	var/burst = 1 as num
+	var/fire_delay = 6 as num|null 	//delay after shooting before the gun can be used again
+	var/burst_delay = 2 as num	//delay between shots, if firing in bursts
+	var/move_delay = 1 as num
 	var/fire_sound = null // This is handled by projectile.dm's fire_sound var now, but you can override the projectile's fire_sound with this one if you want to.
-	var/fire_sound_text = "gunshot"
+	var/fire_sound_text = "gunshot" as text
 	var/fire_anim = null
-	var/recoil = 0		//screen shake
-	var/silenced = 0
-	var/muzzle_flash = 3
-	var/accuracy = 0   //Accuracy is measured in percents. +15 accuracy means that everything is effectively one tile closer for the purpose of miss chance, -15 means the opposite. launchers are not supported, at the moment.
-	var/scoped_accuracy = null
+	var/recoil = 0 as num|null		//screen shake
+	var/silenced = 0 as num
+	var/muzzle_flash = 3 as num
+	var/accuracy = 0 as num   //Accuracy is measured in percents. +15 accuracy means that everything is effectively one tile closer for the purpose of miss chance, -15 means the opposite. launchers are not supported, at the moment.
+	var/scoped_accuracy = null as num|null
 	var/list/burst_accuracy //allows for different accuracies for each shot in a burst. Applied on top of accuracy. Null means 0 for every shot.
 	var/list/dispersion // Per-shot dispersion in a burst. Null means 0 for every shot.
-	var/mode_name = null
+	var/mode_name = null as text|null
 	var/projectile_type = /obj/item/projectile	//On ballistics, only used to check for the cham gun
 
-	var/wielded_item_state
-	var/one_handed_penalty = 0 // Penalty applied if someone fires a two-handed gun with one hand.
+	var/wielded_item_state as text|null
+	var/one_handed_penalty = 0 as num // Penalty applied if someone fires a two-handed gun with one hand.
 	var/tmp/datum/auto_target
-	var/shooting = 0
-	var/next_fire_time = 0
+	var/shooting = 0 as num
+	var/next_fire_time = 0 as num
 
-	var/sel_mode = 1 //index of the currently selected mode
+	var/sel_mode = 1 as num //index of the currently selected mode
 	var/list/firemodes
 
-	var/reload_time = 1		//Base reload time in seconds
+	var/reload_time = 1 as num		//Base reload time in seconds
 
 	//aiming system stuff
-	var/multi_aim = 0 //Used to determine if you can target multiple people.
+	var/multi_aim = 0 as num //Used to determine if you can target multiple people.
 	var/tmp/mob/living/last_moved_mob	//Used to fire faster at more than one person.
-	var/tmp/told_cant_shoot = 0 //So that it doesn't spam them with the fact they cannot hit them.
-	var/tmp/lock_time = -100
+	var/tmp/told_cant_shoot = 0 as num //So that it doesn't spam them with the fact they cannot hit them.
+	var/tmp/lock_time = -100 as num
 
-	var/dna_lock = 0				//whether or not the gun is locked to dna
+	var/dna_lock = 0 as num				//whether or not the gun is locked to dna
 	var/obj/item/dnalockingchip/attached_lock
 
-	var/recoil_mode = 1 // If the gun will hurt micros if shot or not. Disabled on Virgo, used downstream. // Enabled
-	var/mounted_gun = 0				//If the gun is mounted within a rigsuit or elsewhere. This makes it so the gun can be shot even if it's loc != a mob
+	var/recoil_mode = 1 as num // If the gun will hurt micros if shot or not. Disabled on Virgo, used downstream. // Enabled
+	var/mounted_gun = 0 as num				//If the gun is mounted within a rigsuit or elsewhere. This makes it so the gun can be shot even if it's loc != a mob
 
-	var/charge_sections = 4
-	var/shaded_charge = FALSE
-	var/ammo_x_offset = 2
-	var/ammo_y_offset = 0
-	var/can_flashlight = FALSE
-	var/gun_light = FALSE
-	var/light_state = "flight"
-	var/light_brightness = 4
-	var/flight_x_offset = 0
-	var/flight_y_offset = 0
+	var/charge_sections = 4 as num
+	var/shaded_charge = FALSE as num
+	var/ammo_x_offset = 2 as num
+	var/ammo_y_offset = 0 as num
+	var/can_flashlight = FALSE as num
+	var/gun_light = FALSE as num
+	var/light_state = "flight" as text
+	var/light_brightness = 4 as num
+	var/flight_x_offset = 0 as num
+	var/flight_y_offset = 0 as num
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 	// Firemode selector datum (see gun_datums.dm).  A thin API over the gun's
 	// own firemodes list / sel_mode index.
@@ -388,6 +388,17 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	COOLDOWN_START(src, next_fire_time, shoot_time)
 	handle_gunfire(target, user, clickparams, pointblank, reflex, 1, FALSE, stance)
 
+/// What a shot does to a firer that is too small for the gun (effective size 0.6 or less: a micro, or a Teshari): they drop it, and a ballistic gun hurts them.
+/obj/item/gun/proc/apply_micro_recoil(mob/living/carbon/micro)
+	var/mysize = micro.get_effective_size(TRUE)
+	if(recoil_mode > 0 && mysize <= 0.60)
+		micro.status_at_least(STAT_WEAKENED, 1*recoil_mode)
+		if(!istype(src,/obj/item/gun/energy))
+			micro.injure(INJURY_BLUNT, (5-mysize*4)*recoil_mode, null, src)
+			to_chat(micro, span_danger("You're so tiny that you drop the gun and hurt yourself from the recoil!"), type = MESSAGE_TYPE_WARNING)
+		else
+			to_chat(micro, span_danger("You're so tiny that the pull of the trigger causes you to drop the gun!"), type = MESSAGE_TYPE_WARNING)
+
 /obj/item/gun/proc/handle_gunfire(atom/target, mob/living/user, clickparams, pointblank=0, reflex=0, ticker, recursive = FALSE, stance = I_HURT)
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
@@ -448,16 +459,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 			user.setClickCooldown(DEFAULT_QUICK_COOLDOWN)
 
 			if(recoil_mode && iscarbon(user))
-				var/mob/living/carbon/micro = user
-				var/mysize = micro.size_multiplier
-				if(recoil_mode > 0)
-					if(mysize <= 0.60)
-						micro.status_at_least(STAT_WEAKENED, 1*recoil_mode)
-						if(!istype(src,/obj/item/gun/energy))
-							micro.injure(INJURY_BLUNT, (5-mysize*4)*recoil_mode, null, src)
-							to_chat(micro, span_danger("You're so tiny that you drop the gun and hurt yourself from the recoil!"), type = MESSAGE_TYPE_WARNING)
-						else
-							to_chat(micro, span_danger("You're so tiny that the pull of the trigger causes you to drop the gun!"), type = MESSAGE_TYPE_WARNING)
+				apply_micro_recoil(user)
 
 			if(!(target && target.loc))
 				target = targloc
@@ -716,7 +718,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 		playsound(src, shot_sound, 50, 1)
 
 //Suicide handling.
-/obj/item/gun/var/mouthshoot = 0 //To stop people from suiciding twice... >.>
+/obj/item/gun/var/mouthshoot = 0 as num //To stop people from suiciding twice... >.>
 
 /obj/item/gun/proc/handle_suicide(mob/living/user)
 	if(!ishuman(user))
@@ -829,7 +831,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 /* TGMC Ammo HUD Port Begin */
 /obj/item/gun
-	var/hud_enabled = TRUE
+	var/hud_enabled = TRUE as num
 
 /obj/item/gun/proc/has_ammo_counter()
 	return FALSE

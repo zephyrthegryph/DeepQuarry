@@ -36,7 +36,7 @@ CAPABILITIES(/datum/global_hud)
 	owns_one(nameof(thermal), /atom/movable/screen)
 	owns_one(nameof(whitense), /atom/movable/screen)
 
-/datum/global_hud/proc/setup_overlay(icon_state)
+/datum/global_hud/proc/setup_overlay(icon_state) as /atom/movable/screen
 	var/atom/movable/screen/screen = new /atom/movable/screen()
 	screen.set_alpha(30) // Adjut this if you want goggle overlays to be thinner or thicker. //
 	screen.screen_loc = "SOUTHWEST to NORTHEAST" // Will tile up to the whole screen, scaling beyond 15x15 if needed.
@@ -164,9 +164,9 @@ CAPABILITIES(/datum/global_hud)
 /datum/hud
 	var/mob/mymob
 
-	var/hud_shown = 1			//Used for the HUD toggle (F12)
-	var/inventory_shown = 1		//the inventory
-	var/hotkey_ui_hidden = 0	//This is to hide the buttons that can be used via hotkeys. (hotkeybuttons list of buttons)
+	var/hud_shown = 1 as num			//Used for the HUD toggle (F12)
+	var/inventory_shown = 1 as num		//the inventory
+	var/hotkey_ui_hidden = 0 as num	//This is to hide the buttons that can be used via hotkeys. (hotkeybuttons list of buttons)
 
 	var/atom/movable/screen/wizard/instability/wiz_instability_display
 	var/atom/movable/screen/wizard/energy/wiz_energy_display

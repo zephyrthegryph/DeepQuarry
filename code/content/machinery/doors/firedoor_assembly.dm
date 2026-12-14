@@ -6,7 +6,7 @@
 	anchored = FALSE
 	opacity = 0
 	density = TRUE
-	var/glass = FALSE
+	var/glass = FALSE as num
 
 
 /// The look (the draw sweep: from its layers).
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/structure/firedoor_assembly)
 		stage(STAGE_FIREDOOR_ASSEMBLY_FINISHED, item(/obj/item/circuitboard), wait(0), needs(req_is(nameof(anchored), TRUE, because = MSG(firedoor_assembly/bolt_first)), req(PROC_REF(board_releasable))), then(PROC_REF(finish_firedoor)), undo = NO_UNDO),
 		dismantle(tool(TOOL_WELDER), wait(4 SECONDS), then(PROC_REF(disassembled))))
 	op("anchor", tool(TOOL_WRENCH), label("Bolt or unbolt"), wait(0), then(PROC_REF(anchor_toggled)))
-	op("plate_glass", item(/obj/item/stack/material/glass/reinforced), label("Install windows"), when(PROC_REF(unglazed)), wait(4 SECONDS), then(PROC_REF(glass_in)))
+	op("plate_glass", item(/obj/item/stack/material/glass/reinforced), label("Install windows"), when_proc(PROC_REF(unglazed)), wait(4 SECONDS), then(PROC_REF(glass_in)))
 	op("unglaze", tool(TOOL_WELDER), label("Take the glass out"), when(nameof(glass)), wait(4 SECONDS), then(PROC_REF(glass_out)))
 	extend("construction.dismantle", needs(req_is(nameof(anchored), FALSE, because = MSG(firedoor_assembly/bolted_down))))
 

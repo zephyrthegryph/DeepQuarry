@@ -40,11 +40,11 @@
 	vore_pounce_chance = 80 //hongry
 	vore_icons = SA_ICON_LIVING | SA_ICON_REST
 
-	var/has_mane = TRUE
-	var/mane_living = "mane"
-	var/mane_dead = "mane-dead"
-	var/mane_rest = "mane_rest"
-	var/mane_color = "#FFFFFF"
+	var/has_mane = TRUE as num
+	var/mane_living = "mane" as text
+	var/mane_dead = "mane-dead" as text
+	var/mane_rest = "mane_rest" as text
+	var/mane_color = "#FFFFFF" as text
 
 /// The lion's mane, tinted, over the body: the mane state of the body's current life state and fullness.
 /mob/living/simple_mob/vore/retaliate/lion/draw(datum/look/look)

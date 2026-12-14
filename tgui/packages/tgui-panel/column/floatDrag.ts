@@ -13,6 +13,7 @@ export type FloatLog = (
 
 export class FloatFollow {
   private windowId: string | null = null;
+  private generation?: number;
   private point: Pair;
   private sent = '';
   private released = false;
@@ -25,7 +26,7 @@ export class FloatFollow {
     private readonly send: FloatSend,
     private readonly log: FloatLog,
     /** Called once the window is released and placed, with its id. */
-    private readonly done: (id: string) => void,
+    private readonly done: (id: string, generation?: number) => void,
   ) {
     this.point = start;
   }
@@ -37,9 +38,10 @@ export class FloatFollow {
   }
 
   /** The new native window reported its id. */
-  adopt(id: string) {
+  adopt(id: string, generation?: number) {
     if (this.windowId || this.finished) return;
     this.windowId = id;
+    this.generation = generation;
     this.log('float follow: window adopted', { id, point: this.point });
     this.apply();
     if (this.released) this.finish();
@@ -71,6 +73,6 @@ export class FloatFollow {
     const id = this.windowId;
     this.windowId = null;
     this.finished = true;
-    if (id) this.done(id);
+    if (id) this.done(id, this.generation);
   }
 }

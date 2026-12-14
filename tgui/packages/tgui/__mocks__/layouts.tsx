@@ -4,13 +4,17 @@ import type { PropsWithChildren } from 'react';
 
 type WindowProps = Partial<{
   title: string;
+  autoFit: boolean;
 }>;
 
 function Window(props: PropsWithChildren<WindowProps>) {
   const { title = 'Test UI', children } = props;
 
   return (
-    <div className="Window">
+    <div
+      className="Window"
+      data-autofit={props.autoFit === false ? 'off' : undefined}
+    >
       <div>{title}</div>
       {children}
     </div>

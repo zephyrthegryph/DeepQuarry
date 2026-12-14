@@ -29,16 +29,41 @@
 			spont_name = "[STATE_GET(M, spont_belly, spont_belly_right)]"
 	return spont_name || null
 
+/// The spontaneous-vore sides ("front", "rear", "left", "right") whose belly is the one named `belly_name`, compared as
+/// get_current_spont_belly() compares them: the belly editor shows them on that belly.
+/proc/vore_spont_sides(mob/M, belly_name)
+	. = list()
+	for(var/side in list("rear", "front", "left", "right"))
+		var/named = vore_spont_name(M, side)
+		if(named && named == belly_name)
+			. += side
+
+/// Points every spontaneous-vore side that names `old_name` at `new_name` (a renamed belly), or back at the selected belly with
+/// null (a deleted one). Returns how many sides changed.
+/proc/vore_spont_rename(mob/M, old_name, new_name)
+	. = 0
+	for(var/side in vore_spont_sides(M, old_name))
+		switch(side)
+			if("rear")
+				STATE_SET(M, spont_belly, spont_belly_rear, new_name)
+			if("front")
+				STATE_SET(M, spont_belly, spont_belly_front, new_name)
+			if("left")
+				STATE_SET(M, spont_belly, spont_belly_left, new_name)
+			if("right")
+				STATE_SET(M, spont_belly, spont_belly_right, new_name)
+		.++
+
 /mob
 	var/list/vore_organs		// Lazy list of vore containers inside a mob
-	var/absorbed = FALSE				// If a mob is absorbed into another
+	var/absorbed = FALSE as num				// If a mob is absorbed into another
 
 	// vore_capacity (maximum capacity, -1 for unlimited) and vore_capacity_ex (expanded list of capacities) are the living_rules type trait
-	var/vore_fullness = 0				// How "full" the belly is (controls icons)
+	var/vore_fullness = 0 as num				// How "full" the belly is (controls icons)
 	var/list/vore_fullness_ex
 
 
-	var/vore_icons = 0					// Bitfield for which fields we have vore icons for.
+	var/vore_icons = 0 as num|null					// Bitfield for which fields we have vore icons for.
 
 	var/obj/soulgem/soulgem				// Soulcatcher. Needs to be up-ported sometime.
 

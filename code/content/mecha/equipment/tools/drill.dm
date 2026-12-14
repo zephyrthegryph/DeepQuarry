@@ -4,7 +4,7 @@
 	icon_state = "mecha_drill"
 	equip_cooldown = 30
 	energy_drain = 10
-	var/advanced = 0	//Determines if you can pierce the heavens or not. Used in diamond drill.
+	var/advanced = 0 as num	//Determines if you can pierce the heavens or not. Used in diamond drill.
 	required_type = list(/obj/mecha/working/ripley)
 
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/drill)

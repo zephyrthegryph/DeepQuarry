@@ -52,7 +52,7 @@ MSG_DEF_SELF(cryo_cell/cold_liquid, "You feel a cold liquid surround you. Your s
 
 	var/obj/item/reagent_containers/glass/beaker = null
 	/// Switched on from its window: it holds its occupant under and trades heat with them while it works.
-	var/cooling = FALSE
+	var/cooling = FALSE as num
 
 
 /// The occupant's body against the cell's gas, W/K: the old full settle per service interval, as a conductance (the body's capacity over two

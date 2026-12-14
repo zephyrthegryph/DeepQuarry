@@ -6,21 +6,23 @@
 	density = FALSE
 	anchored = TRUE
 
-	var/obj/item/assembly/signaler/anomaly/anomaly_core = /obj/item/assembly/signaler/anomaly
+	var/obj/item/assembly/signaler/anomaly/anomaly_core
+	/// The type of core the anomaly drops (make_core()); null drops none.
+	var/anomaly_core_type = /obj/item/assembly/signaler/anomaly //: path /obj/item/assembly/signaler/anomaly|null
 	var/area/impact_area
 
-	var/lifespan = ANOMALY_COUNTDOWN_TIMER
+	var/lifespan = ANOMALY_COUNTDOWN_TIMER as num
 	COOLDOWN_DECLARE(death_time)
 
 	var/countdown_colour
 	var/obj/effect/countdown/anomaly/countdown
 
-	var/immortal = FALSE
-	var/move_chance = ANOMALY_MOVECHANCE
+	var/immortal = FALSE as num
+	var/move_chance = ANOMALY_MOVECHANCE as num
 
 	// Anomaly harvesting stuff
 	var/datum/anomaly_stats/stats
-	var/danger_mult = 1
+	var/danger_mult = 1 as num
 
 	// An anomaly acts only while a player is near (the proximity tracker, code/world/systems/proximity.dm).
 	proximity_tracked = TRUE
@@ -42,7 +44,7 @@ CAPABILITIES(/obj/effect/anomaly)
 	param(nameof(drops_core), pos = 2)
 
 /// Whether the anomaly leaves its core (its constructor param).
-/obj/effect/anomaly/var/drops_core = TRUE
+/obj/effect/anomaly/var/drops_core = TRUE as num
 
 /// The stability a draw shows; the draw hears when it changes.
 /obj/effect/anomaly/proc/look_stability(datum/look/look)
@@ -204,7 +206,9 @@ CAPABILITIES(/obj/effect/anomaly)
 /obj/effect/anomaly/proc/impact_area() as /area
 	return impact_area
 
-/// The core (owns_one(starts =)): the type in anomaly_core, made only when the anomaly drops one.
+/// The core (owns_one(starts =)): the type in anomaly_core_type, made only when the anomaly drops one.
 /obj/effect/anomaly/proc/make_core(current)
-	if(drops_core && ispath(current))
+	if(isdatum(current))
 		return current
+	if(drops_core && ispath(anomaly_core_type))
+		return anomaly_core_type

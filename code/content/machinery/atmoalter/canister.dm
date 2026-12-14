@@ -16,33 +16,33 @@
 
 	layer = TABLE_LAYER	// Above catwalks, hopefully below other things
 
-	var/release_pressure = ONE_ATMOSPHERE
+	var/release_pressure = ONE_ATMOSPHERE as num
 	/// The most the valve lets out per service interval, litres of the canister's gas.
-	var/release_flow_rate = ATMOS_DEFAULT_VOLUME_PUMP
+	var/release_flow_rate = ATMOS_DEFAULT_VOLUME_PUMP as num
 
-	var/canister_color = "yellow"
+	var/canister_color = "yellow" as text
 	start_pressure = 45 * ONE_ATMOSPHERE
 	pressure_resistance = 7 * ONE_ATMOSPHERE
 	/// Integrity of the material which actually touches the stored gas.
-	var/material_liner_integrity = 100
-	var/material_last_exposure = 0
+	var/material_liner_integrity = 100 as num
+	var/material_last_exposure = 0 as num
 	volume = 1000
 	use_power = USE_POWER_OFF
 
 	/// What it is filled with when it is made: gas id -> share of a full load (start_pressure at 20 C). Over 1 is more than one load.
 	var/list/starts_with
 	/// The temperature it is chilled to once filled (null: it stays at 20 C).
-	var/chilled_to
+	var/chilled_to as num|null
 	/// It empties itself into the room it is made in (the room filler).
-	var/empties_into_room = FALSE
+	var/empties_into_room = FALSE as num
 	/// Who opened and closed the valve: the newest CANISTER_RELEASE_LOG_MAX lines.
 	var/list/release_log
 
-	var/valve_open = FALSE
+	var/valve_open = FALSE as num
 	/// It has work each service interval: the valve is open, or its gas or its liner has something left to do.
-	var/working = TRUE
+	var/working = TRUE as num
 	/// The band of the pressure gauge (1 under 10 kPa, 2 under one atmosphere, 3 under fifteen, 4 above).
-	var/gauge_band = 1
+	var/gauge_band = 1 as num
 
 
 MSG_DEF_SELF(canister/has_liner, "It already has an engineered pressure liner.")
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 	op("liner", stack(/obj/item/stack/material, 2), label("Install pressure liner"), wait(0),
 		needs(req(PROC_REF(no_liner), because = MSG(canister/has_liner)), req(PROC_REF(drained_for_liner), because = MSG(canister/drain_first))),
 		then(PROC_REF(install_liner)))
-	op("refill_jetpack", item(/obj/item/tank/jetpack), label("Pulse-pressurize jetpack"), wait(0), when(PROC_REF(actor_is_robot)),
+	op("refill_jetpack", item(/obj/item/tank/jetpack), label("Pulse-pressurize jetpack"), wait(0), when_proc(PROC_REF(actor_is_robot)),
 		says(MSG(canister/jetpack)), then(PROC_REF(refill_jetpack)))
 	extend("melee_hit", when(not(req(/obj/item/tank))), when(not(req(/obj/item/analyzer))), when(not(req(/obj/item/pda))))
 	op("weld_apart", tool(TOOL_WELDER), label("Deconstruct"), wait(2 SECONDS), needs(req(PROC_REF(empty_or_wrecked), because = MSG(canister/pressurized))),
@@ -226,7 +226,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 // ---- its work ----
 
 /// The pressure gauge's band for `pressure` (its own gas's when null).
-/obj/machinery/portable_atmospherics/canister/proc/pressure_band(pressure = null)
+/obj/machinery/portable_atmospherics/canister/proc/pressure_band(pressure = null) as num
 	if(isnull(pressure))
 		pressure = air_contents?.return_pressure() || 0
 	if(pressure < 10)

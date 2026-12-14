@@ -26,8 +26,8 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 
 /// A generated route, kept as the generator wrote it.
 /datum/chem_route
-	var/id
-	var/process_id
+	var/id as text|null
+	var/process_id as text|null
 	var/kind
 	/// The reagent the rule is filed under (the first substrate).
 	var/substrate_id
@@ -42,27 +42,25 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	/// The reagent ids of the products, in order.
 	var/list/products
 	/// TRUE when the product is a chemical that exists; FALSE: residue.
-	var/matched = TRUE
+	var/matched = TRUE as num
 	/// The band the route runs in before a solid catalyst moves it, kelvin.
 	var/list/band_base
-	var/fixed_band = FALSE
-	var/needs_current = FALSE
-	var/clean = FALSE
+	var/fixed_band = FALSE as num
+	var/needs_current = FALSE as num
+	var/clean = FALSE as num
 	/// What a dissolved catalyst or an enzyme is spent into, or null.
-	var/catalyst_residue
+	var/catalyst_residue as text|null
 	/// reagent id => units left per unit of product by this variant (the poisons of its arm), beside the process's.
 	var/list/extra_fallout
 	/// The key of the process chemical that runs it (an agent route: "reagent:process", GLOB.chem_agents), or null.
-	var/agent_key
+	var/agent_key as text|null
 
 /// The process chemical that runs this route, or null.
-/datum/chem_route/proc/agent()
-	RETURN_TYPE(/datum/chem_agent)
+/datum/chem_route/proc/agent() as /datum/chem_agent
 	return agent_key ? GLOB.chem_agents[agent_key] : null
 
 /// The route a compiled rule was generated from, or null for a declared recipe.
-/proc/chem_route_of(datum/xform/X)
-	RETURN_TYPE(/datum/chem_route)
+/proc/chem_route_of(datum/xform/X) as /datum/chem_route
 	return X.route_id ? GLOB.chem_routes[X.route_id] : null
 
 // ---- the generator ----
@@ -244,7 +242,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 /// (xform_build()) puts the same rules back.
 /proc/chem_routes_install()
 	if(!length(GLOB.chem_routes) || !length(GLOB.xform_rules))
-		return // nothing generated yet, or the transformations are not compiled yet: xform_build() calls this when they are
+		return // nothing generated yet, or the transformations are not compiled yet (they compile on first use): xform_build() calls this when they are
 	if(!length(GLOB.chem_route_rules))
 		// Routes that make a chemical that exists take their place before the routes that end in residue only: a settle steps its candidates in this order and a step
 		// takes what it can, so where a substrate could go either way (another group of it, or a bare heat route like decarboxylation) the product route has the
@@ -283,8 +281,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	log_world("Chemistry routes: [added] rule(s) installed in the transformation table")
 
 /// One route's rule, compiled like any recipe.
-/proc/chem_route_compile(datum/chem_route/R, order)
-	RETURN_TYPE(/datum/xform)
+/proc/chem_route_compile(datum/chem_route/R, order) as /datum/xform
 	var/list/take_terms = list()
 	for(var/take_id in R.takes)
 		take_terms += reagent(take_id, R.takes[take_id])
@@ -483,7 +480,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 
 /// Peroxide in a container that is heated goes off: an explosion of PEROXIDE_BLAST_PER_UNIT per unit (two or less is a pop), and the container's contents with it.
 /// Returns TRUE when it did.
-/datum/reagents/proc/detonate_peroxide()
+/datum/reagents/proc/detonate_peroxide() as num
 	var/units = peroxide_hazard()
 	if(units <= 0)
 		return FALSE

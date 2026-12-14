@@ -11,29 +11,29 @@
 	available_on_ntnet = TRUE			// ... but we want it to be available for download.
 
 	///Returns TRUE if the game is being played.
-	var/game_active = TRUE
+	var/game_active = TRUE as num
 	///This disables buttom actions from having any impact if TRUE. Resets to FALSE when the player is allowed to make an action again.
-	var/pause_state = FALSE
-	var/boss_hp = 45
-	var/boss_mp = 15
-	var/player_hp = 30
-	var/player_mp = 10
-	var/ticket_count = 0
+	var/pause_state = FALSE as num
+	var/boss_hp = 45 as num
+	var/boss_mp = 15 as num
+	var/player_hp = 30 as num
+	var/player_mp = 10 as num
+	var/ticket_count = 0 as num
 	///Shows what text is shown on the app, usually showing the log of combat actions taken by the player.
-	var/heads_up = "Nanotrasen says, winners make us money."
-	var/boss_name = "Cuban Pete's Minion"
+	var/heads_up = "Nanotrasen says, winners make us money." as text
+	var/boss_name = "Cuban Pete's Minion" as text
 	///Determines which boss image to use on the UI.
-	var/boss_id = 1
+	var/boss_id = 1 as num
 
 	usage_flags = PROGRAM_ALL
 
 // This is the primary game loop, which handles the logic of being defeated or winning.
-/// Checks for a win or loss half a second from now, then runs `next` (a proc on src): at
+/// Checks for a win or loss half a second from now, then (`enemy_turn`) runs the enemy's turn: at
 /// once, or a second later when the game just ended.
-/datum/computer_file/program/game/proc/game_check(next)
-	after(src, 0.5 SECONDS, PROC_REF(game_evaluate), with = list(next))
+/datum/computer_file/program/game/proc/game_check(enemy_turn = FALSE as num)
+	after(src, 0.5 SECONDS, PROC_REF(game_evaluate), with = list(enemy_turn))
 
-/datum/computer_file/program/game/proc/game_evaluate(next)
+/datum/computer_file/program/game/proc/game_evaluate(enemy_turn)
 	var/ended = TRUE
 	if(boss_hp <= 0)
 		set_heads_up("You have crushed [boss_name]! Rejoice!")
@@ -48,15 +48,15 @@
 		set_program_icon_state("arcade_off")
 	else
 		ended = FALSE
-	if(next)
+	if(enemy_turn)
 		if(ended)
-			after(src, 1 SECOND, next)
+			after(src, 1 SECOND, PROC_REF(enemy_check))
 		else
-			call(src, next)()
+			enemy_check()
 
 /// A player move resolves a second later: the game check, then the enemy's turn.
 /datum/computer_file/program/game/proc/resolve_player_turn()
-	game_check(PROC_REF(enemy_check))
+	game_check(enemy_turn = TRUE)
 
 // This handles the boss "AI".
 /datum/computer_file/program/game/proc/enemy_check(mob/user)

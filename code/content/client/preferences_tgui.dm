@@ -44,6 +44,7 @@
 		data["character_preferences"] = compile_character_preferences(user)
 
 	data["saved_notification"] = !COOLDOWN_FINISHED(src, saved_notification)
+	data["persistence"] = !savefile?.path ? "memory" : savefile.load_failed ? "unreadable" : savefile.write_failed ? "failed" : "available"
 
 	// preview assets ship in ui_data so they reach React via the
 	// normal polling channel (send_update — ui_data only) instead of via
@@ -96,9 +97,12 @@
 		open_load_dialog(user)
 	return TRUE
 
-/datum/preferences/proc/ui_act_save(datum/act/op/A)
-	save_character()
-	save_preferences()
+/datum/preferences/proc/ui_act_save(datum/act/op/A, owner)
+	if(!isnull(owner) && owner != "[REF(src)]-[default_slot]")
+		return OP_REFUSED
+	if(!save_character() || !save_preferences())
+		return OP_REFUSED
+	belly_setup_flush("the creator saved")
 	COOLDOWN_START(src, saved_notification, 1 SECONDS)
 	return OP_OK
 
@@ -107,6 +111,7 @@
 	load_character()
 	client().prefs_vr.load_vore()
 	sanitize_preferences()
+	belly_setup_rebuild(null, "the creator reloaded the slot")
 	return OP_OK
 
 /datum/preferences/proc/ui_act_resetslot(datum/act/op/A)
@@ -114,6 +119,9 @@
 		return FALSE
 	reset_slot()
 	sanitize_preferences()
+	// The slot is gone and slot 1 is open: its vore save is loaded (the bellies were still the reset slot's) and the belly setup follows it.
+	client()?.prefs_vr?.load_vore()
+	belly_setup_rebuild(null, "the slot was reset")
 	return TRUE
 
 /// Why the slot can't be reset, or null: only a player in the lobby may.
@@ -134,10 +142,6 @@
 		open_copy_dialog(user)
 	return TRUE
 
-/datum/preferences/proc/ui_act_game_prefs(datum/act/op/A)
-	A.actor.client.game_options()
-	return OP_OK
-
 /// A button of the Game options window: opens the volume mixer.
 /datum/preferences/proc/ui_act_open_tool(datum/act/op/A, tool)
 	var/client/player = A.actor.client
@@ -155,7 +159,7 @@
 	var/mob/user = A.actor
 	if(!COOLDOWN_FINISHED(src, ui_refresh_cooldown))
 		return FALSE
-	update_preview_icon()
+	update_preview_icon_lazy()
 	update_tgui_static_data(user)
 	COOLDOWN_START(src, ui_refresh_cooldown, 5 SECONDS)
 	return TRUE
@@ -169,7 +173,7 @@
 		var/idx = bg.bgstate_choices.Find(current)
 		idx = (idx % bg.bgstate_choices.len) + 1
 		update_preference_by_type(/datum/preference/text/human/bgstate, bg.bgstate_choices[idx])
-		update_preview_icon()
+		update_preview_icon_lazy() // the bgstate write above already asked: one render for both
 		update_tgui_static_data(A.actor)
 	return OP_OK
 
@@ -239,8 +243,11 @@
 	// already-written player prefs — costing ~2s of synchronous, blocking savefile I/O on the
 	// close click. Keep the preview byte cache warm and queue one async straggler-flush.
 	SScharacter_setup.queue_preferences_save(src)
+	log_creator_counters("the window closed")
 	// A reopened window may have a fresh page: send it the preview again.
 	set_preview_unsent(TRUE)
+	// The belly setup body lives as long as the window (its unsaved edits are saved first, like every other edit of the creator).
+	belly_setup_end("the creator window closed")
 
 /datum/preferences/proc/create_character_profiles()
 	var/list/profiles = list()
@@ -295,3 +302,14 @@
 	buttons = TRUE
 	timeout = 0
 
+/// Logs (PREFS_OPEN_COUNTERS) and resets the counters of one window open: answers sent, catalogs built by the catalog job and inline (an
+/// answer that built one: must be 0), tab pages built by the job and inline (an answer for a tab whose page the job had not built yet), preview requests (edits that change the preview) and previews rendered (at most one per request).
+/datum/preferences/proc/log_creator_counters(why)
+	log_world("PREFS_OPEN_COUNTERS: [client_ckey] ([why]): [creator_answers_sent] answers sent, [creator_catalogs_built_in_job] catalogs built by the job, [creator_catalogs_built_inline] built inline, tab pages [creator_pages_built_in_job] built by the job and [creator_pages_built_inline] inline, [preview_requests] preview requests, [previews_rendered] previews rendered")
+	creator_answers_sent = 0
+	creator_catalogs_built_in_job = 0
+	creator_catalogs_built_inline = 0
+	creator_pages_built_in_job = 0
+	creator_pages_built_inline = 0
+	preview_requests = 0
+	previews_rendered = 0

@@ -68,15 +68,16 @@ TYPE_TABLE(/turf/simulated/wall/log_sif, wall_forced_materials, list(MAT_SIFLOG)
 
 // Shuttle Walls
 /turf/simulated/shuttle/wall
+	max_integrity = 200
 	name = "autojoin wall"
 	icon_state = "light"
 	opacity = 1
 	density = TRUE
 	blocks_air = 1
 
-	var/base_state = "light" //The base iconstate to base sprites on
-	var/hard_corner = 0 //Forces hard corners (as opposed to diagonals)
-	var/true_name = "wall" //What to rename this to on init
+	var/base_state = "light" as text //The base iconstate to base sprites on
+	var/hard_corner = 0 as num //Forces hard corners (as opposed to diagonals)
+	var/true_name = "wall" as text //What to rename this to on init
 
 	//Extra things this will try to locate and act like we're joining to. You can put doors, or whatever.
 	//Carefully means only if it's on a /turf/simulated/shuttle subtype turf.
@@ -129,6 +130,7 @@ CAPABILITIES(/turf/simulated/shuttle/wall/alien)
 
 
 CAPABILITIES(/turf/simulated/shuttle/wall)
+	configure(atom_rules(uses_integrity = TRUE))
 	setup(PROC_REF(finish_shuttle_wall))
 	derives(nameof(icon_state), PROC_REF(initial_shuttle_wall_state))
 
@@ -194,7 +196,7 @@ CAPABILITIES(/turf/simulated/shuttle/wall)
 	icon = 'icons/turf/shuttle_void.dmi'
 	icon_state = "void"
 	base_state = "void"
-	var/stripe_color = null // If set, generates a colored stripe overlay.  Accepts #XXXXXX as input.
+	var/stripe_color = null as text|null // If set, generates a colored stripe overlay.  Accepts #XXXXXX as input.
 
 /turf/simulated/shuttle/wall/voidcraft/hard_corner
 	name = "hardcorner wall"
@@ -379,12 +381,12 @@ CAPABILITIES(/obj/structure/hull_corner)
 	var/static/list/blend_objects = list(/obj/machinery/door) // convert to static list
 	var/static/list/noblend_objects = list(/obj/machinery/door/window, /obj/machinery/door/firedoor) // convert to static list
 
-	var/wall_base_state = "metal"
-	var/wall_blend_category = "metal"
+	var/wall_base_state = "metal" as text
+	var/wall_blend_category = "metal" as text
 	var/force_icon
 	var/list/blend_log = list() // ALLOW(instance_list): rare: tgmc walls are unmapped; debug log
-	var/strict_blending = FALSE
-	var/diagonal_blending = FALSE
+	var/strict_blending = FALSE as num
+	var/diagonal_blending = FALSE as num
 
 // *INHALE
 /turf/simulated/wall/tgmc/look_parts(datum/look/look)
@@ -490,7 +492,7 @@ DECLARE_SHARED_CACHE(flesh_side_overlays, GLOBAL_PROC_REF(build_flesh_side_overl
 	return image('icons/turf/stomach_vr.dmi', "flesh_side", dir = place_dir)
 
 /// The cardinal sides of this wall that are open (a neighbour that is not dense), written by the adjacency index (code/game/turfs/turf_edges.dm).
-/turf/simulated/flesh/var/open_mask = 0
+/turf/simulated/flesh/var/open_mask = 0 as num
 
 /turf/simulated/flesh/edges_changed(mask)
 	..()

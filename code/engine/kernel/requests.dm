@@ -3,7 +3,7 @@
 // /datum/request is anything that waits for an answer: a prompt (a player answers), a backend request (/datum/io/*) or a client
 // round trip (/datum/client_query/*). One concept, one outcome enum (the REQ_ status constants), one resumption rule:
 //
-//     open_request(owner, /datum/prompt/yes_no/x, PROC_REF(done), valid = PROC_REF(still_open), timeout = 30 SECONDS, answerer = M)
+//     open_request_valid(owner, /datum/prompt/yes_no/x, PROC_REF(done), PROC_REF(still_open), timeout = 30 SECONDS, answerer = M)
 //
 // done(datum/act/request/A) runs when the request ends, whatever its outcome: A.request is the request (A.request.outcome says
 // how it ended) and A.answer is the same request when it was answered, else null. A handler never keeps A past its return.
@@ -31,11 +31,11 @@
 	/// The entity that asked. A borrow: its deletion ends the request at once (owner_deleted()), which deletes the request.
 	var/datum/owner
 	/// TRUE once an op adopted this answered prompt (pending_op/request_done): request_end() leaves it alive, and the op deletes it when it ends.
-	var/kept_by_op = FALSE
+	var/kept_by_op = FALSE as num
 	/// Who answers a prompt: a mob. Null for a backend request.
 	var/mob/answerer
 	/// TRUE when the request was opened with an answerer: its death ends the request (REQ_CANCELLED).
-	var/answerer_expected = FALSE
+	var/answerer_expected = FALSE as num
 	/// What the answerer gave, or the backend's answer: the one answer field every request kind is read through (A.answer.value).
 	var/value
 	/// A PROC_REF on the owner: handler(datum/act/request/A), run when the request ends.
@@ -43,29 +43,29 @@
 	/// A PROC_REF on the owner: valid(datum/request/R) re-checked when the answer arrives.
 	var/valid
 	/// Deciseconds until it ends as REQ_TIMED_OUT; 0 waits for ever.
-	var/timeout = 0
+	var/timeout = 0 as num
 	/// world.time it was opened at.
-	var/opened_at = 0
+	var/opened_at = 0 as num
 	/// The op the request suspended (E2): its /datum/op_result carries the outcome once the request ends and the op resumes. Owned: deleted with the
 	/// request, unless a caller takes it first (request_answer() hands it to the test driver).
 	var/datum/op_result/waiting
 	/// The fields captured when the op first suspended (name -> value): the op uses what the player saw.
 	var/list/captured
 	/// The re-checks of the answer (ASK_*): who must still be alive, awake, able, near or holding something when it arrives, else the request ends cancelled.
-	var/ask_flags = 0
+	var/ask_flags = 0 as num
 	/// Who started the question, for the re-checks (null: the answerer). A plain reference like the owner's: a gone one fails the check.
 	var/mob/asker
 	/// What the question is about, for the re-checks (null: the owner, when it is an atom).
 	var/atom/subject
 	/// Admin rights (R_* flags) the answerer's player must still hold; 0 asks none, any other value needs them (check_rights_for).
-	var/rights = 0
+	var/rights = 0 as num
 	/// A tgui state name (GLOB.tgui_<name>_state: "default", "physical", ...) the answerer must still be able to work the subject through.
 	var/usable_state
 	/// A backend request's failure text (REQ_TRANSPORT_FAILED, REQ_FAILED), for the log.
-	var/last_error
+	var/last_error //: text
 	/// TRUE: the re-checks (ask_flags, rights, usable_state, recheck_extra()) also run when the request opens, and one that
 	/// fails ends it REQ_CANCELLED before it is shown (an admin prompt whose asker lost the rights, a target already gone).
-	var/recheck_on_open = FALSE
+	var/recheck_on_open = FALSE as num
 	/// What answering costs (RES_X -> amount), for a request outside an op (doc/rewrite/final_api.html, section 9 "Resource transactions"): the
 	/// require half is asked when it opens (a request that cannot be paid for is not opened, and the payer is told why), the amounts are reserved
 	/// from `payer` once a confirming answer arrives, and committed after the handler, unless it returned OP_REFUSED or OP_FAILED (released). An
@@ -146,11 +146,11 @@ SYSTEM_DEF(requests)
 	/// Every open request, oldest first.
 	var/list/open
 	/// Counters since boot: opened, ended by each outcome.
-	var/opened = 0
-	var/answered = 0
-	var/cancelled = 0
-	var/timed_out = 0
-	var/transport_failed = 0
+	var/opened = 0 as num
+	var/answered = 0 as num
+	var/cancelled = 0 as num
+	var/timed_out = 0 as num
+	var/transport_failed = 0 as num
 
 CAPABILITIES(/datum/system/requests)
 	ref_many(nameof(open), /datum/request)
@@ -178,43 +178,52 @@ CAPABILITIES(/datum/system/requests)
 
 // ---------------------------------------------------------------- opening and ending
 
-/// Opens a request of `request_type` for `owner` (the open_request() macro, code/defines/engine/kernel.dm). `fields` are the named
-/// arguments, each a var of the request type (`answerer = M`, `timeout = 30 SECONDS`, `role = R`) or `valid`, a PROC_REF on
-/// `owner`; an unknown name is a CRASH. `handler` is a PROC_REF on `owner`. Returns the open request, or null when it could not
-/// open (the owner is already gone).
-/proc/request_open(datum/owner, request_type, handler, list/fields, datum/act/context = null)
-	RETURN_TYPE(/datum/request)
+/// A new request of `request_type` for `owner`, before its fields are set (the open_request() macro, code/defines/engine/kernel.dm): null when
+/// `owner` is already gone. Its fields come next, as named arguments of its generated `request_set()` (code/engine/_generated/request_fields.dm,
+/// one parameter per field), then request_open(). A type that is not a request kind is a CRASH.
+/proc/request_new(datum/owner, request_type) as /datum/request
 	if(!ispath(request_type, /datum/request))
 		CRASH("open_request(): [request_type] is not a request kind (/datum/prompt, /datum/io, /datum/client_query)")
 	if(!owner || QDELETED(owner))
 		return null
 	var/datum/request/R = new request_type
-	var/valid = null
+	rel_set(R, nameof(R.owner), owner)
+	return R
+
+/// The fields of a request from a list made at run time (an op's `asks()` step, run.dm; an ask sequence's step, sequence.dm), where its
+/// generated `request_set()` takes each field as a typed named argument written in code. Each name is a field of the request's kind: a
+/// field a relation declares goes through `rel_set()`, any other through `set_var_by_name()`, the by-name boundary (a value that does not
+/// fit the field's declared type is refused and reported). A field the engine sets itself, a positional entry or a name that is no
+/// field is a CRASH, as `request_set()` would fail on it. Returns the request.
+/datum/request/proc/request_set_by_name(list/fields)
+	RETURN_TYPE(/datum/request)
+	. = src
 	for(var/name in fields)
 		var/value = fields[name]
-		if(name == "valid")
-			valid = value
-			continue
 		if(isnull(value))
 			continue
 		if(!istext(name))
-			CRASH("open_request(): [request_type] was given a positional argument ([name]); name it (field = value)")
-		if(name == "owner" || name == "handler")
-			CRASH("open_request(): [name] is not a field")
-		if(!(name in R.vars))
-			CRASH("open_request(): [request_type] has no field [name]")
-		if(name == "outcome")
-			CRASH("open_request(): outcome is the engine's to set")
-		if(own_table_of(R).entries?[name])
-			rel_set(R, name, value) // a declared relation field goes through the relation, or the target keeps no back-edge to the prompt
-		else
-			R.vars[name] = value // ALLOW(api): open_request() named arguments: typed request fields by name
+			CRASH("request_set_by_name(): [type] was given a positional field ([name]); name it (field = value)")
+		if(name == "owner" || name == "handler" || name == "outcome")
+			CRASH("request_set_by_name(): [name] is the engine's to set")
+		if(!(name in vars))
+			CRASH("request_set_by_name(): [type] has no field [name]")
+		if(own_table_of(src).entries?[name])
+			rel_set(src, name, value)
+		else if(!set_var_by_name(name, value))
+			declare_report("request_set_by_name(): [type].[name] refused [value]: it does not fit the field's declared type")
+
+/// Opens `R` (made by request_new(), its fields set by request_set()): `handler` is a PROC_REF on the owner, run when it ends, and `valid` one
+/// asked when the answer arrives (`open_request_valid()`). Returns the open request, or null when there is none (the owner was gone).
+/proc/request_open(datum/request/R, handler, valid = null, datum/act/context = null) as /datum/request
+	if(!R)
+		return null
+	var/datum/owner = R.owner
 	// A question an op asks is about the op's holder unless its fields name another subject (the rechecks of ASK_ADJACENT and ASK_NEAR_SUBJECT read it).
 	if(isnull(R.subject) && istype(owner, /datum/pending_op) && istype(context, /datum/act/op))
 		var/datum/act/op/asking = context
 		if(isatom(asking.holder))
 			rel_set(R, nameof(R.subject), asking.holder)
-	rel_set(R, nameof(R.owner), owner)
 	R.handler = handler
 	R.valid = valid
 	R.opened_at = world.time // ALLOW(sys_world_time_write): the request's own open stamp, read for diagnostics, not an expiry
@@ -266,8 +275,7 @@ CAPABILITIES(/datum/system/requests)
 	return R.payer || R.answerer
 
 /// A transient context for a request's resource adapters (they read A.actor, A.held, A.key, as an op's do). The caller releases it.
-/proc/request_cost_context(datum/request/R)
-	RETURN_TYPE(/datum/act/op)
+/proc/request_cost_context(datum/request/R) as /datum/act/op
 	var/datum/act/op/A = take(/datum/act/op)
 	var/datum/payer = request_payer(R)
 	A.holder = payer // ALLOW(ownership): a pooled transient: reset on release
@@ -381,7 +389,7 @@ CAPABILITIES(/datum/system/requests)
 		// unregistered (its window up, its answerer stuck until the timeout). A check that throws ends it cancelled.
 		var/recheck
 		try
-			if(R.valid && R.owner && !call(R.owner, R.valid)(R))
+			if(R.valid && R.owner && !call_named(R.owner, R.valid, R))
 				outcome = REQ_CANCELLED
 			recheck = outcome == REQ_ANSWERED ? request_recheck(R) : null
 		catch(var/exception/check_fault)
@@ -424,7 +432,7 @@ CAPABILITIES(/datum/system/requests)
 		// callback never wraps its own body in safe_call().
 		var/handled = OP_FAILED
 		try
-			handled = call(end_owner, R.handler)(A)
+			handled = call_named(end_owner, R.handler, A)
 		catch(var/exception/fault) // ALLOW(silent_catch): the request kernel's isolation point: one handler's runtime must not leak the act or the request
 			kernel().report_fault(fault, "request [R.type] handler [R.handler] on [end_owner.type]: [fault] ([fault.file]:[fault.line])")
 		A.release()
@@ -443,8 +451,7 @@ CAPABILITIES(/datum/system/requests)
 /// Answers `actor`'s oldest open request (the one of the op named `op_key`, when given) with `value`, or ends it with `outcome` (REQ_CANCELLED, REQ_TIMED_OUT). Returns the
 /// /datum/op_result of the op that was waiting (the record an earlier call handed out, now advanced), or null when the request
 /// had no op waiting or `actor` has nothing open.
-/proc/request_answer(datum/actor, value, outcome = REQ_ANSWERED, op_key = null)
-	RETURN_TYPE(/datum/op_result)
+/proc/request_answer(datum/actor, value, outcome = REQ_ANSWERED, op_key = null) as /datum/op_result
 	var/datum/request/R = SSrequests.open_for(actor, op_key)
 	if(!R)
 		return null
@@ -454,5 +461,3 @@ CAPABILITIES(/datum/system/requests)
 	else
 		request_end(R, outcome, value)
 	return waiting
-
-SCHEMA(/datum/request, last_error, schema_text())

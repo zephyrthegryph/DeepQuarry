@@ -6,8 +6,8 @@
 	use_power = USE_POWER_OFF
 	var/messages
 	var/workout_sounds
-	var/cooldown = 10
-	var/weightloss_power = 1
+	var/cooldown = 10 as num
+	var/weightloss_power = 1 as num
 
 // Ungated, as the old attack_hand overrides never called ..(): the machinery operability checks never applied.
 CAPABILITIES(/obj/machinery/fitness)

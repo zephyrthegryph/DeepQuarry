@@ -30,20 +30,20 @@ MSG_DEF(injector/begin_resisted, "%T% resists your attempt to inject them with %
 
 /datum/capability/lib/injector/entries()
 	return list(
-		op("inject", at_target(/mob/living/carbon/human), when(not(CAP_PROC(goes_slowly))), priority(OP_PRIORITY_PART), label("Inject"),
+		op("inject", at_target(/mob/living/carbon/human), when(not(proc_value(CAP_PROC(goes_slowly)))), priority(OP_PRIORITY_PART), label("Inject"),
 			needs(req_reagents(1, because = MSG(injector/empty)), req(CAP_PROC(belly_free)),
 				req(CAP_PROC(limb_there))),
 			chance(CAP_PROC(needle_gets_through), otherwise = list(says(MSG(injector/thick_hide))))),
-		op("inject_slowly", at_target(/mob/living/carbon/human), when(CAP_PROC(goes_slowly)), priority(OP_PRIORITY_PART), label("Inject"),
+		op("inject_slowly", at_target(/mob/living/carbon/human), when_proc(CAP_PROC(goes_slowly)), priority(OP_PRIORITY_PART), label("Inject"),
 			begins(CAP_PROC(begin_message)), wait(CAP_PROC(slow_wait)),
 			needs(req_reagents(1, because = MSG(injector/empty)), req(CAP_PROC(belly_free)),
 				req(CAP_PROC(limb_there))),
 			chance(CAP_PROC(needle_gets_through), otherwise = list(says(MSG(injector/thick_hide))))),
-		vial ? op("unload", hand(), when(CAP_PROC(unloadable)), priority(OP_PRIORITY_NORMAL + 5), label("Remove the vial")) : null)
+		vial ? op("unload", hand(), when_proc(CAP_PROC(unloadable)), priority(OP_PRIORITY_NORMAL + 5), label("Remove the vial")) : null)
 
 /// Is the injector slow: a var of the holder says so.
 /datum/capability/lib/injector/proc/is_slow(atom/holder)
-	return !isnull(slow) && !!holder.vars[slow]
+	return !isnull(slow) && !!holder.get_var_by_name(slow)
 
 /// Somebody else is injected after a wait: always with a slow injector, and with any other when the one injected is awake, in combat mode and resists.
 /datum/capability/lib/injector/proc/goes_slowly(datum/act/op/A)
@@ -81,4 +81,4 @@ MSG_DEF(injector/begin_resisted, "%T% resists your attempt to inject them with %
 /datum/capability/lib/injector/proc/unloadable(datum/act/op/A)
 	var/atom/holder = A.holder
 	var/mob/user = A.actor
-	return !isnull(vial) && !isnull(holder.vars[vial]) && user?.get_inactive_hand() == holder
+	return !isnull(vial) && !isnull(holder.get_var_by_name(vial)) && user?.get_inactive_hand() == holder

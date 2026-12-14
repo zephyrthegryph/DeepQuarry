@@ -10,14 +10,20 @@ Status: everything here is **[in progress]** on `rewrite/f-reactions` (owner W1)
 pipelines, and `update_rust_device` pushes. A reaction has a **trigger**, a **handler** and a
 delivery contract.
 
+The constructors below are a system's `reactions()` forms; every `handler` is a proc-ref slot (a `PROC_REF()` or
+`GLOBAL_PROC_REF()` literal, the `proc_slots` lint) and the dispatchers call it with `PLANNED_CALL()`. A type's CAPABILITIES
+block has its own entry forms with the short names, `every(interval, then(...))`, `on_change(cond, edge, then(...))` and
+`on_notice(type, then(...))`: an activation's parts on the holder's clock, a different engine. Neither takes the other's
+arguments.
+
 | Trigger constructor | Fires | Contract |
 |---|---|---|
 | `before_op(key_or_type, handler)` | Around an operation (op key or capability type), a guard key (`GUARD_*`, section 3a) or a damage key (`damage(kind)`, section 1b), before commit. May veto (a non-null reason) or return a constrained proposal. | Synchronous, non-sleeping, bounded. A changed proposal is re-validated. |
 | `after_op(key_or_type, handler)` | After an operation commits. | Ordered; small handlers only, expensive work requests a run. |
-| `on_notice(type, handler)` | When a notice of `type` is published on the source. | Ordered occurrence; never coalesced. |
-| `on_change(list/reads, handler, at_most=, when=)` | When any read in the list changes (a tracked var, a change key a producer publishes, a native read). | Coalescible: once per entity per output per frame; sees the final value. `when` (a var or PROC_REF) is asked at publish: an excluded holder queues nothing. [built] |
+| `reaction_on_notice(type, handler)` | When a notice of `type` is published on the source. | Ordered occurrence; never coalesced. |
+| `reaction_on_change(list/reads, handler, at_most=, when=)` | When any read in the list changes (a tracked var, a change key a producer publishes, a native read). | Coalescible: once per entity per output per frame; sees the final value. `when` (a var or PROC_REF) is asked at publish: an excluded holder queues nothing. [built] |
 | `on_cross(read, bands, handler, urgent=)` | When a value crosses a band edge (hysteresis in Rust for native values). | Threshold. `urgent = TRUE` is an urgent work item (`request_urgent`, deduped per holder, run from the kernel's U slice); otherwise it runs at the drain. |
-| `every(interval, handler, when=, members=, phase=, after=, budget=, lane=)` | On a cadence, optionally only while a condition reads true. | A scheduled work item on the kernel ([scheduling_and_kernel.md](scheduling_and_kernel.md)); see section 1a. |
+| `work_every(interval, handler, when=, members=, phase=, after=, budget=, lane=)` | On a cadence, optionally only while a condition reads true. | A scheduled work item on the kernel ([scheduling_and_kernel.md](scheduling_and_kernel.md)); see section 1a. |
 | `after_init(delay, handler)` [built] | Once, `delay` after the holder initializes (`delay` may be `nameof(var)`). | An `rx_after()` armed by `rx_enrol()` at init (boot kind `RXB_INIT`); replaces `DECLARE_START_TIMER`. See section 4. |
 
 `on_change` has sugar that names the output it feeds, replacing the old `derived()` vocabulary:
@@ -64,18 +70,18 @@ CAPABILITY(/obj/machinery/exonet_node, emp_disable(300 SECONDS))
 
 ## 1a. Work on the kernel [built]
 
-`every`, urgent `on_cross` and `on_notice` produce `/datum/work_item/reaction` items
+`work_every`, urgent `on_cross` and `reaction_on_notice` produce `/datum/work_item/reaction` items
 (`code/datums/reactions/work.dm`), registered with `kernel_register_work()` under the type whose
 table declared them when that table is built. One item exists per reaction signature: a type and its
 subtypes build their own `/datum/reaction`, and all of them point at the same item (`reaction.work`).
 
 | Declaration | Item | Handler call |
 |---|---|---|
-| `every(...)` on a holder type | Scheduled; the holder joins the membership key `"rx:<declaring type>:<handler>"` at init (`rx_enrol()`), leaves when destroyed. The item is keyed by (declaring type, handler): a subtype that re-declares the handler replaces the inherited every() (its table keeps the last) and owns its own item. | `handler(dt)` on each live instance |
-| `every(..., members = <capability>)` on a holder type | Scheduled; runs per holder of the capability (holders join the capability key at init). | `handler(dt)` on each holder |
-| `every(...)` on a `/datum/system` | Scheduled, on the system's singleton. | `handler(dt)`, or `handler(member, dt)` with `members =` |
+| `work_every(...)` on a holder type | Scheduled; the holder joins the membership key `"rx:<declaring type>:<handler>"` at init (`rx_enrol()`), leaves when destroyed. The item is keyed by (declaring type, handler): a subtype that re-declares the handler replaces the inherited work_every() (its table keeps the last) and owns its own item. | `handler(dt)` on each live instance |
+| `work_every(..., members = <capability>)` on a holder type | Scheduled; runs per holder of the capability (holders join the capability key at init). | `handler(dt)` on each holder |
+| `work_every(...)` on a `/datum/system` | Scheduled, on the system's singleton. | `handler(dt)`, or `handler(member, dt)` with `members =` |
 | `on_cross(..., urgent = TRUE)` | Urgent; never on the cadence. `rx_crossed` calls `request_urgent(holder, item, deadline)`, the holder's `rx.cross_pending` carries the latest band and the first previous band, and `perform()` calls the handler. A crossing that ends where it began delivers nothing. | `handler(band, previous_band)` on the holder |
-| `on_notice`, non-urgent `on_cross` | Event item (`event = TRUE`): never scheduled; delivery stays synchronous and in order, and each call adds its cost to the item. | as before |
+| `reaction_on_notice`, non-urgent `on_cross` | Event item (`event = TRUE`): never scheduled; delivery stays synchronous and in order, and each call adds its cost to the item. | as before |
 
 `when` is the item's `run_when`: a var name (truthy on the holder, or on the system for a system
 item) or a proc that answers TRUE (`PROC_REF`, on the holder or, for a system item, on the system,
@@ -83,12 +89,12 @@ called with the member when there is one). `phase`, `after`, `budget` and `lane`
 Enrolment is automatic for any datum whose type is on the boot list (`/datum/New()` for a non-atom, `caps_init()` for an atom); nothing calls `rx_enrol()` by hand.
 
 **Boot pass.** `python tools/ci/derived_reads_lint.py --fix-generated` also writes
-`rx_boot_types()` (each type whose `reactions()` declares `every` / `on_cross` / `on_notice`, with
-`RXB_*` kinds) and `rx_boot_members()` (each capability an `every(members = ...)` runs per member of)
+`rx_boot_types()` (each type whose `reactions()` declares `work_every` / `on_cross` / `reaction_on_notice`, with
+`RXB_*` kinds) and `rx_boot_members()` (each capability a `work_every(members = ...)` runs per member of)
 into `code/_generated/reads.dm`; the existing CI freshness check covers both. The kernel reads
 `rx_boot_members()` when it is created, so those holders join at init. `caps_init()` enrols an atom only
 when its type, or one of its capabilities, is listed, so no table is built for a type that declares no
-`every()`. A member key registered after holders exist is backfilled (`kernel_backfill_members()`).
+`work_every()`. A member key registered after holders exist is backfilled (`kernel_backfill_members()`).
 Tests add their own fixture types with `rx_boot_register(type)`.
 
 Membership is torn down with the datum (`member_teardown()` in `rx_teardown()`), whether or not it has
@@ -109,9 +115,9 @@ reaction state, and the item forgets its execution token (`kernel().member_left(
 ```text
 /obj/machinery/thing/reactions()
     . = ..()
-    . += on_notice(/datum/notice/emp, PROC_REF(on_emp))
+    . += reaction_on_notice(/datum/notice/emp, PROC_REF(on_emp))
     . += before_op(OP_OPEN, PROC_REF(sealed_door_veto))
-    . += every(2 SECONDS, PROC_REF(charge_step), when = nameof(charging))
+    . += work_every(2 SECONDS, PROC_REF(charge_step), when = nameof(charging))
 ```
 
 ## 3. Notices: occurrences only
@@ -161,7 +167,7 @@ Worked conversions: dry galoshes hear `/datum/notice/shoes_step` (published by t
 ## 3a. Guards [built on master, A1]
 
 "May this proceed?" for what is not an operation is a guard key: `before_op(GUARD_X, handler)` in `reactions()` (or
-`observe(source, before_op(GUARD_X), listener, handler)`), asked by the call site with `guard(E, GUARD_X, actor, item,
+`observe_reaction(source, before_op(GUARD_X), listener, handler)`), asked by the call site with `guard(E, GUARD_X, actor, item,
 data)`, which runs the same before_op reactions an operation would and returns null or the first refusal
 (code/datums/reactions/guard.dm). The handler gets a pooled `/datum/guard_ctx` (key, target, actor, item, data); a
 GLOBAL_PROC_REF handler reads the holder from `ctx.target`. `guarded(E, key)` costs one table read. Guard keys replace

@@ -22,7 +22,7 @@ GLOBAL_DATUM(error_cache, /datum/error_viewer/error_cache)
 
 // Common vars and procs are kept at the error_viewer level
 /datum/error_viewer
-	var/name = ""
+	var/name = "" as text
 
 // browse_to body relocated to code/modules/error_handler/error_viewer_panel.dm (structured TGUI).
 /datum/error_viewer/proc/browse_to(client/user, html)
@@ -135,10 +135,10 @@ CAPABILITIES(/datum/error_viewer/error_cache)
 /datum/error_viewer/error_entry
 	var/tmp/datum/error_viewer/error_source/error_source
 	var/exception/exc
-	var/desc = ""
-	var/usr_ref
+	var/desc = "" as text
+	var/usr_ref as text|null
 	var/tmp/turf/usr_loc
-	var/is_skip_count
+	var/is_skip_count as num|null
 
 CAPABILITIES(/datum/error_viewer/error_entry)
 	ref_one(nameof(error_source), /datum/error_viewer/error_source)

@@ -226,7 +226,7 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 //unset redraw_mob to prevent the mob from being redrawn at the end.
 /// `actor`: who dresses this mob (a stripper); null means the mob itself. The equip checks judge the actor, not the wearer.
 /// `authority`: what the equip may skip; dressing from code skips the covering check (GLOB.authority_dressing), null checks everything.
-/mob/proc/equip_to_slot_if_possible(obj/item/W, slot, del_on_fail = 0, quiet = 0, redraw_mob = 1, authority = GLOB.authority_dressing, mob/actor = null)
+/mob/proc/equip_to_slot_if_possible(obj/item/W, slot, del_on_fail = 0, quiet = 0, redraw_mob = 1, authority = GLOB.authority_dressing, mob/actor = null) as num
 	if(!W)
 		return 0
 	if(istype(authority, /datum/authority_grant))
@@ -235,11 +235,11 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 	var/refused = W.equip_refusal(src, slot, actor = actor, authority = authority)
 	if(refused || !equip_to_slot(W, slot, redraw_mob))
 		if(refused && !quiet)
-			W.equip_feedback(actor || src, refused)
+			W.equip_feedback(actor || src, refused, slot, src)
 		if(del_on_fail)
 			spent(W)
-		else if(!quiet)
-			to_chat(src, span_red("You are unable to equip that.")) //Only print if del_on_fail is false
+		else if(!quiet && !refused)
+			W.equip_feedback(actor || src, "the item could not be moved", slot, src) //Only print if del_on_fail is false
 		return 0
 	return 1
 
@@ -439,7 +439,7 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 	return
 
 //This differs from remove_from_mob() in that it checks if the item can be unequipped first.
-/mob/proc/unEquip(obj/item/I, force = 0, atom/target) //Force overrides NODROP for things like wizarditis and admin undress.
+/mob/proc/unEquip(obj/item/I, force = 0, atom/target) as num //Force overrides NODROP for things like wizarditis and admin undress.
 	if(!(force || canUnEquip(I)))
 		return FALSE
 	drop_from_inventory(I, target)

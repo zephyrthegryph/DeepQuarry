@@ -22,23 +22,23 @@
 
 /datum/affliction_trigger
 	/// Display name in the book.
-	var/name = "cause"
+	var/name = "cause" as text
 	/// Reference-book category. Used for grouping in the Causes tab:
 	///   "Trauma"        — damage events from injury
 	///   "Complication"  — progressed from another condition
 	///   "Environmental" — from external state (cold, low oxygen, ...)
 	///   "Infection"     — germ-driven, including the wound→sepsis chain
-	var/category = "Trauma"
+	var/category = "Trauma" as text
 	/// Optional finer grouping rendered as a grey subheader in the
 	/// book index. Use to cluster related causes inside a category —
 	/// e.g. "Blunt impact" groups every cause whose subcategory is
 	/// that string. Null = no subgroup.
-	var/subcategory
+	var/subcategory as text|null
 	/// One-sentence textbook overview. Required for non-condition causes
 	/// (damage_event, blood_loss, etc.); on causes whose "kind" is
 	/// already self-explanatory (severity_gate from another condition)
 	/// the book uses the source condition's description instead.
-	var/description = ""
+	var/description = "" as text
 	/// list of /datum/affliction_trigger_outcome describing each condition this
 	/// cause can spawn. Authored by subtype New().
 	// dm-health: type list</datum/affliction_trigger_outcome>?
@@ -79,7 +79,7 @@ CAPABILITIES(/datum/affliction_trigger)
 	var/condition_type
 	/// % chance per qualifying event (damage_event causes) or unused for
 	/// gate-style causes where the condition is either present or not.
-	var/chance = 100
+	var/chance = 100 as num
 	var/requires_present
 	var/requires_absent
 	/// Per-outcome organ-damage threshold (overrides the cause's
@@ -131,18 +131,18 @@ CAPABILITIES(/datum/affliction_trigger)
 	category = "Trauma"
 	/// "blunt", "sharp", or "burn". Compared against the wound class
 	/// derived in dispatcher from upstream CUT / PIERCE / BRUISE / BURN.
-	var/wound_class
+	var/wound_class as text|null
 	/// Body region filter. Null = any. Else a list of organ_tags
 	/// (BP_TORSO, BP_HEAD, BP_L_ARM, ...) or one of the named groups
 	/// "limb" / "any_torso" handled by matches().
 	// dm-health: type list<text>?
 	var/list/body_regions
 	/// Minimum single-event damage to qualify.
-	var/min_damage = 1
+	var/min_damage = 1 as num
 	/// Minimum cumulative damage on the organ post-event to qualify.
 	/// 0 = ignore cumulative. Used for burn shock and similar where
 	/// the threshold is total limb burn load (get_burn()), not per-hit.
-	var/min_cumulative_damage = 0
+	var/min_cumulative_damage = 0 as num
 
 
 /datum/affliction_trigger/injury/proc/matches(wound_type, organ_tag, single_damage, cumulative_damage)
@@ -171,7 +171,7 @@ CAPABILITIES(/datum/affliction_trigger)
 /datum/affliction_trigger/organ_integrity
 	category = "Complication"
 	/// Organ tag to watch (BP_* or O_*).
-	var/organ
+	var/organ as text|null
 	/// Percent of max_damage that triggers the condition. The same
 	/// number drives auto-cure on drop-below.
 	var/threshold_pct
@@ -187,12 +187,12 @@ CAPABILITIES(/datum/affliction_trigger)
 /datum/affliction_trigger/progression
 	category = "Complication"
 	/// Source condition typepath whose severity drives this gate.
-	var/source_condition
+	var/source_condition //: path|null
 	/// Severity threshold (0..100). At or above, the gate is open and
 	/// any outcome that hasn't already fired rolls each tick until it
 	/// does, exactly the same retry behaviour the old fire_cascade
 	/// loop had.
-	var/threshold
+	var/threshold as num|null
 
 
 // --- Subtype: blood_loss ------------------------------------------------
@@ -213,7 +213,7 @@ CAPABILITIES(/datum/affliction_trigger)
 /datum/affliction_trigger/infection
 	category = "Infection"
 	var/organ
-	var/threshold_level
+	var/threshold_level as num|null
 
 
 // --- Subtype: metric_threshold ------------------------------------------
@@ -243,11 +243,11 @@ CAPABILITIES(/datum/affliction_trigger)
 	///   "temp_below"       — drop below normal (positive number)
 	/// (Oxy/tox/clone are not metrics any more — they ARE the severity of
 	/// tissue_hypoxia / toxic_poisoning / genetic_damage; see body/plans/humanoid.dm.)
-	var/metric
+	var/metric as text|null
 	/// Organ tag this condition mounts on.
-	var/host_organ
+	var/host_organ as text|null
 	/// Comparison direction: ">=" (default) or "<=".
-	var/cmp = ">="
+	var/cmp = ">=" as text
 
 
 // --- Registry -----------------------------------------------------------

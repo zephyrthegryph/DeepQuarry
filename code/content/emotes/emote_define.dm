@@ -14,38 +14,38 @@
 	return GLOB.emotes_by_key[key]
 
 /datum/decl/emote
-	var/key                                             // Command to use emote ie. '*[key]'
-	var/emote_message_1p                                // First person message ('You do a flip!')
-	var/emote_message_3p                                // Third person message ('Urist McBackflip does a flip!')
-	var/emote_message_synthetic_1p                      // First person message for robits.
-	var/emote_message_synthetic_3p                      // Third person message for robits.
+	var/key as text|null                                             // Command to use emote ie. '*[key]'
+	var/emote_message_1p as text|null                                // First person message ('You do a flip!')
+	var/emote_message_3p as text|null                                // Third person message ('Urist McBackflip does a flip!')
+	var/emote_message_synthetic_1p as text|null                      // First person message for robits.
+	var/emote_message_synthetic_3p as text|null                      // Third person message for robits.
 
-	var/emote_message_impaired                          // Deaf/blind message ('You hear someone flipping out.', 'You see someone opening and closing their mouth')
+	var/emote_message_impaired as text|null                          // Deaf/blind message ('You hear someone flipping out.', 'You see someone opening and closing their mouth')
 
-	var/emote_message_1p_target                         // 'You do a flip at Urist McTarget!'
-	var/emote_message_3p_target                         // 'Urist McShitter does a flip at Urist McTarget!'
-	var/emote_message_synthetic_1p_target               // First person targeted message for robits.
-	var/emote_message_synthetic_3p_target               // Third person targeted message for robits.
+	var/emote_message_1p_target as text|null                         // 'You do a flip at Urist McTarget!'
+	var/emote_message_3p_target as text|null                         // 'Urist McShitter does a flip at Urist McTarget!'
+	var/emote_message_synthetic_1p_target as text|null               // First person targeted message for robits.
+	var/emote_message_synthetic_3p_target as text|null               // Third person targeted message for robits.
 
-	var/emote_message_radio                             // A message to send over the radio if one picks up this emote.
-	var/emote_message_radio_synthetic                   // As above, but for synthetics.
-	var/emote_message_muffled                           // A message to show if the emote is audible and the user is muzzled.
+	var/emote_message_radio as text|null                             // A message to send over the radio if one picks up this emote.
+	var/emote_message_radio_synthetic as text|null                   // As above, but for synthetics.
+	var/emote_message_muffled as text|null                           // A message to show if the emote is audible and the user is muzzled.
 
-	var/list/emote_sound                                // A sound for the emote to play.
-														// Can either be a single sound, a list of sounds to pick from, or an
-														// associative array of gender to single sounds/a list of sounds.
-	var/list/emote_sound_synthetic                      // As above, but used when check_synthetic() is true.
-	var/emote_volume = 50                               // Volume of sound to play.
-	var/emote_volume_synthetic = 50                     // As above, but used when check_synthetic() is true.
-	var/emote_delay = 1.2 SECONDS // Time in ds that this emote will block further emote use (spam prevention). //
+	/// The sound set (an SFX_* id) the emote plays.
+	var/emote_sound = null as text
+	/// As above, but used when check_synthetic() is true.
+	var/emote_sound_synthetic = null as text
+	var/emote_volume = 50 as num                               // Volume of sound to play.
+	var/emote_volume_synthetic = 50 as num                     // As above, but used when check_synthetic() is true.
+	var/emote_delay = 1.2 SECONDS as num // Time in ds that this emote will block further emote use (spam prevention). //
 
-	var/message_type = VISIBLE_MESSAGE                  // Audible/visual flag
-	var/check_restraints                                // Can this emote be used while restrained?
-	var/check_range                                     // falsy, or a range outside which the emote will not work
-	var/conscious = TRUE                                // Do we need to be awake to emote this?
-	var/emote_range = 0                                 // If >0, restricts emote visibility to viewers within range.
+	var/message_type = VISIBLE_MESSAGE as num                  // Audible/visual flag
+	var/check_restraints as num|null                                // Can this emote be used while restrained?
+	var/check_range as num|null                                     // falsy, or a range outside which the emote will not work
+	var/conscious = TRUE as num                                // Do we need to be awake to emote this?
+	var/emote_range = 0 as num                                 // If >0, restricts emote visibility to viewers within range.
 
-	var/sound_vary = FALSE
+	var/sound_vary = FALSE as num
 
 /datum/decl/emote/proc/get_emote_message_1p(atom/user, atom/target, extra_params)
 	if(target)

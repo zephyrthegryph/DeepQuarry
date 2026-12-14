@@ -82,7 +82,6 @@ impl Generator for SystemAccessors {
                     Some(t) => {
                         out.doc(format!("SYSTEM_ACCESSOR({}, {}, nameof({}), {}) at {}:{}: the {} system's `{}`, read as a typed var.", system, name, var, t, rel, line, system, var));
                         out.line(format!("/proc/{}() as {}", name, t));
-                        out.line(format!("	RETURN_TYPE({})", t));
                     }
                     None => {
                         out.doc(format!("SYSTEM_ACCESSOR({}, {}, nameof({})) at {}:{}: the {} system's `{}`, read as a plain var.", system, name, var, rel, line, system, var));

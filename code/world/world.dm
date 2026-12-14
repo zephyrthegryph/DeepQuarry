@@ -84,8 +84,7 @@ GLOBAL_VAR(restart_counter)
  * I'M NOT EVEN GOING TO TELL YOU WHERE IT'S CALLED FROM BECAUSE I'M DECLARING THAT FORBIDDEN KNOWLEDGE
  * SO HELP ME GOD IF I FIND ABSTRACTION LAYERS OVER THIS!
  */
-/world/proc/Genesis(tracy_initialized = FALSE)
-	RETURN_TYPE(/datum/controller/kernel)
+/world/proc/Genesis(tracy_initialized = FALSE as num) as /datum/controller/kernel
 
 	if(!tracy_initialized)
 		Tracy = new
@@ -156,8 +155,13 @@ GLOBAL_REAL_VAR(boot_world_new_tod)
 /world/New()
 	boot_world_new_tod = world.timeofday
 	log_world("World loaded at [time_stamp()]!")
-	// Boot timing before any log could be written: global initialization, then the compiled map (and the static entries, when one of its atoms set them up early).
-	log_world("Boot timing: global variables took [(boot_globals_done_tod - boot_globals_started_tod) / 10]s, then [(boot_world_new_tod - boot_globals_done_tod) / 10]s to world/New (the compiled map); static entries built in [isnull(SSstatic_entries?.build_seconds) ? "(not yet)" : "[SSstatic_entries.build_seconds]s"].")
+	if(declare_tables_baking())
+		// The build's bake world (tools/build/build.ts, ensureDeclareBake()): it writes this image's declaration tables and ends here.
+		declare_bake_world()
+		return
+	// Boot timing before any log could be written: global initialization, then the compiled map (and the static tables its atoms asked for).
+	log_world("Boot timing: global variables took [(boot_globals_done_tod - boot_globals_started_tod) / 10]s, then [(boot_world_new_tod - boot_globals_done_tod) / 10]s to world/New (the compiled map).")
+	static_entries_report("world/New")
 #ifdef UNIT_TESTS
 	// `-params boot_profile=1` (WORLD_PARAMS): the harness stamps launch_tod (deciseconds since midnight UTC) when it spawns DreamDaemon, so this line is the
 	// time the .dmb/.rsc load, global initialisation and the compiled map took before any DM code could log.
@@ -595,7 +599,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 	// Localhost-only "why does this type redraw": `markprobe&type=/obj/x` counts where the marks of /obj/x come from (refresh_mark_probe_note(),
 	// the four callers above the mark) from now on; `markprobe` alone returns the 40 busiest sources and stops.
 	if (diag == "markprobe")
-		var/probe_type = text2path(params2list(T)["type"])
+		var/probe_type = text2type(params2list(T)["type"])
 		if(probe_type)
 			GLOB.refresh_mark_probe_sources = list()
 			GLOB.refresh_mark_probe_type = probe_type
@@ -765,7 +769,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 			return "unknown"
 
 /// Returns TRUE if the world should do a TGS hard reboot.
-/world/proc/check_hard_reboot()
+/world/proc/check_hard_reboot() as num
 	if(!TgsAvailable())
 		return FALSE
 	// byond-tracy can't clean up itself, and thus we should always hard reboot if its enabled, to avoid an infinitely growing trace.
@@ -791,7 +795,20 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 
 /// `handler` is a GLOBAL_PROC_REF taking no arguments.
 /proc/world_next_tick(handler)
-	GLOB.world_next_tick_callbacks += handler
+	PROC_SLOT(handler)
+	GLOB.world_next_tick_callbacks.Add(new /datum/next_tick_call(handler))
+
+/// One world_next_tick() callback: the global proc (a proc-ref slot field: New() fills it).
+/datum/next_tick_call
+	var/handler
+
+/datum/next_tick_call/New(handler)
+	PROC_SLOT(handler)
+	src.handler = handler
+
+/// Runs the queued handler (its New()'s proc-ref slot).
+/datum/next_tick_call/proc/fire()
+	PLANNED_CALL_GLOBAL(handler)()
 
 /// The last DM code of every tick: the MC and every sleeping proc due this tick have run, the map send
 /// has not. The tick frame (metrics_capture.dm) splits the tick's time at the MC here.
@@ -805,8 +822,8 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 	var/started = TICK_USAGE
 	var/list/due = GLOB.world_next_tick_callbacks
 	GLOB.world_next_tick_callbacks = list()
-	for(var/handler in due)
-		call(handler)()
+	for(var/datum/next_tick_call/next as anything in due)
+		next.fire()
 	if(frame)
 		frame.callbacks += max(TICK_USAGE - started, 0)
 
@@ -1007,7 +1024,7 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 	max_z_changed()
 
 // Call this to change world.fps, don't modify it directly.
-/world/proc/change_fps(new_value = 40)
+/world/proc/change_fps(new_value = 40 as num)
 	if(new_value <= 0)
 		CRASH("change_fps() called with [new_value] new_value.")
 	if(fps == new_value)
@@ -1054,6 +1071,6 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 /proc/auxtools_expr_stub()
 	CRASH("auxtools not loaded")
 
-/hook/startup/proc/loadMode()
+/hook/startup/proc/loadMode() as num
 	world.load_mode()
 	return 1

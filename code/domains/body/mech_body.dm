@@ -18,16 +18,15 @@
 //   dynbulletdamage chain.
 
 /// The shared machine body plan for mechs.
-/proc/mech_body_plan()
+/proc/mech_body_plan() as /datum/mech_body_plan
 	READS_FROM()
-	RETURN_TYPE(/datum/mech_body_plan)
 	var/static/datum/mech_body_plan/plan
 	if(!plan)
 		plan = new /datum/mech_body_plan
 	return plan
 
 /datum/mech_body_plan
-	var/name = "exosuit"
+	var/name = "exosuit" as text
 
 /// Body parts in the order a hit reaches them. Armour and hull soak first; the rest are
 /// internal parts hit by chance.
@@ -53,14 +52,14 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 	return istype(C) ? C : null
 
 /// Chance for the armour plates to turn a hit away outright.
-/datum/mech_body_plan/proc/deflect_chance(obj/mecha/host)
+/datum/mech_body_plan/proc/deflect_chance(obj/mecha/host) as num
 	var/obj/item/mecha_parts/component/armor/plates = part(host, MECH_ARMOR)
 	if(!plates)
 		return 0
 	return round(plates.get_efficiency() * plates.deflect_chance + (host.defence_mode ? 25 : 0))
 
 /// Damage multiplier when a hit fails to penetrate (1 without plates).
-/datum/mech_body_plan/proc/fail_penetration_factor(obj/mecha/host)
+/datum/mech_body_plan/proc/fail_penetration_factor(obj/mecha/host) as num
 	var/obj/item/mecha_parts/component/armor/plates = part(host, MECH_ARMOR)
 	if(!plates)
 		return 1
@@ -271,7 +270,7 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 /// A hit's chance of afflicting the mech: 30% to add one of `candidates` it lacks, else 10% to
 /// wreck a piece of equipment. Only below the internal-damage threshold unless ignore_threshold.
 /// Returns the affliction id added, or null.
-/datum/mech_body_plan/proc/roll_affliction(obj/mecha/host, list/candidates, ignore_threshold = FALSE)
+/datum/mech_body_plan/proc/roll_affliction(obj/mecha/host, list/candidates, ignore_threshold = FALSE as num)
 	if(!length(candidates))
 		return null
 	var/below_threshold = ignore_threshold || (host.get_integrity() * 100 / host.max_integrity < host.internal_damage_threshold)
@@ -317,15 +316,15 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 // Afflictions: the mech's internal-damage conditions.
 
 /datum/mech_affliction
-	var/name = "internal damage"
+	var/name = "internal damage" as text
 	/// MECHA_INT_* id of this affliction.
-	var/flag = 0
+	var/flag = 0 as num
 	/// Pilot alarm text (status panels).
-	var/alarm = "INTERNAL DAMAGE"
+	var/alarm = "INTERNAL DAMAGE" as text
 	/// Topic / tgui action that repairs it from the cockpit, if any.
-	var/cockpit_repair
+	var/cockpit_repair as text|null
 	/// Shown to the pilot when the affliction clears, if any.
-	var/cleared_message
+	var/cleared_message as text|null
 
 /// Called when the mech gains the affliction.
 /datum/mech_affliction/proc/on_afflicted(obj/mecha/host)

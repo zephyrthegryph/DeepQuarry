@@ -105,13 +105,13 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 
 /// The mob an op puts in: the dragged mob, the one a held grab holds, or the actor climbing in from the menu. Null when it is none of them.
 /datum/capability/lib/occupant_pod/proc/victim_of(datum/act/op/A)
-	var/atom/held = A.held
-	if(isliving(held))
-		return held
+	if(isliving(A.dragged))
+		return A.dragged
+	var/obj/item/held = A.held
 	var/obj/item/grab/G = held
 	if(istype(G))
 		return G.grab_target()
-	return isnull(held) ? A.actor : null
+	return isnull(A.held_provider()) ? A.actor : null
 
 /// Why `victim` can't be put into `holder` by `actor` now: the reason (a message type), or null when it can. Reads only.
 /datum/capability/lib/occupant_pod/proc/refusal(atom/movable/holder, mob/living/victim, mob/actor)
@@ -138,13 +138,13 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 	return isnull(why) ? null : (why || /datum/msg/op/not_available)
 
 /datum/capability/lib/occupant_pod/proc/begins_message(datum/act/op/A)
-	return A.held == A.actor ? /datum/msg/occupant_pod/begins_climb : /datum/msg/occupant_pod/begins_put
+	return A.dragged == A.actor ? /datum/msg/occupant_pod/begins_climb : /datum/msg/occupant_pod/begins_put
 
 /datum/capability/lib/occupant_pod/proc/entered_message(datum/act/op/A)
-	return A.held == A.actor ? /datum/msg/occupant_pod/climbs_in : /datum/msg/occupant_pod/puts_in
+	return A.dragged == A.actor ? /datum/msg/occupant_pod/climbs_in : /datum/msg/occupant_pod/puts_in
 
 /// Puts the op's mob in. The requirements were asked again when the wait ended, so it goes in.
-/datum/capability/lib/occupant_pod/proc/put_victim_in(datum/act/op/A)
+/datum/capability/lib/occupant_pod/proc/put_victim_in(datum/act/op/A) as num
 	if(!enter(A.holder, victim_of(A), A.actor))
 		return OP_FAILED
 	return OP_OK
@@ -173,7 +173,7 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 	if(actor != occupant_of(holder))
 		return TRUE
 	if(istext(controls_inside))
-		return !!holder.vars[controls_inside]
+		return !!holder.get_var_by_name(controls_inside)
 	return !!controls_inside
 
 /// req_pod_controls(): the actor is not the pod's occupant, or the pod has controls inside ("You can't reach the controls from in here."). A part of
@@ -242,14 +242,12 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 // ---- reads and code entry points ----
 
 /// The occupant pod capability of `holder`, or null.
-/proc/occupant_pod_of(atom/holder)
-	RETURN_TYPE(/datum/capability/lib/occupant_pod)
+/proc/occupant_pod_of(atom/holder) as /datum/capability/lib/occupant_pod
 	READS_FROM() // the type's compiled table, not an entity's state
 	return cap_of(holder, CAP_OCCUPANT_POD)
 
 /// Who is inside `holder`'s pod, or null. The one accessor of a pod's occupant: conditions that read it follow OCCUPANT_KEY.
-/proc/occupant_of(atom/holder)
-	RETURN_TYPE(/mob/living)
+/proc/occupant_of(atom/holder) as /mob/living
 	READS_FROM() // the ledger slot it reads is published as OCCUPANT_KEY (READS_AS below)
 	var/datum/capability/lib/occupant_pod/pod = occupant_pod_of(holder)
 	if(!pod)

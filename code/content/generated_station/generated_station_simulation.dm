@@ -2,8 +2,8 @@
 /// consumed transactionally by concrete work such as healing and repairs.
 /datum/generated_station_department_runtime
 	var/tmp/datum/generated_station_department_instance/department
-	var/state = GENERATED_DEPARTMENT_OFFLINE
-	var/integrity = 100
+	var/state = GENERATED_DEPARTMENT_OFFLINE as num
+	var/integrity = 100 as num
 	var/list/stockpiles
 	var/list/minimum_stockpiles
 
@@ -38,8 +38,8 @@ REGISTRY_MEMBERSHIP(/datum/generated_station_simulation, REGISTRY_GENERATED_STAT
 	var/list/departments
 	var/list/capabilities
 	var/list/power_areas
-	var/dirty = TRUE
-	var/revision = 0
+	var/dirty = TRUE as num
+	var/revision = 0 as num
 
 CAPABILITIES(/datum/generated_station_simulation)
 	owns_many(nameof(departments))
@@ -80,7 +80,7 @@ CAPABILITIES(/datum/generated_station_simulation)
 		if(!QDELETED(A))
 			A.power_change()
 
-/datum/generated_station_simulation/proc/set_integrity(department_id, value)
+/datum/generated_station_simulation/proc/set_integrity(department_id, value) as num
 	var/datum/generated_station_department_runtime/runtime = departments?[department_id]
 	if(!runtime)
 		return FALSE

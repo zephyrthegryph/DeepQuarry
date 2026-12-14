@@ -7,7 +7,8 @@
 	var/datum/own_test_partner/partner
 	var/list/members
 	var/list/peers
-	var/datum/own_test_child/view
+	/// The tests point it at a child, a turf and a registry species.
+	var/datum/view
 	var/datum/species/species
 	var/released = 0
 
@@ -299,11 +300,6 @@ CAPABILITIES(/datum/own_test_child)
 	TEST_ASSERT(isnull(capture_args(list(keyed))), "a datum used as an assoc key is refused")
 	set_global("lifecycle_report_capture", null)
 	qdel(K)
-	var/datum/own_test_child/B = new
-	var/list/spec = deferred_call(B, TYPE_PROC_REF(/datum/own_test_child, test_label), "x")
-	TEST_ASSERT_EQUAL(deferred_run(spec, "y"), "childxy", "deferred_run runs a callable with stored and extra args")
-	qdel(B)
-	TEST_ASSERT(isnull(deferred_run(spec, "y")), "a callable whose target is gone is dropped")
 
 /datum/own_test_child/proc/test_label(a, b)
 	return "[label][a][b]"

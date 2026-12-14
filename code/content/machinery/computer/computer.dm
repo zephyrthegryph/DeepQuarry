@@ -5,12 +5,12 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	var/processing = 0
+	var/processing = 0 as num
 
-	var/icon_keyboard = "generic_key"
-	var/icon_screen = "generic"
-	var/light_range_on = 2
-	var/light_power_on = 1
+	var/icon_keyboard = "generic_key" as text|null
+	var/icon_screen = "generic" as text|null
+	var/light_range_on = 2 as num
+	var/light_power_on = 1 as num
 
 
 MSG_DEF(computer/gripper_use, "You use the gripper's tool with %T%.", "")
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/machinery/computer)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(computer_emp)))
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(computer_blob))))
 	on_change(STAT_OPERABLE, ANY, then(PROC_REF(screen_sound)))
-	op("disconnect", tool(TOOL_SCREWDRIVER), when(TYPE_PROC_REF(/obj/machinery, holds_board)), wait(2 SECONDS), then(PROC_REF(disconnected)))
+	op("disconnect", tool(TOOL_SCREWDRIVER), when_proc(TYPE_PROC_REF(/obj/machinery, holds_board)), wait(2 SECONDS), then(PROC_REF(disconnected)))
 	op("use_gripper", item(/obj/item/gripper), needs(req(PROC_REF(gripper_holds))), says(MSG(computer/gripper_use)), then(PROC_REF(gripper_used)))
 	op("use_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT), then(PROC_REF(used_as_hand)))
 

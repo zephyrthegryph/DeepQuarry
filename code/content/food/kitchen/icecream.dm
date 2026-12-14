@@ -15,12 +15,11 @@
 	density = TRUE
 	anchored = FALSE
 	use_power = USE_POWER_OFF
-	circuit = VARIANT(/obj/item/circuitboard/icecream_vat)
 	flags = OPENCONTAINER | NOREACT
 
 	var/list/product_types
-	var/dispense_flavour = ICECREAM_VANILLA
-	var/flavour_name = "vanilla"
+	var/dispense_flavour = ICECREAM_VANILLA as num
+	var/flavour_name = "vanilla" as text
 
 /// Reagents each flavour / cone uses, indexed by ICECREAM_* / CONE_*. Shared, read-only.
 GLOBAL_LIST_INIT(icecream_ingredients, list( 	list(REAGENT_ID_MILK, REAGENT_ID_ICE), 	list(REAGENT_ID_MILK, REAGENT_ID_ICE, REAGENT_ID_COCO), 	list(REAGENT_ID_MILK, REAGENT_ID_ICE, REAGENT_ID_BERRYJUICE), 	list(REAGENT_ID_MILK, REAGENT_ID_ICE, REAGENT_ID_SINGULO), 	list(REAGENT_ID_FLOUR, REAGENT_ID_SUGAR), 	list(REAGENT_ID_FLOUR, REAGENT_ID_SUGAR, REAGENT_ID_COCO), ))
@@ -30,7 +29,7 @@ GLOBAL_LIST_INIT(icecream_ingredients, list( 	list(REAGENT_ID_MILK, REAGENT_ID_I
 		type = ICECREAM_VANILLA
 	return GLOB.icecream_ingredients[type]
 
-/obj/machinery/icecream_vat/proc/get_flavour_name(flavour_type)
+/obj/machinery/icecream_vat/proc/get_flavour_name(flavour_type) as text
 	switch(flavour_type)
 		if(ICECREAM_CHOCOLATE)
 			return "chocolate"
@@ -51,7 +50,7 @@ GLOBAL_LIST_INIT(icecream_ingredients, list( 	list(REAGENT_ID_MILK, REAGENT_ID_I
 
 CAPABILITIES(/obj/machinery/icecream_vat)
 	tabletop()
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/icecream_vat), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	default_parts()
 	setup(PROC_REF(prepare_product_selections))
 	reagents(100, starts = list(REAGENT_ID_MILK = 5, REAGENT_ID_FLOUR = 5, REAGENT_ID_SUGAR = 5, REAGENT_ID_ICE = 5))
@@ -171,7 +170,7 @@ CAPABILITIES(/obj/machinery/icecream_vat)
 	icon_state = "icecream_cone_waffle" //default for admin-spawned cones, href_list["cone"] should overwrite this all the time
 	bitesize = 3
 
-	var/ice_creamed = 0
+	var/ice_creamed = 0 as num
 	var/cone_type
 	/// The flavour of the dollop on the cone (its "icecream_<flavour>" layer), null while the cone is empty.
 	var/scoop_flavour

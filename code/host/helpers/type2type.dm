@@ -348,7 +348,7 @@ GLOBAL_LIST_INIT(modulo_angle_to_dir, list(NORTH,NORTHEAST,EAST,SOUTHEAST,SOUTH,
 			if(findtext(value,"]"))
 				value = splittext(value,"]") //"name]!" --> list("name","!")
 				for(var/A in value)
-					if(var_source.vars.Find(A))
+					if((A in var_source.vars))
 						. += A
 
 /proc/get_end_section_of_type(type)
@@ -464,7 +464,7 @@ GLOBAL_LIST_INIT(modulo_angle_to_dir, list(NORTH,NORTHEAST,EAST,SOUTHEAST,SOUTH,
 	var/string_type = "[child]"
 	var/last_slash = findlasttext(string_type, "/")
 	if (last_slash != 1)
-		return text2path(copytext(string_type, 1, last_slash))
+		return text2type(copytext(string_type, 1, last_slash))
 	switch (child)
 		if (/datum)
 			return null

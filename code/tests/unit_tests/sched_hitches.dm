@@ -33,6 +33,33 @@
 	TEST_ASSERT(!Q.running, "the queue is idle again")
 	test_driver_end()
 
+/// A queued closet outgrows its initial grid. Starting contents retain
+/// spawn order and get first choice of cells before it takes in loose items.
+/datum/unit_test/closet_fill_sizes_before_placing_loose_items/Run()
+	test_driver_begin()
+	var/datum/closet_fill/Q = GLOB.closet_fill
+	closet_fill_test_drain(Q)
+	var/turf/T = test_floor()
+	var/obj/structure/closet/C = allocate(/obj/structure/closet, T)
+	test_time(1 SECOND) // let the empty fixture finish its ordinary after_init before exercising the map job
+	C.set_grid_w(2)
+	C.set_grid_h(1)
+	C.set_starts_with(list(/obj/item/pen = 2, /obj/item/pen/blue))
+	var/obj/item/pen/loose = allocate(/obj/item/pen, T)
+	TEST_ASSERT(closet_fill_enqueue(C), "the closet joins the fill job")
+	test_time(5 SECONDS)
+	TEST_ASSERT_EQUAL(length(C.contents), 4, "all four items made it into the closet")
+	TEST_ASSERT_EQUAL(loose.loc, C, "the original loose item moved into the closet")
+	TEST_ASSERT(C.grid_h >= 2, "the grid grew before the loose item moved")
+	var/list/seen = list()
+	for(var/obj/item/pen/P in C.contents)
+		var/cell = cell_placement(P, C)
+		TEST_ASSERT(cell && !(cell in seen), "each pen has a distinct cell")
+		seen += cell
+	TEST_ASSERT_EQUAL(length(seen), 4, "all pens have placements")
+	TEST_ASSERT_EQUAL(cell_placement(loose, C), CELL_MAKE(2, 2, 0), "the loose pen fills the last cell")
+	test_driver_end()
+
 /// A closet deleted while it waits for its items leaves the queue and the queue carries on.
 /datum/unit_test/closet_fill_queue_skips_a_deleted_closet
 

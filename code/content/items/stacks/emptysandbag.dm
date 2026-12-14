@@ -14,7 +14,7 @@
 
 	pass_color = TRUE
 
-	var/bag_material = MAT_CLOTH
+	var/bag_material = MAT_CLOTH as text
 
 /// A bag of a material that does not exist is discarded (keeps_if()).
 /obj/item/stack/emptysandbag/proc/has_material()
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/item/stack/emptysandbag)
 	derives(nameof(color), PROC_REF(material_colour))
 	without("ui_open")
 	// A bag is filled each second while the user stays put; the series stops when the pile is gone or the ground is no longer outdoors.
-	op("emptysandbag_self", in_hand(), label("Fill"), wait(1 SECOND, repeats = PROC_REF(fill_more), after_step = PROC_REF(fill_bag_done)))
+	op("emptysandbag_self", in_hand(), label("Fill"), wait(1 SECOND, repeats = proc_value(PROC_REF(fill_more)), after_step = PROC_REF(fill_bag_done)))
 	param(nameof(bag_material), pos = 2)
 
 /// Another bag follows while there is a bag left and the ground is outdoors.

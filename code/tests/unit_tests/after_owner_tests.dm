@@ -13,19 +13,18 @@
 	test_driver_begin()
 	defer_cleanup(null, GLOBAL_PROC_REF(test_driver_end))
 	var/datum/after_owner_probe/probe = allocate(/datum/after_owner_probe)
-	var/delay = 1 SECONDS // the misordered call goes through call() so the argument-order lint (which reads the source line) does not see it
-	var/handler = TYPE_PROC_REF(/datum/after_owner_probe, fire)
+	var/delay = 1 SECONDS // a variable in the owner slot: the argument-order lint (which reads the source line) does not see it
 	var/reported = 0
 	var/own_id = 0
 	var/world_id = 0
 	// stack_trace() raises the runtime; the test catches it (a production call logs it and goes on).
 	try
-		own_id = call(GLOBAL_PROC_REF(after))(delay, handler, handler, null, CLOCK_OWN, list(probe))
+		own_id = after(delay, delay, TYPE_PROC_REF(/datum/after_owner_probe, fire), null, CLOCK_OWN, list(probe))
 	catch(var/exception/own_fault)
 		reported++
 		TEST_ASSERT(findtext(own_fault.name, "owner must be a datum"), "the report names the mistake: [own_fault.name]")
 	try
-		world_id = call(GLOBAL_PROC_REF(after))(delay, handler, handler, null, CLOCK_WORLD, list(probe))
+		world_id = after(delay, delay, TYPE_PROC_REF(/datum/after_owner_probe, fire), null, CLOCK_WORLD, list(probe))
 	catch(var/exception/world_fault)
 		reported++
 		TEST_ASSERT(findtext(world_fault.name, "owner must be a datum"), "the report names the mistake: [world_fault.name]")
@@ -48,42 +47,35 @@
 	TEST_ASSERT_EQUAL(probe.fired, 2, "both timers fire")
 	TEST_ASSERT_EQUAL(GLOB.total_runtimes, runtimes_at_start, "the correct form reports nothing")
 
-/// after(src, PROC_REF(x), delay) and a delay that is not a number: reported, and a number handler schedules nothing.
+/// A delay that is not a number: reported. (after(src, PROC_REF(x), delay), a number where the handler goes, is refused where it is written: the
+/// proc_slots lint, tools/analyze/fixtures/proc_slots.)
 /datum/unit_test/after_bad_delay_or_handler_is_loud
 
 /datum/unit_test/after_bad_delay_or_handler_is_loud/Run()
 	test_driver_begin()
 	defer_cleanup(null, GLOBAL_PROC_REF(test_driver_end))
 	var/datum/after_owner_probe/probe = allocate(/datum/after_owner_probe)
-	var/handler = TYPE_PROC_REF(/datum/after_owner_probe, fire)
 	var/reported = 0
-	var/swapped_id = 0
+	var/no_delay = null
 	try
-		swapped_id = call(GLOBAL_PROC_REF(after))(probe, handler, 1 SECONDS)
-	catch(var/exception/swapped_fault)
-		reported++
-		TEST_ASSERT(findtext(swapped_fault.name, "handler must be a proc reference"), "the report names the mistake: [swapped_fault.name]")
-	TEST_ASSERT_EQUAL(reported, 1, "swapped arguments report a runtime")
-	TEST_ASSERT(!swapped_id, "swapped arguments schedule nothing")
-	try
-		call(GLOBAL_PROC_REF(after))(probe, null, handler)
+		after(probe, no_delay, TYPE_PROC_REF(/datum/after_owner_probe, fire))
 	catch(var/exception/null_delay_fault)
 		reported++
 		TEST_ASSERT(findtext(null_delay_fault.name, "delay must be a number"), "the report names the mistake: [null_delay_fault.name]")
-	TEST_ASSERT_EQUAL(reported, 2, "a null delay reports a runtime")
+	TEST_ASSERT_EQUAL(reported, 1, "a null delay reports a runtime")
 	var/bad_with_id = 0
 	var/bad_key_id = 0
 	try
-		bad_with_id = call(GLOBAL_PROC_REF(after))(probe, 1 SECONDS, handler, null, CLOCK_OWN, probe)
+		bad_with_id = after(probe, 1 SECONDS, TYPE_PROC_REF(/datum/after_owner_probe, fire), null, CLOCK_OWN, probe)
 	catch(var/exception/with_fault)
 		reported++
 		TEST_ASSERT(findtext(with_fault.name, "with must be a list"), "the report names the mistake: [with_fault.name]")
 	try
-		bad_key_id = call(GLOBAL_PROC_REF(after))(probe, 1 SECONDS, handler, list(probe))
+		bad_key_id = after(probe, 1 SECONDS, TYPE_PROC_REF(/datum/after_owner_probe, fire), list(probe))
 	catch(var/exception/key_fault)
 		reported++
 		TEST_ASSERT(findtext(key_fault.name, "key must be text"), "the report names the mistake: [key_fault.name]")
-	TEST_ASSERT_EQUAL(reported, 4, "a bad with and a list in the key slot report a runtime")
+	TEST_ASSERT_EQUAL(reported, 3, "a bad with and a list in the key slot report a runtime")
 	TEST_ASSERT(!bad_with_id && !bad_key_id, "neither schedules anything")
 
 /// The declaration forms that would otherwise sit there and never run say so.

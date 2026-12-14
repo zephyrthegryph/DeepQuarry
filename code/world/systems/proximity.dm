@@ -16,14 +16,14 @@
 	var/cx
 	var/cy
 	/// Client eyes counted in this cell.
-	var/eyes = 0
+	var/eyes = 0 as num
 	/// Cells within one step of this one (itself included) that hold an eye: the cell is near while this is above zero.
-	var/near = 0
+	var/near = 0 as num
 	/// Tracked things in this cell.
 	var/list/members
 	/// TRUE while the members hold RELEVANCE_NEAR under this cell's source (reconcile_cell()). It follows `near > 0`, at once for an eye placed without a step (tests, the sweep)
 	/// and a few ms a tick for a client's step (reconcile_run()).
-	var/applied = FALSE
+	var/applied = FALSE as num
 
 SYSTEM_DEF(proximity)
 	name = "Proximity"
@@ -38,15 +38,15 @@ SYSTEM_DEF(proximity)
 	/// The source a carried tracked thing holds its relevance under.
 	var/datum/proximity_carried/carried
 	/// TRUE while a client's step is counting its eye: the cells it wakes or lets go are put on the reconcile queue instead of holding or releasing every member at once.
-	VAR_PRIVATE/defer_holds = FALSE
+	VAR_PRIVATE/defer_holds = FALSE as num
 	/// Ids of the cells whose members still have to follow their near count, oldest first (reconcile_run()).
 	VAR_PRIVATE/list/reconcile_queue
-	VAR_PRIVATE/reconcile_waiting = FALSE
+	VAR_PRIVATE/reconcile_waiting = FALSE as num
 	/// Trace counters of the reconcile turns: cells reconciled, turns taken, the dearest cell (ms), the longest queue seen.
-	var/reconciled = 0
-	var/reconcile_turns = 0
-	var/reconcile_max_ms = 0
-	var/reconcile_peak = 0
+	var/reconciled = 0 as num
+	var/reconcile_turns = 0 as num
+	var/reconcile_max_ms = 0 as num
+	var/reconcile_peak = 0 as num
 
 CAPABILITIES(/datum/proximity_cell)
 	ref_many(nameof(members), /atom/movable)
@@ -68,7 +68,7 @@ CAPABILITIES(/datum/system/proximity)
 
 /datum/system/proximity/reactions()
 	. = ..()
-	. += every(1 SECOND, PROC_REF(sweep), lane = LANE_BACKGROUND)
+	. += work_every(1 SECOND, PROC_REF(sweep), lane = LANE_BACKGROUND)
 
 /// The once-a-second pass: moves every counted eye whose cell changed without a mob step (a camera, a remote view, an eye swap).
 /datum/system/proximity/proc/sweep(dt)
@@ -80,7 +80,7 @@ CAPABILITIES(/datum/system/proximity)
 		eye_place(R, get_turf(C.eye))
 
 /// The cell for `id`, made on demand.
-/datum/system/proximity/proc/cell_of(id, z, cx, cy)
+/datum/system/proximity/proc/cell_of(id, z, cx, cy) as /datum/proximity_cell
 	var/datum/proximity_cell/P = cells["[id]"]
 	if(!P)
 		P = new
@@ -93,9 +93,13 @@ CAPABILITIES(/datum/system/proximity)
 
 /// A cell nothing refers to any more goes.
 /datum/system/proximity/proc/cell_prune(datum/proximity_cell/P)
-	if(P.eyes || P.near || P.applied || length(P.members))
+	// Spreading the last eye's departure can already have pruned this cell.
+	if(QDELETED(P) || P.eyes || P.near || P.applied || length(P.members))
+		return
+	if(cells["[P.id]"] != P)
 		return
 	cells -= "[P.id]"
+	qdel(P)
 
 /// The cell id of a location, or null off the map.
 /datum/system/proximity/proc/id_of(atom/location)
@@ -105,7 +109,7 @@ CAPABILITIES(/datum/system/proximity)
 	return PROXIMITY_CELL_KEY(T.z, PROXIMITY_CELL_COORD(T.x), PROXIMITY_CELL_COORD(T.y))
 
 /// Adds `step` to the near count of the nine cells around (cx, cy) on z; a cell going near holds relevance on its members, one going far releases it.
-/datum/system/proximity/proc/spread(z, cx, cy, step)
+/datum/system/proximity/proc/spread(z, cx, cy, step as num)
 	for(var/dx in -1 to 1)
 		for(var/dy in -1 to 1)
 			var/nx = cx + dx
@@ -133,7 +137,7 @@ CAPABILITIES(/datum/system/proximity)
 				reconcile_cell(P)
 
 /// The members of `P` hold RELEVANCE_NEAR under it while it is near and release it when it is not. Returns the members touched.
-/datum/system/proximity/proc/reconcile_cell(datum/proximity_cell/P)
+/datum/system/proximity/proc/reconcile_cell(datum/proximity_cell/P) as num
 	var/want = P.near > 0
 	if(want == P.applied)
 		return 0
@@ -167,7 +171,7 @@ CAPABILITIES(/datum/system/proximity)
 		done++
 		reconciled++
 		if(cell_ms >= PROXIMITY_RECONCILE_SLOW_MS)
-			log_world("PROXIMITY_RECONCILE_SLOW: cell [P.id] took [round(cell_ms, 0.1)] ms for [touched] member(s) (dearest so far [round(reconcile_max_ms, 0.1)] ms, [length(reconcile_queue)] cell(s) still waiting)")
+			log_world("PROXIMITY_RECONCILE_SLOW: cell [queued_id] took [round(cell_ms, 0.1)] ms for [touched] member(s) (dearest so far [round(reconcile_max_ms, 0.1)] ms, [length(reconcile_queue)] cell(s) still waiting)")
 		if(length(reconcile_queue) && TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) >= PROXIMITY_RECONCILE_BUDGET_MS)
 			break
 	if(!length(reconcile_queue))
@@ -183,7 +187,7 @@ CAPABILITIES(/datum/system/proximity)
 	defer_holds = FALSE
 
 /// Cells waiting for their members to hold or release (tests, the admin view).
-/datum/system/proximity/proc/reconcile_waiting_count()
+/datum/system/proximity/proc/reconcile_waiting_count() as num
 	return length(reconcile_queue)
 
 /// Test hook: every queued cell reconciled now.
@@ -290,14 +294,14 @@ CAPABILITIES(/datum/system/proximity)
 	cell_prune(P)
 
 /// How many cells the tracker holds (tests, the admin view).
-/datum/system/proximity/proc/cell_count()
+/datum/system/proximity/proc/cell_count() as num
 	return length(cells)
 
 
 /// Opt a type in with `proximity_tracked = TRUE`: it holds RELEVANCE_NEAR while a client eye is within a cell of it.
 /atom/movable
 	/// TRUE: the tracker files this thing in its cell and holds STAT_RELEVANCE on it while a client is near (cosmetic or ambient periodics only).
-	var/proximity_tracked = FALSE // ALLOW(base_vars): the movable base checks this one flag in Initialize and Moved to skip every untracked thing at no cost
+	var/proximity_tracked = FALSE as num // ALLOW(base_vars): the movable base checks this one flag in Initialize and Moved to skip every untracked thing at no cost
 
 /client
 	/// This client's eye, counted into the cell grid.

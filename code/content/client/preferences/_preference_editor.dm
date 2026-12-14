@@ -36,30 +36,30 @@ GLOBAL_LIST_INIT(preference_editors_by_key, init_preference_editors_by_key())
 	abstract_type = /datum/preference_editor
 
 	/// Unique stable identifier. The TGUI side dispatches to a React component by this key.
-	var/key
+	var/key as text|null
 
 	/// Which prefs this editor reads / writes. The auto-renderer hides individual widgets
 	/// for these prefs (they're owned by the editor instead).
 	var/list/pref_keys
 
 	/// Category page this editor appears on. Mirrors /datum/preference.category.
-	var/category
+	var/category as text|null
 
 	/// Group within the category, if the category uses groups. Mirrors /datum/preference.group.
-	var/group
+	var/group as text|null
 
 	/// Sort order within the group (lower = earlier). Editors and widgets share a single sort
 	/// ordering on the page; pick a number that fits.
-	var/sort_order = 100
+	var/sort_order = 100 as num
 
 	/// Display name shown above the editor in the UI. If null the UI doesn't render a header.
-	var/display_name
+	var/display_name as text|null
 
 	/// If TRUE, the middleware doesn't expose this editor in the per-category page list, but it
 	/// stays registered so tgui_act("editor_action") can still dispatch to it. Used when a
 	/// larger composite editor (e.g. loadout) integrates several smaller editors into one panel
 	/// — the smaller editors keep their action handlers but don't render on their own.
-	var/hidden = FALSE
+	var/hidden = FALSE as num
 
 	// / Pref savefile_keys whose change forces this editor's static_data
 	/// cache entry to rebuild. Most editors have a constant catalog (markings,
@@ -67,6 +67,10 @@ GLOBAL_LIST_INIT(preference_editors_by_key, init_preference_editors_by_key())
 	/// by species/tail, robot_chassis filters by play_mode, etc.
 	/// Empty list (default) means "never invalidate after first build".
 	var/list/static_invalidator_keys
+
+	/// TRUE when build_ui_data() reads state outside the settings (the body's vore state, the belly setup body): its data is built on every
+	/// answer that carries its tab. FALSE (default): built again only after a setting, an editor action or a slot load changed something.
+	var/data_reads_outside_prefs = FALSE as num
 
 /// Produce the editor-specific UI payload. Free-form list; the matching React component
 /// owns the schema on the other side. Called every time the UI refreshes.
@@ -98,6 +102,9 @@ GLOBAL_LIST_EMPTY(editor_static_shared)
 		by_key = list()
 		GLOB.editor_static_shared[editor.key] = by_key
 	if(!(cache_key in by_key))
+		if(preferences && !preferences.catalog_step_running)
+			preferences.creator_catalogs_built_inline++
+			log_world("PREFS_CATALOG: [editor.key] built inline (outside the catalog job) for [preferences.client_ckey]")
 		by_key[cache_key] = editor.build_ui_static_data(preferences) || list()
 	return by_key[cache_key]
 
@@ -106,7 +113,9 @@ GLOBAL_LIST_EMPTY(editor_static_shared)
 ///   PREF_UPDATE_ACCEPTED  — apply preview, persist, refresh UI
 ///   PREF_UPDATE_REJECTED  — show an error (also: an argument failed its schema)
 ///   PREF_UPDATE_UNCHANGED — no-op (also: no handler for `action`)
-/datum/preference_editor/proc/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/// `window` is the creator's tgui window the action was sent from (A.window_ui() of its editor_action), or null (a test, a call from code): an
+/// editor that runs another holder's ops passes it on, so their questions belong to the window the button was pressed in.
+/datum/preference_editor/proc/handle_action(datum/preferences/preferences, action, list/params, mob/user, datum/tgui/window)
 	return PREF_UPDATE_UNCHANGED
 
 /// Runs before each of this editor's actions (after its args validated).

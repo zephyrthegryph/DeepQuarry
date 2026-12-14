@@ -9,13 +9,14 @@ import {
   suspendedAtom,
 } from '../store';
 import type { BackendState, Config } from '../types';
-import { update } from './update';
+import { cancelPendingResume, update } from './update';
 
 type UpdatePayload = Omit<BackendState<Record<string, unknown>>, 'act'> & {
   static_data: Record<string, unknown>;
 };
 
 afterEach(() => {
+  cancelPendingResume();
   registerInterfacePreparer(undefined);
   store.set(configAtom, {} as Config);
   store.set(gameDataAtom, {});
@@ -24,6 +25,32 @@ afterEach(() => {
 });
 
 describe('backend resume ordering', () => {
+  test('mounts the bundled character frame without fetching an unflushed chunk', () => {
+    store.set(configAtom, {} as Config);
+    store.set(suspendedAtom, Date.now());
+    let requests = 0;
+    registerInterfacePreparer(() => {
+      requests++;
+      return new Promise<void>(() => {});
+    });
+    const config = {
+      interface: { name: 'PreferencesMenu' },
+      window: { generation: 1 },
+      opening: 1,
+      early_shell: 1,
+    };
+    update({ config } as unknown as UpdatePayload);
+    expect(requests).toBe(0);
+    expect(store.get(suspendedAtom)).toBeFalse();
+    expect(store.get(configAtom).opening).toBe(1);
+    update({
+      config: { ...config, opening: 0 },
+      data: { window: 0 },
+    } as unknown as UpdatePayload);
+    expect(store.get(configAtom).opening).toBe(0);
+    expect(store.get(gameDataAtom).window).toBe(0);
+  });
+
   test('installs new config and data before the shell becomes renderable', () => {
     store.set(configAtom, {
       interface: { name: 'PreviousInterface' },
@@ -89,6 +116,66 @@ describe('backend resume ordering', () => {
     finishPreparation?.();
     await Promise.resolve();
     expect(store.get(suspendedAtom)).toBeFalse();
+  });
+
+  test('applies slim pushes while the opening snapshot is preparing', async () => {
+    let finishPreparation: (() => void) | undefined;
+    registerInterfacePreparer(
+      () =>
+        new Promise<void>((resolve) => {
+          finishPreparation = resolve;
+        }),
+    );
+    update({
+      config: {
+        interface: { name: 'ColdInterface' },
+        window: { generation: 6 },
+      },
+      data: { old: true },
+      static_data: { catalog: 'ready' },
+    } as unknown as UpdatePayload);
+    const config = { status: 2, title: 'Updated', refreshing: 0, mapZLevel: 1 };
+    update({ config, data: { fresh: true } } as unknown as UpdatePayload);
+    update({ config } as unknown as UpdatePayload);
+    expect(Boolean(store.get(suspendedAtom))).toBeTrue();
+    finishPreparation?.();
+    await Promise.resolve();
+    expect(store.get(suspendedAtom)).toBeFalse();
+    expect(store.get(configAtom)).toMatchObject({
+      ...config,
+      interface: { name: 'ColdInterface' },
+      window: { generation: 6 },
+    });
+    expect(store.get(backendStateAtom).data).toEqual({
+      catalog: 'ready',
+      fresh: true,
+    });
+  });
+
+  test('a delayed full snapshot cannot reopen a dismissed native window', () => {
+    const full = (generation: number) =>
+      ({
+        config: {
+          interface: { name: 'LateChoices' },
+          window: { generation, size: [300, 660] },
+        },
+        data: { jobs: [generation] },
+      }) as unknown as UpdatePayload;
+    update(full(4));
+    store.set(suspendedAtom, Date.now());
+    store.set(gameDataAtom, {});
+    update(full(4));
+    expect(store.get(gameDataAtom)).toEqual({});
+    expect(Boolean(store.get(suspendedAtom))).toBeTrue();
+    update(full(5));
+    update(full(4));
+    expect(store.get(suspendedAtom)).toBeFalse();
+    expect(store.get(gameDataAtom)).toEqual({ jobs: [5] });
+  });
+
+  test('a slim push alone cannot wake a released shell', () => {
+    update({ config: { status: 2 } } as unknown as UpdatePayload);
+    expect(Boolean(store.get(suspendedAtom))).toBeTrue();
   });
 
   test('does not resume a superseded cold interface', async () => {

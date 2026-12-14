@@ -6,7 +6,7 @@
 /// the mob, since a client is not a datum and can't hold one).
 /mob/var/tmp/atom/hovered_atom_view
 /// world.time before which hover updates are ignored.
-/client/var/tmp/hover_next_update = 0
+/client/var/tmp/hover_next_update = 0 as num
 
 /client/proc/note_hover(atom/hovered)
 	if(!hover_tracking || !COOLDOWN_FINISHED(src, hover_next_update))
@@ -20,7 +20,7 @@
 		update_screentip()
 
 /// The hovered atom if it is still valid and on the mob's z-level, else null.
-/client/proc/hovered_atom()
+/client/proc/hovered_atom() as /atom
 	if(!mob)
 		return null
 	var/atom/hovered = mob.hovered_atom_view

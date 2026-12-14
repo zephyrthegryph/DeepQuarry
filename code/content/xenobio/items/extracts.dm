@@ -5,9 +5,9 @@
 	icon = 'icons/mob/slimes.dmi'
 	icon_state = "grey slime extract"
 	w_class = ITEMSIZE_TINY
-	var/uses = 1 // uses before it goes inert
-	var/enhanced = FALSE
-	var/slime_type
+	var/uses = 1 as num // uses before it goes inert
+	var/enhanced = FALSE as num
+	var/slime_type //: path|null
 	flags = OPENCONTAINER
 
 CAPABILITIES(/obj/item/slime_extract)
@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/slime_extract)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// TRUE while the extract emits (slime_extract_start_emitting() starts it).
-/obj/item/slime_extract/var/tmp/emitting = FALSE
+/obj/item/slime_extract/var/tmp/emitting = FALSE as num
 
 /// One slow step of an emitting extract; a kind with nothing to emit stops.
 /obj/item/slime_extract/proc/emit_step(datum/act/A)
@@ -524,7 +524,7 @@ CAPABILITIES(/transformation/chem/instant/slime/red_ferality)
 	slime_type = /mob/living/simple_mob/slime/xenobio/green
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null as num|null
 
 /obj/item/slime_extract/green/emit_step(datum/act/A)
 	radiate()

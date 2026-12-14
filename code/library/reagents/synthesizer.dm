@@ -11,7 +11,7 @@ CAPABILITY_TYPE(synthesizer, CAP_SYNTHESIZER, /datum/capability/lib/synthesizer,
 /datum/capability/lib/synthesizer/entries()
 	return list(
 		op("inject", at_target(/mob/living), priority(OP_PRIORITY_PART), label("Inject")),
-		containers ? op("dispense", at_target(), when(CAP_PROC(target_is_open_holder)), priority(OP_PRIORITY_PART), label("Dispense")) : null)
+		containers ? op("dispense", at_target(), when_proc(CAP_PROC(target_is_open_holder)), priority(OP_PRIORITY_PART), label("Dispense")) : null)
 
 /// The clicked thing is an open holder (a beaker with its lid off, a glass).
 /datum/capability/lib/synthesizer/proc/target_is_open_holder(datum/act/op/A)

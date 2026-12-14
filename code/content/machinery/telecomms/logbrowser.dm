@@ -7,9 +7,8 @@
 
 	var/list/servers	// the servers located by the computer
 	var/obj/machinery/telecomms/server/SelectedServer
-	circuit = VARIANT(/obj/item/circuitboard/comm_server)
 
-	var/universal_translate = 0 // set to 1 if it can translate nonhuman speech
+	var/universal_translate = 0 as num // set to 1 if it can translate nonhuman speech
 
 	req_access = list(ACCESS_TCOMSAT)
 
@@ -26,6 +25,7 @@ CAPABILITIES(/obj/machinery/computer/telecomms/server)
 	op("delete", ui_act("delete", arg("id", num())), needs(req(PROC_REF(may_delete)), req(PROC_REF(entry_exists))), then(PROC_REF(ui_act_delete)))
 	ref_one(nameof(SelectedServer), /obj/machinery/telecomms/server)
 	ref_many(nameof(servers))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/comm_server)))
 
 /obj/machinery/computer/telecomms/server/probed()
 	return servers

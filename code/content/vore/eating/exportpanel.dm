@@ -19,9 +19,8 @@ CAPABILITIES(/datum/vore_look/export_panel)
 
 /// /datum/vore_look/export_panel's window data.
 /datum/vore_look/export_panel/ui_data(datum/act/eval/A)
-	var/mob/user = A.actor
 	var/list/data = list()
-	var/mob/living/host = user
+	var/mob/living/host = host() // the bellies of the panel that opened this one (a belly setup body in the character creator), not the viewer's
 
 	data["db_version"] = "0.3"
 	data["db_repo"] = "fluffstation"
@@ -487,8 +486,8 @@ CAPABILITIES(/datum/vore_look/export_panel)
 				belly_data["fullness5_messages"] += msg
 
 	// Soulcatcher export
-	if(user.soulgem)
-		var/obj/soulgem/gem = user.soulgem
+	if(host.soulgem)
+		var/obj/soulgem/gem = host.soulgem
 		var/list/soulcatcher_data = list()
 		soulcatcher_data["name"] = gem.name
 		soulcatcher_data["setting_flags"] = gem.setting_flags

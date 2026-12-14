@@ -78,6 +78,7 @@ fn fresh_and_retained_null_names_match_captured_descendants() {
                 NONE;
         }
         let mut pool = crate::composition::StringIndex::build(&actual).unwrap();
+        let mut lists = crate::class_projection::class_lists::ClassLists::default();
         finalize_headers_retained(
             &mut actual,
             engine,
@@ -87,8 +88,10 @@ fn fresh_and_retained_null_names_match_captured_descendants() {
             &mut pool,
             None,
             retained,
+            &mut lists,
         )
         .unwrap();
+        lists.flush(&mut actual, Some(&tables)).unwrap();
         for ty in projection.types.iter() {
             let id = tables.index(Key::Type(ty.path)).unwrap() as usize;
             assert_eq!(

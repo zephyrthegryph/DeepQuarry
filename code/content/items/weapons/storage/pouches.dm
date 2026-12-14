@@ -9,10 +9,10 @@
 	icon_state = "medium_generic"
 	pocketable = TRUE
 
-	var/insert_delay = 0 SECONDS
-	var/remove_delay = 0 SECONDS // Faster, QOL.
+	var/insert_delay = 0 SECONDS as num
+	var/remove_delay = 0 SECONDS as num // Faster, QOL.
 	/// Set while a delayed move is retried after its delay.
-	var/tmp/stall_passed = FALSE
+	var/tmp/stall_passed = FALSE as num
 
 
 // A slow pouch takes what is put into it after a wait: the wait is this op's (a progress bar, and walking away cancels it), run by stall_insertion().

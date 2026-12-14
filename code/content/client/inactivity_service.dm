@@ -4,13 +4,13 @@ SYSTEM_DEF(inactivity)
 	name = "Inactivity"
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 	var/tmp/list/client_list
-	var/number_kicked = 0
+	var/number_kicked = 0 as num
 	/// TRUE while a kick pass that ran out of budget waits to resume.
-	VAR_PRIVATE/kick_resuming = FALSE
+	VAR_PRIVATE/kick_resuming = FALSE as num
 
 /datum/system/inactivity/reactions()
 	. = ..()
-	. += every(1 MINUTE, PROC_REF(kick_step), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(1 MINUTE, PROC_REF(kick_step), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /datum/system/inactivity/proc/kick_step(dt)
 	if (!CONFIG_GET(number/kick_inactive))

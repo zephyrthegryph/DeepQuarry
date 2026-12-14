@@ -7,9 +7,9 @@
 	desc = "Nutritious! Probably."
 	flags = NOCONDUCT
 
-	var/plantname
+	var/plantname as text|null
 	var/tmp/datum/seed/seed_static
-	var/potency = -1
+	var/potency = -1 as num //: num
 	special_handling = TRUE
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown)
@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_HERB, pickup = SFX_ITEMS_PICKUP_HERB))
 	param(nameof(plantname), pos = 1)
 	rolls(ROLL_PIXEL, PIXEL_JITTER(5))
-	configure(reagents(contents_from = PROC_REF(seed_contents), data = list(REAGENT_ID_NUTRIMENT = PROC_REF(seed_nutriment_taste))))
+	configure(reagents(contents_proc = PROC_REF(seed_contents), data = list(REAGENT_ID_NUTRIMENT = proc_value(PROC_REF(seed_nutriment_taste)))))
 	op("grown_squash", in_hand(), stance(I_HURT), priority(OP_PRIORITY_DEFAULT - 1), label("Squash"), then(PROC_REF(grown_squash)))
 	op("grown_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 2), label("Grown self"), then(PROC_REF(grown_self)))
 	op("grown_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Grown item"), then(PROC_REF(grown_item)))
@@ -451,5 +451,3 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/fruit_slice)
 /// The seed (PROTO): a registered line, or this holder's own private copy.
 /obj/item/reagent_containers/food/snacks/grown/proc/seed() as /datum/seed
 	return seed_static
-
-SCHEMA(/obj/item/reagent_containers/food/snacks/grown, potency, num())

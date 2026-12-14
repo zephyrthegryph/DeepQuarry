@@ -25,6 +25,11 @@ impl FrozenUnit {
     pub(crate) fn bytecode_features(&self) -> BytecodeFeatures {
         self.features
     }
+    /// The request's linked image words, before they are taken for emission (a composition from the delta compares them
+    /// by pointer with the image the retained row was written from).
+    pub(crate) fn current_image_words(&self) -> Option<&Arc<Vec<u32>>> {
+        self.current_image.as_ref().map(|current| &current.image.words)
+    }
     pub(crate) fn latest_image(&self) -> &Arc<latest_image::LatestImage> {
         &self.image_owner
     }
@@ -77,6 +82,10 @@ pub struct FrozenHelper {
 impl FrozenHelper {
     pub(crate) fn bytecode_features(&self) -> BytecodeFeatures {
         self.features
+    }
+    /// The request's linked image words (`FrozenUnit::current_image_words`).
+    pub(crate) fn current_image_words(&self) -> Option<&Arc<Vec<u32>>> {
+        self.current_image.as_ref().map(|current| &current.image.words)
     }
     pub(crate) fn latest_image(&self) -> &Arc<latest_image::LatestImage> {
         &self.image_owner
@@ -165,12 +174,13 @@ impl CurrentImage {
         tables: &LinkTables,
         features: BytecodeFeatures,
         owner: &Arc<latest_image::LatestImage>,
+        tally: &latest_image::ImageTally,
     ) -> Result<Self, IntegrationError> {
         // A uniquely owned completion has no retained artifact consumer. Keep
         // the ordinary cold path movable rather than retaining its own image
         // and forcing a second full word allocation during output emission.
         let image = if Arc::strong_count(owner) > 1 {
-            owner.link(frozen, origins, tables)?
+            owner.link_counted(frozen, origins, tables, tally)?
         } else {
             tables
                 .link_from(frozen.code(), origins)
@@ -247,6 +257,10 @@ pub struct FrozenInitializer {
 impl FrozenInitializer {
     pub(crate) fn bytecode_features(&self) -> BytecodeFeatures {
         self.features
+    }
+    /// The request's linked image words (`FrozenUnit::current_image_words`).
+    pub(crate) fn current_image_words(&self) -> Option<&Arc<Vec<u32>>> {
+        self.current_image.as_ref().map(|current| &current.image.words)
     }
     pub(crate) fn latest_image(&self) -> &Arc<latest_image::LatestImage> {
         &self.image_owner
@@ -447,10 +461,11 @@ pub(crate) use test_batch::{link_test_batch, link_test_artifacts, link_test_arti
 pub(crate) use test_batch::link_test_artifacts_with_workers as freeze_artifact_tables_with_workers;
 struct FrozenInventory {
     inventory: LinkInventory,
-    string_inventory: StringInventory,
+    sources: Vec<dm_link::session::Contributor>,
+    spellings: link_sources::Spellings,
     units: Vec<FrozenUnit>,
     helpers: Vec<FrozenHelper>,
-    source_bindings: std::collections::BTreeSet<SymRef>,
+    source_bindings: freezing::SortedLicenses,
 }
 fn finish_frozen_inventory(
     state: FrozenInventory,
@@ -460,14 +475,18 @@ fn finish_frozen_inventory(
     freeze_detail: bool,
     executor: Option<&dm_exec::BuildExecutor>,
     bindings: Option<&dm_link::RetainedBindings>,
+    strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
 ) -> Result<FrozenBatch, IntegrationError> {
     let FrozenInventory {
-        mut inventory,
-        mut string_inventory,
+        inventory,
+        mut sources,
+        mut spellings,
         mut units,
         mut helpers,
         source_bindings,
     } = state;
+    // Unchanged initializer and class contributors keep their previous source allocations too (`PreviousOrder`).
+    let previous = link_sources::PreviousOrder::of(bindings);
     let initializer_timer = dm_profile::detail_timer("link.initializers");
     let mut initializers = Vec::with_capacity(initialization.len());
     let mut initialization_keys = std::collections::BTreeSet::new();
@@ -481,16 +500,15 @@ fn finish_frozen_inventory(
                 "duplicate initialization scope".into(),
             ));
         }
-        if let dm_link::InitializerIdentity::Class(owner) = identity {
-            string_inventory.append_spelling(
-                &mut inventory,
-                owner,
+        let owner = match identity {
+            dm_link::InitializerIdentity::Class(owner) => {
                 symbols
                     .text(owner)
-                    .ok_or(IntegrationError::MissingSpelling(owner))?
-                    .as_bytes(),
-            );
-        }
+                    .ok_or(IntegrationError::MissingSpelling(owner))?;
+                Some(spellings.of(symbols, owner))
+            }
+            _ => None,
+        };
         // This context labels diagnostics only; no callable identity is issued.
         let context = UnitIdentity {
             owner: match identity {
@@ -501,6 +519,7 @@ fn finish_frozen_inventory(
             namespace: Namespace::Proc,
             occurrence: 0,
         };
+        let freeze_timer = dm_profile::detail_timer("link.initializers.freeze");
         let contribution = initializer_contribution::freeze_current(
             &unit,
             context,
@@ -508,45 +527,50 @@ fn finish_frozen_inventory(
             external,
             freeze_detail,
         )?;
-        contribution.replay(&mut inventory, &mut string_inventory);
+        drop(freeze_timer);
         let frozen = Arc::clone(&contribution.frozen);
-        append_debug_inventory(&unit.debug_origins, &mut inventory, &mut string_inventory);
-        let mut content = b"dm-initializer-code-v1\0".to_vec();
-        match &unit.coverage {
-            crate::initialization_artifact::InitializationCoverage::DeclarationWrites(_)
-            | crate::initialization_artifact::InitializationCoverage::DeclarationPresence(_) => {
-                content.push(0)
-            }
-            crate::initialization_artifact::InitializationCoverage::MapAssignments {
-                count,
-                canonical_body,
-            } => {
-                content.push(1);
-                content.extend_from_slice(&count.to_le_bytes());
-                content.extend_from_slice(&(canonical_body.len() as u64).to_le_bytes());
-                content.extend_from_slice(canonical_body);
-            }
-            crate::initialization_artifact::InitializationCoverage::ModifiedAssignments {
-                count,
-                canonical_body,
-            } => {
-                content.push(2);
-                content.extend_from_slice(&count.to_le_bytes());
-                content.extend_from_slice(&(canonical_body.len() as u64).to_le_bytes());
-                content.extend_from_slice(canonical_body);
-            }
-        }
-        let shared_code = frozen.shared_code();
-        content.extend_from_slice(&(shared_code.canonical_len() as u64).to_le_bytes());
-        let mut suffix = Vec::new();
-        for name in &unit.code.procedure.local_names {
-            suffix.extend_from_slice(&(name.len() as u64).to_le_bytes());
-            suffix.extend_from_slice(name.as_bytes());
-        }
-        inventory.entries.push(Entry {
-            key,
-            content: dm_link::EntryContent::symbolic(content.into(), shared_code, suffix.into()),
+        let debug_origins: crate::debug_sources::FrozenDebugOrigins = unit.debug_origins.into();
+        let coverage = link_sources::CoverageContent::of(&unit.coverage);
+        let id = dm_link::session::ContributorId::Keyed(key);
+        let local_names = &unit.code.procedure.local_names;
+        // The session's held source adds exactly these rows when it was built from the same frozen contribution, owner,
+        // debug paths, coverage and local names: it is taken without building the content again.
+        let held = previous.at(sources.len(), id, |held| {
+            held.as_any()
+                .downcast_ref::<link_sources::InitializerLinkSource>()
+                .is_some_and(|held| {
+                    Arc::ptr_eq(&held.contribution, &contribution)
+                        && held.key == key
+                        && held.owner == owner
+                        && held.coverage == coverage
+                        && held.local_names == *local_names
+                        && held.debug.same_paths(&debug_origins)
+                })
         });
+        let source = match held {
+            Some(held) => held,
+            None => {
+                let mut content = b"dm-initializer-code-v1\0".to_vec();
+                coverage.write(&mut content);
+                let shared_code = frozen.shared_code();
+                content.extend_from_slice(&(shared_code.canonical_len() as u64).to_le_bytes());
+                let mut suffix = Vec::new();
+                for name in local_names {
+                    suffix.extend_from_slice(&(name.len() as u64).to_le_bytes());
+                    suffix.extend_from_slice(name.as_bytes());
+                }
+                Arc::new(link_sources::InitializerLinkSource {
+                    local_names: local_names.clone(),
+                    owner,
+                    contribution: Arc::clone(&contribution),
+                    debug: debug_origins.clone(),
+                    key,
+                    coverage,
+                    content: dm_link::EntryContent::symbolic(content.into(), shared_code, suffix.into()),
+                })
+            }
+        };
+        sources.push(dm_link::session::Contributor { id, source });
         initializers.push(FrozenInitializer {
             identity,
             coverage: unit.coverage,
@@ -554,27 +578,59 @@ fn finish_frozen_inventory(
             current_image: None,
             image_owner: Arc::clone(&contribution.image_owner),
             features: BytecodeFeatures::from_procedure(&unit.code.procedure),
-            debug_origins: unit.debug_origins.into(),
+            debug_origins,
             local_names: unit.code.procedure.local_names.clone(),
         });
     }
-
     drop(initializer_timer);
-    let order_timer = dm_profile::detail_timer("link.orders");
     drop(source_bindings);
-    drop(string_inventory);
-    procedure_order::complete(&mut inventory).map_err(IntegrationError::InvalidInitializer)?;
-    string_order::complete(&mut inventory, &units).map_err(IntegrationError::InvalidInitializer)?;
-    drop(order_timer);
-    let tables = {
-        let _detail = dm_profile::detail_timer("link.table_assignment");
-        let _profile = dm_profile::stage("linking.table_assignment");
-        match bindings {
-            Some(bindings) => bindings.build(inventory),
-            None => LinkTables::build(inventory),
+    drop(spellings);
+    if let Some((projection, engine, world_name_default)) =
+        strings.and_then(|strings| strings.classes.as_ref())
+    {
+        // Composition's class, header, configuration and static strings are link rows: one contributor per class,
+        // one each for the headers, the configuration and the statics (incremental_core.md section 11, E1).
+        let _class_timer = dm_profile::detail_timer("link.class_strings");
+        let lists_timer = dm_profile::detail_timer("link.class_strings.lists");
+        let lists = crate::class_projection::string_demands::ClassStringInputs {
+            projection,
+            symbols,
+            engine: Arc::clone(engine),
+            type_order: inventory
+                .orders
+                .get(&dm_link::Table::Type)
+                .map_or(&[][..], Vec::as_slice),
+            world_name_default: world_name_default.clone(),
         }
-        .map_err(IntegrationError::Link)?
-    };
+        .shared_lists();
+        drop(lists_timer);
+        // The contributors depend on the lists alone (each source is compared with the session's held one when built), so
+        // a request that reuses the lists reuses its contributors whole: no class is visited.
+        let mut built = false;
+        let class_contributors = lists.link_contributors.get_or_init(|| {
+            built = true;
+            class_string_contributors(&lists, &previous, sources.len())
+        });
+        sources.extend(class_contributors.iter().cloned());
+        dm_profile::detail_note(format_args!(
+            "detail link.class_strings: classes={} headers={} configuration={} statics={} contributors={} ({})",
+            lists.classes.len(),
+            lists.headers.len(),
+            lists.configuration.len(),
+            lists.statics.len(),
+            class_contributors.len(),
+            if built { "built" } else { "kept with the lists" },
+        ));
+    }
+    // The session's contributor map is shared with `previous` until here: released before the session writes it.
+    drop(previous);
+    let tables = link_sources::link_tables(
+        inventory,
+        sources,
+        &units,
+        bindings,
+        executor.map_or(1, |executor| executor.workers()),
+    )?;
     // Validate once and retain images certified for these exact current inputs.
     let image_profile = dm_profile::stage("linking.current_images");
     let _image_detail = dm_profile::detail_timer("link.current_images");
@@ -592,6 +648,61 @@ fn finish_frozen_inventory(
         helpers,
         initializers,
     })
+}
+/// The link contributors of the class string lists: one per class (its strings and its list rows, lane 12; classes with
+/// strings first, in listing order, then classes that only write lists, in path order), then the side lists, headers,
+/// configuration and statics. `first` is the position of the first one among the request's contributors.
+fn class_string_contributors(
+    lists: &crate::class_projection::string_demands::ClassStringLists,
+    previous: &link_sources::PreviousOrder,
+    first: usize,
+) -> Arc<[dm_link::session::Contributor]> {
+    let mut sources = Vec::with_capacity(lists.classes.len() + lists.class_lists.len() + 4);
+    let class_slots: std::collections::HashMap<SymbolId, &Arc<[u32]>> =
+        lists.class_lists.iter().map(|(path, slots)| (*path, slots)).collect();
+    let no_slots: Arc<[u32]> = Arc::from(Vec::new());
+    let no_strings: Arc<[Arc<[u8]>]> = Arc::from(Vec::new());
+    let mut class_source = |sources: &mut Vec<dm_link::session::Contributor>,
+                            path: SymbolId,
+                            strings: &Arc<[Arc<[u8]>]>,
+                            slots: &Arc<[u32]>| {
+        let id = dm_link::session::ContributorId::Keyed(Key::Type(path));
+        let source = previous.reuse(
+            first + sources.len(),
+            id,
+            Arc::new(link_sources::ClassLinkSource {
+                path,
+                strings: Arc::clone(strings),
+                lists: Arc::clone(slots),
+            }),
+        );
+        sources.push(dm_link::session::Contributor { id, source });
+    };
+    let mut with_strings = std::collections::HashSet::new();
+    for (path, strings) in &lists.classes {
+        with_strings.insert(*path);
+        class_source(&mut sources, *path, strings, class_slots.get(path).copied().unwrap_or(&no_slots));
+    }
+    for (path, slots) in &lists.class_lists {
+        if !with_strings.contains(path) {
+            class_source(&mut sources, *path, &no_strings, slots);
+        }
+    }
+    sources.push(dm_link::session::Contributor {
+        id: dm_link::session::ContributorId::Base(4),
+        source: Arc::new(link_sources::SideListSource {
+            lists: Arc::clone(&lists.side_lists),
+        }),
+    });
+    for (base, strings) in [(1, &lists.headers), (2, &lists.configuration), (3, &lists.statics)] {
+        sources.push(dm_link::session::Contributor {
+            id: dm_link::session::ContributorId::Base(base),
+            source: Arc::new(link_sources::StringListSource {
+                strings: Arc::clone(strings),
+            }),
+        });
+    }
+    sources.into()
 }
 fn procedure_content(
     lowered: &LoweredUnit,
@@ -769,6 +880,129 @@ pub fn helper_key(owner: UnitIdentity, argument: u32) -> Key {
         argument,
     }
 }
+/// The link key of variable record `slot` of the frame of procedure-table row `owner` (a procedure, a helper or an
+/// initializer): a content digest of the owner key, so the key stays small and is the same in every request
+/// (incremental_core.md, lane 11, N1). The digest covers the whole owner identity; equal-content checks of the link guard
+/// the record's name.
+pub(crate) fn local_variable_key(owner: Key, slot: u32) -> Key {
+    Key::LocalVariable {
+        procedure: procedure_digest(owner),
+        slot,
+    }
+}
+/// Which list of a procedure-table row a `Key::ListRow` names (lane 11, N2).
+pub(crate) const CODE_LIST: u32 = 0;
+pub(crate) const LOCALS_LIST: u32 = 1;
+pub(crate) const ARGUMENTS_LIST: u32 = 2;
+/// The link key of list `slot` (`CODE_LIST`, `LOCALS_LIST`, `ARGUMENTS_LIST`) of procedure-table row `owner`.
+pub(crate) fn procedure_list_key(owner: Key, slot: u32) -> Key {
+    Key::ListRow {
+        owner: procedure_digest(owner),
+        slot,
+    }
+}
+/// The content of a procedure list's link row: which list it is (its words are bound by composition).
+pub(crate) fn procedure_list_content(slot: u32) -> dm_link::EntryContent {
+    let mut content = b"dm-procedure-list-v1\0".to_vec();
+    content.extend_from_slice(&slot.to_le_bytes());
+    std::sync::Arc::<[u8]>::from(content).into()
+}
+/// Which list a class-side `Key::ListRow` names (lane 12, N2 second part): a class record's verb list
+/// (`lists_and_procs[0]`), procedure list (`[1]`), initial values (`[3]`), declarations (`[4]`) and builtin overrides; the
+/// world's procedure list (owner `ClassListOwner::World`, slot `PROC_LIST`) and the shared variable footer
+/// (`ClassListOwner::Footer`, slot `FOOTER_LIST`). The slot numbers are the class record's field numbers where it has one.
+pub(crate) const VERB_LIST: u32 = 0;
+pub(crate) const PROC_LIST: u32 = 1;
+pub(crate) const INITIAL_VALUES_LIST: u32 = 3;
+pub(crate) const DECLARATIONS_LIST: u32 = 4;
+pub(crate) const OVERRIDES_LIST: u32 = 6;
+pub(crate) const FOOTER_LIST: u32 = 7;
+/// The owner of a class-side list row: one key, one writer, one row (lane 12).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum ClassListOwner {
+    /// A class record, by path (`Key::Type(path)`).
+    Class(SymbolId),
+    /// The world record (its procedure list).
+    World,
+    /// The shared variable declaration footer.
+    Footer,
+}
+/// The link key of class-side list `slot` of `owner`: a content digest of the owner in its own domain (procedure-table
+/// digests use tags 1-7), so the key is the same in every request and never meets a procedure list's key.
+pub(crate) fn class_list_key(owner: ClassListOwner, slot: u32) -> Key {
+    let mut bytes = Vec::with_capacity(16);
+    match owner {
+        ClassListOwner::Class(path) => {
+            bytes.extend_from_slice(&16u64.to_le_bytes());
+            bytes.extend_from_slice(&path.bits().to_le_bytes());
+        }
+        ClassListOwner::World => bytes.extend_from_slice(&17u64.to_le_bytes()),
+        ClassListOwner::Footer => bytes.extend_from_slice(&18u64.to_le_bytes()),
+    }
+    Key::ListRow {
+        owner: xxhash_rust::xxh3::xxh3_128(&bytes),
+        slot,
+    }
+}
+/// The content of a class-side list's link row: which list it is (its words are bound by composition).
+pub(crate) fn class_list_content(slot: u32) -> dm_link::EntryContent {
+    let mut content = b"dm-class-list-v1\0".to_vec();
+    content.extend_from_slice(&slot.to_le_bytes());
+    std::sync::Arc::<[u8]>::from(content).into()
+}
+/// A 128-bit content digest of a procedure-table key (procedure, verb, helper or initializer), the owner part of the keys
+/// of its variable records and list rows.
+fn procedure_digest(owner: Key) -> u128 {
+    let mut bytes = Vec::with_capacity(48);
+    let mut word = |value: u64| bytes.extend_from_slice(&value.to_le_bytes());
+    match owner {
+        Key::Proc { owner, name, occurrence } => {
+            word(1);
+            word(owner.bits());
+            word(name.bits());
+            word(u64::from(occurrence));
+        }
+        Key::Verb { owner, name, occurrence } => {
+            word(2);
+            word(owner.bits());
+            word(name.bits());
+            word(u64::from(occurrence));
+        }
+        Key::ArgumentSource { owner, name, verb, occurrence, argument } => {
+            word(3);
+            word(owner.bits());
+            word(name.bits());
+            word(u64::from(verb));
+            word(u64::from(occurrence));
+            word(u64::from(argument));
+        }
+        Key::Initializer(identity) => match identity {
+            dm_link::InitializerIdentity::Global => word(4),
+            dm_link::InitializerIdentity::Class(owner) => {
+                word(5);
+                word(owner.bits());
+            }
+            dm_link::InitializerIdentity::Map { source, descriptor } => {
+                word(6);
+                word(source as u64);
+                word((source >> 64) as u64);
+                word(u64::from(descriptor));
+            }
+            dm_link::InitializerIdentity::Modified(alias) => {
+                word(7);
+                word(alias.bits());
+            }
+        },
+        other => unreachable!("variable records and procedure lists belong to procedure-table rows, not {other:?}"),
+    }
+    xxhash_rust::xxh3::xxh3_128(&bytes)
+}
+/// The content of a frame variable record's link row: its name (the row's only input besides its position).
+pub(crate) fn local_variable_content(name: &str) -> dm_link::EntryContent {
+    let mut content = b"dm-local-variable-v1\0".to_vec();
+    content.extend_from_slice(name.as_bytes());
+    std::sync::Arc::<[u8]>::from(content).into()
+}
 trait InventorySink {
     fn string(&mut self, id: SymbolId, bytes: &[u8]);
     fn slot(&mut self, alias: SlotAlias);
@@ -777,6 +1011,8 @@ pub(crate) mod debug_strip;
 mod image_pool;
 mod current_images;
 mod freezing;
+mod link_sources;
+pub(crate) use link_sources::string_rows;
 mod initializer_contribution;
 pub(crate) mod latest_image;
 mod wire_image;
@@ -786,7 +1022,7 @@ mod helper_reuse_tests;
 pub(crate) mod origin_roster;
 mod parallel;
 mod prepared_contribution;
-pub(crate) use prepared_contribution::freeze_appended;
+pub(crate) use prepared_contribution::{freeze_appended, freeze_existing};
 pub(crate) mod procedure_artifact;
 mod procedure_order;
 mod string_order;
@@ -795,7 +1031,8 @@ pub use prepared_contribution::{
     link_prepared_artifact_tables_on_executor_with_bindings, prepare_contribution,
     PreparedContribution, PreparedModifiedSeed, ReusableProcedureArtifact,
 };
-pub(crate) use prepared_contribution::PreparedPatchRecord;
+pub(crate) use prepared_contribution::{link_prepared_units_on_executor_with_bindings, PreparedPatchRecord};
+pub(crate) use freezing::UnitOrder;
 pub(crate) use procedure_artifact::patch::{Footprint, FOOTPRINT_NAMES};
 
 #[cfg(test)]

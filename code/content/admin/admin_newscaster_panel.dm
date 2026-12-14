@@ -127,10 +127,6 @@ CAPABILITIES(/datum/newscaster_panel)
 
 	return data
 
-/datum/newscaster_panel/proc/forward_topic(mob/user, qs)
-	if(!user)
-		return
-	forward_holder_topic(holder, qs)
 
 /// The answer to a question a button asked still counts (its window is still open and interactive for the one who answers).
 /datum/newscaster_panel/proc/request_usable(datum/request/R)
@@ -147,12 +143,12 @@ CAPABILITIES(/datum/newscaster_panel)
 /datum/newscaster_panel/proc/ui_act_set_screen(datum/act/op/A, screen_arg)
 	var/mob/user = A.actor
 	var/screen = "[screen_arg]"
-	forward_topic(user, "ac_setScreen=[screen]")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_setScreen" = "[screen]"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_refresh(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_refresh=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_refresh" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_close(datum/act/op/A)
@@ -163,42 +159,42 @@ CAPABILITIES(/datum/newscaster_panel)
 
 /datum/newscaster_panel/proc/ui_act_view_wanted(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_view_wanted=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_view_wanted" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_create_channel(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_create_channel=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_create_channel" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_view_channels(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_view=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_view" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_create_story(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_create_feed_story=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_create_feed_story" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_menu_wanted(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_menu_wanted=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_menu_wanted" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_menu_censor_story(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_menu_censor_story=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_menu_censor_story" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_menu_censor_channel(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_menu_censor_channel=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_menu_censor_channel" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_set_signature(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_set_signature=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_signature" = "1"))
 	return TRUE
 
 // Channel selection.
@@ -206,52 +202,52 @@ CAPABILITIES(/datum/newscaster_panel)
 /datum/newscaster_panel/proc/ui_act_show_channel(datum/act/op/A, ref_arg)
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
-	forward_topic(user, "ac_show_channel=[ref]")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_show_channel" = "[ref]"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_pick_censor_channel(datum/act/op/A, ref_arg)
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
-	forward_topic(user, "ac_pick_censor_channel=[ref]")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_pick_censor_channel" = "[ref]"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_pick_d_notice(datum/act/op/A, ref_arg)
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
-	forward_topic(user, "ac_pick_d_notice=[ref]")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_pick_d_notice" = "[ref]"))
 	return TRUE
 // Channel create form.
 
 /datum/newscaster_panel/proc/ui_act_set_channel_name(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_set_channel_name=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_channel_name" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_set_channel_lock(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_set_channel_lock=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_channel_lock" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_submit_new_channel(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_submit_new_channel=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_submit_new_channel" = "1"))
 	return TRUE
 
 // Story create form.
 
 /datum/newscaster_panel/proc/ui_act_set_channel_receiving(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_set_channel_receiving=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_channel_receiving" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_set_new_message(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_set_new_message=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_new_message" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_submit_new_message(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_submit_new_message=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_submit_new_message" = "1"))
 	return TRUE
 
 // Censorship.
@@ -259,45 +255,45 @@ CAPABILITIES(/datum/newscaster_panel)
 /datum/newscaster_panel/proc/ui_act_censor_channel_author(datum/act/op/A, ref_arg)
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
-	forward_topic(user, "ac_censor_channel_author=[ref]")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_censor_channel_author" = "[ref]"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_censor_story_body(datum/act/op/A, ref_arg)
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
-	forward_topic(user, "ac_censor_channel_story_body=[ref]")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_censor_channel_story_body" = "[ref]"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_censor_story_author(datum/act/op/A, ref_arg)
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
-	forward_topic(user, "ac_censor_channel_story_author=[ref]")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_censor_channel_story_author" = "[ref]"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_toggle_d_notice(datum/act/op/A, ref_arg)
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
-	forward_topic(user, "ac_toggle_d_notice=[ref]")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_toggle_d_notice" = "[ref]"))
 	return TRUE
 // Wanted issue.
 
 /datum/newscaster_panel/proc/ui_act_set_wanted_name(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_set_wanted_name=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_wanted_name" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_set_wanted_desc(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_set_wanted_desc=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_wanted_desc" = "1"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_submit_wanted(datum/act/op/A, end_param)
 	var/mob/user = A.actor
 	var/end = "[end_param]"
-	forward_topic(user, "ac_submit_wanted=[end]")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_submit_wanted" = "[end]"))
 	return TRUE
 
 /datum/newscaster_panel/proc/ui_act_cancel_wanted(datum/act/op/A)
 	var/mob/user = A.actor
-	forward_topic(user, "ac_cancel_wanted=1")
+	holder()?.topic_internal(user, list("_src_" = "holder", "ac_cancel_wanted" = "1"))
 	return TRUE

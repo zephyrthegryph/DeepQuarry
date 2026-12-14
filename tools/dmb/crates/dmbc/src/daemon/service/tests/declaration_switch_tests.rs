@@ -98,6 +98,16 @@ fn equals_fresh(built: &(crate::publish::OutputPair, Vec<u8>, Vec<u8>), roots: &
     );
 }
 
+/// The previous daemon process has ended: its request's cache batch, published by a background flush after the reply, is on
+/// disk. Flights are per process (`cache_flush`), so a real new process never sees one in flight; these tests run both
+/// "processes" in one, where the first one's flight is still visible. A reader that never waits for a flight
+/// (`LazyDisk::snapshot_without_waiting`: the stored predecessor tree, `frontend_tree_disk`) then found no tree while the
+/// flush ran, and the body edit compiled whole: 2 failures in about 20 runs under machine load. A daemon's exit waits for
+/// the same flushes (`SpillOnExit`).
+fn previous_process_ended() {
+    crate::cache_flush::wait_all();
+}
+
 /// Lane A builds whole in one process; a new process (a new daemon, then a one-shot compile) builds lane B = `edit(TREE)`
 /// with a body edit, with no stored base or tree of lane B's own text. Returns whether each patched; every output must equal
 /// a fresh compile.
@@ -121,6 +131,7 @@ fn first_build_of_another_set(edit: &dyn Fn(&str) -> String) -> [bool; 2] {
             host.spill_patch_base_after_whole_compile(None);
         }
         drop(first);
+        previous_process_ended();
         let mut second = shared();
         Arc::get_mut(&mut second).unwrap().max_workers = 2;
         roots.edit(0, &body(&lane_b, 3));
@@ -205,6 +216,7 @@ fn a_new_session_after_an_eviction_patches_from_the_declaration_set_the_evicted_
         store_whole_compile_base(&first, &roots);
         equals_fresh(&built, &roots, "the evicted session's added type");
     }
+    previous_process_ended();
     // The new session: an appended proc and a body edit on top of the set the evicted session derived.
     let mut second = shared();
     Arc::get_mut(&mut second).unwrap().max_workers = 2;

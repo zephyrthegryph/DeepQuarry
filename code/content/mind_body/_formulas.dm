@@ -68,7 +68,7 @@
 /// the *side-wide* pool (Body or Mind), not per-category.
 /proc/perk_is_pickable_by(path, datum/preferences/preferences)
 	if(istext(path))
-		path = text2path(path)
+		path = text2type(path)
 	var/datum/perk/P = GLOB.all_perks?[path]
 	if(!P || !P.perk_kind)
 		return FALSE

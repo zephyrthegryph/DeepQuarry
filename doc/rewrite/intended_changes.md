@@ -5330,3 +5330,16 @@ in the same order with the same costs, results, times and flags (`xform_stack_pi
 
 The 53 crafting recipes are `/transformation/crafting` rules; the crafting window and the crafting steps see the same requirements, tools, parts, times and categories (`xform_crafting_pin`).
 Recipes are made on first use rather than at world start.
+
+## Window data pins re-blessed after the ui_shape declarations (2026-12-06)
+
+The 2026-11-12 `ui_shape` commits changed what five pinned windows send without re-blessing `ui_data_pin` (137 rows). Every change is the
+declared shape, none is a regression: a key nothing in the TSX reads is no longer sent, every declared key is sent on every screen (null
+or false when it does not apply), and values carry their declared type.
+
+* `/datum/edit_player_panel` (cbef6deae29): `ref`, `client_ref`, `special_character` and `dna_se_length` dropped (unread).
+* `/datum/jobban_panel` (f4e7d61cd4c): every job row carries `display` (null when the job has no display name).
+* `/datum/tgui_module/agentcard` (065b273421c): the Age entry's value is text (`"42"`), as every other entry's.
+* `/datum/tgui_module/appearance_changer` (065b273421c): `synthetic`, `species_sounds_gendered`/`_female`/`_male` and `saveslot_load` dropped (unread).
+* `/obj/machinery/computer/telecomms/traffic` (ca434bd0f0b): `temp` is the shared `report()` row (`{color, text}`, null when clear) instead of
+  span markup; `servers`, `selected_id` and `autoruncode` are sent on both screens; a server row's unread `ref` is dropped.

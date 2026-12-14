@@ -104,7 +104,7 @@ impl PartialEq for Inputs {
     }
 }
 impl Eq for Inputs {}
-pub(super) fn same_engine(
+pub(in crate::driver_facts) fn same_engine(
     a: &std::sync::Weak<crate::runner_host::EnginePayload>,
     b: &std::sync::Weak<crate::runner_host::EnginePayload>,
 ) -> bool {

@@ -5,17 +5,13 @@
 	desc = "Used to control a linked shuttle."
 	icon_keyboard = "atmos_key"
 	icon_screen = "shuttle"
-	circuit = null
 
 	var/shuttle_tag  // Used to coordinate data in shuttle controller.
-	var/hacked = 0   // Has been emagged, no access restrictions.
+	var/hacked = 0 as num   // Has been emagged, no access restrictions.
 
-	var/skip_act = FALSE
-	var/tgui_subtemplate = "ShuttleControlConsoleDefault"
-	var/ai_control = TRUE // AI/Borgs shouldn't really be flying off in ships without crew help //FluffStation Edit: Flying is better prevented by restricting the helm console if wanted. This is only an unnecessary nuisance that also breaks various other uses for the shuttle console.
-
-/obj/machinery/computer/shuttle_control/proc/lets_in(mob/actor, atom/target, obj/item/held)
-	return allowed(actor)
+	var/skip_act = FALSE as num
+	var/tgui_subtemplate = "ShuttleControlConsoleDefault" as text
+	var/ai_control = TRUE as num
 
 /obj/machinery/computer/shuttle_control/proc/shuttlerich_tgui_data(datum/shuttle/autodock/shuttle)
 	var/shuttle_state
@@ -38,7 +34,11 @@
 		if(WAIT_LAUNCH, FORCE_LAUNCH)
 			shuttle_status = "Shuttle has received command and will depart shortly."
 		if(WAIT_ARRIVE)
-			shuttle_status = "Proceeding to \the [shuttle.get_destination_name()]."
+			var/datum/shuttle/autodock/ferry/manual = shuttle
+			if(istype(manual) && manual.manual_flight)
+				shuttle_status = "Manual flight."
+			else
+				shuttle_status = "Proceeding to \the [shuttle.get_destination_name()]."
 		if(WAIT_FINISH)
 			shuttle_status = "Arriving at destination now."
 
@@ -163,21 +163,84 @@
 		return "the original window is not interactive"
 	return captured?["late_refusal"]
 
+/obj/machinery/computer/shuttle_control/proc/helm_access(mob/pilot)
+	return !helm_access_failure(pilot)
+
+/// Keep the admission check and the reason recorded on losing the helm identical.
+/obj/machinery/computer/shuttle_control/proc/helm_access_failure(mob/pilot)
+	if(!isliving(pilot) || !pilot.client)
+		return "pilot absent or disconnected"
+	if(pilot.incapacitated())
+		return "pilot incapacitated"
+	if(!operable())
+		return "console inoperable"
+	if(!Adjacent(pilot))
+		return "pilot left the console"
+	if(!allowed(pilot))
+		return "pilot lost access"
+	return null
+
+/obj/machinery/computer/shuttle_control/proc/helm_refusal(datum/act/op/A)
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()[shuttle_tag]
+	if(!istype(F) || !F.grid_enabled() || !(get_area(src) in F.shuttle_area) || !helm_access(A.actor))
+		return "Only a pilot at the onboard controls can take the helm."
+	if(F.in_use && F.in_use != src)
+		return "A different console controls this flight."
+	if(F.manual_flight && F.helm_pilot && F.helm_pilot != A.actor && helm_access(F.helm_pilot))
+		return "The helm is occupied."
+	return null
+
+/obj/machinery/computer/shuttle_control/proc/helm_launch_refusal(datum/act/op/A)
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()[shuttle_tag]
+	return istype(F) && F.can_launch() ? null : "The ferry cannot launch."
+
+/obj/machinery/computer/shuttle_control/proc/helm_flight_refusal(datum/act/op/A)
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()[shuttle_tag]
+	if(!istype(F) || F.in_use != src || F.moving_status != SHUTTLE_INTRANSIT || !F.manual_flight)
+		return "Wait for departure."
+	return null
+
+/obj/machinery/computer/shuttle_control/proc/helm_launch(datum/act/op/A)
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()[shuttle_tag]
+	F.launch(src, A.actor)
+	if(F.in_use == src)
+		rel_set(F, nameof(F.helm_pilot), A.actor)
+		F.manual_flight = TRUE
+	return TRUE
+
+/obj/machinery/computer/shuttle_control/proc/helm_control(datum/act/op/A, command)
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()[shuttle_tag]
+	return F.helm_command(A.actor, command)
+
+/obj/machinery/computer/shuttle_control/proc/helm_axes(datum/act/op/A, lateral, forward, turn)
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()[shuttle_tag]
+	return F.helm_command(A.actor, "pilot", lateral, forward, turn)
+
 CAPABILITIES(/obj/machinery/computer/shuttle_control)
 	interface("ShuttleControl")
-	ui_shape(shuttle_status = nullable(schema_text()), shuttle_state = nullable(schema_text()), has_docking = bool(), docking_status = nullable(schema_text()), docking_override = bool(), can_launch = bool(), can_cancel = bool(), can_force = bool(), docking_codes = nullable(schema_text()), subtemplate = schema_text(), destination_name = schema_text(), can_pick = bool(), can_cloak = bool(), cloaked = bool(), legit = bool(), fuel_usage = num(), remaining_fuel = num(), fuel_span = schema_text(), can_plot_expedition = bool(), expedition = nullable(row(name = schema_text(), objective = schema_text(), progress = schema_text(), complete = bool())), shuttle_location = schema_text(), future_location = nullable(schema_text()), routes = list_of(row(name = schema_text(), index = int(), travel_time = schema_text())), skip_docking = bool(), is_moving = bool(), is_in_transit = bool(), travel_progress = num(), time_left = num(), can_autopilot = bool(), autopilot = bool(), can_rename = bool(), doors = map_of(schema_text(), row(bolted = bool(), open = bool())), sensors = map_of(schema_text(), row(reading = bool(), pressure = nullable(schema_text()), n2 = nullable(schema_text()), o2 = nullable(schema_text()), co2 = nullable(schema_text()), plasma = nullable(schema_text()), methane = nullable(schema_text()), other = nullable(schema_text()), temp = nullable(schema_text()))))
-	without("ui_open")
-	extend(TAG_UI, needs(req(PROC_REF(controls_refusal))))
+	ui_shape(helm = nullable(row(manual = bool(), occupied = bool(), chart = nullable(schema_text()), origin = schema_text(), destination = schema_text(), reversible = bool())), shuttle_status = nullable(schema_text()), shuttle_state = nullable(schema_text()), has_docking = bool(), docking_status = nullable(schema_text()), docking_override = bool(), can_launch = bool(), can_cancel = bool(), can_force = bool(), docking_codes = nullable(schema_text()), subtemplate = schema_text(), destination_name = schema_text(), can_pick = bool(), can_cloak = bool(), cloaked = bool(), legit = bool(), fuel_usage = num(), remaining_fuel = num(), fuel_span = schema_text(), can_plot_expedition = bool(), expedition = nullable(row(name = schema_text(), objective = schema_text(), progress = schema_text(), complete = bool())), shuttle_location = schema_text(), future_location = nullable(schema_text()), routes = list_of(row(name = schema_text(), index = int(), travel_time = schema_text())), skip_docking = bool(), is_moving = bool(), is_in_transit = bool(), travel_progress = num(), time_left = num(), can_autopilot = bool(), autopilot = bool(), can_rename = bool(), doors = map_of(schema_text(), row(bolted = bool(), open = bool())), sensors = map_of(schema_text(), row(reading = bool(), pressure = nullable(schema_text()), n2 = nullable(schema_text()), o2 = nullable(schema_text()), co2 = nullable(schema_text()), plasma = nullable(schema_text()), methane = nullable(schema_text()), other = nullable(schema_text()), temp = nullable(schema_text()))))
+	extend("ui_open", needs(req_access(), req(PROC_REF(controls_refusal))))
+	extend(TAG_UI, needs(req_access(), req(PROC_REF(controls_refusal))))
 	extend(TAG_UI, then(PROC_REF(controls_touched), early = TRUE))
+	op("helm_launch", ui_act("helm_launch"), needs(req(PROC_REF(helm_refusal)), req(PROC_REF(helm_launch_refusal))), then(PROC_REF(helm_launch)))
+	op("helm_axes", ui_act("helm_axes", arg("lateral", int(-1, 1)), arg("forward", int(-1, 1)), arg("turn", int(-1, 1))), needs(req(PROC_REF(helm_refusal)), req(PROC_REF(helm_flight_refusal))), then(PROC_REF(helm_axes)))
+	op("helm_control", ui_act("helm_control", arg("command", enum(list("brake", "dock", "return")))), needs(req(PROC_REF(helm_refusal)), req(PROC_REF(helm_flight_refusal))), then(PROC_REF(helm_control)))
 	op("move", ui_act("move"), needs(req(PROC_REF(plain_buttons_refusal))), then(PROC_REF(ui_act_move)))
 	op("force", ui_act("force"), needs(req(PROC_REF(plain_buttons_refusal))), then(PROC_REF(ui_act_force)))
 	op("cancel", ui_act("cancel"), needs(req(PROC_REF(plain_buttons_refusal))), then(PROC_REF(ui_act_cancel)))
 	op("set_codes", ui_act("set_codes"), needs(req(PROC_REF(plain_buttons_refusal))), then(PROC_REF(ui_act_set_codes)))
 	extend(/datum/act/hit/projectile, instead(then(PROC_REF(shuttle_console_ricochet))))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
+	configure(machine_rules(circuit_type = TRAIT_NONE))
 
 /obj/machinery/computer/shuttle_control/ui_title(mob/user)
 	return "[shuttle_tag] Shuttle Control"
+
+/// Flight state advances in Rust without a DM write or an input event.
+/obj/machinery/computer/shuttle_control/ui_opening(mob/user, datum/tgui/ui)
+	..()
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()[shuttle_tag]
+	ui.set_autoupdate(TRUE, fast = istype(F) && F.grid_enabled() && (get_area(src) in F.shuttle_area))
 
 // We delegate populating data to another proc to make it easier for overriding types to add their data.
 /obj/machinery/computer/shuttle_control/ui_data(datum/act/eval/A)
@@ -194,7 +257,24 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control)
 	if(!istype(shuttle))
 		return // console_refusal() already says the link is missing
 
-	return shuttlerich_tgui_data(shuttle)
+	var/list/data = shuttlerich_tgui_data(shuttle)
+	var/datum/shuttle/autodock/ferry/F = shuttle
+	if(istype(F) && F.grid_enabled() && (get_area(src) in F.shuttle_area))
+		var/list/points = list()
+		for(var/tag in shuttles_registered_shuttle_landmarks())
+			var/obj/effect/shuttle_landmark/L = handle_get(shuttles_registered_shuttle_landmarks()[tag])
+			if(L && L.name && get_turf(L))
+				points += get_turf(L)
+				points += L.name
+		data["helm"] = list(
+			"manual" = F.manual_flight,
+			"occupied" = !!(F.helm_pilot && F.helm_pilot != user && helm_access(F.helm_pilot)),
+			"chart" = flight_chart(ship = F, anchor = F.interior_origin(), hull = F.shuttle_area, points = points),
+			"origin" = F.get_location_name(),
+			"destination" = F.get_destination_name(),
+			"reversible" = !!flight_grid_free_active(ship = F),
+		)
+	return data
 
 // Call to set the linked shuttle tag; override to add behaviour to shuttle tag changes
 /obj/machinery/computer/shuttle_control/proc/set_shuttle_tag(new_shuttle_tag)
@@ -245,3 +325,32 @@ SETTER(/obj/machinery/computer/shuttle_control, shuttle_tag)
 		set_info("<center><h2>Daily Docking Codes</h2></center><br>The docking codes for this shift are '[dockingcodes]'.<br>These codes are secret, as they will allow hostile shuttles to dock with impunity if discovered.<br>")
 	info_links = info
 	set_icon_state("paper_words")
+
+/// Call only to the berth the button serves. The onboard console owns piloting.
+/obj/machinery/button/merchant_call
+	name = "Merchant ferry call button"
+	desc = "Requests the Merchant ferry at this berth. Wait for both sets of doors to open."
+	var/berth_tag = "merchant_station" as text
+
+/obj/machinery/button/merchant_call/home
+	berth_tag = "merchant_offsite"
+
+CAPABILITIES(/obj/machinery/button/merchant_call)
+	extend("button_press", needs(req_adjacent(), req_capable(), req(PROC_REF(call_refusal))))
+
+/obj/machinery/button/merchant_call/proc/call_refusal(datum/act/op/A)
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()["Merchant"]
+	if(!F || !F.grid_enabled() || !operable() || !allowed(A.actor))
+		return "The ferry call circuit is unavailable."
+	if(F.current_location()?.landmark_tag == berth_tag)
+		return "The Merchant is already here."
+	if(F.next_location()?.landmark_tag != berth_tag || !F.can_launch())
+		return "The Merchant is busy or its berth is obstructed."
+	return null
+
+/obj/machinery/button/merchant_call/interaction_press(datum/act/op/A)
+	..()
+	var/datum/shuttle/autodock/ferry/F = shuttles_shuttles()["Merchant"]
+	F.launch(src, A.actor)
+	to_chat(A.actor, span_notice("Merchant requested. Wait until the docking doors open."))
+	return OP_OK

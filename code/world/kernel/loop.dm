@@ -5,13 +5,13 @@
 
 /datum/controller/kernel
 	/// The generation of the live loop. A loop that wakes to find another generation has superseded it exits.
-	var/loop_gen = 0
+	var/loop_gen = 0 as num
 	/// Detects a stack overflow that killed the loop's stack (the failsafe asks it).
 	var/datum/stack_end_detector/stack_end_detector
 	/// Rate limit of Recreate_kernel(): not before this world.time, the window it is forgiven after, how often it ran.
-	var/static/restart_clear = 0
-	var/static/restart_timeout = 0
-	var/static/restart_count = 0
+	var/static/restart_clear = 0 as num
+	var/static/restart_timeout = 0 as num
+	var/static/restart_count = 0 as num
 
 CAPABILITIES(/datum/controller/kernel)
 	ref_one(nameof(sched))
@@ -87,7 +87,7 @@ CAPABILITIES(/datum/controller/kernel)
 /// One generation of the loop, for init stage `init_stage`. Returns KERNEL_LOOP_RTN_NEWSTAGES when a later stage completed
 /// (so start_loop() takes it up), KERNEL_LOOP_RTN_GRACEFUL_EXIT when superseded, or falls out with a negative number when it
 /// must be restarted. The kernel carries the values the rest of the game reads.
-/datum/controller/kernel/proc/loop(generation, init_stage)
+/datum/controller/kernel/proc/loop(generation, init_stage) as num
 	. = -1
 	Kernel.init_timeofday = REALTIMEOFDAY
 	Kernel.init_time = world.time // ALLOW(sys_world_time_write): the kernel loop's own bookkeeping (drift, restart rate limit), not an entity expiry

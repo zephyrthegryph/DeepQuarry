@@ -59,13 +59,9 @@
 /datum/unit_test/timed_pin_w7/proc/h_step_away(mob/M)
 	M.forceMove(get_step(M, NORTH))
 
-/// Runs a verb the way the player does: the legacy verb while it exists, else the op picked from the menu of `target`.
-/datum/unit_test/timed_pin_w7/proc/h_verb_or_menu(mob/user, atom/target, verb_name, op_key)
-	if(hascall(target, verb_name))
-		usr = user
-		call(target, verb_name)()
-	else
-		test_menu(user, target, op_key)
+/// Runs what was a verb the way the player does now: the op `op_key` picked from the menu of `target` (the legacy verb is gone).
+/datum/unit_test/timed_pin_w7/proc/h_verb_or_menu(mob/user, atom/target, op_key)
+	test_menu(user, target, op_key)
 
 // ---- Stripping: the strip menu hands the slot to handle_strip(); the five fixed jobs and the slot job are one timed action each ----
 
@@ -463,7 +459,7 @@
 	var/mob/living/carbon/human/user = person()
 	var/mob/living/carbon/human/victim = h_victim()
 	test_chat_clear()
-	h_verb_or_menu(user, victim, "check_pulse", "check_pulse")
+	h_verb_or_menu(user, victim, "check_pulse")
 	h_started(user, 6 SECONDS)
 	TEST_ASSERT(said(user, "has a pulse"), "it says there is a pulse to count")
 	test_time(5 SECONDS)
@@ -476,7 +472,7 @@
 /datum/unit_test/timed_pin_w7/h_check_pulse_self/run_pin()
 	var/mob/living/carbon/human/user = person()
 	test_chat_clear()
-	h_verb_or_menu(user, user, "check_pulse", "check_pulse")
+	h_verb_or_menu(user, user, "check_pulse")
 	h_started(user, 6 SECONDS)
 	test_time(6.5 SECONDS)
 	TEST_ASSERT(said(user, "Your pulse is"), "the user's own count is told at the end")
@@ -486,7 +482,7 @@
 /datum/unit_test/timed_pin_w7/h_check_pulse_cancel_on_move/run_pin()
 	var/mob/living/carbon/human/user = person()
 	var/mob/living/carbon/human/victim = h_victim()
-	h_verb_or_menu(user, victim, "check_pulse", "check_pulse")
+	h_verb_or_menu(user, victim, "check_pulse")
 	var/datum/T = h_started(user)
 	test_time(2 SECONDS)
 	test_chat_clear()
@@ -639,8 +635,10 @@
 	TEST_ASSERT_EQUAL(butchery_of(crab).meat_amount, start_meat - 1, "one cut of meat is taken after the first interval")
 	test_time(1.0 SECONDS)
 	TEST_ASSERT_EQUAL(butchery_of(crab).meat_amount, start_meat - 3, "a cut per interval")
-	test_time(3 SECONDS)
+	// Read while the crab lives: the butchering that follows destroys it, and a destroyed mob's own trait copy goes with it (per_type_forget()),
+	// so a read after it is the type's declaration again.
 	TEST_ASSERT_EQUAL(butchery_of(crab).meat_amount, 0, "all the meat is cut")
+	test_time(3 SECONDS)
 	var/meat_count = 0
 	for(var/obj/item/reagent_containers/food/snacks/crabmeat/M in range(1, spot))
 		meat_count++

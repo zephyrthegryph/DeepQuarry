@@ -3,11 +3,11 @@
 	desc = "This rather dangerous looking armor will hopefully shock your enemies, and not you in the process."
 	icon_state = "tesla_armor_1" //wip
 	blood_overlay_type = "armor"
-	var/active = 1	//Determines if the armor will zap or block
-	var/ready = 1 //Determines if the next attack will be blocked, as well if a strong lightning bolt is sent out at the attacker.
-	var/ready_icon_state = "tesla_armor_1" //also wip
-	var/normal_icon_state = "tesla_armor_0"
-	var/cooldown_to_charge = 15 SECONDS
+	var/active = 1 as num	//Determines if the armor will zap or block
+	var/ready = 1 as num //Determines if the next attack will be blocked, as well if a strong lightning bolt is sent out at the attacker.
+	var/ready_icon_state = "tesla_armor_1" as text //also wip
+	var/normal_icon_state = "tesla_armor_0" as text
+	var/cooldown_to_charge = 15 SECONDS as num
 
 /obj/item/clothing/suit/armor/tesla/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
 	//First, some retaliation.
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/tesla)
 	set_ready(TRUE)
 	to_chat(user, span_notice("\The [src] is ready to protect you once more."))
 
-/obj/item/clothing/suit/armor/tesla/proc/shoot_lightning(mob/target, power)
+/obj/item/clothing/suit/armor/tesla/proc/shoot_lightning(atom/movable/target, power)
 	var/obj/item/projectile/beam/lightning/lightning = new(get_turf(src))
 	lightning.power = power
 	lightning.old_style_target(target)

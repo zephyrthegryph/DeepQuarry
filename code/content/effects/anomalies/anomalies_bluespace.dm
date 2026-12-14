@@ -2,11 +2,11 @@
 	name = "bluespace anomaly"
 	icon_state = "bluespace"
 	density = TRUE
-	anomaly_core = /obj/item/assembly/signaler/anomaly/bluespace
+	anomaly_core_type = /obj/item/assembly/signaler/anomaly/bluespace
 	///range from which we can teleport someone
-	var/teleport_range = 1
+	var/teleport_range = 1 as num
 	///Distance we can teleport someone passively
-	var/teleport_distance = 4
+	var/teleport_distance = 4 as num
 	danger_mult = 1.1
 
 /obj/effect/anomaly/bluespace/proc/init_wibbly_filters(datum/act/timer/A)
@@ -90,7 +90,7 @@ CAPABILITIES(/obj/effect/anomaly/bluespace)
 	immortal = TRUE
 	teleport_range = 2
 	teleport_distance = 12
-	anomaly_core = null
+	anomaly_core_type = null
 
 CAPABILITIES(/obj/effect/anomaly/bluespace/big)
 	after_init(0, then(PROC_REF(init_enlarge)))

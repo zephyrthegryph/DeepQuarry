@@ -20,7 +20,7 @@
 	/// The target's portrait as a base64 PNG (composited off-thread when it is examined), or null while it renders.
 	var/portrait
 	/// Bumped for every portrait request; only the newest request's result is applied.
-	var/portrait_generation = 0
+	var/portrait_generation = 0 as num
 	/// Portrait renders still in flight (owned /datum/inspect_portrait_job).
 	var/list/portrait_jobs
 	/// The examine text lines, as safe html (what examine() said when the target was last examined).
@@ -28,7 +28,7 @@
 	/// Extra labelled sections, each list(title, text): mechanics, fluff, antag, interaction notes.
 	var/list/notes
 	/// Is the target's full flavor text open?
-	var/show_flavor = FALSE
+	var/show_flavor = FALSE as num
 
 /datum/inspect_panel/New(client/owner)
 	rel_set(src, nameof(owner), owner)
@@ -73,6 +73,15 @@ CAPABILITIES(/datum/inspect_panel)
 	if(!user || !target())
 		return FALSE
 	switch(action)
+		if("staff")
+			var/client/C = owner()
+			var/atom/shown = target()
+			if(!admin_holder_of(C) || !istext(params["id"]) || !params["ref"] || params["ref"] != handle_of(shown))
+				return FALSE
+			var/datum/admin_verb/V = SSadmin_verbs.verb_by_id(params["id"])
+			if(!V || !V.target_picker() || !V.target_picker_accepts(shown))
+				return FALSE
+			return C.admin_apply_target(V, shown)
 		if("inspect")
 			return act_inspect(user, params["ref"])
 		if("flavor")
@@ -178,6 +187,9 @@ CAPABILITIES(/datum/inspect_panel)
 		data["primary"] = list("id" = row["id"], "name" = row["name"])
 		break
 	data["hidden"] = actions["hidden"]
+	if(user?.client && admin_holder_of(user.client))
+		data["staff"] = SSadmin_verbs.inspect_verbs_for(user.client, target)
+		data["staff_target"] = handle_of(target)
 	// The body section's own ops come out of the list: a chip whose state one of them treats is its button, the rest are buttons of the section.
 	var/list/body_keys = target.inspect_body_op_keys()
 	var/list/ops = list()
@@ -239,12 +251,12 @@ CAPABILITIES(/datum/inspect_panel)
 	var/datum/inspect_panel/panel
 	var/job_id
 	var/sheet_name
-	var/generation
+	var/generation as num|null
 	/// Deciseconds the server spent describing the appearance (the only cost it pays), for the trace.
 	var/queued_in
-	var/described
+	var/described as text|null
 	COOLDOWN_DECLARE(timeout_at)
-	var/polling = FALSE
+	var/polling = FALSE as num
 
 CAPABILITIES(/datum/inspect_portrait_job)
 	every(0.25 SECONDS, then(PROC_REF(poll_step)), when = nameof(polling))
@@ -279,7 +291,13 @@ CAPABILITIES(/datum/inspect_portrait_job)
 /// flatten drops a human's worn overlays.)
 /proc/inspect_portrait_sprite(atom/shown, facing)
 	var/datum/preview_flattener/flattener = new
-	var/list/flat = flattener.flatten(shown, facing)
+	// The viewport replaces the white space mask with the skybox. A standalone
+	// portrait has no render planes, so use the DMI's own starfield instead.
+	if(istype(shown, /turf/space) && shown.icon == 'icons/turf/space.dmi' && shown.icon_state == "white")
+		return flattener.make_sprite("[shown.icon]", initial(shown.icon_state), SOUTH)
+	// Keep mapped geometry in its own orientation. The flattener treats a SOUTH layer as
+	// inheriting its parent direction, so turning a wall north duplicates one corner mask.
+	var/list/flat = flattener.flatten(shown, isturf(shown) ? shown.dir : facing)
 	if(!flat || flattener.unsupported)
 		return null
 	return flat[1]
@@ -288,7 +306,7 @@ CAPABILITIES(/datum/inspect_portrait_job)
 /proc/inspect_portrait_plain(atom/shown, facing)
 	if(!shown?.icon)
 		return null
-	var/icon/picture = icon(shown.icon, shown.icon_state, facing)
+	var/icon/picture = icon(shown.icon, shown.icon_state, isturf(shown) ? shown.dir : facing)
 	if(!isicon(picture))
 		return null
 	return icon2base64(picture)

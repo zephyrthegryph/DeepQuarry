@@ -118,8 +118,8 @@
 		O_EGG =         /obj/item/organ/internal/xenos/eggsac // Fluff organ.
 		)
 
-	var/weeds_plasma_rate = 3 	// Plasma regen. Much lower than actual xenos. Faster on weeds.
-	var/weeds_heal_rate = 0.5   // Health regen on weeds. No healing unless resting.
+	var/weeds_plasma_rate = 3 as num 	// Plasma regen. Much lower than actual xenos. Faster on weeds.
+	var/weeds_heal_rate = 0.5 as num   // Health regen on weeds. No healing unless resting.
 
 /datum/species/xenomorph_hybrid/environment_effects(mob/living/carbon/human/H)
 

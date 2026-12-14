@@ -160,7 +160,6 @@ CAPABILITIES(/obj/fixture_combat_probe)
 	var/mob/living/carbon/human/attacker = pair[1]
 	var/mob/living/target = pair[2]
 	var/list/hand_names = list(I_HELP = "Help", I_DISARM = "Shove", I_GRAB = "Take hold", I_HURT = "Punch")
-	var/list/item_names = list(I_HELP = "Use on", I_DISARM = "Shove with", I_GRAB = "Hold with", I_HURT = "Hit")
 	var/list/hand_keys = list(I_HELP = "touch_help", I_DISARM = "touch_disarm", I_GRAB = "touch_grab", I_HURT = "touch_hurt")
 	var/list/item_keys = list(I_HELP = "hit_help", I_DISARM = "hit_disarm", I_GRAB = "hit_grab", I_HURT = "hit_hurt")
 
@@ -171,7 +170,9 @@ CAPABILITIES(/obj/fixture_combat_probe)
 		if(pass == 2)
 			held = allocate(/obj/item, attacker.loc)
 			TEST_ASSERT(attacker.put_in_active_hand(held), "the attacker holds an item")
-			names = item_names
+			// The Menu reads a generic item op (any held item, one per stance) as using the held thing (op_menu_label(), resolve.dm).
+			var/use_held = "Use [held.name]"
+			names = list(I_HELP = use_held, I_DISARM = use_held, I_GRAB = use_held, I_HURT = use_held)
 			keys = item_keys
 
 		// Out of combat mode: the help default is offered, the others are not.

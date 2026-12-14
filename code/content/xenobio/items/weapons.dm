@@ -112,9 +112,9 @@ CAPABILITIES(/obj/item/gun/energy/taser/xeno/sec)
 	desc = "You shouldn't see this!"
 	icon = 'icons/obj/gun.dmi'
 	icon_state = "harpoon-2"
-	var/loadable_item = null
+	var/loadable_item = null //: path|null
 	var/obj/item/loaded_item = null
-	var/loadable_name = null
+	var/loadable_name = null as text|null
 	COOLDOWN_DECLARE(firable)
 /obj/item/xenobio/examine(mob/user)
 	. = ..()
@@ -215,10 +215,10 @@ CAPABILITIES(/obj/item/xenobio)
 	desc = "An industrial grinder used to automate the process of slime core extraction.  It can also recycle biomatter. This one appears miniturized"
 	icon_state = "chainsaw0"
 	var/list/to_be_processed
-	var/monkeys_recycled = 0
+	var/monkeys_recycled = 0 as num
 
 /// Set after a monkey is ground: make_cubes() runs every second while it is (every()).
-/obj/item/slime_grinder/var/cube_making = FALSE
+/obj/item/slime_grinder/var/cube_making = FALSE as num
 
 /// What the grinder is working on: the handle (handle_of) of the target of the running grind, or "cubes" while the last monkey's cubes are made. Null: free.
 /obj/item/slime_grinder/var/grinding = null

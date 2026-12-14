@@ -116,7 +116,7 @@
 				hud_used?.internals?.icon_state = "internal0"
 	return null
 
-/mob/living/carbon/proc/life_breathing_breath_from_environment(volume_needed=BREATH_VOLUME)
+/mob/living/carbon/proc/life_breathing_breath_from_environment(volume_needed=BREATH_VOLUME) as /datum/gas_mixture
 	var/datum/gas_mixture/breath = null
 
 	var/datum/gas_mixture/environment
@@ -185,7 +185,7 @@
 		src.loc.assume_air(breath) //by default, exhale
 
 /// Records whether the last breath carried a gas that acts on every breath (physiology breath_hazard).
-/mob/living/carbon/proc/set_breath_hazard(value)
+/mob/living/carbon/proc/set_breath_hazard(value as num)
 	var/datum/physiology/P = src.body?.physiology
 	if(P)
 		P.breath_hazard = value

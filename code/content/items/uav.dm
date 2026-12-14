@@ -16,7 +16,7 @@
 
 	max_integrity = 100
 
-	var/power_per_process = 50 // About 6.5 minutes of use on a high-cell (10,000)
+	var/power_per_process = 50 as num // About 6.5 minutes of use on a high-cell (10,000)
 
 	var/datum/effect/effect/system/ion_trail_follow/ion_trail
 
@@ -24,7 +24,7 @@
 	var/tmp/list/masters
 
 	// So you know which is which
-	var/nickname = "Unnamed UAV"
+	var/nickname = "Unnamed UAV" as text
 
 	// Radial menu
 	var/static/image/radial_pickup = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_pickup")
@@ -36,7 +36,7 @@
 	COOLDOWN_DECLARE(next_move)
 
 	// Idle shutdown time
-	var/no_masters_time = 0
+	var/no_masters_time = 0 as num
 
 CAPABILITIES(/obj/item/uav)
 	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req(PROC_REF(grid_screwdriver_held))))
@@ -44,9 +44,9 @@ CAPABILITIES(/obj/item/uav)
 	configure(atom_rules(light_system = MOVABLE_LIGHT_DIRECTIONAL))
 	configure(movable_motion(cone_y = 5))
 	setup(PROC_REF(prepare_ion_trail))
-	look_glow(GLOW(4, 4, null), when = PROC_REF(is_flying)) // it lights while it flies, whatever put it in that state
+	look_glow(GLOW(4, 4, null), when_proc = PROC_REF(is_flying)) // it lights while it flies, whatever put it in that state
 	ref_many(nameof(masters), /mob)
-	every(2 SECONDS, then(PROC_REF(uav_step)), when = PROC_REF(is_flying))
+	every(2 SECONDS, then(PROC_REF(uav_step)), when_proc = PROC_REF(is_flying))
 	owns_one(nameof(cell), /obj/item/cell, starts = nameof(cell_type))
 	owns_one(nameof(ion_trail), /datum/effect/effect/system/ion_trail_follow, starts = /datum/effect/effect/system/ion_trail_follow)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), needs(req(PROC_REF(has_cell), silent = TRUE)), wait(3 SECONDS), then(PROC_REF(screwdriver_used)))
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/uav)
 	op("repack", ai(), wait(10 SECONDS), then(PROC_REF(repacked)))
 	// the old attack_hand: on the floor, a radial of what to do with it (elsewhere the click declines to the ordinary hand)
 	op("handle", hand(), label("Handle"),
-		asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(handle_options)), "radial" = TRUE, "autopick_single_option" = TRUE, "timeout" = 0), when = PROC_REF(uav_on_floor)),
+		asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(handle_options)), "radial" = TRUE, "autopick_single_option" = TRUE, "timeout" = 0), when_proc = PROC_REF(uav_on_floor)),
 		then(PROC_REF(option_chosen)))
 	// the old attackby: a pairing computer pairs it, a cell goes in
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/item/uav)
 
 // "2" is UAV_PAIRING.
 
-/obj/item/uav/var/state = UAV_OFF
+/obj/item/uav/var/state = UAV_OFF as num
 
 /// Whether it flies (the every() gate, polled).
 /obj/item/uav/proc/is_flying(datum/act/A)

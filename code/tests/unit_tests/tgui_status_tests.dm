@@ -10,6 +10,25 @@
 	var/probe_sent = 0
 	var/probe_range = 1
 
+/datum/tgui/status_probe/loading/send_full_update(custom_data, force)
+	probe_sent++
+
+/datum/unit_test/engine/tgui_pending_snapshot
+/datum/unit_test/engine/tgui_pending_snapshot/run_engine(list/made)
+	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
+	var/obj/item/host = allocate(/obj/item, run_loc_floor_bottom_left)
+	for(var/ack in list("ready", "ping/reply"))
+		var/datum/tgui/status_probe/loading/ui = new(user, host, "Probe")
+		ui.send_update()
+		ui.send_update()
+		TEST_ASSERT(ui.view_stale, "a push before [ack] is owed")
+		ui.on_message(ack, list(), list())
+		TEST_ASSERT_EQUAL(ui.probe_sent, 1, "one current snapshot fulfills both pushes")
+		TEST_ASSERT(!ui.view_stale, "the snapshot is no longer owed")
+		ui.on_message("ping/reply", list(), list())
+		TEST_ASSERT_EQUAL(ui.probe_sent, 1, "another ping cannot replay the same updates")
+		qdel(ui)
+
 /datum/tgui/status_probe/ui_participants_alive()
 	if(QDELETED(user) || QDELETED(src_object()))
 		close()
@@ -185,8 +204,9 @@
 	part.host_window = page
 	var/datum/tgui/status_probe/ui = new(user, host, "Probe", null, null, null, null, part)
 	part.acquire_lock(ui, null)
-	part.document_id = "column-part-1-1"
-	ui.arm_ping_timeout()
+	// A closed window deliberately ignores ready, even with a matching token.
+	part.initialize()
+	TEST_ASSERT_EQUAL(part.status, TGUI_WINDOW_LOADING, "the child is waiting for its own ready")
 	part.on_message("ready", list(), list("document_id" = "column-part-0-0"))
 	TEST_ASSERT(!ui.initialized, "a ready that names a document the window has left does not answer the current one")
 	part.on_message("ready", list(), list("document_id" = part.document_id))
@@ -208,13 +228,15 @@
 	var/datum/tgui_window/page = new(null, "column-page")
 	page.status = TGUI_WINDOW_READY
 	var/list/cores = list()
+	var/list/documents = list()
 	for(var/interface in list("StatPanel", "Chat"))
 		var/datum/tgui_window/column_part/hosted/part = new(null, "core-[interface]")
 		part.host_window = page
 		var/datum/tgui/status_probe/ui = new(user, host, interface, null, null, null, null, part)
 		part.acquire_lock(ui, null)
-		part.document_id = "first-[interface]"
-		ui.arm_ping_timeout()
+		// The timeout reopens only a previously initialized document.
+		part.initialize()
+		documents[interface] = part.document_id
 		cores[interface] = ui
 	// The rounds fall at 10 s, then 20 s and 30 s later (the backoff doubles up to its cap).
 	var/list/waits = list(TGUI_COLUMN_PING_TIMEOUT / 10 + 1, TGUI_COLUMN_PING_TIMEOUT / 10 * 2, TGUI_PING_BACKOFF_MAX / 10)
@@ -224,7 +246,8 @@
 			var/datum/tgui/status_probe/ui = cores[interface]
 			TEST_ASSERT_EQUAL(ui.probe_closed, 0, "the zombie timer never closes [interface] (round [round])")
 			TEST_ASSERT_EQUAL(ui.ping_rounds, round, "[interface] is opened again each round that finds it unanswered")
-			TEST_ASSERT(ui.window().document_id != "first-[interface]", "[interface] was opened in the page again with a new document")
+			TEST_ASSERT(ui.window().document_id != documents[interface], "[interface] was opened in the page again with a new document")
+			documents[interface] = ui.window().document_id
 	for(var/interface in cores)
 		var/datum/tgui/status_probe/ui = cores[interface]
 		user.forceMove(locate(start.x + 5, start.y, start.z))
@@ -273,7 +296,13 @@
 	TEST_ASSERT(ui in SStgui.autoupdating, "an open autoupdate window joins the pass")
 	sleep(3 SECONDS)
 	TEST_ASSERT(ui.probe_pushes >= 2, "the autoupdate window was refreshed repeatedly ([ui.probe_pushes])")
+	var/before = ui.probe_pushes
+	ui.set_autoupdate(TRUE, fast = TRUE)
+	TEST_ASSERT(!(ui in SStgui.autoupdating) && (ui in SStgui.fast_autoupdating), "instruments switch cadence without duplicate subscriptions")
+	sleep(1 SECOND)
+	TEST_ASSERT(ui.probe_pushes >= before + 2, "instruments refresh during idle input")
 	SStgui.on_close(ui)
+	TEST_ASSERT(!length(SStgui.fast_autoupdating), "a closed instrument leaves the fast pass")
 	TEST_ASSERT(!length(SStgui.autoupdating), "a closed window leaves the pass")
 	sleep(3 SECONDS)
 	TEST_ASSERT(W.parked, "the pass parks again once nothing autoupdates")
@@ -288,40 +317,128 @@
 
 /datum/tgui_window/resend_probe/reinitialize()
 	resent++
-	opening = FALSE
 	document_id = "[id]-resent-[resent]"
 
-/// The bare first page's `ready` arrives after the real page was pushed: it aborts the new document's load, which then never speaks.
-/// While the new document is silent the page is sent again once; a ready from the current document ends it, and the count is bounded.
-/datum/unit_test/engine/tgui_stale_ready_on_silent_document_resends_the_page
-/datum/unit_test/engine/tgui_stale_ready_on_silent_document_resends_the_page/run_engine(list/made)
+/// The login sequence of the log that left the chat column grey (round-23.30.42): the column page is opened, opened again, the first
+/// document's ready arrives while the second is still opening, and the second's ready after a third was sent. A stale ready is the normal
+/// case for a page replaced within moments, not a failed load: it sends nothing. Only the silent-page watch sends the page again, once.
+/datum/unit_test/engine/tgui_stale_ready_never_resends_the_page
+/datum/unit_test/engine/tgui_stale_ready_never_resends_the_page/run_engine(list/made)
 	var/datum/tgui_window/resend_probe/window = new(null, "resend-probe")
 	window.status = TGUI_WINDOW_LOADING
-	window.opening = TRUE
 	window.document_id = "resend-probe-3"
 	window.on_message("ready", list(), list("document_id" = "resend-probe-1"))
-	TEST_ASSERT_EQUAL(window.resent, 0, "nothing is sent while the open is still probing")
-	window.open_probe_browser("BROWSER", "resend-probe-3")
-	TEST_ASSERT_EQUAL(window.resent, 1, "the open finished with the current document still silent: the page is sent again once")
+	TEST_ASSERT_EQUAL(window.resent, 0, "a stale ready arms the missing watch without resending")
+	TEST_ASSERT(after_pending(window, "ready_watch"), "the watch is armed for the silent document")
 	window.on_message("ready", list(), list("document_id" = "resend-probe-1"))
-	TEST_ASSERT_EQUAL(window.resent, 2, "a stale ready on a window that is not opening sends it again at once")
-	window.on_message("ready", list(), list("document_id" = "resend-probe-1"))
-	TEST_ASSERT_EQUAL(window.resent, 2, "the resends are bounded")
-	window.ready_watch_rounds = 0
+	TEST_ASSERT_EQUAL(window.resent, 0, "another stale ready leaves the watch alone")
+	scheduler_advance(TGUI_READY_WATCH / 10 - 0.5)
+	TEST_ASSERT_EQUAL(window.resent, 0, "nothing is sent before the watch's first delay")
+	scheduler_advance(1)
+	TEST_ASSERT_EQUAL(window.resent, 1, "the watch sends the silent page again once its first delay is up")
+	window.on_message("ready", list(), list("document_id" = "resend-probe-3"))
+	TEST_ASSERT_EQUAL(window.resent, 1, "the ready of the document the watch replaced sends nothing")
 	window.on_message("ready", list(), list("document_id" = window.document_id))
 	TEST_ASSERT_EQUAL(window.status, TGUI_WINDOW_READY, "a ready from the current document makes the window ready")
+	TEST_ASSERT_EQUAL(window.ready_watch_rounds, 0, "a ready resets the watch's rounds")
+	scheduler_advance(TGUI_READY_WATCH_MAX / 10 * 2)
+	TEST_ASSERT_EQUAL(window.resent, 1, "the page was sent again at most once in the whole sequence")
 	window.on_message("ready", list(), list("document_id" = "resend-probe-1"))
-	TEST_ASSERT_EQUAL(window.resent, 2, "a stale ready on a window that answered sends nothing")
+	TEST_ASSERT_EQUAL(window.resent, 1, "a stale ready on a window that answered sends nothing")
 	qdel(window)
 
-/// The chat page (browseroutput) is a dedicated window: a page that says nothing after its open is watched, logged and sent again.
+/// The chat column page (browseroutput) is a dedicated window: a page that says nothing after its open is sent again at 3, 6, 12 s and
+/// then every 30 s, with no cap on rounds, on the world clock (the test clock: world.time itself is frozen in the test), until it reports ready.
 /datum/unit_test/engine/tgui_dedicated_window_silence_is_watched
 /datum/unit_test/engine/tgui_dedicated_window_silence_is_watched/run_engine(list/made)
 	var/datum/tgui_window/resend_probe/window = new(null, SKIN_CHAT_BROWSER)
 	window.status = TGUI_WINDOW_LOADING
-	window.opening = TRUE
 	window.document_id = "[SKIN_CHAT_BROWSER]-1"
-	window.open_probe_browser("BROWSER", window.document_id)
-	scheduler_advance(TGUI_READY_WATCH / 10 + 1)
-	TEST_ASSERT_EQUAL(window.resent, 1, "a dedicated page that sent nothing is sent again by the watch")
+	var/frozen_world_time = world.time
+	window.arm_ready_watch()
+	var/list/gaps = list(3, 6, 12, 30, 30, 30)
+	for(var/round in 1 to length(gaps))
+		var/gap = gaps[round]
+		scheduler_advance(gap - 0.5)
+		TEST_ASSERT_EQUAL(window.resent, round - 1, "round [round]: nothing is sent before [gap] s have passed")
+		scheduler_advance(0.5)
+		TEST_ASSERT_EQUAL(window.resent, round, "round [round]: the silent page is sent again [gap] s after the last send")
+		TEST_ASSERT_EQUAL(tgui_ready_watch_delay(round - 1), gap SECONDS, "the delay before round [round] is [gap] s")
+	TEST_ASSERT_EQUAL(world.time, frozen_world_time, "the watch ran on the test clock with world.time frozen")
+	window.on_message("ready", list(), list("document_id" = window.document_id))
+	TEST_ASSERT(!after_pending(window, "ready_watch"), "a ready ends the watch")
+	scheduler_advance(TGUI_READY_WATCH_MAX / 10 * 3)
+	TEST_ASSERT_EQUAL(window.resent, length(gaps), "nothing is sent after the page answered")
+	qdel(window)
+
+/// Move the clock without draining the deadline wheel, as on a busy cold start.
+/datum/unit_test/engine/tgui_overdue_watch_recovery
+/datum/unit_test/engine/tgui_overdue_watch_recovery/run_engine(list/made)
+	var/datum/time_scheduler/sched = time_scheduler()
+	var/datum/tgui_window/resend_probe/window = new(null, SKIN_LOBBY_BROWSER)
+	window.status = TGUI_WINDOW_LOADING
+	window.document_id = "[SKIN_LOBBY_BROWSER]-1"
+	window.arm_ready_watch()
+	sched.manual_time += TGUI_READY_WATCH - 1
+	window.recover_overdue_ready_watch()
+	TEST_ASSERT_EQUAL(window.resent, 0, "maintenance leaves a watch alone before it is due")
+	sched.manual_time += 2
+	window.recover_overdue_ready_watch()
+	TEST_ASSERT_EQUAL(window.resent, 1, "an overdue page recovers before the wheel catches up")
+	TEST_ASSERT_EQUAL(after_left(window, "ready_watch"), tgui_ready_watch_delay(1), "the replacement keeps the normal backoff")
+	window.recover_overdue_ready_watch()
+	scheduler_advance(1)
+	TEST_ASSERT_EQUAL(window.resent, 1, "a second pass and the old wheel entry cannot resend again")
+	sched.manual_time += tgui_ready_watch_delay(1)
+	window.on_message("ready", list(), list("document_id" = window.document_id))
+	window.recover_overdue_ready_watch()
+	scheduler_advance(1)
+	TEST_ASSERT_EQUAL(window.resent, 1, "ready wins even when the watch was already overdue")
+	TEST_ASSERT(!after_pending(window, "ready_watch"), "the recovered document has no pending watch after ready")
+	qdel(window)
+
+/// A window that counts its opens instead of talking to a client.
+/datum/tgui_window/open_count_probe
+	var/opens = 0
+
+/datum/tgui_window/open_count_probe/reachable()
+	return TRUE
+
+/datum/tgui_window/open_count_probe/initialize(strict_mode = FALSE, fancy = FALSE, assets = list(), inline_html = "", inline_js = "", inline_css = "")
+	opens++
+	initial_assets = assets
+	status = TGUI_WINDOW_LOADING
+
+/// One open of the column page per connection: client/New() applies the preferences (the UI scale one refreshes every window of the
+/// session) before the panel's own initialize(). A window that was never given a page is not reopened, so the column page opens once.
+/datum/unit_test/engine/tgui_column_page_opens_once_per_connection
+/datum/unit_test/engine/tgui_column_page_opens_once_per_connection/run_engine(list/made)
+	var/datum/tgui_window/open_count_probe/window = new(null, SKIN_CHAT_BROWSER)
+	window.reinitialize()
+	TEST_ASSERT_EQUAL(window.opens, 0, "a refresh before the panel opened its page opens nothing")
+	window.initialize(strict_mode = TRUE, assets = list())
+	TEST_ASSERT_EQUAL(window.opens, 1, "the panel's own initialize() is the one open")
+	window.reinitialize()
+	TEST_ASSERT_EQUAL(window.opens, 2, "a window that has a page is reopened by a refresh (Fix UI, the UI scale preference)")
+	qdel(window)
+
+/// A delayed button or a chunked command must never be delivered to the next
+/// UI in a reused native slot. Out-of-order completions are accepted once.
+/datum/unit_test/engine/tgui_native_commands
+/datum/unit_test/engine/tgui_native_commands/run_engine(list/made)
+	var/datum/tgui_window/window = new(null, TGUI_WINDOW_ID(TGUI_LOBBY_JOBS), TRUE)
+	TEST_ASSERT_EQUAL(window.pool_index, TGUI_LOBBY_JOBS, "The lobby reservation names the jobs channel")
+	window.generation = 3
+	var/list/command = list("__window_generation" = 3, "__window_request" = 6, "job" = "Doctor")
+	TEST_ASSERT(window.accept_command(command), "First command applies")
+	TEST_ASSERT_EQUAL(length(command), 1, "Transport metadata never enters op args")
+	TEST_ASSERT_EQUAL(command["job"], "Doctor", "The domain payload is unchanged")
+	TEST_ASSERT(!window.accept_command(list("__window_generation" = 3, "__window_request" = 6)), "No duplicate")
+	TEST_ASSERT(!window.accept_command(list("__window_generation" = 2, "__window_request" = 7)), "Prior generation refused")
+	TEST_ASSERT(!window.accept_command(list("__window_generation" = 3, "__window_request" = 7.5)), "Malformed rejected")
+	TEST_ASSERT(window.accept_command(list("__window_generation" = 3, "__window_request" = 7)), "Next command accepted")
+	TEST_ASSERT(window.accept_command(list("__window_generation" = 3, "__window_request" = 4)), "Earlier chunk finishes once")
+	TEST_ASSERT(!window.accept_command(list("__window_generation" = 3, "__window_request" = 4)), "Earlier duplicate refused")
+	TEST_ASSERT(window.accept_command(list("__window_generation" = 3, "__window_request" = 32)), "Skip over old batch")
+	TEST_ASSERT(!window.accept_command(list("__window_generation" = 3, "__window_request" = 6)), "Retired command refused")
 	qdel(window)

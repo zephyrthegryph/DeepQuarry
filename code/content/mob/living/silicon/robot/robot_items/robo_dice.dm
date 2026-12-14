@@ -8,7 +8,7 @@
 CAPABILITIES(/obj/item/robo_dice)
 	op("self", in_hand(),
 		asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(dice_options)), "radial" = TRUE, "anchor" = computed(PROC_REF(dice_anchor)), "radius" = 70, "autopick_single_option" = TRUE, "timeout" = 0), step = "die"),
-		asks(/datum/prompt/number, fields = list("ask_flags" = ASK_CARRIED | ASK_CAPABLE, "title" = "Custom Dice Roll", "question" = "Enter how many faces you want your virtual dice to have, (no more than 1000 sides):", "default" = 6, "max_value" = 1000, "min_value" = 0, "timeout" = 0), step = "custom", when = PROC_REF(die_is_custom)),
+		asks(/datum/prompt/number, fields = list("ask_flags" = ASK_CARRIED | ASK_CAPABLE, "title" = "Custom Dice Roll", "question" = "Enter how many faces you want your virtual dice to have, (no more than 1000 sides):", "default" = 6, "max_value" = 1000, "min_value" = 0, "timeout" = 0), step = "custom", when_proc = PROC_REF(die_is_custom)),
 		then(PROC_REF(interaction_self)))
 
 /// The dice radial rings the user.

@@ -8,8 +8,8 @@
 	interface_name = "integrated grenade launcher"
 	interface_desc = "Discharges loaded grenades against the wearer's location."
 
-	var/fire_force = 30
-	var/fire_distance = 10
+	var/fire_force = 30 as num
+	var/fire_distance = 10 as num
 
 	charges = list(
 		list("flashbang",   "flashbang",   /obj/item/grenade/flashbang,  3),

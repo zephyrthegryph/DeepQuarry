@@ -12,8 +12,8 @@
 	desc = "A Multiple Utility Load Effector bot."
 	icon_state = "mulebot0"
 	/// Last accountable operator for generic automation-contract attribution.
-	var/contract_operator_account
-	var/contract_operator_name
+	var/contract_operator_account as num|null
+	var/contract_operator_name as text|null
 	var/contract_operator_department
 	anchored = TRUE
 	density = TRUE
@@ -27,16 +27,16 @@
 
 	var/atom/movable/load
 
-	var/paused = 0
-	var/crates_only = 1
-	var/auto_return = 1
-	var/safety = 1
+	var/paused = 0 as num
+	var/crates_only = 1 as num
+	var/auto_return = 1 as num
+	var/safety = 1 as num
 
 	var/targetName
 	var/turf/home
 	var/homeName
 
-	var/global/amount = 0
+	var/global/amount = 0 as num
 
 /// Declared setup: prepare home and name, after the complete parent chain.
 /mob/living/bot/mulebot/proc/prepare_home_and_name()
@@ -56,7 +56,7 @@
 /// Old MouseDrop_T: load the dropped thing. Takes every drop (the old override never reached the drag-buckle).
 /mob/living/bot/mulebot/proc/mulebot_interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/C = A.held
+	var/atom/movable/C = A.dragged
 	if(user.stat)
 		return OP_OK
 
@@ -80,7 +80,7 @@ CAPABILITIES(/mob/living/bot/mulebot)
 	op("home", ui_act("home"), then(PROC_REF(ui_act_home)))
 	op("destination", ui_act("destination"), then(PROC_REF(ui_act_destination)))
 	op("sethome", ui_act("sethome"),
-		asks(/datum/prompt/choice, fields = list("title" = computed(PROC_REF(beacon_title_text)), "question" = "Select new home tag", "choices" = computed(PROC_REF(beacon_choices)), "timeout" = 0), step = "home", when = PROC_REF(has_beacons)),
+		asks(/datum/prompt/choice, fields = list("title" = computed(PROC_REF(beacon_title_text)), "question" = "Select new home tag", "choices" = computed(PROC_REF(beacon_choices)), "timeout" = 0), step = "home", when_proc = PROC_REF(has_beacons)),
 		then(PROC_REF(ui_act_sethome)))
 	op("unload", ui_act("unload"), then(PROC_REF(ui_act_unload)))
 	op("autoret", ui_act("autoret"), then(PROC_REF(ui_act_autoret)))
@@ -198,7 +198,7 @@ CAPABILITIES(/mob/living/bot/mulebot)
 		if("SetD")
 			var/list/beaconlist = GetBeaconList()
 			if(beaconlist.len)
-				open_request(src, /datum/prompt/choice, PROC_REF(destination_tag_chosen), answerer = user, valid = PROC_REF(beacon_prompt_usable), title = beacon_prompt_title(), question = "Select new destination tag", choices = beaconlist, timeout = 0)
+				open_request_valid(src, /datum/prompt/choice, PROC_REF(destination_tag_chosen), PROC_REF(beacon_prompt_usable), answerer = user, title = beacon_prompt_title(), question = "Select new destination tag", choices = beaconlist, timeout = 0)
 			else
 				tgui_alert_async(user, "No destination beacons available.")
 		if("GoTD")

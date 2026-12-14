@@ -24,12 +24,11 @@
 		return T?.loc
 	if(!(segment in at.vars))
 		return null
-	return at.vars[segment]
+	return at.get_var_by_name(segment)
 
 /// The entities that reach `at` through `segment` (the reverse of hop_step()): what is in it for `loc`, everything standing on it at any depth
 /// (and the turf itself) for "turf", everything in it for "area", and the sources whose relation var names it.
-/proc/hop_sources(datum/at, segment)
-	RETURN_TYPE(/list)
+/proc/hop_sources(datum/at, segment) as /list
 	. = list()
 	if(!isdatum(at))
 		return
@@ -55,8 +54,7 @@
 		. |= list(source)
 
 /// Everything inside `A` at any depth (not `A` itself).
-/proc/hop_nested_contents(atom/A)
-	RETURN_TYPE(/list)
+/proc/hop_nested_contents(atom/A) as /list
 	. = list()
 	var/list/frontier = contents_of(A)
 	while(length(frontier))
@@ -180,7 +178,7 @@ GLOBAL_VAR_INIT(hop_segments_built, FALSE)
 	var/list/hop_cache_handles
 	var/list/hop_cache_turf
 	var/list/hop_cache_area
-	var/hop_cache_epoch = 0
+	var/hop_cache_epoch = 0 as num
 
 GLOBAL_VAR_INIT(hop_reader_epoch, 1)
 GLOBAL_VAR_INIT(hop_cache_hits, 0)
@@ -210,7 +208,7 @@ GLOBAL_VAR_INIT(draw_hop_vars_built, FALSE)
 			return null
 		GLOB.draw_hop_vars_built = TRUE
 		for(var/type_text in GLOB.generated_plans)
-			var/type = text2path(type_text)
+			var/type = text2type(type_text)
 			if(!type)
 				continue // a test-only type in a production build
 			for(var/read in plan_keys(type, PLAN_DRAW_HOP))

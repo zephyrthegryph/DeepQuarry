@@ -13,25 +13,24 @@
 
 STATIC_ENTRY(atom_rules)
 
-/proc/atom_rules(bubble_icon = null, throwpass = null, emp_integrity_factor = null, emp_protection = null, conflict_id = null, light_system = null, description_antag = null, description_fluff = null, price_tag = null, catalogue_data = null, simulated = null, armor_spec = null, integrity_failure = null, uses_integrity = null)
-	RETURN_TYPE(/datum/entry)
+/proc/atom_rules(bubble_icon = null, throwpass = null, emp_integrity_factor = null, emp_protection = null, conflict_id = null, light_system = null, description_antag = null, description_fluff = null, price_tag = null, catalogue_data = null, simulated = null, armor_spec = null, integrity_failure = null, uses_integrity = null) as /datum/entry
 	return entry_make(ENTRY_ATOM_RULES, null, list("bubble_icon" = bubble_icon, "throwpass" = throwpass, "emp_integrity_factor" = emp_integrity_factor, "emp_protection" = emp_protection, "conflict_id" = conflict_id, "light_system" = light_system, "description_antag" = description_antag, "description_fluff" = description_fluff, "price_tag" = price_tag, "catalogue_data" = catalogue_data, "simulated" = simulated, "armor_spec" = armor_spec, "integrity_failure" = integrity_failure, "uses_integrity" = uses_integrity))
 
 /datum/type_trait/atom_rules
 	var/catalogue_data = null
-	var/bubble_icon = "normal"
-	var/throwpass = 0
-	var/emp_integrity_factor = 0
-	var/emp_protection = NONE
+	var/bubble_icon = "normal" as text
+	var/throwpass = 0 as num
+	var/emp_integrity_factor = 0 as num
+	var/emp_protection = NONE as num
 	var/conflict_id = null
-	var/light_system = STATIC_LIGHT
+	var/light_system = STATIC_LIGHT as num
 	var/description_antag = null
 	var/description_fluff = null
 	var/price_tag = null
-	var/simulated = TRUE
+	var/simulated = TRUE as num
 	var/armor_spec = null
-	var/integrity_failure = 0
-	var/uses_integrity = FALSE
+	var/integrity_failure = 0 as num
+	var/uses_integrity = FALSE as num
 
 /datum/type_trait/atom_rules/copy_values(datum/type_trait/atom_rules/into)
 	into.catalogue_data = catalogue_data

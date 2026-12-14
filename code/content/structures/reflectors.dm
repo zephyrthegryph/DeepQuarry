@@ -5,22 +5,22 @@
 	desc = "A base for reflector assemblies."
 	anchored = FALSE
 	density = FALSE
-	var/deflector_icon_state
-	var/finished = FALSE
-	var/admin = FALSE //Can't be rotated or deconstructed
-	var/can_rotate = TRUE
+	var/deflector_icon_state as text|null
+	var/finished = FALSE as num
+	var/admin = FALSE as num //Can't be rotated or deconstructed
+	var/can_rotate = TRUE as num
 	var/framebuildstacktype = /obj/item/stack/material//metal
-	var/framebuildstackamount = 5
+	var/framebuildstackamount = 5 as num
 	var/buildstacktype = /obj/item/stack/material//metal
-	var/buildstackamount = 0
-	var/fires_projectile = /obj/item/projectile/beam/emitter
+	var/buildstackamount = 0 as num
+	var/fires_projectile = /obj/item/projectile/beam/emitter //: path
 	var/list/allowed_projectile_typecache
-	var/rotation_angle = -1
-	var/can_decon = TRUE
+	var/rotation_angle = -1 as num
+	var/can_decon = TRUE as num
 	var/list/has_projectiles // Lazy: caught beam damage, angle text -> summed damage (numbers; the beams themselves are deleted on catch)
-	var/bullet_act_in_progress = FALSE
+	var/bullet_act_in_progress = FALSE as num
 	/// Has it caught a beam it has yet to re-fire? The every() below runs while it has.
-	var/refiring = FALSE
+	var/refiring = FALSE as num
 
 
 /// The look (the draw sweep: from its layers).
@@ -121,7 +121,7 @@ CAPABILITIES(/obj/structure/reflector)
 	setup(PROC_REF(set_initial_angle))
 	every(0.5 SECONDS, then(PROC_REF(reflector_step)), when = nameof(refiring))
 	op("item", item(/obj/item), label("Use"), needs(req(PROC_REF(reflector_not_admin))), then(PROC_REF(interaction_item)))
-	op("dismantle", tool(TOOL_WRENCH), label("Dismantle"), when(PROC_REF(can_be_deconstructed)), needs(req(PROC_REF(not_anchored), because = MSG(reflector/unweld_first))),
+	op("dismantle", tool(TOOL_WRENCH), label("Dismantle"), when_proc(PROC_REF(can_be_deconstructed)), needs(req(PROC_REF(not_anchored), because = MSG(reflector/unweld_first))),
 		begins(MSG(reflector/dismantling)), wait(2 SECONDS), then(PROC_REF(dismantled)))
 	op("weld_down", lit_welder(fuel = 1), label("Weld to the floor"), when(req(PROC_REF(not_anchored))), begins(MSG(reflector/welding_down), blind = span_hear("You hear welding.")), wait(2 SECONDS), then(PROC_REF(welded_down)))
 	op("cut_free", lit_welder(fuel = 1), label("Cut free"), when(nameof(anchored)), priority(OP_PRIORITY_PART + 1), then(PROC_REF(cut_free)))
@@ -197,7 +197,7 @@ MSG_DEF(reflector/welding_down, span_notice("You start to weld %T% to the floor.
 	if (!can_rotate || admin)
 		to_chat(user, span_warning("The rotation is locked!"))
 		return FALSE
-	open_request(src, /datum/prompt/number, PROC_REF(angle_entered), valid = PROC_REF(angle_valid), answerer = user, title = "Reflector Angle", question = "Input a new angle for primary reflection face.", min_value = -360, max_value = 360, default = rotation_angle, timeout = 0)
+	open_request_valid(src, /datum/prompt/number, PROC_REF(angle_entered), PROC_REF(angle_valid), answerer = user, title = "Reflector Angle", question = "Input a new angle for primary reflection face.", min_value = -360, max_value = 360, default = rotation_angle, timeout = 0)
 	return TRUE
 
 /// Re-checked: the person is still next to the reflector and able, and its rotation unlocked.
@@ -344,7 +344,7 @@ CAPABILITIES(/transformation/stack/steel__reflector_frame)
 
 
 /obj/machinery/portable_atmospherics/canister
-	var/dont_burst = FALSE
+	var/dont_burst = FALSE as num
 
 CAPABILITIES(/obj/machinery/portable_atmospherics/canister/phoron/cold)
 	setup(PROC_REF(chill_contents))

@@ -5,7 +5,7 @@
 	enabled = 1
 	icon_state = "teslalink"
 	hardware_size = 1
-	var/passive_charging_rate = 250			// W
+	var/passive_charging_rate = 250 as num			// W
 
 /obj/item/computer_hardware/tesla_link/get_slot_var()
 	return "tesla_link"

@@ -7,11 +7,11 @@
 	cell_type = /obj/item/cell/device/weapon
 	charge_cost = 120
 
-	var/max_components = 3 //How many components we can hold.
-	var/capacitor_rating = 0 //How good are the capacitors inside us?
-	var/laser_rating = 0 //How good are the lasers inside of us?
-	var/manipulator_rating = 0 //How good are the manipulators inside us?
-	var/assembled = 1 //Are we closed up?
+	var/max_components = 3 as num //How many components we can hold.
+	var/capacitor_rating = 0 as num //How good are the capacitors inside us?
+	var/laser_rating = 0 as num //How good are the lasers inside of us?
+	var/manipulator_rating = 0 as num //How good are the manipulators inside us?
+	var/assembled = 1 as num //Are we closed up?
 	var/list/guncomponents //Generate our list of components.
 	var/static/list/accepted_components = list(
 		/obj/item/stock_parts/capacitor/,

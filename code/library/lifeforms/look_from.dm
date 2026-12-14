@@ -21,9 +21,9 @@ CAPABILITY_TYPE(look_from, CAP_LOOK_FROM, /datum/capability/lib/look_from, key =
 	var/datum/holder = A.holder
 	if(!from_var || !(from_var in holder.vars))
 		return
-	if(only_if && !holder.vars[only_if])
+	if(only_if && !holder.get_var_by_name(only_if))
 		return
-	var/value = holder.vars[from_var]
+	var/value = holder.get_var_by_name(from_var)
 	if(isnull(value))
 		return
 	var/list/formats = list("icon_state" = state, "item_state" = item, "icon_living" = living, "icon_dead" = dead, "icon_rest" = rest)
@@ -31,4 +31,5 @@ CAPABILITY_TYPE(look_from, CAP_LOOK_FROM, /datum/capability/lib/look_from, key =
 		var/format = formats[var_name]
 		if(isnull(format) || !(var_name in holder.vars))
 			continue
-		holder.vars[var_name] = replacetext(format, "*", "[value]") // ALLOW(api): a declared look written before init, as a map edit would be
+		if(!holder.set_var_by_name(var_name, replacetext(format, "*", "[value]")))
+			declare_report("look_from.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")

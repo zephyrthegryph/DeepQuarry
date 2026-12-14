@@ -3,9 +3,9 @@
 // never has to wake for a message. `child_tags_txt` / `child_names_txt` only name the children in the master's window.
 /obj/machinery/embedded_controller/radio/docking_port_multi
 	name = "docking port controller"
-	port = /datum/docking_port
-	var/child_tags_txt
-	var/child_names_txt
+	port_type = /datum/docking_port
+	var/child_tags_txt as text|null
+	var/child_names_txt as text|null
 	var/list/child_names
 	/// The child airlocks: every airlock docking controller whose master_tag is this console's id_tag.
 	var/list/obj/machinery/embedded_controller/radio/airlock/docking_port_multi/child_airlocks
@@ -40,7 +40,7 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/docking_port_multi)
 // One airlock of a multi-airlock docking port: an ordinary airlock its master's port docks; its own override leaves it to the crew.
 /obj/machinery/embedded_controller/radio/airlock/docking_port_multi
 	name = "docking port controller"
-	var/master_tag	//for mapping
+	var/master_tag as text|null	//for mapping
 	tag_secure = 1
 	valid_actions = list("cycle_ext", "cycle_int", "force_ext", "force_int", "abort", "toggle_override")
 

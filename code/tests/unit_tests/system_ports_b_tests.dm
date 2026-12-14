@@ -110,16 +110,44 @@
 /// Time tracking: boots after the database, samples every 10 s in every runlevel, a disabled sampler does nothing.
 /datum/unit_test/system_time_track
 
+/// The abstract probe does not register in system_table() or run preinit().
+/datum/system/time_track/clock_probe
+	abstract_type = /datum/system/time_track/clock_probe
+
 /datum/unit_test/system_time_track/Run()
 	assert_system_ported(SStime_track, /datum/system/time_track)
 	TEST_ASSERT(/datum/system/dbcore in SStime_track.needs, "time tracking boots after the database")
 	assert_work_declared(SStime_track, nameof(/datum/system/time_track/proc/sample_time), 10 SECONDS, LANE_SIMULATION)
 	TEST_ASSERT_EQUAL(SStime_track.periodic_runlevels, RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT, "time tracking lost its lobby runlevel")
-	var/disabled = SStime_track.disabled
-	SStime_track.disabled = TRUE
-	TEST_ASSERT_EQUAL(SStime_track.sample_time(0), STEP_DONE, "a disabled sampler must finish at once")
-	SStime_track.disabled = disabled
 	TEST_ASSERT(isnum(SStime_track.time_dilation_current), "the time dilation reading is not a number")
+
+	assert_work_declared(SStime_track, nameof(/datum/system/time_track/proc/sample_ticks), 2 SECONDS, LANE_SIMULATION)
+	// SYSTEM_DEF also assigns the global for abstract subtypes. Restore
+	// the live owner before any sample or assertion can leave the test.
+	var/datum/system/time_track/live = SStime_track
+	var/datum/system/time_track/clock_probe/meter = allocate(/datum/system/time_track/clock_probe)
+	SStime_track = live
+	TEST_ASSERT_EQUAL(system_table()[/datum/system/time_track], live, "the probe must leave the registered sampler alone")
+	meter.disabled = TRUE
+	TEST_ASSERT_EQUAL(meter.sample_time(0), STEP_DONE, "a disabled sampler must finish at once")
+	meter.record_ticks(0, 0, 200, 40)
+	TEST_ASSERT_EQUAL(meter.measured_tps, -1, "first sample needs an interval")
+	meter.record_ticks(10, 10, 240, 40)
+	TEST_ASSERT_EQUAL(meter.time_dilation_current, 0, "full throughput")
+	meter.record_ticks(20, 20, 260, 40)
+	TEST_ASSERT_EQUAL(meter.time_dilation_current, 50, "catch-up time cannot hide half the missing ticks")
+	TEST_ASSERT_EQUAL(meter.clock_drift, 0, "the clock remained aligned")
+	meter.record_ticks(20, 20, 261, 40)
+	TEST_ASSERT_EQUAL(meter.measured_tps, 20, "ignore a duplicate timestamp")
+	meter.record_ticks(30, 25, 260, 40)
+	TEST_ASSERT_EQUAL(meter.time_dilation_current, 100, "no completed ticks")
+	TEST_ASSERT_EQUAL(meter.clock_drift, 50, "the clock fell behind separately")
+	meter.record_ticks(40, 35, 310, 40)
+	TEST_ASSERT_EQUAL(meter.time_dilation_current, 0, "catch-up cannot yield negative dilation")
+	meter.record_ticks(50, 45, 320, 20)
+	TEST_ASSERT_EQUAL(meter.measured_tps, -1, "rebase on a rate change")
+	meter.record_ticks(1, 46, 321, 20)
+	TEST_ASSERT_EQUAL(meter.measured_tps, -1, "rebase on clock regression")
 
 /// Server housekeeping: boots after the garbage system, one pass every SERVER_MAINT_INTERVAL ticks, finishes with no clients.
 /datum/unit_test/system_server_maint
@@ -174,13 +202,22 @@
 	var/sky = SSskybox.get_skybox(z)
 	TEST_ASSERT_NOTNULL(sky, "get_skybox() built nothing for the test z-level")
 	TEST_ASSERT_EQUAL(SSskybox.get_skybox(z), sky, "get_skybox() did not cache the skybox")
-
-/// A callable a test can queue as a runechat message: counts its runs.
-/datum/runechat_probe
-	var/runs = 0
-
-/datum/runechat_probe/proc/finish()
-	runs++
+	// The lobby can finish the screen's first draw before there is an eye on
+	// a station deck. Reuse that same screen, then clear and reattach its sky.
+	var/atom/movable/screen/skybox/backdrop = allocate(/atom/movable/screen/skybox)
+	draw_now(backdrop)
+	TEST_ASSERT_EQUAL(length(backdrop.overlays), 0, "the lobby starts with no sky")
+	backdrop.set_sky_image(sky)
+	refresh_flush()
+	TEST_ASSERT_EQUAL(length(backdrop.overlays), 1, "a late sky must cover the white space mask")
+	TEST_ASSERT_EQUAL(backdrop.plane, SKYBOX_PLANE, "the sky must sit between space and dust")
+	TEST_ASSERT_EQUAL(backdrop.blend_mode, BLEND_MULTIPLY, "the sky multiplies the space mask")
+	backdrop.set_sky_image(null)
+	refresh_flush()
+	TEST_ASSERT_EQUAL(length(backdrop.overlays), 0, "clearing a camera must remove its old sky")
+	backdrop.set_sky_image(sky)
+	draw_now(backdrop)
+	TEST_ASSERT_EQUAL(length(backdrop.overlays), 1, "the login frame must include the sky before a deferred draw")
 
 /// Runechat: delivered every tick during the game, parked while the queue is empty, woken by a queued message, and a
 /// message that went away first is dropped.
@@ -191,20 +228,20 @@
 	var/datum/work_item/W = assert_work_declared(SSrunechat, nameof(/datum/system/runechat/proc/deliver_messages), 1, LANE_SIMULATION)
 	TEST_ASSERT_EQUAL(SSrunechat.periodic_runlevels, RUNLEVEL_GAME | RUNLEVEL_POSTGAME, "runechat delivers outside the game")
 	TEST_ASSERT_EQUAL(SSrunechat.deliver_messages(0), STEP_PARK, "an empty runechat queue must park")
-	var/datum/runechat_probe/probe = new
+	var/datum/chatmessage/fixture_runechat_probe/probe = new
 	W.parked = TRUE
-	var/list/message = SSrunechat.enqueue(probe, TYPE_PROC_REF(/datum/runechat_probe, finish))
+	var/list/message = SSrunechat.enqueue(probe, list(1))
 	TEST_ASSERT(!W.parked, "enqueue() did not wake the parked item")
 	SSrunechat.dequeue(message)
 	TEST_ASSERT_EQUAL(length(SSrunechat.vars["message_queue"]), 0, "dequeue() left the message queued")
-	SSrunechat.enqueue(message[1], message[2], message[3])
+	SSrunechat.enqueue(message[1], message[2])
 	var/result = SSrunechat.deliver_messages(0)
 	for(var/i in 1 to 20)
 		if(result != STEP_YIELD)
 			break
 		result = SSrunechat.deliver_messages(0)
 	TEST_ASSERT_EQUAL(result, STEP_PARK, "a drained queue must park the item")
-	TEST_ASSERT_EQUAL(probe.runs, 1, "the queued message was not delivered once")
+	TEST_ASSERT_EQUAL(length(probe.order), 1, "the queued message was not delivered once")
 	W.parked = FALSE
 	qdel(probe)
 

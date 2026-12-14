@@ -29,8 +29,12 @@ pub struct StartupArtifacts {
     pub declined: AtomicU64,
     pub inventory_hits: AtomicU64,
     pub inventory_recomputed: AtomicU64,
+    /// Layouts carried by the per-procedure receipts (`startup_receipts.rs`) in this view's requests.
+    pub layouts_carried: AtomicU64,
     /// Syntax hits over the retained store's life, every request view of it counted (tests read it on the retained store).
     lifetime_hits: Arc<AtomicU64>,
+    /// The last request's per-procedure startup receipts (`startup_receipts.rs`), shared by every request view.
+    receipts: Arc<crate::startup_receipts::Held>,
 }
 impl Default for StartupArtifacts {
     fn default() -> Self {
@@ -43,7 +47,9 @@ impl Default for StartupArtifacts {
             declined: AtomicU64::new(0),
             inventory_hits: AtomicU64::new(0),
             inventory_recomputed: AtomicU64::new(0),
+            layouts_carried: AtomicU64::new(0),
             lifetime_hits: Default::default(),
+            receipts: Default::default(),
         }
     }
 }
@@ -82,14 +88,16 @@ fn layout_key(procedure: ProcedureIdentity) -> Arc<[u8]> {
     key.extend_from_slice(&procedure.occurrence.to_le_bytes());
     key.into()
 }
-pub(super) fn key(identity: ProcedureIdentity, source: &str) -> Vec<u8> {
-    let mut key = b"dmbc-startup-static-syntax-v1\0".to_vec();
+/// A body's key: its procedure identity and its text's length and digest (`crate::body_digest`), not the text itself, which
+/// every request copied into a key and hashed again for every body.
+pub(super) fn key(identity: ProcedureIdentity, length: usize, digest: u128) -> Vec<u8> {
+    let mut key = b"dmbc-startup-static-syntax-v2\0".to_vec();
     key.extend_from_slice(&identity.owner.bits().to_le_bytes());
     key.extend_from_slice(&identity.name.bits().to_le_bytes());
     key.push(u8::from(identity.verb));
     key.extend_from_slice(&identity.occurrence.to_le_bytes());
-    key.extend_from_slice(&(source.len() as u64).to_le_bytes());
-    key.extend_from_slice(source.as_bytes());
+    key.extend_from_slice(&(length as u64).to_le_bytes());
+    key.extend_from_slice(&digest.to_le_bytes());
     key
 }
 impl StartupArtifacts {
@@ -109,7 +117,9 @@ impl StartupArtifacts {
             declined: AtomicU64::new(0),
             inventory_hits: AtomicU64::new(0),
             inventory_recomputed: AtomicU64::new(0),
+            layouts_carried: AtomicU64::new(0),
             lifetime_hits: Arc::clone(&self.lifetime_hits),
+            receipts: Arc::clone(&self.receipts),
         })
     }
     #[cfg(test)]
@@ -118,6 +128,10 @@ impl StartupArtifacts {
     }
     pub(crate) fn publish_successful(&self) -> bool {
         self.values.publish_successful()
+    }
+    /// The per-procedure startup receipts kept across requests.
+    pub(crate) fn receipts(&self) -> &crate::startup_receipts::Held {
+        &self.receipts
     }
 
     /// Drop only the source-neutral callable index's strong semantic root.
@@ -237,13 +251,38 @@ impl StartupArtifacts {
         plans: &[&dm_tree::procedure_statics::StaticPlan],
         rosters: &[Option<Arc<[Arc<ProcedureStaticDeclaration>]>>],
     ) -> Result<Arc<dm_tree::procedure_statics::StaticInventory>, String> {
+        // Per-procedure receipts (`startup_receipts.rs`): a procedure whose plan is certified the same as the last request's
+        // (found by an aligned cursor, so a procedure added or removed before it does not move it) takes that request's
+        // layout without sorting its declarations or asking the store.
+        let held = self.receipts.layouts();
+        let verify = crate::startup_receipts::verify_enabled();
         let mut rows = Vec::with_capacity(plans.len());
+        let mut receipts = Vec::with_capacity(plans.len());
+        let mut reused = 0usize;
+        let mut verify_mismatches = 0usize;
+        let mut cursor = 0usize;
         for (index, plan) in plans.iter().enumerate() {
-            let declarations = match rosters.get(index).and_then(Option::as_ref) {
+            let owner = rosters.get(index).and_then(Option::as_ref);
+            let carried = held
+                .as_ref()
+                .and_then(|held| held.carried(&mut cursor, plan, owner));
+            if let Some(layout) = carried.clone().filter(|_| !verify) {
+                reused += 1;
+                receipts.push(crate::startup_receipts::LayoutReceipt::new(plan, owner, &layout));
+                rows.push((plan.procedure, layout));
+                continue;
+            }
+            let declarations = match owner {
                 Some(owner) => {
                     let mut current: Vec<_> = plan.declarations.iter().collect();
                     current.sort_by_key(|declaration| declaration.identity);
                     if !owner.iter().map(AsRef::as_ref).eq(current) {
+                        if carried.is_some() {
+                            crate::daemon_eprintln!(
+                                "native startup receipts verify: MISMATCH carried procedure {:?} at {index} whose plan differs from its roster",
+                                plan.procedure
+                            );
+                        }
                         return self.fresh_inventory(plans);
                     }
                     Arc::clone(owner)
@@ -258,8 +297,26 @@ impl StartupArtifacts {
             let Some(layout) = self.admit_layout(plan.procedure, declarations) else {
                 return self.fresh_inventory(plans);
             };
+            if let Some(carried) = &carried {
+                // Verify: the carried layout is the one the store admits for this plan.
+                reused += 1;
+                if !Arc::ptr_eq(carried, &layout) && carried.declarations() != layout.declarations() {
+                    verify_mismatches += 1;
+                    if verify_mismatches <= 10 {
+                        crate::daemon_eprintln!(
+                            "native startup receipts verify: MISMATCH layout of procedure {:?} at {index}",
+                            plan.procedure
+                        );
+                    }
+                }
+            }
+            receipts.push(crate::startup_receipts::LayoutReceipt::new(plan, owner, &layout));
             rows.push((plan.procedure, layout));
         }
+        drop(held);
+        self.receipts.keep_layouts(receipts);
+        self.layouts_carried.fetch_add(reused as u64, Ordering::Relaxed);
+        crate::startup_receipts::note_layouts(plans.len(), reused, verify.then_some(verify_mismatches));
         let mut admitted = None;
         self.values
             .visit_explained(INVENTORY_KEY, &StaticInputs(Arc::from([])), &mut |owner| {

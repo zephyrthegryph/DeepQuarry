@@ -221,8 +221,8 @@ CAPABILITIES(/obj/effect/bmode/buildquit)
 	var/tmp/atom/movable/throw_atom
 	/// Mobs selected for AI orders (a relation list)
 	var/list/selected_mobs
-	var/copied_faction = null
-	var/warned = 0
+	var/copied_faction = null as text|null
+	var/warned = 0 as num
 
 CAPABILITIES(/obj/effect/bmode/buildholder)
 	ref_one(nameof(throw_atom), /atom/movable)
@@ -288,21 +288,21 @@ REGISTRY_MEMBERSHIP(/obj/effect/bmode/buildholder, REGISTRY_BUILDMODE_HOLDERS)
 /obj/effect/bmode/buildmode
 	icon_state = "buildmode1"
 	screen_loc = "NORTH,WEST+2"
-	var/varholder = "name"
-	var/valueholder = "derp"
+	var/varholder = "name" as text
+	var/valueholder = "derp" as text
 	var/objholder = null
-	var/objsay = 1
+	var/objsay = 1 as num
 
-	var/wall_holder = /turf/simulated/wall
-	var/floor_holder = /turf/simulated/floor/plating
+	var/wall_holder = /turf/simulated/wall //: path
+	var/floor_holder = /turf/simulated/floor/plating //: path
 	var/tmp/turf/coordA
 	var/tmp/turf/coordB
-	var/area_enabled = 0
-	var/area_name = "New Area"
+	var/area_enabled = 0 as num
+	var/area_name = "New Area" as text
 
-	var/new_light_color = "#FFFFFF"
-	var/new_light_range = 3
-	var/new_light_intensity = 3
+	var/new_light_color = "#FFFFFF" as text
+	var/new_light_range = 3 as num
+	var/new_light_intensity = 3 as num
 
 CAPABILITIES(/obj/effect/bmode/buildmode)
 	click_on(PROC_REF(click_input))
@@ -449,23 +449,23 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 			else if(pa.Find("right") && pa.Find("alt"))
 				SSadmin_verbs.dynamic_invoke_verb(user, /datum/admin_verb/call_proc_datum, object) //This'll log itself later when the proc is actually called.
 			if(pa.Find("middle"))
-				holder.buildmode.objholder = text2path("[object.type]")
+				holder.buildmode.objholder = text2type("[object.type]")
 				if(holder.buildmode.objsay)
 					to_chat(user, "[object.type]")
 					log_admin("BUILDMODE: [key_name(user)] selected [object.type].")
 
 		if(BUILDMODE_EDIT)
 			if(pa.Find("left")) //I cant believe this shit actually compiles.
-				if(object.vars.Find(holder.buildmode.varholder))
+				if((holder.buildmode.varholder in object.vars))
 					log_admin("[key_name(user)] modified [object.name]'s [holder.buildmode.varholder] to [holder.buildmode.valueholder]")
-					object.vars[holder.buildmode.varholder] = holder.buildmode.valueholder // ALLOW(api): admin buildmode var edits
+					object.set_var_by_name(holder.buildmode.varholder, holder.buildmode.valueholder)
 					object.datum_flags |= DF_VAR_EDITED
 				else
 					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"), type = MESSAGE_TYPE_WARNING)
 			if(pa.Find("right"))
-				if(object.vars.Find(holder.buildmode.varholder))
+				if((holder.buildmode.varholder in object.vars))
 					log_admin("[key_name(user)] modified [object.name]'s [holder.buildmode.varholder] to initial state.")
-					object.vars[holder.buildmode.varholder] = initial(object.vars[holder.buildmode.varholder]) // ALLOW(api): admin buildmode var edits
+					object.set_var_by_name(holder.buildmode.varholder, object.initial_var_by_name(holder.buildmode.varholder))
 					object.datum_flags |= DF_VAR_EDITED
 				else
 					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"), type = MESSAGE_TYPE_WARNING)
@@ -725,7 +725,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 				to_chat(user, span_notice("[object]([object.type]) copied to buildmode."))
 				log_admin("[key_name(user)] copied [object] ([object.type]) to buildmode.")
 			if(pa.Find("middle"))
-				holder.buildmode.objholder = text2path("[object.type]")
+				holder.buildmode.objholder = text2type("[object.type]")
 				log_admin("[key_name(user)] selected [holder.buildmode.objholder].")
 				if(holder.buildmode.objsay)
 					to_chat(user, "[object.type]")
@@ -927,7 +927,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 
 /obj/effect/bmode/buildmode/proc/path_answered(mob/user, var_name, result)
 	log_admin("BUILDMODE/ITEM GENERATION: [key_name(user)] selected [result] to be spawned.")
-	vars[var_name] = result // ALLOW(api): admin buildmode var edits
+	set_var_by_name(var_name, result)
 
 /obj/effect/bmode/buildmode/proc/make_rectangle(turf/A, turf/B, turf/wall_type, turf/floor_type, area_enabled, area_name)
 	if(!A || !B) // No coords

@@ -6,7 +6,7 @@
 	strength = 50
 	color = "#d3785d"
 	metabolism = REM * 2.5 // about right for mixing nutriment and ethanol.
-	var/alt_nutriment_factor = 5 //half as much as protein since it's half protein.
+	var/alt_nutriment_factor = 5 as num //half as much as protein since it's half protein.
 	//using a new variable instead of nutriment_factor so we can call ..() without that adding nutrition for us without taking factors for protein into account
 
 	glass_name = REAGENT_MONSTERTAMER

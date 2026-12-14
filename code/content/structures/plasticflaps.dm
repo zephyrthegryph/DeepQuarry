@@ -7,7 +7,7 @@
 	anchored = TRUE
 	layer = MOB_LAYER
 	plane = MOB_PLANE
-	var/can_pass_lying = TRUE
+	var/can_pass_lying = TRUE as num
 	var/static/list/mobs_can_pass = list(
 		/mob/living/bot,
 		/mob/living/simple_mob/slime/xenobio,
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/structure/plasticflaps)
 			return TRUE
 		if(L.can_ventcrawl())
 			return TRUE
-		if(L.mob_size <= MOB_TINY)
+		if(L.get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_TINY))
 			return TRUE
 		return FALSE
 	return TRUE

@@ -3,6 +3,7 @@
 //! additionally acquire VM footer slots, and field selectors remain strings.
 use crate::initializer_policy::DefaultValue;
 mod callbacks;
+pub(crate) mod class_lists;
 mod field_placements;
 pub use field_placements::FieldPlacements;
 mod class_roster;
@@ -20,6 +21,7 @@ mod methods;
 mod variable_records;
 pub(crate) use variable_records::{VariableRecord, VariableRecordRoster};
 mod routing;
+pub(crate) mod string_demands;
 pub use callbacks::materialize_callback_flags;
 use dm_ir::{SemanticValue, SymbolId, SymbolicExpression};
 use dm_link::Key;
@@ -93,6 +95,216 @@ pub struct ClassProjection {
     /// Independent of hashed linker table indexes and semantic super chains.
     pub procedure_membership: Arc<[Key]>,
 }
+/// What `ProjectionOutput::class_set` found: the classes written again, the procedures whose declaration mode alone
+/// changed (their rows are written again) and how many classes joined by their chains, declarations and membership.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct ClassSet {
+    pub(crate) classes: std::collections::BTreeSet<SymbolId>,
+    pub(crate) modes: Vec<Key>,
+    pub(crate) joined: [usize; 3],
+}
+/// The part of a projection that composition writes rows from (everything but the source locations of diagnostics, the
+/// type-construction memo and the derived variable roster, and the identities `owned::validate_projected` checks): a
+/// retained copy of Arcs, compared with the next request's projection by `same` (Arc identity first, then content).
+#[derive(Clone)]
+pub(crate) struct ProjectionOutput {
+    source_features: dm_codegen_byond::SourceFeatures,
+    procedure_declarations: Arc<BTreeMap<Key, bool>>,
+    procedure_statics: Arc<[ProcedureStaticProjection]>,
+    runtime_writes: Arc<[(usize, dm_link::InitializerIdentity)]>,
+    types: Arc<[TypeProjection]>,
+    fields: Arc<[Arc<FieldProjection>]>,
+    chains: Arc<[ProcedureChain]>,
+    procedure_membership: Arc<[Key]>,
+}
+impl ProjectionOutput {
+    /// The classes whose own projection entries differ between `self` (retained) and `current`: a type added, removed or
+    /// given another parent, and every owner whose fields differ; a reparented class's descendants join (their headers
+    /// inherit through it); every owner whose procedure chains, declared procedures or membership lists differ joins
+    /// (its procedure lists are written again). `Err(part)` when a part that is not per class differs.
+    pub(crate) fn class_set(&self, current: &Self, symbols: &dm_ir::SymbolTable) -> Result<ClassSet, String> {
+        // Names a symbol in a refusal (the log is how a decline is read).
+        let named = |id: SymbolId| symbols.text(id).map_or_else(|| format!("{id:?}"), str::to_string);
+        let key_named = |key: Option<Key>| match key {
+            Some(Key::Proc { owner, name, occurrence }) => format!("{}/proc/{}#{occurrence}", named(owner), named(name)),
+            Some(Key::Verb { owner, name, occurrence }) => format!("{}/verb/{}#{occurrence}", named(owner), named(name)),
+            other => format!("{other:?}"),
+        };
+        fn same<T: ?Sized + PartialEq>(a: &Arc<T>, b: &Arc<T>) -> bool {
+            Arc::ptr_eq(a, b) || **a == **b
+        }
+        if self.source_features != current.source_features {
+            return Err("source features".into());
+        }
+        for (equal, part) in [
+            // Source ordinals number every initializer of the program (a type added before one shifts them); the
+            // composition writes neither, so these compare without them.
+            (
+                same(&self.procedure_statics, &current.procedure_statics)
+                    || self.procedure_statics.len() == current.procedure_statics.len()
+                        && self.procedure_statics.iter().zip(current.procedure_statics.iter()).all(|(a, b)| {
+                            a.identity == b.identity && a.wire_flags == b.wire_flags && a.value == b.value
+                        }),
+                "procedure statics",
+            ),
+            (
+                same(&self.runtime_writes, &current.runtime_writes)
+                    || self.runtime_writes.iter().map(|(_, identity)| identity).eq(current
+                        .runtime_writes
+                        .iter()
+                        .map(|(_, identity)| identity)),
+                "runtime writes",
+            ),
+        ] {
+            if !equal {
+                return Err(part.into());
+            }
+        }
+        let mut set = std::collections::BTreeSet::new();
+        if !same(&self.types, &current.types) {
+            let old: HashMap<SymbolId, Option<SymbolId>> = self.types.iter().map(|ty| (ty.path, ty.parent)).collect();
+            let new: HashMap<SymbolId, Option<SymbolId>> =
+                current.types.iter().map(|ty| (ty.path, ty.parent)).collect();
+            let mut reparented = Vec::new();
+            for (path, parent) in &new {
+                match old.get(path) {
+                    None => {
+                        set.insert(*path);
+                    }
+                    Some(before) if before != parent => {
+                        set.insert(*path);
+                        reparented.push(*path);
+                    }
+                    Some(_) => {}
+                }
+            }
+            for path in old.keys().filter(|path| !new.contains_key(path)) {
+                set.insert(*path);
+            }
+            if !reparented.is_empty() {
+                let mut children: HashMap<SymbolId, Vec<SymbolId>> = HashMap::new();
+                for ty in current.types.iter() {
+                    if let Some(parent) = ty.parent {
+                        children.entry(parent).or_default().push(ty.path);
+                    }
+                }
+                while let Some(path) = reparented.pop() {
+                    for &child in children.get(&path).into_iter().flatten() {
+                        if set.insert(child) {
+                            reparented.push(child);
+                        }
+                    }
+                }
+            }
+        }
+        if !same(&self.fields, &current.fields) {
+            fn by_owner(fields: &[Arc<FieldProjection>]) -> HashMap<SymbolId, Vec<&FieldProjection>> {
+                let mut owners: HashMap<SymbolId, Vec<&FieldProjection>> = HashMap::new();
+                for field in fields {
+                    owners.entry(field.owner).or_default().push(field);
+                }
+                owners
+            }
+            let old = by_owner(&self.fields);
+            let new = by_owner(&current.fields);
+            for (owner, fields) in &new {
+                if old.get(owner) != Some(fields) {
+                    set.insert(*owner);
+                }
+            }
+            for owner in old.keys().filter(|owner| !new.contains_key(owner)) {
+                set.insert(*owner);
+            }
+        }
+        // Procedure chains, declarations and membership are written per owner (its procedure lists, `methods`, and the
+        // frames of its procedures): an owner whose chains, declared keys or membership lists differ joins the set (its
+        // lists are written again), so a procedure added to or removed from a class outside the set is composed with
+        // that class. A declaration whose mode alone differs is a procedure row's frame (`frame_contribution`): its row
+        // is written again (`modes`), its class's lists are not.
+        let mut chains = 0usize;
+        if !same(&self.chains, &current.chains) {
+            fn by_owner(chains: &[ProcedureChain]) -> HashMap<SymbolId, Vec<&ProcedureChain>> {
+                let mut owners: HashMap<SymbolId, Vec<&ProcedureChain>> = HashMap::new();
+                for chain in chains {
+                    owners.entry(chain.owner).or_default().push(chain);
+                }
+                owners
+            }
+            let (old, new) = (by_owner(&self.chains), by_owner(&current.chains));
+            for owner in old.keys().chain(new.keys()) {
+                if old.get(owner) != new.get(owner) && set.insert(*owner) {
+                    chains += 1;
+                }
+            }
+        }
+        let mut modes = Vec::new();
+        let mut declarations = 0usize;
+        if !same(&self.procedure_declarations, &current.procedure_declarations) {
+            let owner_of = |key: &Key| match key {
+                Key::Proc { owner, .. } | Key::Verb { owner, .. } => Some(*owner),
+                _ => None,
+            };
+            let mut join = |key: &Key, set: &mut std::collections::BTreeSet<SymbolId>| -> Result<(), String> {
+                let owner = owner_of(key).ok_or_else(|| format!("procedure declarations: {} is not a procedure", key_named(Some(*key))))?;
+                if set.insert(owner) {
+                    declarations += 1;
+                }
+                Ok(())
+            };
+            for (key, mode) in self.procedure_declarations.iter() {
+                match current.procedure_declarations.get(key) {
+                    None => join(key, &mut set)?,
+                    Some(now) if now != mode => modes.push(*key),
+                    Some(_) => {}
+                }
+            }
+            for key in current.procedure_declarations.keys() {
+                if !self.procedure_declarations.contains_key(key) {
+                    join(key, &mut set)?;
+                }
+            }
+        }
+        let mut membership = 0usize;
+        if !same(&self.procedure_membership, &current.procedure_membership) {
+            let lists = |order: &Arc<[Key]>| {
+                let mut lists: BTreeMap<(SymbolId, bool), Vec<Key>> = BTreeMap::new();
+                for &key in order.iter() {
+                    let (owner, verb) = match key {
+                        Key::Proc { owner, .. } => (owner, false),
+                        Key::Verb { owner, .. } => (owner, true),
+                        _ => (SymbolId::of("/"), false),
+                    };
+                    lists.entry((owner, verb)).or_default().push(key);
+                }
+                lists
+            };
+            let (old, new) = (lists(&self.procedure_membership), lists(&current.procedure_membership));
+            for (owner, _) in old.keys().chain(new.keys()) {
+                let differs = [false, true].iter().any(|&verb| old.get(&(*owner, verb)) != new.get(&(*owner, verb)));
+                if differs && set.insert(*owner) {
+                    membership += 1;
+                }
+            }
+        }
+        // The shared slot order is the footer's order: a class set lays the footer out again from it
+        // (`materialize_members_scoped`), so it is not compared here.
+        Ok(ClassSet { classes: set, modes, joined: [chains, declarations, membership] })
+    }
+}
+impl ClassProjection {
+    pub(crate) fn output(&self) -> ProjectionOutput {
+        ProjectionOutput {
+            source_features: self.source_features,
+            procedure_declarations: Arc::clone(&self.procedure_declarations),
+            procedure_statics: Arc::clone(&self.procedure_statics),
+            runtime_writes: Arc::clone(&self.runtime_writes),
+            types: Arc::clone(&self.types),
+            fields: Arc::clone(&self.fields),
+            chains: Arc::clone(&self.chains),
+            procedure_membership: Arc::clone(&self.procedure_membership),
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProcedureStaticProjection {
     pub identity: dm_ir::ProcedureStaticIdentity,
@@ -109,7 +321,7 @@ pub trait CapturedFieldEvaluator {
         value: &SymbolicExpression,
     ) -> Result<SemanticValue, String>;
 }
-fn wire_flags(flags: u32, owner: SymbolId) -> Result<(u32, bool), ProjectionError> {
+pub(crate) fn wire_flags(flags: u32, owner: SymbolId) -> Result<(u32, bool), ProjectionError> {
     if flags & !15 != 0 {
         return Err(ProjectionError::Unsupported(
             "unknown source variable modifiers".into(),
@@ -260,20 +472,22 @@ fn project_inner(
     };
     drop(phase);
     let phase = dm_profile::detail_timer("init.projection.default_index");
-    let mut seen = HashSet::new();
+    // Each occurrence once, by occurrence id (dense in source order).
+    let mut seen = vec![false; occurrences.len()];
     let mut fields = Vec::new();
     let mut field_placements = FieldPlacements::default();
-    let default_index: HashMap<_, _> = defaults
-        .into_iter()
-        .flat_map(|ledger| ledger.iter())
-        .filter(|value| {
-            matches!(
-                value.origin_kind,
-                dm_tree::initializers::InitializerOriginKind::Declaration(_)
-            )
-        })
-        .map(|value| (value.occurrence, value.value))
-        .collect();
+    // Each occurrence's default by occurrence id (dense in source order): an array slot per occurrence, no hashing.
+    let mut default_index: Vec<Option<&DefaultValue>> = vec![None; occurrences.len()];
+    for value in defaults.into_iter().flat_map(|ledger| ledger.iter()).filter(|value| {
+        matches!(
+            value.origin_kind,
+            dm_tree::initializers::InitializerOriginKind::Declaration(_)
+        )
+    }) {
+        if let Some(slot) = default_index.get_mut(value.occurrence.0 as usize) {
+            *slot = Some(value.value);
+        }
+    }
     let mut retention = artifacts
         .filter(|_| defaults.is_some())
         .and_then(|store| store.begin(source, order, &default_index));
@@ -285,8 +499,10 @@ fn project_inner(
     drop(phase);
     let phase = dm_profile::detail_timer("init.projection.members");
     for &id in order {
-        if !seen.insert(id) {
-            return Err(ProjectionError::IncompleteOrder);
+        match seen.get_mut(id.0 as usize) {
+            Some(seen) if !*seen => *seen = true,
+            Some(_) => return Err(ProjectionError::IncompleteOrder),
+            None => return Err(ProjectionError::InvalidOccurrence(id)),
         }
         let occurrence = source
             .occurrences
@@ -297,13 +513,16 @@ fn project_inner(
             continue;
         };
         let contribution = match retention.as_mut() {
-            Some(request) => {
-                request.produce(tree, member_id, default_index.get(&id).copied(), evaluator)?
-            }
+            Some(request) => request.produce(
+                tree,
+                member_id,
+                default_index.get(id.0 as usize).copied().flatten(),
+                evaluator,
+            )?,
             None => member_contribution::produce(
                 tree,
                 member_id,
-                default_index.get(&id).copied(),
+                default_index.get(id.0 as usize).copied().flatten(),
                 defaults.is_some(),
                 evaluator,
             )?,
@@ -336,10 +555,22 @@ fn project_inner(
     }
     drop(phase);
     let phase = dm_profile::detail_timer("init.projection.retention_finish");
+    let retained = retention.is_some();
     if let Some(request) = retention {
         request.finish();
     }
     drop(phase);
+    if let (true, Some(store)) = (retained, artifacts) {
+        use std::sync::atomic::Ordering::Relaxed;
+        crate::daemon_eprintln!(
+            "native init projection: {} owners kept from the store, {} recomputed, {} declined; {} occurrences placed, {} fields",
+            store.hits.load(Relaxed),
+            store.recomputed.load(Relaxed),
+            store.declined.load(Relaxed),
+            order.len(),
+            fields.len(),
+        );
+    }
     let phase = dm_profile::detail_timer("init.projection.methods");
     let methods = match method_request {
         Some(request) => request.finish(),
@@ -536,30 +767,11 @@ pub(crate) fn materialize_types_with_roster(
                     ProjectionError::Unsupported("unavailable parent class record".into())
                 })?
                 .clone();
-            let path = spelling(ty.path)?;
-            let display = path.rsplit('/').next().unwrap_or(path).replace('_', " ");
-            let letter = display.chars().take(1).collect::<String>();
-            record.initial_ids[0] = strings
-                .intern(dmb, path.as_bytes())
-                .map_err(|e| ProjectionError::Unsupported(format!("type path {e:?}")))?;
-            record.initial_ids[1] = parent;
-            if image_family.contains(&parent) {
-                // DreamMaker 516.1687 gives source subclasses of /image and /mutable_appearance a null
-                // name and text (production build: 59 records; fixtures/native_compiler/image_defaults).
-                // Authored assignments are applied by common writers.
-                record.initial_ids[2] = NONE;
-                record.text = NONE;
+            let image = image_family.contains(&parent);
+            reset_skeleton(&mut record, spelling(ty.path)?, parent, image, dmb, strings)?;
+            if image {
                 image_family.insert(index);
-            } else {
-                record.initial_ids[2] = strings
-                    .intern(dmb, display.as_bytes())
-                    .map_err(|e| ProjectionError::Unsupported(format!("type display {e:?}")))?;
-                record.text = strings
-                    .intern(dmb, letter.as_bytes())
-                    .map_err(|e| ProjectionError::Unsupported(format!("type letter {e:?}")))?;
             }
-            record.lists_and_procs = [NONE; 6];
-            record.overrides = NONE;
             constructed.insert(index, record);
         }
     }
@@ -578,11 +790,154 @@ pub(crate) fn materialize_types_with_roster(
     Ok(MaterializedClassRoster::issued(type_ids))
 }
 
+/// A composition over a class set (composition from the delta, `composition/delta.rs`): the member and header writers
+/// write only `owners`' records and lists; every other class keeps its retained declaration records and header recipe.
+pub(crate) struct ClassScope<'a> {
+    pub owners: &'a std::collections::BTreeSet<SymbolId>,
+    /// The retained composition's declaration records (`FieldRecords`).
+    pub declarations: &'a FieldRecords,
+    /// The retained composition's header recipes by class slot.
+    pub recipes: &'a HashMap<u32, Arc<header_recipes::HeaderRecipe>>,
+    /// The procedure statics (indexes into `procedure_statics`) whose records are written again: a record holding a
+    /// moved or removed index. The footer is laid out from the link's rows either way.
+    pub statics: &'a std::collections::BTreeSet<usize>,
+}
+/// The class roster of a model whose classes are all composed (composition from the delta): every class key's slot.
+pub(crate) fn roster_of_tables(tables: &dm_link::LinkTables) -> MaterializedClassRoster {
+    MaterializedClassRoster::issued(
+        tables
+            .iter_assignments()
+            .filter_map(|(key, index)| match key {
+                Key::Type(path) => Some((path, index)),
+                _ => None,
+            })
+            .collect(),
+    )
+}
+pub(crate) use headers::{finalize_headers_scoped, ClassRecipes};
+/// Why the member and header writers cannot compose over `set` (None: they can): a set holding the root, the world,
+/// the savefile or a client configuration owner (written by the whole-model writers `materialize_members_scoped` skips),
+/// or a class with a shared field (the variable footer is the whole model's).
+pub(crate) fn scope_refusal(
+    projection: &ClassProjection,
+    tables: &dm_link::LinkTables,
+    set: &std::collections::BTreeSet<SymbolId>,
+) -> Result<Option<String>, ProjectionError> {
+    for special in ["/", "/world", "/savefile"] {
+        if set.contains(&SymbolId::of(special)) {
+            return Ok(Some(format!("{special} is in the class set")));
+        }
+    }
+    if routing::client_configuration_order(projection, tables)?.iter().any(|owner| set.contains(owner)) {
+        return Ok(Some("a client configuration owner is in the class set".into()));
+    }
+    if projection.fields.iter().any(|field| field.shared && set.contains(&field.owner)) {
+        return Ok(Some("a class of the set has a shared field".into()));
+    }
+    Ok(None)
+}
+/// A source class's own part of its starting record (the rest is its nearest engine ancestor's): its path, parent,
+/// display name and letter (DreamMaker 516.1687 gives source subclasses of /image and /mutable_appearance a null name
+/// and text: production build 59 records, fixtures/native_compiler/image_defaults; authored assignments are applied by
+/// the common writers), and no lists.
+fn reset_skeleton(
+    record: &mut byond_dmb::dmb::Class,
+    path: &str,
+    parent: u32,
+    image: bool,
+    dmb: &mut byond_dmb::dmb::Dmb,
+    strings: &mut crate::composition::StringIndex,
+) -> Result<(), ProjectionError> {
+    use byond_dmb::ids::NONE;
+    let display = path.rsplit('/').next().unwrap_or(path).replace('_', " ");
+    let letter = display.chars().take(1).collect::<String>();
+    record.initial_ids[0] = strings
+        .intern(dmb, path.as_bytes())
+        .map_err(|e| ProjectionError::Unsupported(format!("type path {e:?}")))?;
+    record.initial_ids[1] = parent;
+    if image {
+        record.initial_ids[2] = NONE;
+        record.text = NONE;
+    } else {
+        record.initial_ids[2] = strings
+            .intern(dmb, display.as_bytes())
+            .map_err(|e| ProjectionError::Unsupported(format!("type display {e:?}")))?;
+        record.text = strings
+            .intern(dmb, letter.as_bytes())
+            .map_err(|e| ProjectionError::Unsupported(format!("type letter {e:?}")))?;
+    }
+    record.lists_and_procs = [NONE; 6];
+    record.overrides = NONE;
+    Ok(())
+}
+/// The starting record of source class `path` in a composition over a class set, as `materialize_types_with_roster`
+/// constructs it: the record of its nearest engine ancestor (`engine`: the engine image's records by path; a record's
+/// only class reference is its parent, which `reset_skeleton` sets) with the class's own part.
+pub(crate) fn class_skeleton(
+    engine: &byond_dmb::dmb::Dmb,
+    engine_paths: &HashMap<&[u8], usize>,
+    dmb: &mut byond_dmb::dmb::Dmb,
+    parents: &HashMap<SymbolId, Option<SymbolId>>,
+    tables: &dm_link::LinkTables,
+    symbols: &dm_ir::SymbolTable,
+    strings: &mut crate::composition::StringIndex,
+    path: SymbolId,
+) -> Result<byond_dmb::dmb::Class, ProjectionError> {
+    use byond_dmb::ids::NONE;
+    let spelling = |symbol| {
+        symbols
+            .text(symbol)
+            .ok_or_else(|| ProjectionError::Unsupported(format!("missing type spelling {symbol:?}")))
+    };
+    let parent_path = parents
+        .get(&path)
+        .copied()
+        .flatten()
+        .ok_or_else(|| ProjectionError::Unsupported("a set class has no parent".into()))?;
+    let parent = if spelling(parent_path)? == "/" {
+        NONE
+    } else {
+        tables
+            .index(Key::Type(parent_path))
+            .ok_or_else(|| ProjectionError::Unsupported("unbound set class parent".into()))?
+    };
+    // The nearest engine ancestor: source classes are never engine records.
+    let mut at = Some(parent_path);
+    let mut base = None;
+    while let Some(ancestor) = at {
+        if let Some(&index) = engine_paths.get(spelling(ancestor)?.as_bytes()) {
+            base = Some(index);
+            break;
+        }
+        at = parents.get(&ancestor).copied().flatten();
+    }
+    let base = base.ok_or_else(|| ProjectionError::Unsupported("a set class has no engine ancestor".into()))?;
+    // The image family as `materialize_types_with_roster` finds it: /image and every engine class below it.
+    let mut image = false;
+    let mut walk = Some(base);
+    let mut steps = 0;
+    while let Some(index) = walk {
+        let record = engine.classes.get(index).ok_or(ProjectionError::MissingMember)?;
+        if engine.string(record.path_string_id()) == Some(b"/image".as_slice()) {
+            image = true;
+            break;
+        }
+        steps += 1;
+        if steps > engine.classes.len() {
+            return Err(ProjectionError::Unsupported("cyclic engine class ancestry".into()));
+        }
+        walk = (record.initial_ids[1] != NONE).then_some(record.initial_ids[1] as usize);
+    }
+    let mut record = engine.classes[base].clone();
+    reset_skeleton(&mut record, spelling(path)?, parent, image, dmb, strings)?;
+    Ok(record)
+}
 #[path = "class_projection/members.rs"]
 mod members;
 pub use members::materialize_members;
-pub(crate) use members::materialize_members_with_roster;
+pub(crate) use members::{materialize_members_scoped, materialize_members_with_roster};
 pub(crate) use members::FieldRecords;
+pub(crate) use members::plain_scalar_record;
 
 fn encoded_constant(kind: u8, value: u32) -> Result<Vec<u32>, ProjectionError> {
     if kind != 42 && value > 0x00ff_ffff {
@@ -629,6 +984,10 @@ pub trait TypeValuePolicy {
     fn tag(&self, path: SymbolId) -> Result<u8, ProjectionError>;
     /// `world.name` when the source does not set it: DreamMaker names the world after the project file.
     fn world_name_default(&self) -> Option<Arc<[u8]>> {
+        None
+    }
+    /// A retained copy of every answer this policy gives (`crate::composition::OutputIdentity`); None: not comparable.
+    fn output_identity(&self) -> Option<Box<dyn crate::composition::OutputIdentity>> {
         None
     }
 }
@@ -757,3 +1116,6 @@ mod shared_tmp_tests;
 pub(crate) fn recognizes_callback(name: dm_ir::SymbolId) -> bool {
     callbacks::recognizes_callback(name)
 }
+#[cfg(test)]
+#[path = "class_projection/class_set_tests.rs"]
+mod class_set_tests;

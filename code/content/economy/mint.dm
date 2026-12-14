@@ -6,12 +6,12 @@
 	icon_state = "coinpress0"
 	density = TRUE
 	anchored = TRUE
-	var/coinsToProduce = 6	//how many coins do we make per sheet? a sheet is 2000 units whilst a coin is 250, and some material should be lost in the process
+	var/coinsToProduce = 6 as num	//how many coins do we make per sheet? a sheet is 2000 units whilst a coin is 250, and some material should be lost in the process
 
 CAPABILITIES(/obj/machinery/mineral/mint)
 	// One sheet every 2 seconds until the stack runs out: a lap per sheet. The stack is cleaned up when the last one is pressed.
 	op("press", item(/obj/item/stack/material), priority(OP_PRIORITY_DEFAULT - 1), label("Press coins"), needs(req_is(nameof(anchored), TRUE, because = MSG(mint/unanchored)), req(PROC_REF(sheet_makes_coins), because = MSG(mint/no_coins))),
-		starts(PROC_REF(press_started)), wait(2 SECONDS, repeats = PROC_REF(press_more), after_step = PROC_REF(press_sheet)), on_interrupt(PROC_REF(press_interrupted)), then(PROC_REF(press_finished)))
+		starts(PROC_REF(press_started)), wait(2 SECONDS, repeats = proc_value(PROC_REF(press_more)), after_step = PROC_REF(press_sheet)), on_interrupt(PROC_REF(press_interrupted)), then(PROC_REF(press_finished)))
 
 MSG_DEF_SELF(mint/unanchored, "it must be properly secured to operate")
 MSG_DEF_SELF(mint/no_coins, "You can't make coins out of that.")

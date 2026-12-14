@@ -12,8 +12,8 @@
 	density = TRUE
 	invisibility = INVISIBILITY_NONE
 	var/tmp/obj/machinery/power/shield_generator/gen	// Owning generator
-	var/disabled_for = 0
-	var/diffused_for = 0
+	var/disabled_for = 0 as num
+	var/diffused_for = 0 as num
 	can_atmos_pass = ATMOS_PASS_YES
 	var/enabled_icon_state
 	/// list(icon_state, dir) arrows the hull-field generator laid on a corner segment: drawn while the segment is up.
@@ -240,7 +240,7 @@ CAPABILITIES(/obj/effect/shield)
 		return mover.can_pass_shield(gen())
 	return 1
 
-/obj/effect/shield/proc/set_can_atmos_pass(new_value)
+/obj/effect/shield/proc/set_can_atmos_pass(new_value as num)
 	if(new_value == can_atmos_pass)
 		return
 	can_atmos_pass = new_value

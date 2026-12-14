@@ -29,7 +29,7 @@ MSG_DEF_SELF(op/topic_token, "That link has expired.")
 MSG_DEF_SELF(op/too_deep, "That is nested too deeply.")
 MSG_DEF_SELF(op/no_resource, "You don't have enough for that.")
 MSG_DEF_SELF(op/cooling_down, "It isn't ready yet.")
-MSG_DEF_SELF(op/answer_no, "You decide against it.")
+MSG_QUIET(op/answer_no, "You decide against it.") // the player cancelled or answered no on purpose: no chat line
 MSG_DEF_SELF(op/timed_out, "You took too long.")
 MSG_DEF_SELF(op/hopper_full, "It's full.")
 MSG_DEF_SELF(op/not_a_slot, "There is nowhere to put that.")
@@ -89,6 +89,8 @@ PROC_SUMMARY(/proc/op_cond_eval) // vars[] / call() dispatcher: the walk cannot 
 				return FALSE
 			if("config") // cond_config(): the server's config flag (constant in a round)
 				return !!global.config?.Get(L[2])
+			if(COND_PROC) // proc_value() / when_proc =: the holder's proc answers
+				return !!op_call(A, L[2])
 		return FALSE
 	if(istype(cond, /datum/simulation_condition))
 		return FALSE // Simulation trees are evaluated by their rule consumer, not opaque op conditions.
@@ -100,11 +102,11 @@ PROC_SUMMARY(/proc/op_cond_eval) // vars[] / call() dispatcher: the walk cannot 
 		return op_req_holds(A, cond)
 	if(isnum(cond))
 		return condition_id_holds(A.holder, cond)
-	if(istext(cond))
+	if(istext(cond)) // a var of the holder: a proc condition is proc_value() / when_proc =
 		var/datum/holder = A.holder
 		if(holder && op_type_has_var(holder, cond))
-			return !!holder.vars[cond]
-		return !!op_call(A, cond)
+			return !!holder.get_var_by_name(cond)
+		CRASH("condition \"[cond]\" is no var of [holder?.type]: a proc condition is when_proc = PROC_REF(x) or proc_value(PROC_REF(x))")
 	return !!cond
 
 /// type -> var name -> TRUE: the vars an instance of the type has (every instance of a type has the same names).
@@ -128,9 +130,9 @@ GLOBAL_LIST_EMPTY(op_type_var_names)
 		var/list/calls = null
 		var/list/rest = null
 		for(var/cond in P.conds)
-			if(isnum(cond) || (istext(cond) && copytext(cond, 1, 5) != "cap:"))
+			if(isnum(cond) || istext(cond))
 				LAZYADD(cheap, list(cond))
-			else if(istext(cond))
+			else if(islist(cond) && length(cond) && cond[1] == COND_PROC)
 				LAZYADD(calls, list(cond))
 			else
 				LAZYADD(rest, list(cond))
@@ -161,11 +163,11 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 		if(!def)
 			stack_trace("op handler [handler] names a capability proc, but the entry belongs to no capability")
 			return null
-		return call(def, copytext(handler, 5))(arglist(call_args))
+		return call_named_list(def, copytext(handler, 5), call_args)
 	var/datum/holder = A.holder
 	if(!holder || QDELETED(holder))
 		return null
-	return call(holder, handler)(arglist(call_args))
+	return call_named_list(holder, handler, call_args)
 
 // ---- requirements ----
 
@@ -174,13 +176,13 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	part_name = "req"
 	stages = PART_STAGE_REQUIRE
 	/// The reason when the entry names none.
-	var/default_reason = /datum/msg/req_failed
+	var/default_reason = /datum/msg/req_failed //: path
 	/// Whether the answer depends on who acts. The actorless contract (admission.md D2i): a part that does holds when there is no actor (a system
 	/// mover: a conveyor, Bumped, Cross), while the parts that read the holder or the candidate still answer.
-	var/reads_actor = FALSE
+	var/reads_actor = FALSE as num
 	/// FAILS_GREYED or FAILS_HIDDEN: what a failure means for the Menu. A requirement about who the actor is or what kind of thing the target is hides
 	/// the row (it can never be chosen from here); a requirement about state greys it with the reason. A site overrides it with `fails =`.
-	var/fails = FAILS_GREYED
+	var/fails = FAILS_GREYED as num
 
 /// The `fails` this requirement declares at its site (`fails =` on the constructor), else the kind's default.
 /datum/entry/part/req/proc/fails_as()
@@ -295,7 +297,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 /// silent = TRUE refuses without telling the actor anything (a guard the old code refused with a bare return FALSE): the reason is the empty message.
 /// Silence is only the missing chat message; whether the Menu hides the row is `fails`, which a silent req() defaults to FAILS_HIDDEN (a guard that says nothing
 /// has no reason to show greyed) and `fails = FAILS_GREYED` overrides.
-/proc/req(what, of = ON_HELD, because = null, id = null, silent = FALSE, fails = null)
+/proc/req(what, of = ON_HELD, because = null, id = null, silent = FALSE as num, fails = null)
 	if(silent && isnull(because))
 		because = /datum/msg/req_silent
 	if(silent && isnull(fails))
@@ -348,7 +350,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	part_name = "req_is"
 
 /// req_is(KEY, value = TRUE, because =): the key's value is `value` (a boolean key is truthy or not).
-/proc/req_is(key, value = TRUE, because = null, of = ON_HOLDER, id = null, fails = null)
+/proc/req_is(key, value = TRUE as num, because = null, of = ON_HOLDER, id = null, fails = null)
 	return req_fails_wrap(part_make(/datum/entry/part/req/is, list("key" = key, "value" = value, "because" = because, "of" = of, "id" = id)), fails)
 
 /// req_stage(KEY, value): the key is exactly `value` (a stage of stages(), code/library/structures/stages.dm). req_is() reads TRUE and FALSE as
@@ -368,7 +370,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	if(isnull(D))
 		return null
 	if(istext(key))
-		return (key in D.vars) ? D.vars[key] : null
+		return (key in D.vars) ? D.get_var_by_name(key) : null
 	if(isnum(key))
 		if(key >= STAT_ID_BASE && key < CAPKEY_ID_BASE)
 			return stat_value(D, key)
@@ -442,7 +444,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return FALSE
 
 /// req_capable(ignoring = ...): the actor can act now (no stun, restraint, absorption).
-/proc/req_capable(ignoring = 0, fails = null)
+/proc/req_capable(ignoring = 0 as num, fails = null)
 	return req_fails_wrap(part_make(/datum/entry/part/req/capable, list("ignoring" = ignoring)), fails)
 
 /// Non-living actors have no living action-state gate. Living providers supply it.
@@ -516,7 +518,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 /// req_actor_kind(types, because =, not = FALSE): the actor is one of the given kinds (a type or a list of types: /mob/living/silicon, /mob/observer).
 /// With not = TRUE it refuses those kinds instead ("a cyborg can't do this"). In a when() it picks the op by who is acting; in needs() it
 /// refuses everyone else with `because` (default: "That isn't something you can do."). The actor is the clicking mob, so it is never read from a var.
-/proc/req_actor_kind(types, because = null, not = FALSE, id = null, fails = null)
+/proc/req_actor_kind(types, because = null, not = FALSE as num, id = null, fails = null)
 	return req_fails_wrap(part_make(/datum/entry/part/req/actor_kind, list("types" = types, "because" = because, "not" = not, "id" = id)), fails)
 
 /datum/entry/part/req/actor_kind
@@ -702,7 +704,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 
 /datum/entry/part/req/rel_state/holds(datum/act/op/A)
 	var/datum/D = A.holder
-	var/value = (D && (src.args["var"] in D.vars)) ? D.vars[src.args["var"]] : null
+	var/value = (D && (src.args["var"] in D.vars)) ? D.get_var_by_name(src.args["var"]) : null
 	var/full = islist(value) ? length(value) > 0 : !isnull(value)
 	return full == src.args["want_full"]
 
@@ -734,8 +736,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return TRUE
 
 /// A pooled op context for one evaluation outside an op: `holder`, `target` and `actor` set; the caller releases it (A.release()).
-/proc/pooled_op_context(datum/holder, target = null, mob/actor = null)
-	RETURN_TYPE(/datum/act/op)
+/proc/pooled_op_context(datum/holder, target = null, mob/actor = null) as /datum/act/op
 	var/datum/act/op/A = take(/datum/act/op)
 	op_context_point(A, holder, target, actor)
 	return A

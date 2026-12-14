@@ -2,8 +2,8 @@
 	var/tmp/obj/effect/overmap/visitable/ship/linked
 	var/list/viewers // Mobs in coordinated remote view (relation list, filled by /datum/remote_view/viewer_managed)
 	var/list/watchers //Who is viewing through us (a relation list, kept by look()/unlook())
-	var/extra_view = 0
-	var/map_view_used = FALSE
+	var/extra_view = 0 as num
+	var/map_view_used = FALSE as num
 
 /datum/tgui_module/ship/New()
 	. = ..()
@@ -146,13 +146,13 @@ CAPABILITIES(/datum/tgui_module/ship/nav)
 /datum/tgui_module/ship/fullmonty
 	name = "Full Monty Overmap Control"
 	// HELM
-	var/autopilot = 0
-	var/autopilot_disabled = TRUE
+	var/autopilot = 0 as num
+	var/autopilot_disabled = TRUE as num
 	var/list/known_sectors
 	var/dx		//desitnation
 	var/dy		//coordinates
-	var/speedlimit = 1/(20 SECONDS) //top speed for autopilot, 5
-	var/accellimit = 0.001 //manual limiter for acceleration
+	var/speedlimit = 1/(20 SECONDS) as num //top speed for autopilot, 5
+	var/accellimit = 0.001 as num //manual limiter for acceleration
 	// SENSORS
 	var/tmp/obj/machinery/shipsensors/sensors
 
@@ -166,9 +166,9 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 	owns_many(nameof(known_sectors))
 	interface("OvermapFull", rights = R_ADMIN|R_EVENT|R_DEBUG)
 	ui_shape(mapRef = nullable(schema_text()), d_x = nullable(int()), d_y = nullable(int()), autopilot_disabled = bool(), autopilot = int(0, 1), sector = schema_text(), sector_info = schema_text(), landed = schema_text(), s_x = int(), s_y = int(), dest = bool(), speedlimit = schema_text(), accel = num(), heading = num(), manual_control = bool(), canburn = bool(), accellimit = num(), speed = num(), speed_color = nullable(schema_text()), ETAnext = schema_text(), locations = list_of(row(name = schema_text(), x = int(), y = int(), reference = num())), global_state = bool(), global_limit = int(), engines_info = list_of(row(eng_type = schema_text(), eng_on = int(-1, 1), eng_thrust = num(), eng_thrust_limiter = int(), eng_status = list_of(any), eng_reference = num())), total_thrust = num(), viewing = bool(), on = int(), range = schema_text(), health = num(), max_health = num(), heat = num(), critical_heat = num(), status = schema_text(), contacts = list_of(row(name = schema_text(), ref = num(), bearing = num())))
-	op("add", ui_act("add", arg("add", schema_text(4096))), asks(/datum/prompt/text, fields = list("title" = "New navigation entry", "question" = "Input navigation entry name", "default" = computed(PROC_REF(add_name_default)), "max_len" = MAX_NAME_LEN, "name_text" = TRUE), step = "name"), asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new entry x coordinate", "default" = computed(PROC_REF(add_x_default)), "max_value" = world.maxx, "min_value" = 1), step = "x", when = PROC_REF(add_is_new)), asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new entry y coordinate", "default" = computed(PROC_REF(add_y_default)), "max_value" = world.maxy, "min_value" = 1), step = "y", when = PROC_REF(add_is_new)), then(PROC_REF(ui_act_add)))
+	op("add", ui_act("add", arg("add", schema_text(4096))), asks(/datum/prompt/text, fields = list("title" = "New navigation entry", "question" = "Input navigation entry name", "default" = computed(PROC_REF(add_name_default)), "max_len" = MAX_NAME_LEN, "name_text" = TRUE), step = "name"), asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new entry x coordinate", "default" = computed(PROC_REF(add_x_default)), "max_value" = world.maxx, "min_value" = 1), step = "x", when_proc = PROC_REF(add_is_new)), asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new entry y coordinate", "default" = computed(PROC_REF(add_y_default)), "max_value" = world.maxy, "min_value" = 1), step = "y", when_proc = PROC_REF(add_is_new)), then(PROC_REF(ui_act_add)))
 	op("remove", ui_act("remove", arg("remove", schema_ref(/datum/computer_file/data/waypoint))), then(PROC_REF(ui_act_remove)))
-	op("setcoord", ui_act("setcoord", arg("setx", bool()), arg("sety", bool())), asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new destiniation x coordinate", "default" = computed(PROC_REF(setcoord_x_default)), "max_value" = world.maxx, "min_value" = 1), step = "x", when = PROC_REF(setcoord_x)), asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new destiniation y coordinate", "default" = computed(PROC_REF(setcoord_y_default)), "max_value" = world.maxy, "min_value" = 1), step = "y", when = PROC_REF(setcoord_y)), then(PROC_REF(ui_act_setcoord)))
+	op("setcoord", ui_act("setcoord", arg("setx", bool()), arg("sety", bool())), asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new destiniation x coordinate", "default" = computed(PROC_REF(setcoord_x_default)), "max_value" = world.maxx, "min_value" = 1), step = "x", when_proc = PROC_REF(setcoord_x)), asks(/datum/prompt/number, fields = list("title" = "Coordinate input", "question" = "Input new destiniation y coordinate", "default" = computed(PROC_REF(setcoord_y_default)), "max_value" = world.maxy, "min_value" = 1), step = "y", when_proc = PROC_REF(setcoord_y)), then(PROC_REF(ui_act_setcoord)))
 	op("setds", ui_act("setds", arg("x", num()), arg("y", num())), then(PROC_REF(ui_act_setds)))
 	op("speedlimit", ui_act("speedlimit"), asks(/datum/prompt/number, fields = list("title" = "Autopilot speed limit", "question" = "Input new speed limit for autopilot (0 to brake)", "default" = computed(PROC_REF(speedlimit_default)), "max_value" = 100000, "timeout" = 0)), then(PROC_REF(ui_act_speedlimit)))
 	op("accellimit", ui_act("accellimit"), asks(/datum/prompt/number, fields = list("title" = "Acceleration limit", "question" = "Input new acceleration limit", "default" = computed(PROC_REF(accellimit_default)), "timeout" = 0)), then(PROC_REF(ui_act_accellimit)))

@@ -13,7 +13,7 @@
 	density = 1
 	anchored = 1
 	layer = TABLE_LAYER
-	var/item_place = 1 //allows items to be placed on the table, but not on benches.
+	var/item_place = 1 as num //allows items to be placed on the table, but not on benches.
 
 CAPABILITIES(/obj/structure/casino_table)
 	configure(atom_rules(throwpass = 1))
@@ -36,12 +36,12 @@ CAPABILITIES(/obj/structure/casino_table)
 	name = "roulette"
 	desc = "The roulette. Spin to try your luck."
 	icon_state = "roulette_wheel"
-	var/spin_state = "roulette_wheel_spinning"
+	var/spin_state = "roulette_wheel_spinning" as text
 
 	var/obj/item/roulette_ball/ball
 
 	var/datum/effect/effect/system/confetti_spread
-	var/confetti_strength = 5
+	var/confetti_strength = 5 as num
 
 CAPABILITIES(/obj/structure/casino_table/roulette_table)
 	owns_one(nameof(confetti_spread), /datum/effect/effect/system)
@@ -163,12 +163,12 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 /obj/item/roulette_ball
 	name = "roulette ball"
 	desc = "A small ball used for roulette wheel. This one is made of regular metal."
-	var/ball_desc = "a small metal ball"
+	var/ball_desc = "a small metal ball" as text
 	icon = 'icons/obj/casino.dmi'
 	icon_state = "roulette_ball"
 	w_class = ITEMSIZE_TINY
 
-	var/cheatball = FALSE
+	var/cheatball = FALSE as num
 
 /obj/item/roulette_ball/proc/get_cheated_result()
 	return rand(0,36) // No cheating by default //
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 
 	var/obj/item/holder/trapped
 	/// Whether a mob is trapped inside (kept here so the look reads only the ball's own state).
-	var/holds_mob = FALSE
+	var/holds_mob = FALSE as num
 
 
 /obj/item/roulette_ball/hollow/examine(mob/user)
@@ -406,25 +406,25 @@ CAPABILITIES(/obj/item/roulette_ball/hollow)
 	pixel_x = -16
 
 	req_access = list(300)
-	var/interval = 1
-	var/public_spin = 0
-	var/lottery_sale = "disabled"
-	var/lottery_price = 100
-	var/lottery_entries = 0
+	var/interval = 1 as num
+	var/public_spin = 0 as num
+	var/lottery_sale = "disabled" as text
+	var/lottery_price = 100 as num
+	var/lottery_entries = 0 as num
 	var/list/lottery_tickets
 	var/list/lottery_tickets_ckeys
 
 	var/datum/effect/effect/system/confetti_spread
-	var/confetti_strength = 15
+	var/confetti_strength = 15 as num
 
 CAPABILITIES(/obj/machinery/wheel_of_fortune)
 	owns_one(nameof(confetti_spread), /datum/effect/effect/system)
 	op("wheel_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(not_spinning)), req(PROC_REF(wheel_operator_ready), silent = TRUE), req(PROC_REF(wheel_interval_valid)), req(PROC_REF(wheel_spin_allowed))),
 		asks(/datum/prompt/choice, fields = list("question" = "Choose what to do", "title" = "Wheel Of Fortune", "choices" = list("Spin the Wheel! (Not Lottery)", "Set the interval", "Cancel"), "timeout" = 0), step = "wheel_choice", keeps = 0, when = req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))),
-		asks(/datum/prompt/number/casino_setting, fields = list("question" = "Put the desired interval (1-1000)", "title" = "Set Interval"), step = "wheel_interval", keeps = 0, when = PROC_REF(wheel_interval_requested)), then(PROC_REF(wheel_use_done)))
+		asks(/datum/prompt/number/casino_setting, fields = list("question" = "Put the desired interval (1-1000)", "title" = "Set Interval"), step = "wheel_interval", keeps = 0, when_proc = PROC_REF(wheel_interval_requested)), then(PROC_REF(wheel_use_done)))
 	op("wheel_id", inputs(item(/obj/item/card/id), item(/obj/item/pda)), priority(OP_PRIORITY_DEFAULT - 1), label("Management controls"), needs(req(PROC_REF(not_busy_and_actor_able)), req(PROC_REF(can_manage), because = MSG(casino/access_denied))),
 		asks(/datum/prompt/choice, fields = list("question" = "Choose what to do (Management)", "title" = "Wheel Of Fortune (Management)", "choices" = list("Spin the Lottery Wheel!", "Toggle Lottery Sales", "Toggle Public Spins", "Reset Lottery", "Cancel"), "timeout" = 0), step = "k445", when = req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))),
-		asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to reset Lottery?", "title" = "Confirm Lottery Reset", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k469", when = PROC_REF(wheel_reset_requested)), then(PROC_REF(interaction_id)))
+		asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to reset Lottery?", "title" = "Confirm Lottery Reset", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k469", when_proc = PROC_REF(wheel_reset_requested)), then(PROC_REF(interaction_id)))
 	op("wheel_cash", item(/obj/item/spacecasinocash), priority(OP_PRIORITY_DEFAULT - 1), label("Buy lottery ticket"), needs(req(PROC_REF(not_busy_and_actor_able)), req_is(nameof(lottery_sale), "enabled", because = MSG(casino/lottery_disabled))), then(PROC_REF(interaction_cash)))
 	op("wheel_setinterval", menu(inspect_only = TRUE), priority(OP_PRIORITY_DEFAULT - 1), label("Change interval"), needs(req(PROC_REF(wheel_interval_admission)), req(PROC_REF(wheel_operator_ready), silent = TRUE), req(PROC_REF(wheel_interval_valid))),
 		asks(/datum/prompt/number/casino_setting, fields = list("question" = "Put the desired interval (1-1000)", "title" = "Set Interval"), step = "wheel_interval", keeps = 0, when = req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))), then(PROC_REF(wheel_interval_done)))
@@ -598,8 +598,8 @@ MSG_DEF_SELF(casino/lottery_disabled, "lottery sales are currently disabled")
 	anchored = 1
 	req_access = list(300)
 
-	var/casinosentientprize_sale = "disabled"
-	var/casinosentientprize_price = 100
+	var/casinosentientprize_sale = "disabled" as text
+	var/casinosentientprize_price = 100 as num
 	var/list/collar_list
 	var/list/sentientprizes_ckeys_list //Same trick as lottery, to keep life simple
 	var/obj/item/clothing/accessory/collar/casinosentientprize/selected_collar = null
@@ -609,10 +609,10 @@ CAPABILITIES(/obj/machinery/casinosentientprize_handler)
 		asks(/datum/prompt/number/casino_setting, fields = list("question" = "Select the desired price (1-1000)", "title" = "Set Price"), step = "price", keeps = 0, when = req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))), then(PROC_REF(price_done)))
 	ref_many(nameof(collar_list), /obj/item/clothing/accessory/collar/casinosentientprize)
 	ref_one(nameof(selected_collar), /obj/item/clothing/accessory/collar/casinosentientprize)
-	op("spasm_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(actor_not_incapacitated), silent = TRUE), req_is(nameof(casinosentientprize_sale), "enabled", because = MSG(casino/spasm_disabled))), asks(/datum/prompt/choice, fields = list("question" = "Choose what to do", "title" = "SPASM", "choices" = list("Show selected Prize", "Select Prize", "Become Prize (Please examine yourself first)", "Cancel"), "timeout" = 0), step = "k604", when = req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))), asks(/datum/prompt/choice, fields = list("question" = "Select a prize", "title" = "Chose a collar", "choices" = computed(PROC_REF(spasm_prize_choices)), "timeout" = 0), step = "k624", when = PROC_REF(spasm_use_selecting)), asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to become a sentient prize?", "title" = "Confirm Sentient Prize", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k639", when = PROC_REF(spasm_use_becoming)), asks(/datum/prompt/choice, fields = list("question" = "Would you like to allow others to turn you into an item upon claiming you if they choose to?", "title" = "Confirm Item TF Preference", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k645", when = PROC_REF(spasm_use_becoming_confirmed)), then(PROC_REF(interaction_use)))
+	op("spasm_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(actor_not_incapacitated), silent = TRUE), req_is(nameof(casinosentientprize_sale), "enabled", because = MSG(casino/spasm_disabled))), asks(/datum/prompt/choice, fields = list("question" = "Choose what to do", "title" = "SPASM", "choices" = list("Show selected Prize", "Select Prize", "Become Prize (Please examine yourself first)", "Cancel"), "timeout" = 0), step = "k604", when = req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))), asks(/datum/prompt/choice, fields = list("question" = "Select a prize", "title" = "Chose a collar", "choices" = computed(PROC_REF(spasm_prize_choices)), "timeout" = 0), step = "k624", when_proc = PROC_REF(spasm_use_selecting)), asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to become a sentient prize?", "title" = "Confirm Sentient Prize", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k639", when_proc = PROC_REF(spasm_use_becoming)), asks(/datum/prompt/choice, fields = list("question" = "Would you like to allow others to turn you into an item upon claiming you if they choose to?", "title" = "Confirm Item TF Preference", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k645", when_proc = PROC_REF(spasm_use_becoming_confirmed)), then(PROC_REF(interaction_use)))
 	op("spasm_cash", item(/obj/item/spacecasinocash), priority(OP_PRIORITY_DEFAULT - 1), label("Buy prize"), needs(req(PROC_REF(actor_not_incapacitated)), req_is(nameof(casinosentientprize_sale), "enabled", because = MSG(casino/prizes_disabled)), req_full(nameof(selected_collar), because = MSG(casino/select_prize_first))), then(PROC_REF(interaction_cash)))
-	op("spasm_collar", item(/obj/item/clothing/accessory/collar/casinosentientprize), priority(OP_PRIORITY_DEFAULT - 1), label("Release prize"), needs(req(PROC_REF(actor_not_incapacitated))), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(spasm_collar_question)), "title" = "Confirm Sentient Prize Release", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k717", when = PROC_REF(spasm_collar_owner)), then(PROC_REF(interaction_collar)))
-	op("spasm_id", inputs(item(/obj/item/card/id), item(/obj/item/pda)), priority(OP_PRIORITY_DEFAULT - 1), label("Management controls"), needs(req(PROC_REF(actor_not_incapacitated)), req(PROC_REF(can_manage))), asks(/datum/prompt/choice, fields = list("question" = "Choose what to do (Management)", "title" = "SPASM (Management)", "choices" = list("Toggle Sentient Prize Sales", "Wipe Selected Prize Entry", "Change Prize Value", "Cancel"), "timeout" = 0), step = "k743", when = req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(spasm_wipe_question)), "title" = "Confirm Sentient Prize", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k770", when = PROC_REF(spasm_id_wiping)), then(PROC_REF(interaction_id)))
+	op("spasm_collar", item(/obj/item/clothing/accessory/collar/casinosentientprize), priority(OP_PRIORITY_DEFAULT - 1), label("Release prize"), needs(req(PROC_REF(actor_not_incapacitated))), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(spasm_collar_question)), "title" = "Confirm Sentient Prize Release", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k717", when_proc = PROC_REF(spasm_collar_owner)), then(PROC_REF(interaction_collar)))
+	op("spasm_id", inputs(item(/obj/item/card/id), item(/obj/item/pda)), priority(OP_PRIORITY_DEFAULT - 1), label("Management controls"), needs(req(PROC_REF(actor_not_incapacitated)), req(PROC_REF(can_manage))), asks(/datum/prompt/choice, fields = list("question" = "Choose what to do (Management)", "title" = "SPASM (Management)", "choices" = list("Toggle Sentient Prize Sales", "Wipe Selected Prize Entry", "Change Prize Value", "Cancel"), "timeout" = 0), step = "k743", when = req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(spasm_wipe_question)), "title" = "Confirm Sentient Prize", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k770", when_proc = PROC_REF(spasm_id_wiping)), then(PROC_REF(interaction_id)))
 
 MSG_DEF_SELF(casino/spasm_disabled, "the SPASM is disabled")
 
@@ -853,8 +853,8 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	recheck_on_open = TRUE
 	var/tf_type
 	var/tf_name
-	var/tf_description = FALSE
-	var/tf_opened = FALSE
+	var/tf_description = FALSE as num
+	var/tf_opened = FALSE as num
 
 /datum/prompt/text/casino_item_tf/recheck_extra()
 	return casino_item_tf_refusal(src)
@@ -885,7 +885,7 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	var/tf_type
 	var/tf_name
 	var/tf_desc
-	var/tf_opened = FALSE
+	var/tf_opened = FALSE as num
 
 /datum/prompt/choice/casino_item_tf/recheck_extra()
 	return casino_item_tf_refusal(src)
@@ -908,7 +908,7 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	var/tf_type
 	var/tf_name
 	var/tf_desc
-	var/tf_opened = FALSE
+	var/tf_opened = FALSE as num
 
 /datum/prompt/color/casino_item_tf/recheck_extra()
 	return casino_item_tf_refusal(src)
@@ -1092,7 +1092,7 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	recheck_on_open = TRUE
 	var/buy_mode
 	var/answer_key
-	var/purchase_opened = FALSE
+	var/purchase_opened = FALSE as num
 
 /datum/prompt/choice/casino_purchase/recheck_extra()
 	if(!owner || QDELETED(owner) || !answerer || QDELETED(answerer) || !subject || QDELETED(subject))

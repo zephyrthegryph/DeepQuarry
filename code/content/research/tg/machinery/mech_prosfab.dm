@@ -13,12 +13,11 @@ MSG_DEF(prosfab/uploading, "You begin uploading the modification files from %I%.
 	desc = "A machine used for the construction of prosthetics."
 
 	fab_type = PROSFAB
-	circuit = VARIANT(/obj/item/circuitboard/prosthetics)
 
 	// Prosfab specific stuff
 	var/manufacturer = null
 	var/species_types = list("Human")
-	var/species = "Human"
+	var/species = "Human" as text
 
 CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg/prosthetics)
 	ui_shape(species_types = list_of(schema_text()), species = schema_text(), manufacturer = nullable(schema_text()), all_manufacturers = list_of(row(id = schema_text(), company = schema_text())))
@@ -30,6 +29,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg/prosthetics)
 		"choices" = computed(PROC_REF(species_choices)), "timeout" = 0)), then(PROC_REF(species_chosen)))
 	op("manufacturer", ui_act(), asks(/datum/prompt/choice, fields = list("question" = "Select a new manufacturer", "title" = "Prosfab Species Selection",
 		"choices" = computed(PROC_REF(manufacturer_choices)), "timeout" = 0)), then(PROC_REF(manufacturer_chosen)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/prosthetics)))
 
 /obj/machinery/mecha_part_fabricator_tg/prosthetics/AfterMaterialInsert()
 	return // its sprite has no loading animation
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg/prosthetics)
 		H.looks.set_skin_color(rgb(0, 0, 0))
 		H.dna.ResetUIFrom(H)
 
-		H.vore_prefs.allow_spontaneous_tf = TRUE// Allows vore customization of synthmorphs
+		pref_set(H, PREF_TRANSFORM, PREF_YES)// Allows vore customization of synthmorphs
 		H.set_real_name("Synthmorph #[rand(100,999)]")
 		H.name = H.real_name
 		H.set_dir(2)

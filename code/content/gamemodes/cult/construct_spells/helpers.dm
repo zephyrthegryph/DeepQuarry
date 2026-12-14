@@ -85,7 +85,7 @@ CAPABILITIES(/obj/item/spell/construct)
 		var/mob/living/carbon/human/H = owner_ref()
 		if(!H.should_have_organ(O_HEART))
 			return 1
-		if(H.remove_blood(amount))
+		if(H.remove_blood(H.blood_share(amount)))
 			return 1
 	return 0
 
@@ -115,10 +115,10 @@ CAPABILITIES(/obj/item/spell/construct)
 	icon_state = "generic"
 	desc = "This is a generic template that shoots projectiles.  If you can read this, the game broke!"
 	cast_methods = CAST_RANGED
-	var/spell_projectile = null
-	var/pre_shot_delay = 0
-	var/fire_sound = null
-	var/energy_cost_per_shot = 5
+	var/spell_projectile = null //: path|null
+	var/pre_shot_delay = 0 as num
+	var/fire_sound = null as text|null
+	var/energy_cost_per_shot = 5 as num
 
 /obj/item/spell/construct/projectile/on_ranged_cast(atom/hit_atom, mob/living/user)
 	if(set_up(hit_atom, user))
@@ -156,7 +156,7 @@ CAPABILITIES(/obj/item/spell/construct)
 	icon_state = "target"
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 
-/obj/item/spell/construct/projectile/var/shot_ready = FALSE
+/obj/item/spell/construct/projectile/var/shot_ready = FALSE as num
 
 /// A construct's charged shot: the target turf is marked while it charges, then it fires.
 CAPABILITIES(/obj/item/spell/construct/projectile)
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/item/spell/construct/projectile)
 	desc = "If you see me, someone messed up."
 	icon_state = "darkness"
 	cast_methods = CAST_RANGED
-	var/spawner_type = null
+	var/spawner_type = null //: path|null
 
 /obj/item/spell/construct/spawner/on_ranged_cast(atom/hit_atom, mob/user)
 	var/turf/T = get_turf(hit_atom)

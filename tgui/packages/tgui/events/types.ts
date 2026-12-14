@@ -27,8 +27,6 @@ type TguiWindow = {
   generation?: number;
   native_shell?: BinaryIO;
   default_geometry?: { width: number; height: number };
-  geometry_preapplied?: BinaryIO;
-  preapplied_geometry?: { pos?: string; size?: string };
   /** Framed by the stat panel's window dock (no own titlebar; the panel shows it). */
   docked?: BinaryIO;
   /** May dock (a pooled window that is not a modal prompt). */
@@ -55,6 +53,8 @@ export type Config = {
   startup_profile?: Record<string, unknown>;
   client: Client;
   interface: IFace;
+  opening?: BinaryIO;
+  early_shell?: BinaryIO;
   refreshing: BinaryIO;
   status: number;
   map: string;

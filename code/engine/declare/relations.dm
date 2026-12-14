@@ -86,7 +86,7 @@
 
 /// table_hook_flags(T), kept on the table once the stat definitions exist: before that stat_table_needs_init() answers from an unbuilt
 /// GLOB.stat_defs, so an early answer is recomputed each time and never kept.
-/proc/table_hook_flags_cached(datum/type_table/T)
+/proc/table_hook_flags_cached(datum/type_table/T) as num
 	if(!isnull(T.hook_flags_cached))
 		return T.hook_flags_cached
 	var/flags = table_hook_flags(T)
@@ -117,7 +117,7 @@
 	return entry_make("pick_one", null, list("weights" = weighted))
 
 /// Resolves a starts spec entry for holder D into a type path (or a list of paths) and the constructor arguments.
-/proc/starts_resolve(datum/D, datum/entry/spec, mapload = FALSE)
+/proc/starts_resolve(datum/D, datum/entry/spec, mapload = FALSE as num)
 	var/value = spec
 	var/list/ctor_args = null
 	if(spec.kind == "starts") // owns_one()/owns_many() wrap the spec with its starts_args; a legacy owns(starts = when()/pick_one()) passes it bare
@@ -131,7 +131,7 @@
 			if(ENTRY_WHEN)
 				value = starts_when(D, inner)
 	if(istext(value))
-		value = (value in D.vars) ? D.vars[value] : call(D, value)(null, mapload) // a PROC_REF start takes (current, mapload), as in the text form of own_init_starts()
+		value = (value in D.vars) ? D.get_var_by_name(value) : call_named(D, value, null, mapload) // a PROC_REF start takes (current, mapload), as in the text form of own_init_starts()
 	return list(value, ctor_args)
 
 /**
@@ -159,9 +159,9 @@
 				return
 	if(istext(starts))
 		if(starts in holder.vars)
-			starts = holder.vars[starts]
+			starts = holder.get_var_by_name(starts)
 		else if(hascall(holder, starts))
-			starts = call(holder, starts)(null)
+			starts = call_named(holder, starts, null)
 		else
 			declare_report("starts = \"[starts]\": [holder.type] has no such var or proc")
 			return
@@ -216,7 +216,7 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 	// The two leaf forms that need no context answer directly: they are the hot ones (stat and activation gates), and they run before the
 	// object pools exist (a datum built while the globals initialize asks its every() gate's var).
 	if(istext(cond) && (cond in holder.vars))
-		return !!holder.vars[cond]
+		return !!holder.get_var_by_name(cond)
 	if(isnum(cond))
 		return condition_id_holds(holder, cond)
 	if(ctx) // the caller's context for this holder: it keeps and releases it, a run of gates shares one
@@ -261,6 +261,30 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 /proc/cond_config(entry_type)
 	return list("config", entry_type)
 
+/// proc_value(PROC_REF(x)): a value a proc of the holder answers, where text would be read as a var. As a condition (x(datum/act/A) returns TRUE
+/// or FALSE; CAP_PROC(x) runs on the capability) it is the proc leaf of not()/all_of()/any_of()/on_change() and what a constructor's
+/// `when_proc =` carries; in a value table (reagents(add = list(ID = proc_value(PROC_REF(x))))) x() answers the value. Text is always a var.
+/proc/proc_value(handler)
+	PROC_SLOT(handler)
+	return list(COND_PROC, handler)
+
+/// The handler of a proc_value() leaf, or null for any other value.
+/proc/proc_value_handler(value)
+	if(islist(value))
+		var/list/L = value
+		if(length(L) == 2 && L[1] == COND_PROC)
+			return L[2]
+	return null
+
+/// A constructor's `when` (a var, an id, a tree) and `when_proc` (a proc) as the one condition it keeps: either alone, or all_of() both.
+/proc/cond_with_proc(cond, handler)
+	PROC_SLOT(handler)
+	if(isnull(handler))
+		return cond
+	if(isnull(cond))
+		return list(COND_PROC, handler)
+	return list("all", cond, list(COND_PROC, handler))
+
 /// cond_published(key, ...): the condition of an on_change(..., ANY, ...) that is an event, not a value: it runs after any of the keys was published
 /// (a PUBLISH_CHANGE(E, key) fact, or a var's name) and compares nothing (change.dm). Not a condition anything asks: condition_holds() is FALSE for it.
 /proc/cond_published(...)
@@ -271,14 +295,12 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 /// Statics, not GLOB lists: tables are built while the globals are still being made (a global datum's New()), so what a build reads
 /// must not depend on the global init order.
 /// signature -> the link entry
-/proc/link_decls_cache()
-	RETURN_TYPE(/list)
+/proc/link_decls_cache() as /list
 	var/static/list/cache = list() // ALLOW(cache,sys_static_getter): a mutable static, not a GLOB list, because the declaration tables are built while the globals are still being made
 	return cache
 
 /// target type -> the id var holders key on
-/proc/keyed_targets_cache()
-	RETURN_TYPE(/list)
+/proc/keyed_targets_cache() as /list
 	var/static/list/cache = list() // ALLOW(cache,sys_static_getter): a mutable static, not a GLOB list, because the declaration tables are built while the globals are still being made
 	return cache
 
@@ -381,7 +403,7 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 /// Stores `value` (or null). Accepts ref_one, owns_one, a single link end and a registry-typed var.
 /proc/rel_set(datum/E, var_name, datum/value)
 	// Nothing changes (a New() linking null into an empty view): no table needed, which also keeps datums made during global init off it.
-	if(E.vars[var_name] == value)
+	if(E.get_var_by_name(var_name) == value)
 		return value
 	BOOT_PHASE_BEGIN(bp_kind)
 	var/kind = rel_kind(E, var_name)
@@ -451,7 +473,7 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 	var/list/entry = own_table_of(E).entries[var_name]
 	if(entry && entry[OWNE_LIST])
 		return TRUE
-	return REL_LISTLIKE(E.vars[var_name]) || !isnull(list_state_of(E, var_name))
+	return REL_LISTLIKE(E.get_var_by_name(var_name)) || !isnull(list_state_of(E, var_name))
 
 /// Detaches one value without disposing of it and returns it unowned. On a many, `member` picks one and `key` one keyed member. A many with neither
 /// (a null member or key included: DM cannot tell "omitted" from "passed null") detaches NOTHING and returns null: taking everything is
@@ -502,11 +524,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/list_state)
 /datum/list_state
 	var/owner_type
 	var/var_name
-	var/alloc = ALLOC_LAZY
-	var/kind = KIND_LIST
-	var/owns = OWNS_NONE
+	var/alloc = ALLOC_LAZY as num
+	var/kind = KIND_LIST as num
+	var/owns = OWNS_NONE as num
 	var/row
-	var/empty_differs = FALSE
+	var/empty_differs = FALSE as num
 
 GLOBAL_LIST_EMPTY(list_states) // "[type]|[var]" -> /datum/list_state; built on first use
 GLOBAL_VAR_INIT(list_states_built, FALSE)
@@ -563,17 +585,18 @@ GLOBAL_LIST_EMPTY(list_state_cache) // type -> list(var -> /datum/list_state or 
 
 /// The list to write into: allocated on first use.
 /proc/list_state_writable(datum/E, var_name, datum/list_state/S)
-	var/list/L = E.vars[var_name]
+	var/list/L = E.get_var_by_name(var_name)
 	if(isnull(L))
 		L = list()
-		E.vars[var_name] = L // ALLOW(api): this proc is the accessor for a LIST_STATE var: the one place allowed to write this var by name
+		if(!E.set_var_by_name(var_name, L))
+			declare_report("relations.dm: [E.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	return L
 
 /// A write finished on a LIST_STATE var: a lazy list that emptied goes back to null (unless empty_differs), and the change publishes.
 /proc/list_state_written(datum/E, var_name, datum/list_state/S)
-	var/list/L = E.vars[var_name]
+	var/list/L = E.get_var_by_name(var_name)
 	if(S.alloc == ALLOC_LAZY && !S.empty_differs && islist(L) && !length(L))
-		E.vars[var_name] = null // ALLOW(api): a lazy list that emptied is null again
+		E.set_var_by_name(var_name, null)
 	own_field_changed(E, var_name)
 	engine_key_changed(E, var_name)
 
@@ -597,7 +620,7 @@ GLOBAL_LIST_EMPTY(list_state_cache) // type -> list(var -> /datum/list_state or 
 	return value
 
 /proc/list_state_remove(datum/E, var_name, value, datum/list_state/S)
-	var/list/L = E.vars[var_name]
+	var/list/L = E.get_var_by_name(var_name)
 	if(!islist(L))
 		return FALSE
 	if(!(value in L))
@@ -611,7 +634,7 @@ GLOBAL_LIST_EMPTY(list_state_cache) // type -> list(var -> /datum/list_state or 
 	return TRUE
 
 /proc/list_state_clear(datum/E, var_name, datum/list_state/S)
-	var/list/L = E.vars[var_name]
+	var/list/L = E.get_var_by_name(var_name)
 	if(!islist(L))
 		return
 	if(S.owns == OWNS_ROWS)
@@ -627,6 +650,7 @@ GLOBAL_LIST_EMPTY(list_state_cache) // type -> list(var -> /datum/list_state or 
 	if(!islist(value) && !isnull(value))
 		declare_report("rel_set([E.type].[var_name]): a LIST_STATE var takes a list or null")
 		return null
-	E.vars[var_name] = value // ALLOW(api): rel_set is the one writer that replaces a LIST_STATE var by name
+	if(!E.set_var_by_name(var_name, value))
+		declare_report("relations.dm: [E.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	list_state_written(E, var_name, S)
 	return value

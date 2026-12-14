@@ -14,16 +14,16 @@
 	anchored = 1
 	density = 1
 	use_power = USE_POWER_IDLE
-	var/isbroken = 0  //1 if someone banged it with something heavy
-	var/ispowered = 1 //starts powered, changes with power_change()
+	var/isbroken = 0 as num  //1 if someone banged it with something heavy
+	var/ispowered = 1 as num //starts powered, changes with power_change()
 	/// "rolling" while the slots spin, "winning" while the win is paid out, else null.
-	var/slot_phase
-	var/symbol1 = null
-	var/symbol2 = null
-	var/symbol3 = null
+	var/slot_phase as text|null
+	var/symbol1 = null as text|null
+	var/symbol2 = null as text|null
+	var/symbol3 = null as text|null
 
 	var/datum/effect/effect/system/confetti_spread
-	var/confetti_strength = 8
+	var/confetti_strength = 8 as num
 
 CAPABILITIES(/obj/machinery/slot_machine)
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_WRENCH))
@@ -154,16 +154,16 @@ MSG_DEF_SELF(slot_machine/unanchored, "the slot machine isn't secured")
 	anchored = 1
 	density = 1
 	use_power = USE_POWER_IDLE
-	var/isbroken = 0  //1 if someone banged it with something heavy
-	var/ispowered = 1 //starts powered, changes with power_change()
+	var/isbroken = 0 as num  //1 if someone banged it with something heavy
+	var/ispowered = 1 as num //starts powered, changes with power_change()
 	/// "rolling" while the slots spin, "winning" while the win is paid out, else null.
-	var/slot_phase
-	var/symbol1 = null
-	var/symbol2 = null
-	var/symbol3 = null
+	var/slot_phase as text|null
+	var/symbol1 = null as text|null
+	var/symbol2 = null as text|null
+	var/symbol3 = null as text|null
 
 	var/datum/effect/effect/system/confetti_spread
-	var/confetti_strength = 8
+	var/confetti_strength = 8 as num
 
 CAPABILITIES(/obj/machinery/station_slot_machine)
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_WRENCH))

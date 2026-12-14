@@ -36,7 +36,13 @@
 
 	if(new_master)
 		alert.set_icon_state("itembased")
-		var/image/I = image(icon = new_master.icon, icon_state = new_master.icon_state, dir = SOUTH)
+		// Seats compose their world sprite from overlays on an empty base.
+		// Use the type's authored preview in that case. Copying the world
+		// overlays would also put the armrests back on the mob plane.
+		var/preview_state = new_master.icon_state
+		if(!preview_state && initial(new_master.icon_state) && icon_exists(new_master.icon, initial(new_master.icon_state)))
+			preview_state = initial(new_master.icon_state)
+		var/image/I = image(icon = new_master.icon, icon_state = preview_state, dir = SOUTH)
 		I.plane = PLANE_PLAYER_HUD_ABOVE
 		I.color = new_master.color
 		alert.set_item_picture(I)
@@ -79,9 +85,9 @@
 	desc = "Something seems to have gone wrong with this alert, so report this bug please"
 	mouse_opacity = 1
 	COOLDOWN_DECLARE(timeout) //If set to a number, this alert will clear itself after that many deciseconds
-	var/severity = 0
-	var/alerttooltipstyle = ""
-	var/no_underlay // Don't underlay the UI style's blank template icon under this
+	var/severity = 0 as num
+	var/alerttooltipstyle = "" as text
+	var/no_underlay as num|null // Don't underlay the UI style's blank template icon under this
 	/// The master item's picture, shown on an item-based alert
 	var/image/item_picture
 	/// The UI style's blank template drawn under the alert
@@ -507,6 +513,10 @@ CAPABILITIES(/atom/movable/screen/alert/open_ticket)
 			else
 				. = ""
 		alert.screen_loc = .
+		// Item-based alerts use a transparent base. Publish their picture and
+		// style before a screen snapshot can expose a blank, unclickable slot.
+		if(alert.item_picture || alert.style_underlay)
+			draw_now(alert)
 		client_screen_include(mymob()?.client, alert)
 	return 1
 

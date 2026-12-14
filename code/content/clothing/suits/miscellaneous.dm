@@ -294,7 +294,7 @@ CAPABILITIES(/obj/item/clothing/suit/shrine_maiden)
 	desc = "A suit that completely restrains the wearer."
 	icon_state = "straight_jacket"
 
-	var/resist_time = 4800	// Eight minutes.
+	var/resist_time = 4800 as num	// Eight minutes.
 
 CAPABILITIES(/obj/item/clothing/suit/straight_jacket)
 	configure(item_worn(covers = CHEST|LEGS|FEET|ARMS|HANDS, hides = HIDEGLOVES|HIDESHOES|HIDEJUMPSUIT|HIDETAIL|HIDETIE|HIDEHOLSTER))
@@ -979,9 +979,9 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle/light_jacket)
 	desc = "A comfy, grey flannel shirt.  Unleash your inner hipster."
 	icon_state = "flannel"
 	item_state_slots = list(slot_r_hand_str = "black_labcoat", slot_l_hand_str = "black_labcoat")
-	var/rolled = 0
-	var/tucked = 0
-	var/buttoned = 0
+	var/rolled = 0 as num
+	var/tucked = 0 as num
+	var/buttoned = 0 as num
 
 
 

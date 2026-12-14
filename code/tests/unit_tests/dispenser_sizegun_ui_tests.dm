@@ -37,3 +37,36 @@
 		for(var/list/row in data["chemicals"])
 			TEST_ASSERT(abs(row["volume"] - CARTRIDGE_VOLUME_LARGE) < 0.01, "[type] shows [row["name"]] as [row["volume"]]u in its grid")
 	TEST_ASSERT(checked > 20, "the dispenser presets were checked ([checked] cartridges)")
+
+/// What a number box shows as its starting value: the static window data the window opens with.
+/datum/unit_test/hc_tgui/proc/hct_box_start(datum/tgui_input_number/box, mob/viewer)
+	var/list/shown = present_tgui_static_data(box, viewer)
+	return shown ? shown["init_value"] : null
+
+// A size set through the gun's question is what the gun then shows: its examine text, its look, and the start of the next question.
+/datum/unit_test/hc_tgui/sizegun_shows_the_size_it_was_set_to
+
+/datum/unit_test/hc_tgui/sizegun_shows_the_size_it_was_set_to/run_gate()
+	var/mob/living/carbon/human/H = hct_actor()
+	var/obj/item/gun/energy/sizegun/gun = allocate(/obj/item/gun/energy/sizegun, hct_spot())
+	for(var/pct in list(150, 40))
+		test_prompts_reset()
+		gun.select_size(H)
+		var/datum/prompt/number/sizegun_size/prompt = locate(/datum/prompt/number/sizegun_size) in GLOB.test_prompts
+		GLOB.test_prompts = null
+		TEST_ASSERT(istype(prompt), "the gun asks for a size")
+		var/datum/tgui_input_number/prompt/box = prompt.present(H)
+		rel_set(prompt, nameof(prompt.window), box)
+		hct_window(src, H, box)
+		TEST_ASSERT_EQUAL(hct_box_start(box, H), gun.size_set_to * 100, "the question starts at the size the gun is set to")
+		test_ui(H, box, "submit", list("entry" = pct))
+		TEST_ASSERT(abs(gun.size_set_to - pct / 100) < 0.001, "the size is set to [pct]%")
+		var/list/lines = gun.examine(H)
+		TEST_ASSERT("[lines.Join(" ")]" != "" && findtext("[lines.Join(" ")]", "[pct]%"), "the examine text shows [pct]%")
+	// the next question starts at what was set last
+	test_prompts_reset()
+	gun.select_size(H)
+	var/datum/prompt/number/sizegun_size/again = locate(/datum/prompt/number/sizegun_size) in GLOB.test_prompts
+	GLOB.test_prompts = null
+	var/datum/tgui_input_number/prompt/second = again.present(H)
+	TEST_ASSERT_EQUAL(hct_box_start(second, H), 40, "the next question starts at the size just set")

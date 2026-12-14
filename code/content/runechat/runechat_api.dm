@@ -1,11 +1,11 @@
 // The runechat system's API (code/datums/runechat_service.dm declares the system).
 //
-//   SSrunechat.enqueue(owner, PROC_REF(finish), list(args))   queue a message's finish call (owner.finish(args...)); the kernel delivers it, oldest first.
-//                                                             Returns the queued row.
+//   SSrunechat.enqueue(message, list(args))   queue a message's finish (message.finish_image_generation(args...)); the kernel delivers it, oldest
+//                                             first. Returns the queued row.
 //   SSrunechat.dequeue(row)                                   drop a queued call whose message went away first
 
-/datum/system/runechat/proc/enqueue(datum/owner, handler, list/with = null)
-	var/list/row = list(owner, handler, with)
+/datum/system/runechat/proc/enqueue(datum/chatmessage/message, list/with) as /list
+	var/list/row = list(message, with)
 	message_queue += list(row)
 	wake_work_item(PROC_REF(deliver_messages))
 	return row

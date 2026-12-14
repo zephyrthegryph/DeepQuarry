@@ -17,14 +17,14 @@
 // a mob with no species declares its own. The provider that performs an op is the held item's, then the hand, then any other by shortest reach.
 
 /// A provider declaration: what its holder can do for an actor. Interned like every entry.
-/proc/provides(aff, reach = null, line_of_sight = FALSE, authority = AUTH_PHYSICAL, accepts = null, key = null)
+/proc/provides(aff, reach = null, line_of_sight = FALSE as num, authority = AUTH_PHYSICAL, accepts = null, key = null)
 	return entry_make(ENTRY_PROVIDES, key, list("aff" = aff, "reach" = reach, "los" = line_of_sight, "authority" = authority, "accepts" = accepts))
 
 /// hands(): the hand provider a species grants: provides(AFF_MANIPULATE | AFF_ATTACK | AFF_HOLD, reach = 1) while the body has a working hand
-/// (when(PROC_REF(has_working_hand), ...), hands.dm). The condition is read when the provider set is read; what changes it (a limb attached or lost)
+/// (when_proc(PROC_REF(has_working_hand), ...), hands.dm). The condition is read when the provider set is read; what changes it (a limb attached or lost)
 /// publishes HANDS_KEY and bumps the actor's provider set generation (hands_refresh()), so a cached menu is stale at once.
 /proc/hands()
-	return when(TYPE_PROC_REF(/datum, can_provide_hands), provides(AFF_MANIPULATE | AFF_ATTACK | AFF_HOLD, reach = 1), reads = list(HANDS_KEY))
+	return when_proc(TYPE_PROC_REF(/datum, can_provide_hands), provides(AFF_MANIPULATE | AFF_ATTACK | AFF_HOLD, reach = 1), reads = list(HANDS_KEY))
 
 /// One provider in play: the declaration and the entity that gives it.
 /datum/prov
@@ -44,12 +44,12 @@
 
 /datum/rx_state
 	/// The provider set generation: bumped when an activation with provides attaches or detaches (menus and reach walks key on it).
-	var/provider_gen = 0
+	var/provider_gen = 0 as num
 	/// The act generation: bumped when a published key, relation or containment of this entity changes (caches key on it).
-	var/act_gen = 0
+	var/act_gen = 0 as num
 	/// The place generation: bumped when this entity, or something it holds down its contents, moves, or its provider set changes. A cached
 	/// Menu keys on it instead of the act generation: what the rows read is tracked per key (menu_keys), only reach and contents here.
-	var/place_gen = 0
+	var/place_gen = 0 as num
 	/// key -> generation of the published keys a cached Menu read on this entity (op_menu_record_reads()): bumped by state_changed() for a
 	/// watched key only, so an unrelated change of a crewmate leaves a menu cached on its other keys valid.
 	var/list/menu_keys
@@ -218,7 +218,7 @@
 
 /datum/capability
 	/// The provides() entries (centry) of activation_plan(src), in order, made on first use (activation_provides()).
-	var/list/provides_plan
+	var/tmp/list/provides_plan
 
 /// The provides() entries of a definition's expansion. The plan is built once per interned definition, so its provides are too: a provider read
 /// walks only them, not every entry of every activation the holder has.
@@ -249,7 +249,7 @@
 	return entry.args["authority"] || AUTH_PHYSICAL
 
 /// Does the provider accept `thing` (a hold filter: provides(accepts = list(types)))? No filter: anything.
-/datum/prov/proc/accepts(thing)
+/datum/prov/proc/accepts(thing) as num
 	var/list/filter = entry.args["accepts"]
 	if(!length(filter))
 		return TRUE
@@ -513,7 +513,7 @@
 			return ORIGIN_CLICK
 	return ORIGIN_NONE
 
-/datum/entry/part/bind/proc/reach_policy()
+/datum/entry/part/bind/proc/reach_policy() as num
 	switch(bind_kind)
 		if(BIND_INSIDE)
 			return REACH_INSIDE
@@ -524,7 +524,7 @@
 	return REACH_ADJACENT
 
 /// The affordance bits the provider has to give (0: none needed).
-/datum/entry/part/bind/proc/affordance()
+/datum/entry/part/bind/proc/affordance() as num
 	switch(bind_kind)
 		if(BIND_HAND, BIND_ITEM, BIND_STACK, BIND_INSIDE)
 			return AFF_MANIPULATE

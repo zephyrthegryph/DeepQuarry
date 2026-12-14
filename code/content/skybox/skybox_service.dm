@@ -15,6 +15,12 @@ SYSTEM_DEF(skybox)
 	var/static/list/mapedge_cache = list() // ALLOW(cache): service-owned appearance tables
 	var/static/list/phase_shift_by_x = list()
 	var/static/list/phase_shift_by_y = list()
+	/// The starlight config value (number/starlight), read once for every space turf a map load makes; null until read. Dropped when the config
+	/// loads or the entry is set (starlight_forget()).
+	var/starlight
+
+/datum/system/skybox/OnConfigLoad()
+	starlight_forget()
 
 /datum/system/skybox/boots_in_dag()
 	return FALSE
@@ -144,14 +150,14 @@ SYSTEM_DEF(skybox)
 // Settings datum that maps can override to play with their skyboxes
 /datum/skybox_settings
 	var/icon = 'icons/skybox/skybox.dmi' //Path to our background. Lets us use anything we damn well please. Skyboxes need to be 736x736
-	var/icon_state = "dyable"
-	var/color
-	var/random_color = FALSE
+	var/icon_state = "dyable" as text
+	var/color as text|null
+	var/random_color = FALSE as num
 
-	var/use_stars = TRUE
-	var/star_state = "stars"
+	var/use_stars = TRUE as num
+	var/star_state = "stars" as text
 
-	var/use_overmap_details = TRUE //Do we try to draw overmap visitables in our sector on the map?
+	var/use_overmap_details = TRUE as num //Do we try to draw overmap visitables in our sector on the map?
 
 /datum/skybox_settings/New()
 	..()

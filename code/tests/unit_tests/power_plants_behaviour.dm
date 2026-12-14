@@ -8,9 +8,9 @@
 // Numbers are recomputed in the test from the documented formula, independently of the code under test. Where a number changes on purpose,
 // doc/rewrite/intended_changes.md ("Power plants") records it and the pin is edited in the same commit.
 
-/// One step of a plant's periodic work: its every() step proc named `step`.
+/// One step of a plant's periodic work: its every() step proc `step`, a TYPE_PROC_REF() (a bare text name is refused by the named-call guard).
 /proc/pp_step(datum/D, step)
-	return call(D, step)(null)
+	return call_named(D, step, null)
 
 /// Locks or unlocks the actual emitter controls through its lock() capability's key.
 /proc/pp_set_lock(obj/machinery/power/emitter/M, value)
@@ -61,7 +61,7 @@
 
 // ============================================================================================ the supermatter
 
-#define PP_SM_STEP "sm_step"
+#define PP_SM_STEP TYPE_PROC_REF(/obj/machinery/power/supermatter, sm_step)
 #define PP_SM_DECAY 700
 #define PP_SM_CRITICAL 5000
 
@@ -353,10 +353,10 @@
 
 // ============================================================================================ the singularity and its containment
 
-#define PP_SING_STEP "singularity_frame"
-#define PP_FG_STEP "field_step"
-#define PP_EMITTER_STEP "emitter_step"
-#define PP_GEN_STEP "collapse_check"
+#define PP_SING_STEP TYPE_PROC_REF(/obj/singularity, singularity_frame)
+#define PP_FG_STEP TYPE_PROC_REF(/obj/machinery/field_generator, field_step)
+#define PP_EMITTER_STEP TYPE_PROC_REF(/obj/machinery/power/emitter, emitter_step)
+#define PP_GEN_STEP TYPE_PROC_REF(/obj/machinery/the_singularitygen, collapse_check)
 
 /// A straight run of `n` clear floor turfs, at least 10 tiles from every map edge (a field generator looks 9 tiles out each way).
 /datum/unit_test/pp/proc/pp_run(n)
@@ -793,9 +793,9 @@
 
 // ============================================================================================ fusion
 
-#define PP_FIELD_STEP "field_react"
-#define PP_INJECTOR_STEP "inject_step"
-#define PP_TRAP_STEP "trap_step"
+#define PP_FIELD_STEP TYPE_PROC_REF(/obj/effect/fusion_em_field, field_react)
+#define PP_INJECTOR_STEP TYPE_PROC_REF(/obj/machinery/fusion_fuel_injector, inject_step)
+#define PP_TRAP_STEP TYPE_PROC_REF(/obj/machinery/power/hydromagnetic_trap, trap_step)
 
 /// A core with its field up at `strength`, on a clear floor.
 /datum/unit_test/pp/proc/pp_fusion_field(turf/T, strength = 1)
@@ -850,7 +850,8 @@
 	TEST_ASSERT(pp_close(F.radiation, 5, 0.0001), "to radiation: [F.radiation]")
 	F.owned_core.Shutdown()
 
-/// Instability: a step's tick instability adds tick * size / 10000 to the field's instability (a calm step's bleed rounds to nothing).
+/// Instability: a step's tick instability adds tick * size / 10000 to the field's instability; a calm step bleeds 0.01 + rand() * 0.02 off
+/// it (at least 0.01, under 0.03), never below 0.
 /datum/unit_test/pp/fusion_instability
 
 /datum/unit_test/pp/fusion_instability/run_pp()
@@ -861,7 +862,14 @@
 	TEST_ASSERT(pp_close(F.percent_unstable, 0.01, 0.0001), "100 instability on a size-1 field is 1%: [F.percent_unstable]")
 	TEST_ASSERT_EQUAL(F.tick_instability, 0, "and the tick's count is spent")
 	F.check_instability()
-	TEST_ASSERT(pp_close(F.percent_unstable, 0.01, 0.0001), "a calm step's bleed is rand(0.01, 0.03), which rounds to 0: it stays: [F.percent_unstable]")
+	TEST_ASSERT_EQUAL(F.percent_unstable, 0, "a calm step bleeds at least 0.01, so 1% is gone, and it stops at 0: [F.percent_unstable]")
+	F.check_instability()
+	TEST_ASSERT_EQUAL(F.percent_unstable, 0, "a calm step at 0 stays at 0: [F.percent_unstable]")
+	// The bleed's range, from 5% (under 10%, where a step may flare): 0.01 at least, under 0.03.
+	for(var/sample in 1 to 20)
+		F.percent_unstable = 0.05
+		F.check_instability()
+		TEST_ASSERT(F.percent_unstable > 0.02 - 0.000001 && F.percent_unstable <= 0.04 + 0.000001, "a calm step from 5% bleeds 0.01 to 0.03: [F.percent_unstable]")
 	F.owned_core.Shutdown()
 
 /// The reaction table (rates per unit reacted): D+D 1 in, 2 out; D+He3 1 in, 5 out; D+T 1 in, 1 out, He3 product, 0.5 instability; D+Li 2 in,
@@ -933,8 +941,8 @@
 
 // ============================================================================================ portable generators and RTGs
 
-#define PP_GEN_STEP_PROC "gen_step"
-#define PP_RTG_STEP "rtg_step"
+#define PP_GEN_STEP_PROC TYPE_PROC_REF(/obj/machinery/power/port_gen, gen_step)
+#define PP_RTG_STEP TYPE_PROC_REF(/obj/machinery/power/rtg, rtg_step)
 
 /// A PACMAN of `type` bolted to test grid `net` with `sheets` of fuel.
 /datum/unit_test/pp/proc/pp_pacman(turf/T, net, sheets = 10, type = /obj/machinery/power/port_gen/pacman)
@@ -1063,7 +1071,7 @@
 
 // ============================================================================================ the gravity generator
 
-#define PP_GRAV_STEP "spin_step"
+#define PP_GRAV_STEP TYPE_PROC_REF(/obj/machinery/gravity_generator/main, spin_step)
 
 /// Saved on the test, not passed as a deferred argument with area-datum keys.
 /datum/unit_test/pp/var/list/pp_gravity_before
@@ -1188,8 +1196,8 @@
 
 // ============================================================================================ the gas turbine
 
-#define PP_COMP_STEP "compressor_step"
-#define PP_TURB_STEP "turbine_step"
+#define PP_COMP_STEP TYPE_PROC_REF(/obj/machinery/compressor, compressor_step)
+#define PP_TURB_STEP TYPE_PROC_REF(/obj/machinery/power/turbine, turbine_step)
 
 /// A compressor and its turbine along a run of 4 floors: the inlet, the compressor, the turbine, the outlet. list(compressor, turbine).
 /datum/unit_test/pp/proc/pp_turbine_pair()

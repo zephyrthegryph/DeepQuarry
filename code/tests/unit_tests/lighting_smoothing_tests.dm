@@ -3,13 +3,8 @@
 
 /// The screen objects client_glow_screen_objects() makes on first use: restored so the state guard sees no leak.
 /proc/smoothing_keep_screens(datum/unit_test/T)
-	T.set_global(nameof(GLOB.client_glow_base), GLOB.client_glow_base)
-	T.set_global(nameof(GLOB.client_walls_plane_master), GLOB.client_walls_plane_master)
-	T.set_global(nameof(GLOB.client_spread_plane_master), GLOB.client_spread_plane_master)
-	T.set_global(nameof(GLOB.client_glow_spread_relay), GLOB.client_glow_spread_relay)
-	T.set_global(nameof(GLOB.client_visible_plane_master), GLOB.client_visible_plane_master)
-	T.set_global(nameof(GLOB.client_floor_plane_master), GLOB.client_floor_plane_master)
-	T.set_global(nameof(GLOB.client_flat_plane_master), GLOB.client_flat_plane_master)
+	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
+		T.defer_cleanup(null, GLOBAL_PROC_REF(rel_set), GLOB, screen_var, GLOB.get_var_by_name(screen_var))
 	for(var/counter in list(nameof(GLOB.lighting_smooth_samples_taken), nameof(GLOB.lighting_smooth_samples_changed), nameof(GLOB.lighting_smooth_corner_updates), nameof(GLOB.lighting_smooth_redraws), nameof(GLOB.lighting_smooth_ms), nameof(GLOB.lighting_smooth_log_next), nameof(GLOB.lighting_smooth_logged_samples), nameof(GLOB.lighting_smooth_logged_corners), nameof(GLOB.lighting_smooth_logged_redraws), nameof(GLOB.lighting_smooth_logged_ms), nameof(GLOB.lighting_smooth_logged_at), nameof(GLOB.lighting_smooth_rust_ms), nameof(GLOB.lighting_smooth_apply_ms), nameof(GLOB.lighting_smooth_applied), nameof(GLOB.lighting_smooth_logged_rust_ms), nameof(GLOB.lighting_smooth_logged_apply_ms), nameof(GLOB.lighting_smooth_look_hits), nameof(GLOB.lighting_smooth_look_made), nameof(GLOB.lighting_smooth_dark_joined)))
 		T.set_global(counter, 0)
 	for(var/table in list(nameof(GLOB.lighting_smooth_dirty), nameof(GLOB.lighting_smooth_underlays), nameof(GLOB.lighting_smooth_looks), nameof(GLOB.lighting_smooth_wall_kept)))
@@ -424,3 +419,74 @@
 		qdel(H)
 	T.set_outdoors(old_outdoors_t)
 	N.set_outdoors(old_outdoors_n)
+
+/// A gradient underlay with an empty icon_state takes its holder's: on a turf whose own icon_state is a state of the lighting icon (every dark floor is "dark") the tile drew that
+/// state, a flat tile of its north-east corner's colour with a hard edge against its neighbours, instead of the corner gradient. The gradient state is a name, so no turf can swap it.
+/datum/unit_test/lighting_smoothing_gradient_state_is_named
+
+/datum/unit_test/lighting_smoothing_gradient_state_is_named/Run()
+	smoothing_keep_screens(src)
+	TEST_ASSERT(length(LIGHTING_SMOOTH_GRADIENT_STATE), "the gradient state has a name (an empty one is the holder's icon_state)")
+	TEST_ASSERT(LIGHTING_SMOOTH_GRADIENT_STATE in icon_states(LIGHTING_ICON), "the lighting icon has the gradient state")
+	// No turf type is drawn from a state the gradient underlay could be swapped for by naming it.
+	for(var/turf_type in subtypesof(/turf))
+		var/turf/proto = turf_type
+		TEST_ASSERT(initial(proto.icon_state) != LIGHTING_SMOOTH_GRADIENT_STATE, "[turf_type] has the icon_state of the gradient state")
+	// A lit floor whose icon_state is each state of the lighting icon still carries the gradient underlay, by name.
+	var/turf/T = run_loc_floor_bottom_left
+	var/obj/machinery/light/L = allocate(/obj/machinery/light, T)
+	TEST_ASSERT_NOTNULL(L, "a light to light the floor")
+	var/turf/N = locate(T.x + 1, T.y, T.z)
+	var/states_checked = 0
+	for(var/state in icon_states(LIGHTING_ICON))
+		set_var(N, nameof(N.icon_state), state)
+		lighting_smooth_dirty_turf(N)
+		smoothing_drain()
+		var/mutable_appearance/MA = GLOB.lighting_smooth_underlays[N]
+		if(!MA)
+			continue
+		states_checked++
+		TEST_ASSERT_EQUAL(MA.icon_state, LIGHTING_SMOOTH_GRADIENT_STATE, "the gradient underlay on a floor of icon_state \"[state]\" is the gradient state by name")
+		var/found = FALSE
+		for(var/mutable_appearance/U as anything in N.lighting_underlays())
+			if(U.icon_state == LIGHTING_SMOOTH_GRADIENT_STATE)
+				found = TRUE
+		TEST_ASSERT(found, "the floor of icon_state \"[state]\" shows the gradient state among its underlays")
+	TEST_ASSERT(states_checked > 3, "the lit floor was checked against the lighting icon's own state names ([states_checked])")
+
+/// A cell keeps its identity when a staff delete or breach replaces it.
+/// Its lighting must agree with the current turf, including unchanged RGB.
+/datum/unit_test/lighting_smoothing_replacement
+
+/datum/unit_test/lighting_smoothing_replacement/Run()
+	client_glow_counters_restore()
+	smoothing_keep_screens(src)
+	var/turf/T = run_loc_floor_bottom_left
+	var/original = T.type
+	atmos_test_snapshot_air_around(T)
+	defer_cleanup(T, TYPE_PROC_REF(/turf, ChangeTurf), original)
+	allocate(/obj/machinery/light, get_step(T, EAST))
+	smoothing_drain()
+	var/mutable_appearance/current = GLOB.lighting_smooth_underlays[T]
+	TEST_ASSERT(current && (current in T.underlays), "the floor starts lit")
+	T = T.ChangeTurf(original)
+	TEST_ASSERT(current in T.underlays, "an equally lit successor keeps its gradient")
+	var/turf/space/S = T.ChangeTurf(world.turf)
+	TEST_ASSERT(istype(S), "staff delete leaves space on the test deck")
+	var/mutable_appearance/white = CACHED_FAST(client_glow_white_tiles, "[PLANE_LIGHTING]")
+	TEST_ASSERT(white in S.underlays, "a breach inside the dynamic room has a white mask")
+	TEST_ASSERT(!(current in S.underlays), "space drops the old gradient")
+	T = S.ChangeTurf(original)
+	TEST_ASSERT(current in T.underlays, "same-tick repair retains the previous sample")
+	S = T.ChangeTurf(world.turf)
+	S.toggle_transit(NORTH)
+	TEST_ASSERT(white in S.underlays, "transit keeps its white mask")
+	S.toggle_transit(0)
+	TEST_ASSERT(white in S.underlays, "returning to dust keeps its white mask")
+	smoothing_drain()
+	TEST_ASSERT(!smoothing_sample(S), "space has no dynamic corner sample")
+	TEST_ASSERT(!GLOB.lighting_smooth_underlays[S], "sampling retires the old gradient")
+	T = S.ChangeTurf(original)
+	smoothing_drain()
+	TEST_ASSERT(!(white in T.underlays), "the repaired floor is dynamic")
+	TEST_ASSERT(GLOB.lighting_smooth_underlays[T] in T.underlays, "the repaired floor receives its light again")

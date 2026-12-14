@@ -195,7 +195,7 @@ CAPABILITIES(/mob/living/simple_mob/slime/feral/ruby)
 
 	if(isliving(A) && stance == I_HURT)
 		var/mob/living/L = A
-		if(L.mob_size <= MOB_MEDIUM)
+		if(MOB_EFFECTIVE_CLASS(L) <= MOB_MEDIUM)
 			act_message(src, L, null, MSG_OTHERS(span_danger("%U% sends %T% flying with the impact!")))
 			play_sfx(src, SFX_PUNCH)
 			L.status_at_least(STAT_WEAKENED, 1)
@@ -220,7 +220,7 @@ CAPABILITIES(/mob/living/simple_mob/slime/feral/ruby)
 	coretype = /obj/item/slime_extract/green
 	glow_toggle = TRUE
 	reagent_injected = REAGENT_ID_RADIUM
-	var/rads = 25
+	var/rads = 25 as num
 
 /mob/living/simple_mob/slime/feral/green/life_special(datum/seq_frame/life/F)
 	if(src.stat != DEAD)

@@ -38,30 +38,30 @@ CAPABILITIES(/mob/observer)
 	anchored = TRUE	//  don't get pushed around
 	var/list/visibleChunks = list() // ALLOW(instance_list): d: per-mob visibleChunks, filled at runtime; mobs are few
 	var/datum/visualnet/ghost/visualnet
-	var/static_visibility_range = 16
+	var/static_visibility_range = 16 as num
 
 	var/can_reenter_corpse
-	var/started_as_observer //This variable is set to 1 when you enter the game as an observer.
+	var/started_as_observer as num|null //This variable is set to 1 when you enter the game as an observer.
 							//If you died in the game and are a ghsot - this will remain as null.
 							//Note that this is not a reliable way to determine if admins started as observers, since they change mobs a lot.
-	var/has_enabled_antagHUD = FALSE
-	var/medHUD = FALSE
-	var/secHUD = FALSE
-	var/antagHUD = FALSE
+	var/has_enabled_antagHUD = FALSE as num
+	var/medHUD = FALSE as num
+	var/secHUD = FALSE as num
+	var/antagHUD = FALSE as num
 	universal_speak = TRUE
-	var/admin_ghosted = FALSE
-	var/anonsay = FALSE
-	var/ghostvision = TRUE //is the ghost able to see things humans can't?
-	var/lighting_alpha = 255
+	var/admin_ghosted = FALSE as num
+	var/anonsay = FALSE as num
+	var/ghostvision = TRUE as num //is the ghost able to see things humans can't?
+	var/lighting_alpha = 255 as num
 	incorporeal_move = TRUE
 	/// If set to TRUE, the ghost is able to whisper. Usually only set if a cultist drags them through the veil.
-	var/is_manifest = FALSE
+	var/is_manifest = FALSE as num
 	COOLDOWN_DECLARE(invisible_toggle_cooldown)
 	var/ghost_sprite = null
 	/// If TRUE, the ghost can be interacted with by the corporeal world (ghost traps, photon pack, etc)
-	var/interact_with_world = TRUE
+	var/interact_with_world = TRUE as num
 	COOLDOWN_DECLARE(revive_notification_cooldown) // world.time of last notification, used to avoid spamming players from defibs or cloners.
-	var/selecting_ghostrole = FALSE
+	var/selecting_ghostrole = FALSE as num
 
 	invisibility = INVISIBILITY_OBSERVER
 	layer = BELOW_MOB_LAYER
@@ -84,6 +84,7 @@ CAPABILITIES(/mob/observer)
 	if(!M)
 		return
 	appearance = M
+	lighting_copy_strip() // the body's flat light, blocker and glow overlays and render_target are the body's, not its look
 	set_invisibility(initial(invisibility))
 	set_layer(initial(layer))
 	set_plane(initial(plane))
@@ -691,7 +692,7 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 	var/mob/observer/dead/ghost
 	var/list/choices
 	var/obj/effect/decal/cleanable/blood/blood
-	var/blood_selected = FALSE
+	var/blood_selected = FALSE as num
 	var/direction
 
 CAPABILITIES(/datum/ghost_doodle_review)
@@ -747,9 +748,10 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	if(why_not())
 		retire()
 		return
-	run_step(PROC_REF(start_step))
+	run_review_step(PROC_REF(start_step))
 
-/datum/ghost_doodle_review/proc/run_step(step, datum/act/request/A)
+/datum/ghost_doodle_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	var/datum/result/result = safe_call(step, A)
 	if(!result.ok)
 		stack_trace("bloody doodle step [step]: [result.error]")
@@ -759,7 +761,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	open_request(src, /datum/prompt/choice/ghost_doodle, PROC_REF(blood_picked), answerer = ghost, title = "Blood Choice", question = "What blood would you like to use?", choices = choices)
 
 /datum/ghost_doodle_review/proc/blood_picked(datum/act/request/A)
-	run_step(PROC_REF(blood_picked_step), A)
+	run_review_step(PROC_REF(blood_picked_step), A)
 
 /datum/ghost_doodle_review/proc/blood_picked_step(datum/act/request/A)
 	if(!A.answer)
@@ -773,7 +775,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	open_request(src, /datum/prompt/choice/ghost_doodle, PROC_REF(direction_picked), answerer = ghost, title = "Tile selection", question = "Which way?", choices = list("Here","North","South","East","West"))
 
 /datum/ghost_doodle_review/proc/direction_picked(datum/act/request/A)
-	run_step(PROC_REF(direction_picked_step), A)
+	run_review_step(PROC_REF(direction_picked_step), A)
 
 /datum/ghost_doodle_review/proc/direction_picked_step(datum/act/request/A)
 	if(!A.answer)
@@ -783,7 +785,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	open_request(src, /datum/prompt/text/ghost_doodle, PROC_REF(message_written), answerer = ghost, question = "Write a message. It cannot be longer than 50 characters.")
 
 /datum/ghost_doodle_review/proc/message_written(datum/act/request/A)
-	run_step(PROC_REF(message_written_step), A)
+	run_review_step(PROC_REF(message_written_step), A)
 
 /datum/ghost_doodle_review/proc/message_written_step(datum/act/request/A)
 	if(A.answer && !why_not())

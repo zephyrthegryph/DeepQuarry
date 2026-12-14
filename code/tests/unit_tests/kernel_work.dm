@@ -69,9 +69,20 @@
 /datum/work_item/test_fixture/owner()
 	return fixture
 
-/// Makes a fixture item; `handler` defaults to record().
-/proc/test_work_item(datum/test_work_owner/O, handler = null, interval = 10, when = null, members = null, phase = KERNEL_PHASE_P, list/after = null, lane = LANE_SIMULATION, urgent = FALSE)
-	var/datum/work_item/test_fixture/W = new(handler || TYPE_PROC_REF(/datum/test_work_owner, record), interval, when, members, phase, after, 0, lane, urgent)
+/// handler is test_work_item()'s proc-ref slot, on the fixture owner.
+/datum/work_item/test_fixture/perform(datum/owner, datum/member, dt)
+	return call_handler(owner, member, dt)
+
+/datum/work_item/test_fixture/proc/call_handler(datum/owner, datum/member, dt)
+	if(members)
+		return PLANNED_CALL(owner, handler)(member, dt)
+	return PLANNED_CALL(owner, handler)(dt)
+
+/// Makes a fixture item; `handler` (a proc-ref slot) defaults to record().
+/proc/test_work_item(datum/test_work_owner/O, handler = TYPE_PROC_REF(/datum/test_work_owner, record), interval = 10, when_proc = null, members = null, phase = KERNEL_PHASE_P, list/after = null, lane = LANE_SIMULATION, urgent = FALSE)
+	PROC_SLOT(handler)
+	PROC_SLOT(when_proc)
+	var/datum/work_item/test_fixture/W = new(handler, interval, when_proc, members, phase, after, 0, lane, urgent)
 	W.fixture = O
 	return W
 
@@ -106,7 +117,7 @@
 	// run_when gates without running.
 	var/datum/test_work_owner/G = new
 	G.gate = FALSE
-	var/datum/work_item/test_fixture/gated = K.register_work(/datum/test_work_owner/gated, test_work_item(G, when = TYPE_PROC_REF(/datum/test_work_owner, is_open)))
+	var/datum/work_item/test_fixture/gated = K.register_work(/datum/test_work_owner/gated, test_work_item(G, when_proc = TYPE_PROC_REF(/datum/test_work_owner, is_open)))
 	K.run_item(gated, WORK_TEST_LIMIT, 100)
 	TEST_ASSERT_EQUAL(length(G.calls), 0, "run_when FALSE: the handler does not run")
 	TEST_ASSERT_EQUAL(gated.skips, 1, "and the skip is counted")

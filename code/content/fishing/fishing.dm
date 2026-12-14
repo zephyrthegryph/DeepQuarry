@@ -49,7 +49,7 @@ GLOBAL_LIST_INIT(generic_fishing_pool_list, list(
 GLOBAL_LIST_INIT(generic_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNCOMMON = 15, FISHING_COMMON = 30, FISHING_JUNK = 30, FISHING_NOTHING = 40))
 
 /turf/simulated/floor/water
-	var/has_fish = TRUE //If the water has fish or not.
+	var/has_fish = TRUE as num //If the water has fish or not.
 
 	var/list/rare_fish_list	// Rare list.
 
@@ -61,12 +61,12 @@ GLOBAL_LIST_INIT(generic_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNC
 
 	var/list/fishing_loot	// Chance list.
 
-	var/fishing_cooldown = 30 SECONDS
+	var/fishing_cooldown = 30 SECONDS as num
 	COOLDOWN_DECLARE(fishing_cooldown_until)
 
-	var/fish_type
-	var/min_fishing_time = 30	// Time in seconds.
-	var/max_fishing_time = 90
+	var/fish_type //: path /atom/movable
+	var/min_fishing_time = 30 as num	// Time in seconds.
+	var/max_fishing_time = 90 as num
 
 
 /turf/simulated/floor/water/proc/handle_fish()	// Subtypes should over-ride this, and supply their own GLOB lists for maximum Mix and Match power.
@@ -167,7 +167,7 @@ MSG_DEF_SELF(fishing/already_cast, span_notice("You can only cast one line at a 
 		if(isliving(fished))
 			R.consume_bait()
 			var/mob/living/L = fished
-			if(prob(rand(L.mob_size) + 10) && R.line_break)
+			if(prob(rand(MOB_EFFECTIVE_CLASS(L)) + 10) && R.line_break)
 				R.set_strung(FALSE)
 				user.visible_message(span_danger("\The [R]'s string snaps!"), chat_type = MESSAGE_TYPE_WARNING)
 			if(prob(33))	// Dead on hook. Good for food, not so much for live catch.
@@ -295,5 +295,3 @@ GLOBAL_LIST_INIT(ocean_fishing_common_list, list(
 #undef FISHING_COMMON
 #undef FISHING_JUNK
 #undef FISHING_NOTHING
-
-SCHEMA(/turf/simulated/floor/water, fish_type, schema_path(/atom/movable))

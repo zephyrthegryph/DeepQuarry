@@ -23,10 +23,10 @@ CAPABILITIES(/obj/item/organ/internal/xenos/eggsac/grey/colormatch)
 	parent_organ = BP_TORSO
 	icon_state = "plasma"
 	organ_tag = O_PLASMA
-	var/stored_plasma = 0
-	var/max_plasma = 500
+	var/stored_plasma = 0 as num
+	var/max_plasma = 500 as num
 	/// Plasma generated every organ tick regardless of phoron intake.
-	var/passive_plasma = 1
+	var/passive_plasma = 1 as num
 
 	organ_verbs = list(
 		/mob/living/carbon/human/proc/transfer_plasma
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/organ/internal/xenos/eggsac/grey/colormatch)
 
 	adjust_plasma(passive_plasma)
 
-/obj/item/organ/internal/xenos/plasmavessel/proc/adjust_plasma(amount = 0)
+/obj/item/organ/internal/xenos/plasmavessel/proc/adjust_plasma(amount = 0 as num)
 	stored_plasma = CLAMP(stored_plasma + amount, 0, max_plasma)
 
 /obj/item/organ/internal/xenos/plasmavessel/grey

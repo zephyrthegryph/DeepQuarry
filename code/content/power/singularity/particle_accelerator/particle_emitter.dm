@@ -5,7 +5,7 @@
 	desc_holder = "This launchs the Alpha particles, might not want to stand near this end."
 	icon = 'icons/obj/machines/particle_accelerator2.dmi'
 	icon_state = "none"
-	var/fire_delay = 50
+	var/fire_delay = 50 as num
 	COOLDOWN_DECLARE(shot_cooldown)
 
 /obj/structure/particle_accelerator/particle_emitter/center

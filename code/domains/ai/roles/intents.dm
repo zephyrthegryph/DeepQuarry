@@ -8,7 +8,7 @@
 
 /// What an order is about: a retreat from the subject, a rally against it, a regroup on it.
 /datum/ai_intent
-	var/name = "intent"
+	var/name = "intent" as text
 	/// Who the order concerns (a relation view).
 	var/atom/subject = null
 	/// Who gave it (a relation view): the order ends with them.
@@ -37,7 +37,7 @@ CAPABILITIES(/datum/ai_intent)
 	var/list/intents = null
 
 /// Gives `pack` an order. One per (kind, source, subject): a repeat renews it. Returns the intent.
-/proc/intend(datum/ai_pack/pack, intent_type, atom/subject = null, datum/source = null, lasts = 0)
+/proc/intend(datum/ai_pack/pack, intent_type, atom/subject = null, datum/source = null, lasts = 0 as num)
 	if(!pack || QDELETED(pack))
 		return null
 	var/datum/ai_intent/found = null

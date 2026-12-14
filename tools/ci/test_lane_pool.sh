@@ -16,6 +16,7 @@
 # builtins ([[ ]], read) instead of grep/$(...) wherever they check text or a ref the test can read itself, and a case that waits for a
 # background waiter polls for the state it needs instead of sleeping a fixed time.
 set -uo pipefail
+unset MSYS_NO_PATHCONV   # a login shell's profile may set it: this test hands MSYS paths (mktemp, pwd) to native programs (git, node), which need them converted
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"
 # Git for Windows cannot open Git Bash's MSYS paths (/tmp/..., /e/...): hand it mixed ones (C:/.../Temp/..., E:/...).
@@ -27,6 +28,8 @@ fail=0
 ok() { echo "PASS: $1 [${SECONDS}s]"; }
 bad() { echo "FAIL: $1"; fail=1; }
 check() { if eval "$2"; then ok "$1"; else bad "$1 [$2]"; fi; }
+# A waiter's --timeout (minutes) is a safety net, never the thing a case races: each case ends its waiter itself (a freed slot, cancel, kill),
+# so a loaded host that makes every pool call take seconds cannot time a waiter out before the case looks at it.
 waitfor() { # <seconds> <condition>: polls the condition (every 0.3 s) until it holds or the time is up; the caller asserts the outcome
 	local n=$(( $1 * 3 ))
 	while [ "$n" -gt 0 ]; do eval "$2" && return 0; sleep 0.3; n=$((n - 1)); done
@@ -40,7 +43,7 @@ fx() { # <section> <pool size>: a scratch origin + repo + pool for one section; 
 	mkdir -p "$b/repo/tools"
 	printf '[user]\n\temail = t@t\n\tname = t\n' >>"$b/repo/.git/config"
 	cp "$here/tools/lane_pool.sh" "$here/tools/git_safe.sh" "$b/repo/tools/"
-	mkdir -p "$b/repo/tools/lib"; cp "$here/tools/lib/lockfile.sh" "$here/tools/lib/detach_process.sh" "$here/tools/lib/detach_run.sh" "$b/repo/tools/lib/"
+	mkdir -p "$b/repo/tools/lib"; cp "$here/tools/lib/lockfile.sh" "$here/tools/lib/detach_process.sh" "$here/tools/lib/detach_run.sh" "$here/tools/lib/zero_fill_repair.sh" "$b/repo/tools/lib/"
 	printf 'fluffstation.dmb\nfluffstation.rsc\n/data/**/*\n/data\nicons/gen/\nnode_modules\n' >"$b/repo/.gitignore"
 	echo a >"$b/repo/a.txt"; echo m >"$b/repo/fluffstation.dme"
 	git -C "$b/repo" add -A && git -C "$b/repo" commit -q -m init && git -C "$b/repo" push -q origin master 2>/dev/null
@@ -48,11 +51,12 @@ fx() { # <section> <pool size>: a scratch origin + repo + pool for one section; 
 	export LANE_POOL_NO_FETCH=1   # tests only: no git fetch per pool call, origin is the local bare repository above
 	export LANE_POOL_PROCS_CMD="echo no processes"   # never spawn powershell (seconds per call) in the fixtures
 	export LANE_POOL_RESERVED=""   # the sections below exercise every slot; sec_reserved sets its own reservation
+	export ZERO_FILL_LOG="$b/state/zero-fill.tsv"   # never the real log
 	real_state_guard
 }
 real_state_guard() { # refuse to run unless every pool path is inside this test's own temp root (never the real E:/fluff-cache/lane-pool or E:/projects/dq-wt)
 	local v n
-	for v in LANE_POOL_STATE LANE_POOL_DIR LANE_POOL_REPO DMBC_DAEMON_DIR; do
+	for v in LANE_POOL_STATE LANE_POOL_DIR LANE_POOL_REPO DMBC_DAEMON_DIR ZERO_FILL_LOG; do
 		n="${!v:-}"; n="${n//\\//}"; n="${n,,}"
 		case "$n" in "${tmp,,}"/*) ;; *) echo "FAIL: $v=${!v:-} is outside the test's temp root $tmp: refusing to run against real state"; exit 1 ;; esac
 		case "$n" in *fluff-cache/lane-pool*|e:/projects/dq-wt*|/e/projects/dq-wt*) echo "FAIL: $v points at real lane-pool state ($n): refusing"; exit 1 ;; esac
@@ -139,7 +143,7 @@ sec_waiter() {
 	fx waiter 2
 	pool lease lane/d >/dev/null 2>&1
 	pool lease lane/e >/dev/null 2>&1
-	LANE_POOL_WAIT_POLL=1 poolx lease lane/f --wait --timeout 2 >"$b/wait.out" 2>"$b/wait.err" &
+	LANE_POOL_WAIT_POLL=1 poolx lease lane/f --wait --timeout 30 >"$b/wait.out" 2>"$b/wait.err" &
 	waiter=$!
 	waitfor 60 'st="$(pool status)"; [[ "$st" == *"queue 1: lane/f"* ]]'
 	check "a waiter queues instead of failing on a full pool" 'kill -0 "$waiter" 2>/dev/null && [[ "$st" == *"queue 1: lane/f"* ]]'
@@ -175,24 +179,30 @@ sec_classes() {
 	pool release docs/one >/dev/null 2>&1
 	check "the light slot is free after release" '[ -n "$(pool lease docs/two --class light 2>/dev/null)" ]'
 	pool release docs/two >/dev/null 2>&1
-	LANE_POOL_WAIT_POLL=1 poolx lease lane/gw --wait --timeout 2 >"$b/gw.out" 2>/dev/null &
+	LANE_POOL_WAIT_POLL=1 poolx lease lane/gw --wait --timeout 30 >"$b/gw.out" 2>/dev/null &
 	gw=$!
 	waitfor 60 'st="$(pool status)"; [[ "$st" == *"queue 1: lane/gw"* ]]'
-	LANE_POOL_WAIT_POLL=1 poolx lease tools/dmb-late --class compiler --wait --timeout 2 >"$b/late.out" 2>/dev/null &
+	LANE_POOL_WAIT_POLL=1 poolx lease tools/dmb-late --class compiler --wait --timeout 30 >"$b/late.out" 2>/dev/null &
 	late=$!
 	waitfor 60 'st="$(pool status)"; [[ "$st" == *"queue 2: "* ]]'
 	first=""; while IFS= read -r line; do [[ "$line" == *"queue "[0-9]* ]] && { first="$line"; break; }; done <<<"$st"
 	check "a compiler waiter sorts ahead of a general waiter" '[[ "$first" == *dmb-late* ]]'
 	kill "$gw" "$late" 2>/dev/null; wait 2>/dev/null
 
-	# status never waits for `du` (a built worktree takes a minute on Windows): a slow du is refreshed in the background
+	# status never waits for `du` (a built worktree takes a minute on Windows): a slow du is refreshed in the background. Judged by order, not by
+	# the clock (a loaded host makes `status` itself slow): the du records that it started and only finishes when the test lets it, so status
+	# returning while a du is still unfinished is the proof it did not wait.
 	mkdir -p "$b/slowbin"; printf '#!/bin/sh
-sleep 25
+echo $$ >>"%s/du.started"
+while [ ! -e "%s/du.go" ]; do sleep 1; done
 echo 1024 "$2"
-' >"$b/slowbin/du"; chmod +x "$b/slowbin/du"
+' "$b" "$b" >"$b/slowbin/du"; chmod +x "$b/slowbin/du"
 	rm -rf "$b/state/sizes"
-	t0=$EPOCHSECONDS; PATH="$b/slowbin:$PATH" pool status >/dev/null 2>&1; t1=$EPOCHSECONDS
-	check "status returns promptly even when du is slow" '[ $((t1 - t0)) -lt 12 ]'
+	# PATH takes the POSIX form: `$b` is a drive path here (C:/...), whose colon would split the entry and leave the real du in charge.
+	PATH="$(cygpath -u "$b/slowbin" 2>/dev/null || echo "$b/slowbin"):$PATH" pool status >/dev/null 2>&1
+	waitfor 60 '[ -s "$b/du.started" ]'
+	check "status returns without waiting for a slow du" '[ -s "$b/du.started" ] && [ ! -e "$b/du.go" ]'
+	: >"$b/du.go"
 }
 
 # ---- section 6: stuck leases ----------------------------------------------------------------------------------------------------------
@@ -243,7 +253,7 @@ sec_cancel() {
 	fx cancel 2
 	pool lease stuck/a >/dev/null 2>&1
 	pool lease stuck/c >/dev/null 2>&1
-	LANE_POOL_WAIT_POLL=1 poolx lease stuck/w --wait --timeout 3 >"$b/w.out" 2>"$b/w.err" &
+	LANE_POOL_WAIT_POLL=1 poolx lease stuck/w --wait --timeout 30 >"$b/w.out" 2>"$b/w.err" &
 	cw=$!
 	waitfor 60 'st="$(pool status 2>&1)"; [[ "$st" == *"queue 1: stuck/w"* ]]'
 	check "a queued lease shows in status" 'kill -0 "$cw" 2>/dev/null && [[ "$st" == *"queue 1: stuck/w"* ]]'
@@ -271,7 +281,8 @@ sec_lock() {
 	fx lock 2
 	local L="$b/state/pool.lock" h
 	mkdir -p "$b/state"
-	sleep 30 & h=$!
+	# The holder lives until the test kills it (not a fixed time a slow lease could outlast and turn into a dead holder).
+	sleep 3600 & h=$!
 	mkdir "$L"; printf 'pid=%s\n' "$h" >"$L.owner"; touch -d "10 minutes ago" "$L"
 	out="$(LANE_POOL_LOCK_TIMEOUT=1 pool lease lane/a 2>&1)"; rc=$?
 	check "a lock whose holder lives is kept, however old (no double lease mid-checkout)" '[ "$rc" -ne 0 ] && [[ "$out" == *"could not take the pool lock"* ]] && [ -d "$L" ] && [ ! -e "$b/pool/pool-1" ]'
@@ -340,8 +351,42 @@ sec_reserved() {
 	check "the stale copy is not run when it matches: origin/master's own copy does not delegate" '[[ "$(LANE_POOL_RESERVED="1 2 c2 light" pool path lane/s 2>&1)" != *"running origin/master"* ]]'
 }
 
+# ---- section: zero-filled files (tools/lib/zero_fill_repair.sh) -------------------------------------------------------------------------
+# A tracked file zero-filled at its recorded size and mtime is clean to git's stat cache, so no switch rewrites it. Lease and release put the
+# index's bytes back and log it; a change that is not zero-fill is left alone.
+zero_fill() { # <file>: every byte 0 at the same size and mtime (the index was refreshed with the file a minute old, so the entry is not racy)
+	local m
+	m="$(stat -c %y "$1")"; head -c "$(stat -c %s "$1")" /dev/zero >"$1"; touch -d "$m" "$1"
+}
+sec_zerofill() {
+	fx zerofill 1
+	echo 'payload line' >"$b/repo/z.txt"; echo keep >"$b/repo/k.txt"
+	for i in $(seq 1 1536); do printf 'row %04d\n' "$i"; done >"$b/repo/p.txt"   # 13824 bytes: four 4096-byte clusters and a tail
+	g add z.txt k.txt p.txt; g commit -q -m z; g push -q origin master 2>/dev/null
+	p1="$(pool lease lane/z 2>/dev/null)"
+	touch -d '-1 minute' "$p1/z.txt" "$p1/k.txt"; git -C "$p1" update-index -q --really-refresh
+	zero_fill "$p1/z.txt"
+	check "fixture: git's stat cache calls the zero-filled file clean" 'git -C "$p1" diff --quiet'
+	out="$(pool release lane/z 2>&1)"
+	check "release repairs a zero-filled file and says so" '[ "$(cat "$p1/z.txt")" = "payload line" ] && [[ "$out" == *"repairing z.txt"* ]]'
+	IFS=$'\t' read -r _ who wt path size mod _ <"$ZERO_FILL_LOG"
+	check "the repair is logged with the slot, path and size" '[ "$who" = pool-1 ] && [ "$path" = z.txt ] && [ "$size" = 13 ] && [ "$mod" = 13 ]'
+	touch -d '-1 minute' "$p1/z.txt"; git -C "$p1" update-index -q --really-refresh; zero_fill "$p1/z.txt"
+	m="$(stat -c %y "$p1/k.txt")"; echo mine >"$p1/k.txt"; touch -d "$m" "$p1/k.txt"   # a stat-hidden change that is not zero-fill
+	touch -d '-1 minute' "$p1/p.txt"; git -C "$p1" update-index -q --really-refresh
+	m="$(stat -c %y "$p1/p.txt")"   # zero two clusters in the middle (4096..12287) at the same size and mtime: a partial zero run
+	{ head -c 4096 "$p1/p.txt"; head -c 8192 /dev/zero; tail -c +12289 "$p1/p.txt"; } >"$b/p.part"; cat "$b/p.part" >"$p1/p.txt"; touch -d "$m" "$p1/p.txt"
+	check "fixture: the partly zeroed file keeps its size and is clean to the stat cache" '[ "$(stat -c %s "$p1/p.txt")" -eq 13824 ] && git -C "$p1" diff --quiet'
+	out="$(pool lease lane/z2 2>&1)"
+	check "lease repairs a zero-filled file" '[ "$(cat "$p1/z.txt")" = "payload line" ] && [[ "$out" == *"repairing z.txt"* ]]'
+	check "lease repairs a partial zero run (cluster-aligned, size unchanged)" 'cmp -s "$p1/p.txt" "$b/repo/p.txt" && [[ "$out" == *"repairing p.txt"*"4096+8192"* ]]'
+	check "a change that is not zero-fill is never overwritten" '[ "$(cat "$p1/k.txt")" = mine ] && [[ "$out" == *"k.txt differs from the index but is not zero-filled"* ]]'
+	n=0; pr=""; while IFS=$'\t' read -r _ _ _ path _ _ _ runs; do n=$((n + 1)); [ "$path" = p.txt ] && pr="$runs"; done <"$ZERO_FILL_LOG"
+	check "one log line per repair (three), the partial one with its offset+length" '[ "$n" -eq 3 ] && [ "$pr" = 4096+8192 ]'
+}
+
 # ---- run the sections in parallel; print their output in order ------------------------------------------------------------------------
-sections=(${TEST_SECTIONS:-lease release reclaim waiter classes stuck cancel cap lock reserved})   # TEST_SECTIONS="classes stuck": run only those (profiling)
+sections=(${TEST_SECTIONS:-lease release reclaim waiter classes stuck cancel cap lock reserved zerofill})   # TEST_SECTIONS="classes stuck": run only those (profiling)
 pids=()
 for s in "${sections[@]}"; do
 	( fail=0; "sec_$s"; exit "$fail" ) >"$tmp/out.$s" 2>"$tmp/err.$s" &

@@ -3,7 +3,7 @@
 	desc = "Used to set the destination of properly wrapped packages."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "dest_tagger"
-	var/currTag = 0
+	var/currTag = null as text
 
 	w_class = ITEMSIZE_SMALL
 	item_state = "electronic"

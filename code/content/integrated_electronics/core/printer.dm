@@ -5,17 +5,17 @@
 	icon = 'icons/obj/integrated_electronics/electronic_tools.dmi'
 	icon_state = "circuit_printer"
 	w_class = ITEMSIZE_LARGE
-	var/metal = 0
-	var/max_metal = 100
-	var/metal_per_sheet = 10 // One sheet equals this much metal.
-	var/debug = FALSE // If true, metal is infinite.
+	var/metal = 0 as num
+	var/max_metal = 100 as num
+	var/metal_per_sheet = 10 as num // One sheet equals this much metal.
+	var/debug = FALSE as num // If true, metal is infinite.
 
-	var/upgraded = FALSE		// When hit with an upgrade disk, will turn true, allowing it to print the higher tier circuits.
-	var/illegal_upgraded = FALSE // When hit with an illegal upgrade disk, will turn true, allowing it to print the illegal circuits.
-	var/can_clone = FALSE		// Same for above, but will allow the printer to duplicate a specific assembly.
+	var/upgraded = FALSE as num		// When hit with an upgrade disk, will turn true, allowing it to print the higher tier circuits.
+	var/illegal_upgraded = FALSE as num // When hit with an illegal upgrade disk, will turn true, allowing it to print the illegal circuits.
+	var/can_clone = FALSE as num		// Same for above, but will allow the printer to duplicate a specific assembly.
 
 	// Printing state variables
-	var/is_printing = FALSE		// If true, printer is busy cloning.
+	var/is_printing = FALSE as num		// If true, printer is busy cloning.
 	COOLDOWN_DECLARE(print_end_time) // World time when printing will finish
 	var/tmp/obj/item/electronic_assembly/queued_assembly	// The assembly being cloned.
 
@@ -351,7 +351,7 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 
 	if(assembly_data["t"])
 		var/restored_path = src.restore_assembly_prefix(assembly_data["t"])
-		var/assembly_path = text2path(restored_path)
+		var/assembly_path = text2type(restored_path)
 		if(assembly_path && ispath(assembly_path, /obj/item/electronic_assembly/clothing))
 			to_chat(user, span_warning("Cannot import wearable electronic assemblies!"))
 			return
@@ -384,11 +384,11 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 		// Handle both shortened and full paths flexibly
 		var/build_type = null
 
-		build_type = text2path(component_type)
+		build_type = text2type(component_type)
 		if(!build_type || !ispath(build_type, /obj/item/integrated_circuit))
 			// Try with circuit prefix (for new shortened paths)
 			var/full_path = "/obj/item/integrated_circuit/[component_type]"
-			build_type = text2path(full_path)
+			build_type = text2type(full_path)
 
 		if(!build_type || !ispath(build_type, /obj/item/integrated_circuit))
 			to_chat(user, span_warning("Unknown component type: [component_type]. Skipping."))

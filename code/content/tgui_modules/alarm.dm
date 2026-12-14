@@ -51,6 +51,7 @@ CAPABILITIES(/datum/tgui_module/alarm_monitor/security/glasses)
 	ntos = TRUE
 
 /datum/tgui_module/alarm_monitor/proc/register_alarm(object, procName)
+	PROC_SLOT(procName)
 	for(var/datum/alarm_handler/AH in alarm_handlers())
 		AH.register_alarm(object, procName)
 

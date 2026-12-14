@@ -8,22 +8,22 @@
 	/// The multitool observing the assembly, and who holds it (relation views).
 	var/obj/item/multitool/monitor_tool
 	var/mob/living/monitor_user
-	var/monitor_last_input = 0
-	var/monitor_last_output = 0
-	var/monitor_last_moles = 0
-	var/monitor_last_time = 0
-	var/monitor_configuration = -1
-	var/maintenance_open = FALSE
+	var/monitor_last_input = 0 as num
+	var/monitor_last_output = 0 as num
+	var/monitor_last_moles = 0 as num
+	var/monitor_last_time = 0 as num
+	var/monitor_configuration = -1 as num
+	var/maintenance_open = FALSE as num
 	var/list/last_reading
-	var/monitor_started = 0
-	var/monitor_input = 0
-	var/monitor_output = 0
-	var/monitor_moles = 0
-	var/monitor_minimum_output = INFINITY
-	var/monitor_minimum_flow = INFINITY
-	var/monitor_maximum_temperature = 0
-	var/monitor_minimum_pressure = INFINITY
-	var/monitor_stored_energy = 0
+	var/monitor_started = 0 as num
+	var/monitor_input = 0 as num
+	var/monitor_output = 0 as num
+	var/monitor_moles = 0 as num
+	var/monitor_minimum_output = INFINITY as num
+	var/monitor_minimum_flow = INFINITY as num
+	var/monitor_maximum_temperature = 0 as num //: num
+	var/monitor_minimum_pressure = INFINITY as num
+	var/monitor_stored_energy = 0 as num
 
 /datum/material_service/proc/register_diagnostics()
 	observe(owner(), /datum/act/tool_act, src, instead(then(PROC_REF(on_tool_act))))
@@ -287,7 +287,7 @@ CAPABILITIES(/datum/material_service)
 
 /// Only physical observation records an interval. Opening/refreshing a UI does
 /// not advance a test, and changing parts invalidates the in-progress interval.
-/datum/material_service/proc/sample_observation()
+/datum/material_service/proc/sample_observation() as num
 	var/obj/item/multitool/tool = monitor_tool
 	var/mob/living/user = monitor_user
 	if(!tool || !istype(user) || user.incapacitated() || !user.Adjacent(owner()) || !user.item_is_in_hands(tool))
@@ -394,4 +394,3 @@ CAPABILITIES(/datum/material_service)
 	set_toner(toner - 1)
 	use_power(power_of(src).active)
 	return TRUE
-SCHEMA(/datum/material_service, monitor_maximum_temperature, num())

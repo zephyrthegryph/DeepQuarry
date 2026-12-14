@@ -28,7 +28,7 @@ GLOBAL_VAR_INIT(look_cache_bypassed, 0)
 GLOBAL_VAR_INIT(look_cache_flushed, 0)
 /// Looks built by the builder (refresh_look_draw() runs draw()): the cache's hit path adds none.
 GLOBAL_VAR_INIT(look_builds, 0)
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// TRUE: a hit is checked against a fresh draw (a stale hit stack_traces). The hit-path test turns it off to count builds.
 GLOBAL_VAR_INIT(look_cache_verify, TRUE)
 GLOBAL_VAR_INIT(look_cache_drift_expected, FALSE)
@@ -53,7 +53,6 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 	if(isnull(presented))
 		return LOOK_CACHE_NEVER // something it draws reads what no table knows
 	var/list/names = list()
-	var/list/vars_of = sample.vars
 	var/list/reads = list()
 	for(var/key in plan)
 		reads += key
@@ -64,7 +63,7 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 			continue
 		if((plan[key] & PLAN_DRAW_HOP) || findtext(key, "."))
 			return LOOK_CACHE_NEVER // a draw that reads a neighbour is keyed by state the key cannot see
-		if(!(key in vars_of))
+		if(!(key in sample.vars))
 			return LOOK_CACHE_NEVER // a name the holder does not own (a runtime key)
 		names += key
 	return sortTim(names, GLOBAL_PROC_REF(cmp_text_asc))
@@ -87,7 +86,7 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 
 /// The cache key of `A`'s next draw, or null when A is not cacheable now. `base` FALSE leaves the base vars (icon_state, dir, ...) out: the key of the
 /// vars the type's draw names alone, which is what the default-look stamp compares (a space turf's icon_state differs per turf and its draw reads none).
-/proc/look_cache_key(atom/A, base = TRUE)
+/proc/look_cache_key(atom/A, base = TRUE as num)
 	if(!GLOB.look_cache_on)
 		return null
 	var/list/names = CACHED_KEY(look_cache_vars_of, A.type, A)
@@ -95,10 +94,9 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 		return null
 	if(LAZYLEN(A.rx?.activations) && look_cache_granted(A))
 		return null // a look layer a grant brings (a held condition) is state the key cannot see
-	var/list/vars_of = A.vars
 	var/list/parts = list("[A.type]")
 	for(var/name in names)
-		var/value = vars_of[name]
+		var/value = A.get_var_by_name(name)
 		if(!(isnull(value) || isnum(value) || istext(value) || ispath(value) || (isfile(value) && length("[value]"))))
 			return null // (a file with no name is an icon made at runtime: every one would share the key)
 		parts += look_key_part(value)
@@ -247,7 +245,7 @@ GLOBAL_VAR_INIT(look_cost_all_ms, 0)
 	return 0
 
 /// Draw cost over every draw (mean and p95 ms) and the `top` types by time spent, as one line.
-/proc/look_cost_text(top = 5)
+/proc/look_cost_text(top = 5 as num)
 	var/draws = GLOB.look_cost_all_draws
 	var/list/all = look_cost_row()
 	var/list/ranked = list()
@@ -258,16 +256,9 @@ GLOBAL_VAR_INIT(look_cost_all_ms, 0)
 		ranked["[type]"] = row[2]
 	all[1] = draws
 	var/text = "draw cost: mean [draws ? round(GLOB.look_cost_all_ms / draws, 0.0001) : 0] ms, p95 [draws ? look_cost_p95(all) : 0] ms over [draws] draws"
-	for(var/n in 1 to top)
-		var/best
-		for(var/name in ranked)
-			if(isnull(best) || ranked[name] > ranked[best])
-				best = name
-		if(isnull(best))
-			break
-		var/list/row = GLOB.look_cost[text2path(best)]
+	for(var/best in look_report_top(ranked, top))
+		var/list/row = GLOB.look_cost[text2type(best)]
 		text += "; [best] x[row[1]] mean [round(row[2] / row[1], 0.0001)] p95 [look_cost_p95(row)] ms"
-		ranked -= best
 	return text
 
 // ---- what each type's draws did: served, built and stored, built and not held, built with no key, built and empty ----
@@ -283,22 +274,17 @@ GLOBAL_ALIST_EMPTY(look_kinds)
 	row[kind]++
 
 /// The `top` types whose draws ran draw() most (everything but a served hit), with how each of their draws went: the types a boot should not be drawing.
-/proc/look_kinds_text(top = 12)
+/proc/look_kinds_text(top = 12 as num)
 	var/list/ranked = list()
 	for(var/type in GLOB.look_kinds)
 		var/list/row = GLOB.look_kinds[type]
 		ranked["[type]"] = row[LOOK_KIND_STORED] + row[LOOK_KIND_BYPASSED] + row[LOOK_KIND_NOKEY] + row[LOOK_KIND_EMPTY]
 	var/text = "draws that ran draw() by type (type: built stored/held not/no key/empty, served)"
-	for(var/n in 1 to top)
-		var/best
-		for(var/name in ranked)
-			if(isnull(best) || ranked[name] > ranked[best])
-				best = name
-		if(isnull(best) || !ranked[best])
+	for(var/best in look_report_top(ranked, top))
+		if(!ranked[best])
 			break
-		var/list/row = GLOB.look_kinds[text2path(best)]
+		var/list/row = GLOB.look_kinds[text2type(best)]
 		text += "; [best]: [ranked[best]] ([row[LOOK_KIND_STORED]]/[row[LOOK_KIND_BYPASSED]]/[row[LOOK_KIND_NOKEY]]/[row[LOOK_KIND_EMPTY]], [row[LOOK_KIND_HIT]] served)"
-		ranked -= best
 	return text
 
 /// The cache's counters, for the look log line.

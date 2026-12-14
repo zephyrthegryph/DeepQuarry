@@ -5,8 +5,8 @@
 /datum/visualnet
 	// The chunks of the map, mapping the areas that an object can see.
 	var/list/chunks
-	var/ready = 0
-	var/chunk_type = /datum/chunk
+	var/ready = 0 as num
+	var/chunk_type = /datum/chunk //: path
 
 CAPABILITIES(/datum/visualnet)
 	owns_many(nameof(chunks))
@@ -91,7 +91,7 @@ REGISTRY_MEMBERSHIP(/datum/visualnet, REGISTRY_VISUAL_NETS)
 
 // Updates the chunks that the turf is located in. Use this when obstacles are destroyed or	when doors open.
 
-/datum/visualnet/proc/updateVisibility(atom/A, opacity_check = 1)
+/datum/visualnet/proc/updateVisibility(atom/A, opacity_check = 1 as num)
 
 	if(!SSticker || (opacity_check && !A.opacity))
 		return

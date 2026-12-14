@@ -79,7 +79,26 @@ pub fn test_only_types(tree: &Tree) -> std::collections::BTreeSet<String> {
     (*tree.memo("gen/test-only-types", || test_only_types_uncached(tree))).clone()
 }
 
+/// The guard of what only a benchmark build compiles (`code/tests/benchmarks/`, [`NOT_TEST_ONLY`]; that build also defines the test defines).
+pub const BENCH_GUARD: &str = "#if defined(BENCHMARK) && defined(UNIT_TESTS)";
+
+/// Whether a source file is compiled only in a benchmark build.
+pub fn bench_only(rel: &str) -> bool {
+    NOT_TEST_ONLY.iter().any(|d| rel.starts_with(d))
+}
+
+/// The types only benchmark files ([`bench_only`]) define: a generated line that names one as a value outside [`BENCH_GUARD`] breaks every
+/// other build. (A generated definition on such a type, as other generators write, creates the type instead and needs no guard.)
+pub fn bench_only_types(tree: &Tree) -> std::collections::BTreeSet<String> {
+    (*tree.memo("gen/bench-only-types", || types_only_in(tree, bench_only))).clone()
+}
+
 fn test_only_types_uncached(tree: &Tree) -> std::collections::BTreeSet<String> {
+    types_only_in(tree, test_only)
+}
+
+/// The types that only files `only(rel)` define.
+fn types_only_in(tree: &Tree, only: fn(&str) -> bool) -> std::collections::BTreeSet<String> {
     let mut test = std::collections::BTreeSet::new();
     let mut prod = std::collections::HashSet::new();
     let files: Vec<&crate::tree::SourceFile> = tree.files.iter().filter(|f| f.rel.ends_with(".dm") && !f.rel.starts_with(OUT_DIR) && !f.rel.starts_with("code/_generated/")).collect();
@@ -91,7 +110,7 @@ fn test_only_types_uncached(tree: &Tree) -> std::collections::BTreeSet<String> {
         v
     });
     for (f, types) in files.iter().zip(defined) {
-        let is_test = test_only(&f.rel);
+        let is_test = only(&f.rel);
         for t in types {
             if is_test {
                 test.insert(t);
@@ -102,6 +121,41 @@ fn test_only_types_uncached(tree: &Tree) -> std::collections::BTreeSet<String> {
     }
     test.retain(|t| !prod.contains(t));
     test
+}
+
+/// Per line of `text` (index 0 is line 1): whether it sits in a test-build branch of a preprocessor conditional, an `#if` / `#elif` that
+/// names `UNIT_TESTS` (not negated) before its `#else`. The model parses the test build, so a declaration there (a test-only global in a
+/// production file, a generated test-only ACTION's variables) exists in the model but not in a production compile.
+pub fn test_guarded_lines(text: &str) -> Vec<bool> {
+    // One entry per open conditional: whether its current branch is a test branch.
+    let mut stack: Vec<bool> = Vec::new();
+    let test_branch = |t: &str| t.contains("UNIT_TESTS") && !t.contains("!defined(UNIT_TESTS)") && !t.starts_with("#ifndef");
+    text.lines()
+        .map(|line| {
+            let t = line.trim_start();
+            if t.starts_with("#if") {
+                stack.push(test_branch(t));
+                return stack.iter().any(|g| *g);
+            }
+            if t.starts_with("#elif") {
+                if let Some(top) = stack.last_mut() {
+                    *top = test_branch(t);
+                }
+                return stack.iter().any(|g| *g);
+            }
+            if t.starts_with("#else") {
+                if let Some(top) = stack.last_mut() {
+                    *top = false;
+                }
+                return stack.iter().any(|g| *g);
+            }
+            if t.starts_with("#endif") {
+                stack.pop();
+                return stack.iter().any(|g| *g);
+            }
+            stack.iter().any(|g| *g)
+        })
+        .collect()
 }
 
 /// The lines (1-based) of generated `text` that name a test-only type outside a [`TEST_GUARD`] block, with the type.
@@ -641,6 +695,14 @@ mod tests {
         // the benchmark scenarios sit under code/tests/ but generate as ordinary code
         assert!(!test_only("code/tests/benchmarks/dx_refresh.dm"));
         assert!(test_only("code/tests/unit_tests/x.dm"));
+    }
+
+    #[test]
+    fn test_guarded_lines_follow_the_test_branch() {
+        let text = "a\n#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)\nb\n#else\nc\n#endif\nd\n#if !defined(UNIT_TESTS)\ne\n#endif\n#ifdef X\n#if defined(UNIT_TESTS)\nf\n#endif\ng\n#endif\n";
+        let g = test_guarded_lines(text);
+        let at = |needle: &str| g[text.lines().position(|l| l == needle).unwrap()];
+        assert!(!at("a") && at("b") && !at("c") && !at("d") && !at("e") && at("f") && !at("g"), "{:?}", g);
     }
 
     #[test]

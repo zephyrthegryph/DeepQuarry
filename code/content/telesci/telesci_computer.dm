@@ -3,32 +3,31 @@
 	desc = "Used to teleport objects to and from the telescience telepad."
 	icon_screen = "teleport"
 	icon_keyboard = "teleport_key"
-	circuit = VARIANT(/obj/item/circuitboard/telesci_console)
-	var/sending = 1
+	var/sending = 1 as num
 	var/tmp/obj/machinery/telepad/telepad
-	var/temp_msg = "Telescience control console initialized. Welcome."
+	var/temp_msg = "Telescience control console initialized. Welcome." as text
 
 	// VARIABLES //
-	var/teles_left	// How many teleports left until it becomes uncalibrated
+	var/teles_left as num|null	// How many teleports left until it becomes uncalibrated
 	var/datum/projectile_data/last_tele_data = null
-	var/z_co = 1
-	var/distance_off
-	var/rotation_off
+	var/z_co = 1 as num
+	var/distance_off as num|null
+	var/rotation_off as num|null
 	var/tmp/turf/last_target
 
-	var/rotation = 0
-	var/distance = 5
+	var/rotation = 0 as num
+	var/distance = 5 as num
 
 	// Based on the distance used
 	COOLDOWN_DECLARE(teleport_cooldown)
-	var/teleporting = 0
-	var/starting_crystals = 0
-	var/max_crystals = 4
+	var/teleporting = 0 as num
+	var/starting_crystals = 0 as num
+	var/max_crystals = 4 as num
 	// Used to adjust OP-ness: (4 crystals * 6 efficiency * 12.5 coefficient) = 300 range.
-	var/powerCoefficient = 12.5
+	var/powerCoefficient = 12.5 as num
 	var/list/crystals
 	var/obj/item/gps/inserted_gps
-	var/overmap_range = 3
+	var/overmap_range = 3 as num
 
 CAPABILITIES(/obj/machinery/computer/telescience)
 	after_init(0, then(PROC_REF(calibrate_and_stock)))
@@ -52,6 +51,7 @@ CAPABILITIES(/obj/machinery/computer/telescience)
 	owns_one(nameof(crystals), on_destroy = ON_DESTROY_SPILL)
 	ref_one(nameof(last_target))
 	ref_one(nameof(telepad))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/telesci_console)))
 
 
 // its crystals are ejected.

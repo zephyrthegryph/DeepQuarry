@@ -1,24 +1,24 @@
 /datum/vote
 	// Person who started the vote
-	var/initiator = "the server"
+	var/initiator = "the server" as text
 	// world.time the bote started at
-	var/started_time = 0
+	var/started_time = 0 as num
 	// The question being asked
 	var/question
 	// Vote type text, for showing in UIs and stuff
-	var/vote_type_text = "unset"
+	var/vote_type_text = "unset" as text
 	// Do we want to show the vote count as it goes
-	var/show_counts = FALSE
+	var/show_counts = FALSE as num
 	// Vote result type. This determines how a winner is picked
-	var/vote_result_type = VOTE_RESULT_TYPE_MAJORITY
+	var/vote_result_type = VOTE_RESULT_TYPE_MAJORITY as text
 	// Was this this vote custom started?
-	var/is_custom = FALSE
+	var/is_custom = FALSE as num
 	// Choices available in the vote
 	var/list/choices
 	// Assoc list of [ckeys => choice] who have voted. We don't want to hold clients refs.
 	var/list/voted
 	// For how long will it be up
-	var/vote_time = 60 SECONDS
+	var/vote_time = 60 SECONDS as num
 
 /datum/vote/New(_initiator, _question, list/_choices, _is_custom = FALSE)
 	if(SSvote.get_active_vote())

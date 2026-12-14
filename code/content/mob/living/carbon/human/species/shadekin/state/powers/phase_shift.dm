@@ -197,7 +197,7 @@ CAPABILITY_DEF(shadekin_phase, CAP_SHADEKIN_PHASE, key = NONE)
 		after(src, SK.phase_time, PROC_REF(shadekin_complete_phase_in), with = list(original_canmove, SK))
 
 
-/mob/living/proc/shadekin_complete_phase_in(original_canmove, datum/shadekin/SK)
+/mob/living/proc/shadekin_complete_phase_in(original_canmove as num, datum/shadekin/SK)
 	set_canmove(original_canmove)
 	set_alpha(initial(alpha))
 	remove_body_effect(/datum/body_effect/shadekin_phase_vision)
@@ -205,7 +205,7 @@ CAPABILITY_DEF(shadekin_phase, CAP_SHADEKIN_PHASE, key = NONE)
 
 	//Potential phase-in vore
 
-	if(vore_prefs.can_be_drop_pred || vore_prefs.can_be_drop_prey) //Toggleable in vore panel
+	if(pref_allowed(src, src, PREF_SPONT_PRED, PREF_ROLE_PRED) || pref_allowed(src, src, PREF_SPONT_PREY, PREF_ROLE_PREY)) //Toggleable in vore panel
 		var/list/potentials = living_mobs(0)
 		var/mob/living/our_prey
 		if(potentials.len)
@@ -305,7 +305,7 @@ CAPABILITY_DEF(shadekin_phase, CAP_SHADEKIN_PHASE, key = NONE)
 		after(src, SK.phase_time, PROC_REF(complete_phase_out), with = list(original_canmove, SK), keeps_dead = TRUE)
 
 
-/mob/living/proc/complete_phase_out(original_canmove, datum/shadekin/SK)
+/mob/living/proc/complete_phase_out(original_canmove as num, datum/shadekin/SK)
 	set_invisibility(INVISIBILITY_SHADEKIN)
 	see_invisible = INVISIBILITY_SHADEKIN
 	set_see_invisible_default(INVISIBILITY_SHADEKIN) // Allow seeing phased entities while phased.

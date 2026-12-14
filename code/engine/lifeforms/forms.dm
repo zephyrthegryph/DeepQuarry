@@ -15,7 +15,7 @@
 //	initial_contents(type, slot =, count =) · knows(LANGUAGE)    initial contents and languages; OWNER in starts_args           contents.dm
 //	starts_as(STATE) · derives(target, PROC_REF, from =) an op's effects at creation; a tracked computed value           derives.dm
 //	lives_while(scope, watches =) · on_ending(PROC_REF)  a scoped lifetime; spent()/consumed()/destroyed()/dissolved()  lifetimes.dm
-//	click_on/drag_onto/hover(op) · tooltip(PROC_REF)     input with an actor bound to ops; with_actor(actor, CALLBACK)   input.dm
+//	click_on/drag_onto/hover(op) · tooltip(PROC_REF)     input with an actor bound to ops; with_actor(actor, target, PROC_REF, args)   input.dm
 //	keeps_if(PROC_REF(cond), warn =, instead =)           an atom discarded at init (INITIALIZE_HINT_QDEL) unless cond holds keeps_if.dm
 //
 // This file is the shared part: the per-type plan (which forms a type declares, in order, resolved once), the lifecycle dispatch the declaration
@@ -54,7 +54,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_plan)
 	var/list/keeps_if
 	var/list/setups
 	/// Immutable plan fact: this type opts into the before-parameter-drop completion phase.
-	var/setup_with_params = FALSE
+	var/setup_with_params = FALSE as num
 	/// The setup() / name_prefix() hooks in declaration order, split by phase at build: lists of (handler, prefix) (handler, prefix, mapload) rows (setup_run() walks one, no entry reads).
 	var/list/setup_rows_plain
 	var/list/setup_rows_params
@@ -72,13 +72,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_plan)
 	/// The params declared keep = FALSE: dropped once the setters ran.
 	var/list/param_drops
 	/// TRUE when anything must run at preinit / init / destroy.
-	var/pre = FALSE
-	var/init = FALSE
-	var/destroy = FALSE
+	var/pre = FALSE as num
+	var/init = FALSE as num
+	var/destroy = FALSE as num
 
 /// The lifeform plan of D's type (built on first use).
-/proc/lifeform_plan_of(datum/D)
-	RETURN_TYPE(/datum/lifeform_plan)
+/proc/lifeform_plan_of(datum/D) as /datum/lifeform_plan
 	if(!lifeform_plans)
 		lifeform_plans = list()
 	var/datum/lifeform_plan/P = lifeform_plans[D.type]
@@ -115,10 +114,11 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 		var/list_name = lifeform_kinds()[E.kind]
 		if(!list_name)
 			continue
-		var/list/into = P.vars[list_name]
+		var/list/into = P.get_var_by_name(list_name)
 		if(!into)
 			into = list()
-			P.vars[list_name] = into // ALLOW(api): the plan's lists are filled by kind name from one table walk
+			if(!P.set_var_by_name(list_name, into))
+				declare_report("forms.dm: [P.type].[list_name] refused the engine's value: it does not fit the var's declared type")
 		into += C
 	lifeform_plan_finish(P, D)
 	return P
@@ -335,7 +335,7 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 
 /// A non-atom datum whose type declares a lifecycle form runs it from New(): /datum/New() calls this when the generated flag
 /// `lifeform_declared` is set (analyze gen declare sets it for a non-atom CAPABILITIES block that names a form or an owns_* with starts =).
-/datum/var/tmp/lifeform_declared = FALSE
+/datum/var/tmp/lifeform_declared = FALSE as num
 
 /proc/lifeform_datum_new(datum/D)
 	var/datum/make_args/made
@@ -359,7 +359,7 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 	type_every_arm(D, T) // Plain-datum repeat timers are owned by the datum and leave with it.
 
 /// Legacy declaration policy is outside the lifecycle kernel.
-/proc/lifecycle_initialize(datum/D, mapload = FALSE)
+/proc/lifecycle_initialize(datum/D, mapload = FALSE as num)
 	return D.initialize_compatibility(mapload)
 
 /datum/proc/initialize_compatibility(mapload)

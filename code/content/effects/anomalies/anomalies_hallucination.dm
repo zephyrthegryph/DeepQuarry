@@ -1,12 +1,12 @@
 /obj/effect/anomaly/hallucination
 	name = "hallucination anomaly"
 	icon_state = "hallucination"
-	anomaly_core = /obj/item/assembly/signaler/anomaly/hallucination
+	anomaly_core_type = /obj/item/assembly/signaler/anomaly/hallucination
 	danger_mult = 0.9
 	/// Time passed since the last effect, increased by seconds_per_tick of the SSobj
-	var/ticks = 0
+	var/ticks = 0 as num
 	/// How many seconds between each small hallucination pulses
-	var/release_delay = 5
+	var/release_delay = 5 as num
 	/// Messages sent to people feeling the pulses
 	var/static/list/messages = list(
 		span_warning("You feel your conscious mind fall apart!"),
@@ -15,7 +15,7 @@
 		span_warning("You are going insane!"),
 	)
 	///Do we spawn misleading decoys?
-	var/spawn_decoys = TRUE
+	var/spawn_decoys = TRUE as num
 
 CAPABILITIES(/obj/effect/anomaly/hallucination)
 	setup(PROC_REF(start_hallucination))
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/effect/anomaly/hallucination)
 				hallucinator.status_at_least(STAT_CONFUSED, 10)
 			if(prob(10))
 				to_chat(hallucinator, span_danger("Your nose bleeds!"), type = MESSAGE_TYPE_WARNING)
-				hallucinator.drip(1)
+				hallucinator.drip(hallucinator.blood_share(1))
 
 /obj/effect/anomaly/hallucination/detonate()
 	if(isturf(loc))
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/effect/anomaly/hallucination)
 		to_chat(hallucinator, pick(messages))
 		hallucinator.status_adjust(STAT_HALLUCINATING, 25)
 		to_chat(hallucinator, span_danger("Your nose bleeds!"), type = MESSAGE_TYPE_WARNING)
-		hallucinator.drip(1)
+		hallucinator.drip(hallucinator.blood_share(1))
 		hallucinator.status_at_least(STAT_CONFUSED, 15)
 
 /obj/effect/anomaly/hallucination/proc/generate_decoys()
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/effect/anomaly/hallucination)
 			new /obj/effect/anomaly/hallucination/decoy(floor)
 
 /obj/effect/anomaly/hallucination/decoy
-	anomaly_core = null
+	anomaly_core_type = null
 	var/report_text
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what a scan of the decoy reports.

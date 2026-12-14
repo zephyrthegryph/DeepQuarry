@@ -10,7 +10,7 @@
 /matrix/proc/Shear(x, y)
 	return Multiply(matrix(1, x, 0, y, 1, 0))
 
-/atom/proc/SpinAnimation(speed = 10, loops = -1, clockwise = 1, segments = 3)
+/atom/proc/SpinAnimation(speed = 10 as num, loops = -1 as num, clockwise = 1 as num, segments = 3 as num)
 	if(!segments)
 		return
 	// ition Start

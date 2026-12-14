@@ -49,7 +49,7 @@ ADMIN_VERB_ONLY_CONTEXT_MENU(show_player_panel, R_HOLDER, "Show Player Panel", m
 /datum/player_info/var/author // admin who authored the information
 /datum/player_info/var/rank //rank of admin who made the notes
 /datum/player_info/var/content // text content of the information
-/datum/player_info/var/timestamp // Because this is bloody annoying
+/datum/player_info/var/timestamp as text|null // Because this is bloody annoying
 
 ADMIN_VERB(PlayerNotes, R_ADMIN|R_MOD|R_EVENT|R_DEBUG, "Player Notes", "Access the player notes.", ADMIN_CATEGORY_INVESTIGATE)
 	admin_holder_of(user).PlayerNotesPage(user.mob, 1)
@@ -987,8 +987,8 @@ ADMIN_VERB(sendFax, R_ADMIN|R_MOD|R_EVENT, "Send Fax", "Sends a fax to this mach
 	timeout = 0
 	var/obj/item/paper/admin/paper
 	var/obj/machinery/photocopier/faxmachine/destination
-	var/paper_required = FALSE
-	var/destination_required = FALSE
+	var/paper_required = FALSE as num
+	var/destination_required = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/fax_title)
 	ref_one(nameof(paper), /obj/item/paper/admin)
@@ -1016,8 +1016,8 @@ CAPABILITIES(/datum/prompt/text/fax_title)
 	timeout = 0
 	var/obj/item/paper/admin/paper
 	var/obj/machinery/photocopier/faxmachine/destination
-	var/paper_required = FALSE
-	var/destination_required = FALSE
+	var/paper_required = FALSE as num
+	var/destination_required = FALSE as num
 	var/custom_title
 
 CAPABILITIES(/datum/prompt/choice/fax_stamp)
@@ -1482,8 +1482,7 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	world.push_usr(actor, new /datum/callback(SSadmin_verbs, TYPE_PROC_REF(/datum/system/admin_verbs, dynamic_invoke_verb)), user, src.type, A.answer)
 
 /// The clients msg_admin_attack() tells: those whose admin record holds R_ADMIN or R_MOD.
-/proc/attack_log_recipients()
-	RETURN_TYPE(/list)
+/proc/attack_log_recipients() as /list
 	var/list/recipients = list()
 	for(var/client/C in GLOB.admins)
 		if(admin_holder_of(C)?.receives_attack_logs())

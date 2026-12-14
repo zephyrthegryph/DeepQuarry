@@ -4,8 +4,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/materialization_host)
 
 GLOBAL_DATUM(materialization_host, /datum/materialization_host)
 
-/proc/materialization_host()
-	RETURN_TYPE(/datum/materialization_host)
+/proc/materialization_host() as /datum/materialization_host
 	if(!GLOB.materialization_host)
 		GLOB.materialization_host = new /datum/materialization_host
 	return GLOB.materialization_host

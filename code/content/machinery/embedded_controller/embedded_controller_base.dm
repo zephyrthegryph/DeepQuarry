@@ -6,17 +6,19 @@
 	use_power = USE_POWER_IDLE
 	/// The docking port this console runs (a docking console's type sets it to the port type it makes), or null.
 	var/datum/docking_port/port
+	/// The type port starts as (owns_one(starts = nameof(port_type))).
+	var/port_type = null //: path /datum/docking_port|null
 	var/list/valid_actions
 	on = 1
 
 /// TRUE while the controller has work (a cycle, a docking handshake): work_step() writes it each step, the display shows it.
-/obj/machinery/embedded_controller/var/processing_shown = FALSE
+/obj/machinery/embedded_controller/var/processing_shown = FALSE as num
 
 CAPABILITIES(/obj/machinery/embedded_controller)
 	configure(uses_power(idle = 10))
 	silicon_ui()
 	started_work(step = PROC_REF(work_step))
-	owns_one(nameof(port), /datum/docking_port, starts = nameof(port))
+	owns_one(nameof(port), /datum/docking_port, starts = nameof(port_type))
 	// Each console type opens its own window (interface() in its block); its buttons are its commands, one op per command, each run by
 	// ui_act_program_command() when the type lists it in valid_actions.
 	op("embedded_controller_open_ui", hand(), ungated(), then(PROC_REF(interaction_open_ui_impl)))
@@ -91,10 +93,10 @@ CAPABILITIES(/obj/machinery/embedded_controller)
 	density = FALSE
 	flags = WALL_ITEM
 
-	var/id_tag
+	var/id_tag as text|null
 
-	var/frequency = AIRLOCK_FREQ
-	var/radio_filter = null
+	var/frequency = AIRLOCK_FREQ as num
+	var/radio_filter = null as text|null
 	var/datum/radio_frequency/radio_connection
 
 CAPABILITIES(/obj/machinery/embedded_controller/radio)
@@ -104,7 +106,7 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio)
 	radio_listen(freq = nameof(frequency), via = PROC_REF(set_frequency)) // tuned from init: an airlock hears its buttons' commands (airlock_cycle.dm receive_signal())
 
 /// The state names of the controller's display ("<base>_off", "_standby", "_process").
-/obj/machinery/embedded_controller/radio/var/display_base = "airlock_control"
+/obj/machinery/embedded_controller/radio/var/display_base = "airlock_control" as text
 
 /// What the controller shows: off while switched off, else standing by or working.
 /obj/machinery/embedded_controller/radio/draw(datum/look/look)

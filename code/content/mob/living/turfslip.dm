@@ -4,15 +4,14 @@
 	/// The sliding mob.
 	var/mob/living/owner
 	var/slipping_dir = null
-	var/slip_dist = 1
-	var/dirtslip = FALSE
+	var/slip_dist = 1 as num
+	var/dirtslip = FALSE as num
 
 CAPABILITIES(/datum/turfslip)
 	ref_one(nameof(owner), /mob/living)
 
 /// The slide in progress (LK_TURFSLIP), or null.
-/mob/living/proc/current_turfslip()
-	RETURN_TYPE(/datum/turfslip)
+/mob/living/proc/current_turfslip() as /datum/turfslip
 	return link_get(src, LK_TURFSLIP)
 
 

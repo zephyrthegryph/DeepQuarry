@@ -7,14 +7,14 @@ SYSTEM_DEF(vis_overlays)
 	VAR_PRIVATE/list/vis_overlay_cache = list()
 	VAR_PRIVATE/list/currentrun
 	/// TRUE while a sweep that ran out of budget waits to resume.
-	VAR_PRIVATE/resuming = FALSE
+	VAR_PRIVATE/resuming = FALSE as num
 
 CAPABILITIES(/datum/system/vis_overlays)
 	owns_many(nameof(vis_overlay_cache))
 
 /datum/system/vis_overlays/reactions()
 	. = ..()
-	. += every(1 MINUTE, PROC_REF(expire_overlays), when = PROC_REF(work_ready), lane = LANE_BACKGROUND)
+	. += work_every(1 MINUTE, PROC_REF(expire_overlays), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
 /datum/system/vis_overlays/proc/expire_overlays(dt)
 	if(!resuming)
@@ -38,7 +38,7 @@ CAPABILITIES(/datum/system/vis_overlays)
 			return STEP_YIELD
 	return STEP_DONE
 
-/datum/system/vis_overlays/proc/_create_new_vis_overlay(icon, iconstate, layer, plane, dir, alpha, add_appearance_flags, add_vis_flags)
+/datum/system/vis_overlays/proc/_create_new_vis_overlay(icon, iconstate, layer, plane, dir, alpha, add_appearance_flags, add_vis_flags) as /obj/effect/overlay/vis
 	var/obj/effect/overlay/vis/overlay = new
 	overlay.set_icon(icon)
 	overlay.set_icon_state(iconstate)

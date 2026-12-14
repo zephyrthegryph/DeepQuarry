@@ -8,8 +8,8 @@
 	icon_state = "net"
 	item_state = "net"
 
-	var/empty_state = "net"
-	var/contain_state = "net_full"
+	var/empty_state = "net" as text
+	var/contain_state = "net_full" as text
 
 	w_class = ITEMSIZE_SMALL
 	flags = NOBLUDGEON
@@ -19,7 +19,7 @@
 	default_material = MAT_CLOTH
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 TYPE_TABLE_DECLARE(/obj/item/material/fishing_net, fishing_net_accepted_mobs, list(/mob/living/simple_mob/animal/passive/fish))
 
@@ -151,7 +151,7 @@ TYPE_TABLE(/obj/item/material/fishing_net/butterfly_net, fishing_net_accepted_mo
 		for(var/D in TYPE_TABLE_GET(src, fishing_net_accepted_mobs))
 			if(istype(A, D))
 				var/mob/M = A
-				if(ishuman(M) && M.size_multiplier > 0.5)
+				if(ishuman(M) && M.get_effective_size(TRUE) > 0.5)
 					accept = FALSE
 				else if(A == user)
 					accept = FALSE

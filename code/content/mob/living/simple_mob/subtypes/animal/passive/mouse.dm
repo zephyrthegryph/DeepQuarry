@@ -37,7 +37,7 @@
 	hasthermals = FALSE
 	ghostjoin = TRUE
 
-	var/body_color //brown, gray, white and black, leave blank for random
+	var/body_color as text|null //brown, gray, white and black, leave blank for random
 
 	var/list/datum/affliction/contagion/rat_diseases
 
@@ -69,9 +69,9 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 	owns_many(nameof(rat_diseases), /datum/affliction/contagion, starts = PROC_REF(start_diseases))
 
 /// A mouse made from another keeps its name and look (its constructor param); a named mouse keeps its own.
-/mob/living/simple_mob/animal/passive/mouse/var/keep_parent_data = FALSE
+/mob/living/simple_mob/animal/passive/mouse/var/keep_parent_data = FALSE as num
 /// It was born carrying a disease (rolls()).
-/mob/living/simple_mob/animal/passive/mouse/var/carries_disease = FALSE
+/mob/living/simple_mob/animal/passive/mouse/var/carries_disease = FALSE as num
 
 /// Its description names its colour (rolls()); a rat keeps its own.
 /mob/living/simple_mob/animal/passive/mouse/proc/roll_desc(datum/roller/R)
@@ -81,7 +81,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 
 /// The holder it is scooped into matches its colour (rolls()); a colour with no holder of its own takes the rat's, unless the mouse keeps its own.
 /mob/living/simple_mob/animal/passive/mouse/proc/roll_holder(datum/roller/R)
-	var/path = text2path("/obj/item/holder/mouse/[body_color]")
+	var/path = text2type("/obj/item/holder/mouse/[body_color]")
 	if(path)
 		return path
 	return keep_parent_data ? holder_type : /obj/item/holder/mouse/rat
@@ -219,7 +219,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 	set_icon_dead("mouse_[new_mouse_colour]_dead")
 	set_icon_rest("mouse_[new_mouse_colour]_sleep")
 	desc = "A small [new_mouse_colour] rodent, often seen hiding in maintenance areas and making a nuisance of itself."
-	set_holder_type(text2path("/obj/item/holder/mouse/[new_mouse_colour]"))
+	set_holder_type(text2type("/obj/item/holder/mouse/[new_mouse_colour]"))
 	to_chat(src, span_notice("You are now a [new_mouse_colour] mouse!"))
 	grant(src, granted_verb(/mob/living/simple_mob/animal/passive/mouse/proc/set_mouse_colour, hidden = TRUE), src) // one colour change only
 

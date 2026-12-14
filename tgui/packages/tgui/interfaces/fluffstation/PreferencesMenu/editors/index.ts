@@ -1,6 +1,7 @@
 // FluffAdd — Registry of composite editor React components. Keyed by the editor's `key`
 // field on the DM side (/datum/preference_editor.key). Add new editors here as they're
-// implemented; the auto-renderer looks them up by string.
+// implemented; the auto-renderer looks them up by string. The Preferences tab's editors (vore_prefs, vore_rules) are drawn
+// by the tab's own page (prefsTab/PreferencesTab.tsx), not from here.
 //
 // The payloads are typed by the window's generated shape (ui_shape() in
 // code/content/client/preferences.dm; each editor's own shape is a UI_SCHEMA beside its
@@ -18,17 +19,13 @@ import { MindBodyEditor } from './MindBodyEditor';
 import { NifStatusPanel } from './NifStatusPanel';
 import { OccupationEditor } from './OccupationEditor';
 import { OrgansEditor } from './OrgansEditor';
-import { PersistenceEditor } from './PersistenceEditor';
 import { RobotChassisPicker } from './RobotChassisPicker';
 import { SpeciesPicker } from './SpeciesPicker';
 import { TraitPicker } from './TraitPicker';
-import { VoreMessagesEditor } from './VoreMessagesEditor';
-import { VorePrefsEditor } from './VorePrefsEditor';
+import { VoreBelliesEditor } from './VoreBelliesEditor';
 
 type EditorDataMap = PreferencesMenuData['editor_data'];
-type EditorStaticMap = NonNullable<
-  PreferencesMenuData['editor_static_patch']
->;
+type EditorStaticMap = NonNullable<PreferencesMenuData['editor_static_patch']>;
 
 /// Every shown editor's key (/datum/preference_editor.key).
 export type EditorKey = keyof EditorDataMap;
@@ -64,12 +61,10 @@ export const PREF_EDITORS: {
   nif_status: NifStatusPanel,
   occupation: OccupationEditor,
   organs: OrgansEditor,
-  persistence: PersistenceEditor,
   robot_chassis: RobotChassisPicker,
   species_picker: SpeciesPicker,
   trait_picker: TraitPicker,
-  vore_messages: VoreMessagesEditor,
-  vore_prefs: VorePrefsEditor,
+  vore_bellies: VoreBelliesEditor,
 };
 
 /// A key the server sent is a string: this is the one place it meets the per-editor payload types. An editor

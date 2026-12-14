@@ -11,14 +11,14 @@ GLOBAL_LIST_INIT(spawntypes, populate_spawn_points())
 
 
 /datum/spawnpoint
-	var/msg          //Message to display on the arrivals computer.
-	var/display_name //Name used in preference setup.
-	var/landing_list //Name of the GLOB list the map's landmarks record into.
+	var/msg as text|null          //Message to display on the arrivals computer.
+	var/display_name as text|null //Name used in preference setup.
+	var/landing_list as text|null //Name of the GLOB list the map's landmarks record into.
 	var/list/restrict_job = null
 	var/list/disallow_job = null
-	var/announce_channel = "Common"
-	var/allow_offmap_spawn = FALSE // lets offmap jobs use it without restricting it to them
-	var/allowed_mob_types = JOB_SILICON|JOB_CARBON
+	var/announce_channel = "Common" as text
+	var/allow_offmap_spawn = FALSE as num // lets offmap jobs use it without restricting it to them
+	var/allowed_mob_types = JOB_SILICON|JOB_CARBON as num
 
 /datum/spawnpoint/proc/check_job_spawning(job)
 	if(restrict_job && !(job in restrict_job))
@@ -41,7 +41,7 @@ GLOBAL_LIST_INIT(spawntypes, populate_spawn_points())
 
 /// What the map registered for this spawn point (turfs or landmarks), read when asked: a list held from world setup goes stale.
 /datum/spawnpoint/proc/candidates()
-	return landing_list ? GLOB.vars[landing_list] : null
+	return landing_list ? GLOB.get_var_by_name(landing_list) : null
 
 /// The turfs a joiner can actually stand on.
 /datum/spawnpoint/proc/usable_turfs()
@@ -83,6 +83,10 @@ GLOBAL_LIST_INIT(spawntypes, populate_spawn_points())
 /// take (the AI is left out: it joins into a core, so no spawn point is ever its reason to pick one).
 /// While the world is still loading the map and the jobs are not known yet, so a saved choice is not judged by them.
 /datum/spawnpoint/proc/refusal(datum/preferences/prefs, rank = null)
+	// Map policy is available before landmarks finish loading. Do not
+	// accept a retired saved choice while waiting for the turf registry.
+	if(using_map && !istype(src, /datum/spawnpoint/vore) && !(display_name in using_map.allowed_spawns))
+		return "not on this map"
 	if(atoms_atom_initialized() == INITIALIZATION_INNEW_REGULAR && !is_on_map())
 		return "not on this map"
 	if(rank)

@@ -7,25 +7,25 @@
 /////// Mind-backup record ///////
 /datum/transhuman/mind_record
 	//User visible
-	var/mindname = "!!ERROR!!"
+	var/mindname = "!!ERROR!!" as text
 
 	//0: Normal, 1: Might be dead, 2: Definitely dead, show on console
-	var/dead_state = 0
-	var/last_update = 0
-	var/last_notification = 0
-	var/do_notify = TRUE
+	var/dead_state = 0 as num
+	var/last_update = 0 as num
+	var/last_notification = 0 as num
+	var/do_notify = TRUE as num
 
 	//Backend
-	var/ckey = ""
+	var/ckey = "" as text
 	var/id_gender = MALE
 	var/datum/mind/mind_ref
-	var/cryo_at = 0
+	var/cryo_at = 0 as num
 	var/nif_path
-	var/nif_durability
+	var/nif_durability as num|null
 	var/list/nif_software
 	var/list/nif_savedata = list() // ALLOW(instance_list): d: per mind record, passed to the new NIF as its save data
 
-	var/one_time = FALSE
+	var/one_time = FALSE as num
 
 
 /datum/transhuman/mind_record/New(datum/mind/mind, mob/living/carbon/human/M, add_to_db = TRUE, one_time = FALSE, database_key)
@@ -62,8 +62,7 @@
 /// The character this record restores: name, flavour text, languages, OOC
 /// notes and persistent traits all come from the mind's identity (by
 /// reference), never from a body record.
-/datum/transhuman/mind_record/proc/get_identity()
-	RETURN_TYPE(/datum/character_identity)
+/datum/transhuman/mind_record/proc/get_identity() as /datum/character_identity
 	return mind_ref?.get_identity()
 
 /////// Body Record ///////
@@ -78,21 +77,20 @@
 	//These may or may not be set, mostly irrelevant since it's just a body record.
 	var/ckey
 	var/locked
-	var/changeling_locked
+	var/changeling_locked as num|null
 	var/client/client_ref
 	var/datum/mind/mind_ref
-	var/synthetic
+	var/synthetic as num|null
 	var/speciesname
 	var/bodygender
 	var/list/limb_data
 	var/list/organ_data
 	var/toocomplex
-	var/sizemult
-	var/weight
+	var/sizemult as num|null
+	var/weight //: num min WEIGHT_MIN max WEIGHT_MAX default DEFAULT_MOB_WEIGHT
 	var/aflags
-	var/breath_type = GAS_O2
+	var/breath_type = GAS_O2 as text
 
-SCHEMA(/datum/transhuman/body_record, weight, num(min = WEIGHT_MIN, max = WEIGHT_MAX, default = DEFAULT_MOB_WEIGHT))
 
 CAPABILITIES(/datum/transhuman/body_record)
 	per_type(nameof(organ_data), PROC_REF(build_organ_data), copy_on_write = TRUE)
@@ -223,11 +221,11 @@ CAPABILITIES(/datum/transhuman/body_record)
 			if("mind_ref")
 				rel_set(src, nameof(mind_ref), orig.mind_ref) // a relation view: never a raw copy
 				continue
-		if(islist(vars[A]))
-			var/list/L = orig.vars[A]
-			vars[A] = L.Copy() // ALLOW(api): record copy: every var
+		if(islist(get_var_by_name(A)))
+			var/list/L = orig.get_var_by_name(A)
+			set_var_by_name(A, L.Copy())
 			continue
-		vars[A] = orig.vars[A] // ALLOW(api): record copy: every var
+		set_var_by_name(A, orig.get_var_by_name(A))
 
 /**
  * Spawning a body was once left entirely up to the machine doing it, but bodies are massivley complex
@@ -236,7 +234,7 @@ CAPABILITIES(/datum/transhuman/body_record)
  */
 
 /// The core of resleeving, creates a mob based on the current record
-/datum/transhuman/body_record/proc/produce_human_mob(location, is_synthfab, force_unlock, backup_name)
+/datum/transhuman/body_record/proc/produce_human_mob(location, is_synthfab, force_unlock, backup_name) as /mob/living/carbon/human
 	// These are broken up into steps, otherwise the proc gets massive and hard to read.
 	var/mob/living/carbon/human/H = internal_producebody(location,backup_name)
 	internal_producebody_handlesleevelock(H,force_unlock)
@@ -246,7 +244,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 	return H
 
 /// Creates a human mob with the correct species, name, and a stable state.
-/datum/transhuman/body_record/proc/internal_producebody(location,backup_name)
+/datum/transhuman/body_record/proc/internal_producebody(location,backup_name) as /mob/living/carbon/human
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 

@@ -124,7 +124,7 @@
 		/datum/lore/codex/page/about_news,
 		)
 
-	var/newsindex
+	var/newsindex as num|null
 
 /datum/lore/codex/category/main_news/New()
 	..()

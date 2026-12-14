@@ -387,13 +387,6 @@ pub(super) fn admit_appended(
         .collect();
     let base_index: HashMap<usize, usize> =
         aligned.iter().enumerate().map(|(old, &new)| (new, old)).collect();
-    for &index in &changed {
-        let old = &base.shape.bodies[base_index[&index]];
-        let new = &shape.bodies[index];
-        if new.text != old.text && (new.guarded || old.guarded) {
-            return Err("changed body declares a static or global var".into());
-        }
-    }
     if changed.len() + inserted.len() > SPLICE_LIMIT {
         return Err("too many bodies to patch".into());
     }
@@ -433,6 +426,7 @@ pub(super) fn splice_appended(
         Arc<crate::driver_facts::PreparedAbiUnits>,
         Arc<crate::startup::StartupFacts>,
     ),
+    statics: super::statics::StaticPlan,
     executor: &dm_exec::BuildExecutor,
 ) -> Result<Patched, String> {
     let AppendAdmission {
@@ -488,6 +482,7 @@ pub(super) fn splice_appended(
         entries.extend(unit_entries);
         fresh.push((unit, record));
     }
+    entries.extend(statics.entries());
     let (tables, added) = link
         .tables
         .extended(entries, &starts)
@@ -500,7 +495,7 @@ pub(super) fn splice_appended(
                 index,
                 tables.content(key).ok_or("appended string content")?.to_vec(),
             )),
-            dm_link::Key::Proc { .. } | dm_link::Key::Verb { .. } => {}
+            dm_link::Key::Proc { .. } | dm_link::Key::Verb { .. } | dm_link::Key::ProcedureStatic(_) => {}
             other => return Err(format!("append would add {other:?}")),
         }
     }
@@ -759,6 +754,8 @@ pub(super) fn splice_appended(
         base.dmb_hash,
         |model| crate::composition::append::append_table_strings(model, &new_strings),
         |model, strings| {
+            // Static records first: the link tables number them from the model's record count.
+            statics.apply(model, strings, &tables)?;
             for (row, words) in &rows {
                 *model.lists.get_mut(*row).ok_or_else(|| {
                     crate::composition::CompositionError::NonContiguous("code row".into())
@@ -780,9 +777,18 @@ pub(super) fn splice_appended(
                 let record = u32::try_from(model.variables.len()).map_err(|_| {
                     crate::composition::CompositionError::NonContiguous("variable table overflow".into())
                 })?;
-                let (kind, value) = match field.default_bits {
-                    None => (0u8, 0u32),
-                    Some(bits) => (42u8, bits),
+                let (kind, value) = match field.default {
+                    dm_tree::DefaultLiteral::Null => (0u8, 0u32),
+                    dm_tree::DefaultLiteral::Number(bits) => (42u8, bits),
+                    dm_tree::DefaultLiteral::Text(literal) => {
+                        let spelled = symbols.text(literal).ok_or_else(|| {
+                            crate::composition::CompositionError::NonContiguous("added var default has no spelling".into())
+                        })?;
+                        let inner = spelled.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')).ok_or_else(|| {
+                            crate::composition::CompositionError::NonContiguous("added var default is not a string literal".into())
+                        })?;
+                        (6u8, strings.intern(model, inner.as_bytes())?)
+                    }
                 };
                 model.variables.push(byond_dmb::dmb::Variable { kind, value, name: name_id });
                 records.push(record);

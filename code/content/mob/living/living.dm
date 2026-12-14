@@ -431,7 +431,7 @@
 		return 1
 
 /mob/living/proc/cannot_use_vents()
-	if(mob_size > MOB_SMALL)
+	if(get_effective_size(FALSE) > MOB_CLASS_SIZE(MOB_SMALL))
 		return "You can't fit into that vent."
 	return null
 
@@ -496,7 +496,7 @@
 		status_adjust(STAT_DEAFENED, deaf)
 
 //pass a negative argument to skip one of the variable
-/mob/living/setEarDamage(damage, deaf)
+/mob/living/setEarDamage(damage as num, deaf)
 	if(damage >= 0)
 		set_ear_damage(damage)
 	if(deaf >= 0)
@@ -613,7 +613,7 @@
 
 	return TRUE
 
-/mob/living/proc/check_vomit_goal()
+/mob/living/proc/check_vomit_goal() as /obj
 	PRIVATE_PROC(TRUE)
 	var/obj_list = list(/obj/machinery/disposal,/obj/structure/toilet,/obj/structure/sink,/obj/structure/urinal)
 	for(var/type in obj_list)
@@ -851,7 +851,7 @@
 			var/mob/M = item
 
 			//limit throw range by relative mob size
-			throw_range = round(motion_of(M).throw_range * min(src.mob_size/M.mob_size, 1))
+			throw_range = round(motion_of(M).throw_range * min(get_effective_size(FALSE) / M.get_effective_size(TRUE), 1))
 
 			var/turf/end_T = get_turf(target)
 			if(end_T)
@@ -988,7 +988,7 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 	return isliving(L) && L.body ? L.body.hunger_rate : DEFAULT_HUNGER_FACTOR
 
 /// Sets how fast the mob's body burns nutrition (a species' hunger factor). Nothing before the body exists.
-/proc/set_hunger_rate(mob/living/L, rate)
+/proc/set_hunger_rate(mob/living/L, rate as num)
 	if(L?.body)
 		L.body.hunger_rate = rate
 
@@ -1025,13 +1025,13 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 	var/list/steps
 	switch(action)
 		if("injure")
-			steps = list(PROC_REF(body_ask_injure_kind), PROC_REF(body_ask_injure_amount), PROC_REF(body_ask_injure_zone))
+			steps = list(ask_call(PROC_REF(body_ask_injure_kind)), ask_call(PROC_REF(body_ask_injure_amount)), ask_call(PROC_REF(body_ask_injure_zone)))
 		if("mend")
-			steps = list(PROC_REF(body_ask_mend_tag), PROC_REF(body_ask_mend_amount))
+			steps = list(ask_call(PROC_REF(body_ask_mend_tag)), ask_call(PROC_REF(body_ask_mend_amount)))
 		if("afflict")
-			steps = list(PROC_REF(body_ask_afflict_type), PROC_REF(body_ask_afflict_severity))
+			steps = list(ask_call(PROC_REF(body_ask_afflict_type)), ask_call(PROC_REF(body_ask_afflict_severity)))
 		if("cure")
-			steps = list(PROC_REF(body_ask_cure))
+			steps = list(ask_call(PROC_REF(body_ask_cure)))
 		if("oxygen")
 			steps = list(question_step("amount", /datum/prompt/number, question = "Oxygen debt to add (negative pays it down)", title = "Oxygen debt of [src]", default = 0, min_value = -INFINITY, round_entry = FALSE))
 		else
@@ -1089,7 +1089,7 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 	var/client/C = asked.actor()?.client
 	var/list/choices = list()
 	for(var/datum/affliction/A as anything in body.afflictions)
-		choices["[A.name][A.location ? " ([A.location.name])" : ""] - severity [round(A.severity, 0.1)] [REF(A)]"] = A
+		choices["[A.name][A.location ? " ([A.location_name()])" : ""] - severity [round(A.severity, 0.1)] [REF(A)]"] = A
 	if(!length(choices))
 		to_chat(C, span_notice("[src] has no afflictions."), confidential = TRUE)
 		return ASK_STOP
@@ -1182,8 +1182,7 @@ CAPABILITIES(/datum/character_setup_button)
 	ref_one(nameof(screen_icon), /atom/movable/screen/character_setup)
 
 /// The mob's character setup button datum (LK_SETUP_BUTTON), or null.
-/mob/living/proc/character_setup_button()
-	RETURN_TYPE(/datum/character_setup_button)
+/mob/living/proc/character_setup_button() as /datum/character_setup_button
 	return link_get(src, LK_SETUP_BUTTON)
 
 /datum/character_setup_button/New(mob/living/M)
@@ -1329,7 +1328,7 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 /mob/living/proc/ask_metainfo(mob/user, field, reopen = TRUE, list/chain)
 	var/list/F = metainfo_field(field)
 	var/message = F[3] ? "Enter any information you'd like others to see relating to your [F[3]] roleplay preferences. This will not be saved permanently unless you click save in the OOC notes panel! Type \"!clear\" to empty." : "Enter any information you'd like others to see, such as Roleplay-preferences. This will not be saved permanently unless you click save in the OOC notes panel!"
-	open_request(src, /datum/prompt/text/metainfo, PROC_REF(metainfo_entered), answerer = src, question = message, default = html_decode(identity().vars[F[1]]), field = field, reopen = reopen, chain = chain)
+	open_request(src, /datum/prompt/text/metainfo, PROC_REF(metainfo_entered), answerer = src, question = message, default = html_decode(identity().get_var_by_name(F[1])), field = field, reopen = reopen, chain = chain)
 
 /// One OOC note field. A cancel skips to the next field of the chain.
 /datum/prompt/text/metainfo
@@ -1337,7 +1336,7 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 	title = "Game Preference"
 	multiline = TRUE
 	var/field
-	var/reopen = TRUE
+	var/reopen = TRUE as num
 	var/list/chain
 
 /mob/living/proc/metainfo_entered(datum/act/request/A)
@@ -1352,7 +1351,7 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 	if(new_metadata && CanUseTopic(src))
 		if(F[3] && new_metadata == "!clear")
 			new_metadata = ""
-		identity().vars[F[1]] = new_metadata
+		identity().set_var_by_name(F[1], new_metadata)
 		client.prefs.update_preference_by_type(F[2], new_metadata)
 		to_chat(src, span_filter_notice(F[3] ? "OOC note [field] have been updated. Don't forget to save!" : "OOC notes updated. Don't forget to save!"))
 		log_admin("[key_name(src)] updated their OOC [F[3] ? "note [field]" : "notes"] mid-round.")

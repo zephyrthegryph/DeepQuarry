@@ -13,7 +13,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { tryDirLock } from './lib/claim_lock';
+import { type DirLock, tryDirLock } from './lib/claim_lock';
+import { publishSourceDir, syncPublishSources } from './lib/dmbc_publish_source';
 import { execLowPriority } from './lib/low_priority';
 import { pruneStaleRunCopies, runCopyBase } from './lib/run_copies';
 import Juke from './juke/index.js';
@@ -75,7 +76,7 @@ import { renderReport } from './lib/bench_report';
 import { checkVerdigrisAbi, DreamDaemon, DreamMaker, NamedVersionFile } from './lib/byond';
 import { prependDefines } from './lib/tgs';
 import { compilerMode, nativeDefaultCompiler } from './lib/compiler_selection';
-import { currentCompiledOutput, NativeAcquisitionError, type CompiledOutput } from './lib/native_pair';
+import { currentCompiledOutput, NativeAcquisitionError, withCompiledOutput, type CompiledOutput } from './lib/native_pair';
 import { beginCompilerReceipt, CompilerProvenanceError, type CompilerProvenance } from './lib/compiler_provenance';
 import { MAP_BOUNDS_FILE, writeMapBounds } from './lib/map_bounds';
 import { archiveRuntimeLogs, type RuntimeLogArchive } from './lib/runtime_log_archive';
@@ -94,7 +95,7 @@ import {
   verdigrisCacheKey,
 } from './lib/verdigris_cache';
 import { cargoWithIceRetry as runCargoWithIceRetry } from './lib/cargo_ice';
-import { cachedDmbcDir, cargoProfileArgs, compilerSourcesDirty, privateDmbcProfile, currentIsCommit, devCompilerDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, dmbcCacheKeyOnce, mayAdvanceCurrent, pruneDmbcVersions, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
+import { analyzerChangesMissingFromCurrent, cachedDmbcDir, cargoProfileArgs, privateCompilerBuild, privateDmbcProfile, publishedDmbcProfile, currentIsCommit, devCompilerDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, dmbcCacheKeyOnce, mayAdvanceCurrent, pruneDmbcVersions, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
 import { planPrewarm, runPrewarmBuild, warmAndPromote, type PrewarmDecision } from './lib/dmbc_prewarm';
 
 // Every build runs below normal priority, and so does everything it starts (DreamMaker, DreamChecker, dmbc and its daemon, cargo and
@@ -824,7 +825,25 @@ const analyzeStandalone = (): boolean => process.env.ANALYZE_STANDALONE === '1';
 
 /** Points ANALYZE_BIN at the compiler: a hard link (a copy where links fail) plus `<bin>.target` naming the compiler itself. */
 function linkAnalyzeToCompiler(): void {
-  const compiler = path.resolve(dmbcBinOverride() || sharedDmbcExe('dmbc'));
+  // The compiler this build runs: DMBC_BIN, else NATIVE_COMPILER (named on purpose: the prewarm of a candidate compiler sets it to the
+  // candidate, which was built from this very tree), else the published one.
+  const named = process.env.NATIVE_COMPILER;
+  const chosen = dmbcBinOverride() || (named && (path.isAbsolute(named) || /[\\/]/.test(named)) ? path.resolve(named) : undefined);
+  // A checkout whose committed analyzer changes the published compiler lacks would lint with the published analyzer, not its own: refuse
+  // loudly (a private build covers uncommitted changes; a named compiler is chosen on purpose). The prewarm of a new compiler used to fail
+  // here: `current` is still the old compiler while the tree already has the new analyzer, so the warm-up exited 1 and the first real
+  // compile on the new compiler was cold.
+  if (!chosen && !privateCompilerBuild()) {
+    const missing = analyzerChangesMissingFromCurrent(process.cwd());
+    if (missing.length) {
+      Juke.logger.error(
+        `analyze: this checkout's analyzer differs from the published compiler's (${missing.length} file(s): ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ', ...' : ''}); ` +
+          'the lints would run the published analyzer, not this tree\'s. Run with ANALYZE_STANDALONE=1 (builds this tree\'s tools/analyze) until the change is on master and published.',
+      );
+      throw new Juke.ExitCode(1);
+    }
+  }
+  const compiler = path.resolve(chosen || sharedDmbcExe('dmbc'));
   if (!fs.existsSync(compiler)) {
     Juke.logger.warn(`analyze: the compiler ${compiler} is missing; the lint engine cannot run`);
     return;
@@ -1144,7 +1163,7 @@ let dmbcStaged: { id: string; plan: Extract<PrewarmDecision, { variant: unknown 
 const dmbcCacheHit = (): boolean => {
   dmbcPendingStore = null;
   dmbcStaged = null;
-  if (compilerSourcesDirty()) return false;
+  if (privateCompilerBuild()) return false;
   const cache = dmbcCacheDir();
   if (!cache) return false;
   const k = dmbcCacheKeyOnce(process.cwd());
@@ -1190,11 +1209,27 @@ const storeDmbcBuild = (): void => {
   if (!pending) return;
   dmbcPendingStore = null;
   try {
-    const built = `${sharedDmbcBuildTarget()}/release`;
+    const built = `${sharedDmbcBuildTarget()}/${publishedDmbcProfile()}`;
     storeDmbc(pending.cache, pending.key, pending.commit, `${built}/dmbc${process.platform === 'win32' ? '.exe' : ''}`, `${built}/dmbd${process.platform === 'win32' ? '.exe' : ''}`);
     Juke.logger.info(`dmbc cache: stored ${pending.key}`);
   } catch (error) {
     Juke.logger.warn(`dmbc cache: store failed: ${error instanceof Error ? error.message : error}`);
+  }
+};
+/** The publish lock (dmb-bin/publish.lock, beside the pointers it guards): one publish build at a time rewrites the publish sources,
+ * builds, stages and promotes. A held lock whose process is gone is broken by the next taker. */
+const takeDmbcPublishLock = async (): Promise<DirLock> => {
+  const lock = `${sharedDmbcBinDir()}/publish.lock`;
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  let said = false;
+  for (;;) {
+    const held = tryDirLock(lock, 6 * 3600_000);
+    if (held) return held;
+    if (!said) {
+      Juke.logger.info(`dmbc: waiting for the publish lock ${lock} (another checkout is publishing the compiler)`);
+      said = true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
   }
 };
 export const DmbcTarget = new Juke.Target({
@@ -1225,60 +1260,80 @@ export const DmbcTarget = new Juke.Target({
     }
     // One cargo build at a time machine-wide; the slot script queues and reclaims crashed holders.
     const slots = 'tools/machine_slots.sh';
-    // Compiler development builds into a private target and publishes nothing; every other build shares one target. A private build
-    // may use the fast development profile (DMBC_PROFILE=dev-fast, tools/dmb/README.md "Build profiles"); a published one never does.
-    const privateBuild = compilerSourcesDirty();
-    const profile = privateBuild ? privateDmbcProfile() : 'release';
-    if (!privateBuild && process.env.DMBC_PROFILE && process.env.DMBC_PROFILE !== 'release') {
-      Juke.logger.warn(`dmbc: DMBC_PROFILE=${process.env.DMBC_PROFILE} applies only to a private build (uncommitted compiler sources); building the published compiler with release`);
-    }
-    const cargo = ['cargo', 'build', ...cargoProfileArgs(profile), '-p', 'dmbc', '--manifest-path', 'tools/dmb/Cargo.toml'];
-    const target = privateBuild ? devCompilerDir() : sharedDmbcBuildTarget();
-    const runCargo = (args: string[], extraEnv: Record<string, string> = {}) =>
-      fs.existsSync(slots)
-        ? Juke.exec('bash', [slots, 'run', 'cargo', '--label', 'dmbc', '--', ...args], { env: { ...process.env, CARGO_TARGET_DIR: target, ...extraEnv }, throw: false })
-        : Juke.exec(args[0], args.slice(1), { env: { ...process.env, CARGO_TARGET_DIR: target, ...extraEnv }, throw: false });
-    let result = await runCargo(cargo);
-    if (result.code !== 0 && staleCargoArtifactSignature(result.combined ?? '')) {
-      // The one shared target is written by builds of different checkouts and revisions. A compile error that says a method or item
-      // that exists in the source is missing ("no method named evict_to_budget") is stale incremental or fingerprint state, not a
-      // code error: drop the workspace crates' artifacts and the incremental cache and build once more, non-incrementally.
-      Juke.logger.warn('dmbc: the cargo build failed with a stale-artifact signature; cleaning the workspace crates and retrying once');
-      const meta = spawnSync('cargo', ['metadata', '--no-deps', '--format-version', '1', '--manifest-path', 'tools/dmb/Cargo.toml'], { windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, CARGO_TARGET_DIR: target } });
-      let names: string[] = [];
-      try {
-        names = (JSON.parse(meta.stdout).packages as { name: string }[]).map((pkg) => pkg.name);
-      } catch {
-        // no metadata: the incremental directory removal below still applies
+    // Compiler development (uncommitted compiler sources, or DMBC_PROFILE asking for a profile `current` is not) builds this checkout's
+    // tree into a private target and publishes nothing. The published compiler is built from the one publish source tree (HEAD's compiler
+    // sources copied into dmbc_publish_source.ts's mirror, a changed file rewritten and nothing else touched) into the one shared target,
+    // with the published profile (dev-fast; release in CI): a one-line edit recompiles what that file reaches, incrementally, whichever
+    // worktree publishes. The publish lock keeps two publishers from rewriting the mirror under each other's build.
+    const privateBuild = privateCompilerBuild();
+    const profile = privateBuild ? privateDmbcProfile() : publishedDmbcProfile();
+    const publishLock = privateBuild ? null : await takeDmbcPublishLock();
+    try {
+      let manifest = 'tools/dmb/Cargo.toml';
+      if (!privateBuild) {
+        const src = publishSourceDir();
+        const sync = syncPublishSources(process.cwd(), src);
+        Juke.logger.info(`dmbc: publish sources ${src}: ${sync.written.length} file(s) written, ${sync.removed.length} removed of ${sync.files} (${sync.seconds.toFixed(1)} s)${sync.written.length && sync.written.length <= 5 ? `: ${sync.written.join(', ')}` : ''}`);
+        manifest = `${src}/tools/dmb/Cargo.toml`;
       }
-      fs.rmSync(`${target}/${profile}/incremental`, { recursive: true, force: true });
-      if (names.length) await runCargo(['cargo', 'clean', ...cargoProfileArgs(profile), '--manifest-path', 'tools/dmb/Cargo.toml', ...names.flatMap((n) => ['-p', n])]);
-      result = await runCargo(cargo, { CARGO_INCREMENTAL: '0' });
-    }
-    if (result.code !== 0) throw new Error(`dmbc: cargo build failed (exit ${result.code})`);
-    if (privateBuild) {
-      Juke.logger.info(`dmbc: private compiler build at ${target}/${profile} (profile ${profile}; not published; this checkout runs it)`);
-      return;
-    }
-    const published = dmbcCacheKey(process.cwd());
-    const builtDir = `${sharedDmbcBuildTarget()}/release`;
-    if ('bypass' in published) {
-      publishDmbc(builtDir);
-    } else {
-      const binDir = sharedDmbcBinDir();
-      const forTree = { root: process.cwd(), commit: published.commit };
-      const plan = planPrewarm(binDir);
-      const id = 'skipped' in plan ? null : stageDmbcVersion(builtDir, binDir, forTree);
-      if (!('skipped' in plan) && id) {
-        await warmAndPromote(plan, binDir, id, (variant) => runPrewarmBuild(process.cwd(), binDir, id, variant), (message) => Juke.logger.info(message));
+      const cargo = ['cargo', 'build', ...cargoProfileArgs(profile), '-p', 'dmbc', '--manifest-path', manifest];
+      const target = privateBuild ? devCompilerDir() : sharedDmbcBuildTarget();
+      const cargoStarted = Date.now();
+      const runCargo = (args: string[], extraEnv: Record<string, string> = {}) =>
+        fs.existsSync(slots)
+          ? // WAIT_CALLER_WINPID: the waiter leaves the queue when this build is gone (a bash started by a native process sees PPID 1), so it never
+            // starts cargo minutes later with no console, which opened a visible bash.exe window (tools/lib/lockfile.sh "the caller watch")
+            Juke.exec('bash', [slots, 'run', 'cargo', '--label', 'dmbc', '--', ...args], { env: { ...process.env, CARGO_TARGET_DIR: target, WAIT_CALLER_WINPID: String(process.pid), ...extraEnv }, throw: false })
+          : Juke.exec(args[0], args.slice(1), { env: { ...process.env, CARGO_TARGET_DIR: target, ...extraEnv }, throw: false });
+      let result = await runCargo(cargo);
+      if (result.code !== 0 && staleCargoArtifactSignature(result.combined ?? '')) {
+        // The one shared target is written by builds of different checkouts and revisions. A compile error that says a method or item
+        // that exists in the source is missing ("no method named evict_to_budget") is stale incremental or fingerprint state, not a
+        // code error: drop the workspace crates' artifacts and the incremental cache and build once more, non-incrementally.
+        Juke.logger.warn('dmbc: the cargo build failed with a stale-artifact signature; cleaning the workspace crates and retrying once');
+        const meta = spawnSync('cargo', ['metadata', '--no-deps', '--format-version', '1', '--manifest-path', manifest], { windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, CARGO_TARGET_DIR: target } });
+        let names: string[] = [];
+        try {
+          names = (JSON.parse(meta.stdout).packages as { name: string }[]).map((pkg) => pkg.name);
+        } catch {
+          // no metadata: the incremental directory removal below still applies
+        }
+        fs.rmSync(`${target}/${profile}/incremental`, { recursive: true, force: true });
+        if (names.length) await runCargo(['cargo', 'clean', ...cargoProfileArgs(profile), '--manifest-path', manifest, ...names.flatMap((n) => ['-p', n])]);
+        result = await runCargo(cargo, { CARGO_INCREMENTAL: '0' });
+      }
+      if (result.code !== 0) throw new Error(`dmbc: cargo build failed (exit ${result.code})`);
+      Juke.logger.info(`dmbc: cargo build (${profile}) took ${((Date.now() - cargoStarted) / 1000).toFixed(0)} s, the wait for the cargo slot included`);
+      if (privateBuild) {
+        Juke.logger.info(`dmbc: private compiler build at ${target}/${profile} (profile ${profile}; not published; this checkout runs it)`);
+        return;
+      }
+      const published = dmbcCacheKey(process.cwd());
+      const builtDir = `${sharedDmbcBuildTarget()}/${profile}`;
+      if ('bypass' in published) {
+        publishDmbc(builtDir);
       } else {
-        if (!('skipped' in plan)) plan.release();
-        else Juke.logger.info(`dmbc prewarm skipped: ${plan.skipped}`);
-        publishDmbc(builtDir, forTree);
+        const binDir = sharedDmbcBinDir();
+        const forTree = { root: process.cwd(), commit: published.commit };
+        const plan = planPrewarm(binDir);
+        const id = 'skipped' in plan ? null : stageDmbcVersion(builtDir, binDir, forTree);
+        if (!('skipped' in plan) && id) {
+          // The staged copy is ours: the target may be rebuilt by the next publisher from here on, so store first, then free the lock
+          // for the prewarm (a game compile with the new compiler, minutes) instead of making every other publisher wait through it.
+          storeDmbcBuild();
+          publishLock?.release();
+          await warmAndPromote(plan, binDir, id, (variant) => runPrewarmBuild(process.cwd(), binDir, id, variant), (message) => Juke.logger.info(message));
+        } else {
+          if (!('skipped' in plan)) plan.release();
+          else Juke.logger.info(`dmbc prewarm skipped: ${plan.skipped}`);
+          publishDmbc(builtDir, forTree);
+        }
       }
+      storeDmbcBuild();
+    } finally {
+      publishLock?.release();
     }
     pruneDmbcVersions();
-    storeDmbcBuild();
   },
 });
 
@@ -1602,7 +1657,8 @@ async function runTestWorld(
   // launch_tod: the spawn stamp (deciseconds since midnight UTC, as world.timeofday counts), so a sampled bench world can split its
   // launch into the .dmb load, the global variables and the compiled map (server_phases startup_spawn_to_globals_s and after).
   const launchTod = sample ? { launch_tod: String(Math.round((Date.now() % 86_400_000) / 100)) } : {};
-  const params = new URLSearchParams({ 'log-directory': 'ci', ...worldParams, ...launchTod }).toString();
+  const declareTables = await ensureDeclareBake(dmbFile, dmVersion, compiled);
+  const params = new URLSearchParams({ 'log-directory': 'ci', 'declare-tables': declareTables, ...worldParams, ...launchTod }).toString();
   const started = Date.now();
   let killedByWatchdog = false;
   let runtimeError: string | null = null;
@@ -1765,6 +1821,92 @@ function linkOrCopy(from: string, to: string): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// The declaration bake (code/engine/declare/baked_tables.dm). A world reads its per-type declaration tables from a file the builder wrote
+// for its exact image: before the first world of an image boots, one bake world of the same image runs the builder for every type,
+// writes data/declare-bake/<image hash>/ and shuts down; every world of that image is then passed the file (world param
+// declare-tables) and builds no table. A bake is keyed by the image's hash, so a stale one can never be read, and is made once per image.
+
+/** The SHA-256 (32 hex digits) of a .dmb file's bytes. */
+function dmbSha256(dmbFile: string): string {
+  return createHash('sha256').update(fs.readFileSync(dmbFile)).digest('hex').slice(0, 32);
+}
+
+/**
+ * The hash that names an image's bake: the SHA-256 of the .dmb bytes a world of it loads, whether the image is a native pair or a
+ * conventional output, so one image has one bake (a native pair's own dmb hash is another function of the same bytes: keyed by it, the
+ * pair and the same bytes on disk had two bakes). A pair's SHA-256 is worked out once from the acquired .dmb and remembered beside the
+ * bakes (data/declare-bake/pair-keys/<dmb hash>).
+ */
+async function declareBakeKey(compiled: CompiledOutput): Promise<string> {
+  if (compiled.kind !== 'native_pair') return dmbSha256(compiled.dmb);
+  const remembered = path.resolve(`data/declare-bake/pair-keys/${compiled.dmbHash}`);
+  if (fs.existsSync(remembered)) {
+    const key = fs.readFileSync(remembered, 'utf-8').trim();
+    if (/^[0-9a-f]{32}$/.test(key)) return key;
+  }
+  const key = await withCompiledOutput(compiled, Juke.exec, async (dmb) => dmbSha256(dmb));
+  fs.mkdirSync(path.dirname(remembered), { recursive: true });
+  fs.writeFileSync(remembered, `${key}\n`);
+  return key;
+}
+
+/** The bakes this process made or is making, by file: concurrent callers (the shards of one run) share one bake world. */
+const declareBakesMade = new Map<string, Promise<string>>();
+
+/**
+ * The bake of `compiled`, made by a bake world when this image has none yet; throws when the bake world fails or reports a problem.
+ * Every launcher of a world calls this first and passes the file as the world param declare-tables (runHostedWorld() in lib/byond.ts
+ * refuses a world started without it); a sharded run calls it once before it takes its shards' slots.
+ */
+async function ensureDeclareBake(dmbFile: string, dmVersion: string | null, compiled: CompiledOutput, options: { linkFrom?: string } = {}): Promise<string> {
+  const final = path.resolve(`data/declare-bake/${await declareBakeKey(compiled)}`);
+  let made = declareBakesMade.get(final);
+  if (!made) {
+    made = makeDeclareBake(final, dmbFile, dmVersion, compiled, options);
+    declareBakesMade.set(final, made);
+    made.catch(() => declareBakesMade.delete(final));
+  }
+  return made;
+}
+
+/**
+ * Whether the bake directory `dir` holds its three files (index.json, records.jsonl, sigs.jsonl; code/engine/declare/baked_tables.dm). A
+ * bake is renamed into place whole, but the disk budget evicts file by file (tools/ci/disk_budget.toml), so a bake missing one is made
+ * again. The world checks the line counts against the index when it reads them.
+ */
+function declareBakeComplete(dir: string): boolean {
+  return ['index.json', 'records.jsonl', 'sigs.jsonl'].every(name => fs.existsSync(path.join(dir, name)));
+}
+
+async function makeDeclareBake(final: string, dmbFile: string, dmVersion: string | null, compiled: CompiledOutput, options: { linkFrom?: string }): Promise<string> {
+  if (declareBakeComplete(final)) return final;
+  const partial = `${final}.${process.pid}.partial`;
+  fs.rmSync(partial, { recursive: true, force: true });
+  fs.mkdirSync(partial, { recursive: true });
+  Juke.logger.info(`declaration bake: building every table of this image once (${path.basename(final)})`);
+  const started = Date.now();
+  // The guard focus names a test that does not exist: were the bake world ever to go on past world/New, it would run nothing.
+  const run = await runIsolatedTestWorld(dmbFile, dmVersion, { 'declare-bake': partial }, ['/datum/unit_test/declare_bake_world_runs_no_tests'],
+    { compiledOutput: compiled, label: 'declaration bake', linkFrom: options.linkFrom, watchdogTimeoutMs: 10 * 60 * 1000 });
+  const index = path.join(partial, 'index.json');
+  if (!fs.existsSync(index)) {
+    printLogTails(run.logDir, 60);
+    Juke.logger.error('declaration bake: the bake world wrote no tables (see its log above)');
+    throw new Juke.ExitCode(1);
+  }
+  const problems = (JSON.parse(fs.readFileSync(index, 'utf-8')).problems ?? []) as string[];
+  if (problems.length) {
+    for (const problem of problems.slice(0, 40)) Juke.logger.error(`declaration bake: ${problem}`);
+    fs.rmSync(partial, { recursive: true, force: true });
+    throw new Juke.ExitCode(1);
+  }
+  fs.rmSync(final, { recursive: true, force: true }); // an incomplete directory of the same name (no index) never stays
+  fs.renameSync(partial, final);
+  Juke.logger.info(`declaration bake: made in ${((Date.now() - started) / 1000).toFixed(1)} s, world included (${path.basename(final)})`);
+  return final;
+}
+
 /** Default hard timeout for a focused run; the full suite keeps lib/byond.ts's 120 minutes. */
 const FOCUSED_TIMEOUT_MINUTES = Number(process.env.FOCUS_TIMEOUT_MINUTES) || 15;
 
@@ -1809,6 +1951,9 @@ async function runIsolatedTestWorld(
       Juke.logger.warn(`focused capture: not written (${error instanceof Error ? error.message : error}); the other worlds compile their own`);
     }
   }
+  // Every world reads its declaration tables from its image's bake (code/engine/declare/baked_tables.dm): made here, once per image, by a
+  // bake world (the one world started with declare-bake, which builds them).
+  const declareTables = worldParams['declare-bake'] ? null : await ensureDeclareBake(dmbFile, dmVersion, compiled, options);
   const slot = acquireRunSlot();
   const base = dmbFile.replace(/\.dmb$/, '');
   // The copy is named for this process as well as the slot. Slot names are reused, and a previous occupant's file can still be
@@ -1851,6 +1996,7 @@ async function runIsolatedTestWorld(
       'log-directory': slot.tag,
       'unit-tests-file': resultsFile,
       'spritesheet-dir': spritesheetDir,
+      ...(declareTables ? { 'declare-tables': declareTables } : {}),
       ...worldParams,
     };
     if (options.issueInventory) params['test-inventory-file'] = inventoryFile;
@@ -1883,7 +2029,8 @@ async function runIsolatedTestWorld(
       // boot_profile=1 (WORLD_PARAMS): the world logs its own launch-to-world/New time from launch_tod, and DreamDaemon profiles
       // global variable initialisation and the compiled map load too (they run before any DM code could start the profiler).
       // BYOND numbers are 32-bit floats, so the stamp is deciseconds since midnight UTC (what world.timeofday counts), not epoch time.
-      if (params.boot_profile) params.launch_tod = String(Math.round((Date.now() % 86_400_000) / 100));
+      // The bake world prints the same split of its own start (baked_tables.dm, declare_bake_world()).
+      if (params.boot_profile || params['declare-bake']) params.launch_tod = String(Math.round((Date.now() % 86_400_000) / 100));
       try {
       const result = await DreamDaemon(
         {
@@ -2743,6 +2890,9 @@ async function runSharded(shardCount: number, get: any): Promise<void> {
     copyWritableRuntimePair(compiledOutput, privateBase);
   }
   let runs: ShardRun[];
+  // The shards' one declaration bake, made before their slots are taken (the bake world takes a test_world slot of its own); each
+  // shard's runIsolatedTestWorld() then finds it made.
+  await ensureDeclareBake(`${DME_NAME}.test.dmb`, get(DmVersionParameter), compiledOutput);
   // All the shards' test_world slots at once (one queue entry): a shard never waits for a slot while its siblings hold theirs, so two
   // sharded runs cannot each hold part of the budget. A slot goes back as its shard's world ends.
   const worldSlots: (HeldSlot | null)[] = await acquireSlotGroup('test_world', shardCount, `dm-test ${shardCount} shards`, (m) => Juke.logger.info(m), { suite: wholeTier ? true : undefined });
@@ -3617,13 +3767,14 @@ export const AutowikiTarget = new Juke.Target({
       dmbFile: `${DME_NAME}.test.dmb`,
       namedDmVersion: get(DmVersionParameter),
     };
+    const declareTables = await ensureDeclareBake(options.dmbFile, options.namedDmVersion, currentCompiledOutput(options.dmbFile, compilerMode() === 'native'));
     await DreamDaemon(
       options,
       '-close',
       ddSecurityFlag(),
       '-verbose',
       '-params',
-      'log-directory=ci',
+      new URLSearchParams({ 'log-directory': 'ci', 'declare-tables': declareTables }).toString(),
     );
     Juke.rm('*.test.*');
     if (!fs.existsSync('data/autowiki_edits.txt')) {
@@ -4038,6 +4189,27 @@ const ServerBuildTarget = new Juke.Target({
   dependsOn: [TguiTarget, DmTarget, VerdigrisServerTarget],
 });
 
+export const DeclareBakeDmbParameter = new Juke.Parameter({ type: 'string', name: 'dmb' });
+
+/**
+ * The declaration bake of a compiled world already on disk, for a launcher outside this file (runtime/tools: the pair and RustyDream
+ * boots, tools/declare_bake.sh): makes it when the image has none yet and prints `DECLARE_TABLES=<file>`, the file to pass as the world
+ * param declare-tables. Keyed by the .dmb's own bytes (conventional output).
+ */
+export const DeclareBakeTarget = new Juke.Target({
+  parameters: [DmVersionParameter, DeclareBakeDmbParameter],
+  dependsOn: [VerdigrisLaneTarget],
+  executes: async ({ get }) => {
+    const dmb = get(DeclareBakeDmbParameter) || `${DME_NAME}.test.dmb`;
+    if (!fs.existsSync(dmb)) {
+      Juke.logger.error(`declare-bake: ${dmb} does not exist (compile it first)`);
+      throw new Juke.ExitCode(1);
+    }
+    const file = await ensureDeclareBake(dmb, get(DmVersionParameter), currentCompiledOutput(dmb, false));
+    console.log(`DECLARE_TABLES=${file}`);
+  },
+});
+
 export const ServerTarget = new Juke.Target({
   parameters: [DmVersionParameter, PortParameter],
   dependsOn: [ServerBuildTarget],
@@ -4048,6 +4220,8 @@ export const ServerTarget = new Juke.Target({
       namedDmVersion: get(DmVersionParameter),
       playerFacing: true,
     };
+    // The bake world runs before the asset webroot starts and before the server takes its port.
+    const declareTables = await ensureDeclareBake(options.dmbFile, options.namedDmVersion, currentCompiledOutput(options.dmbFile, compilerMode() === 'native'));
     const webroot = startAssetWebroot();
     try {
       await DreamDaemon(
@@ -4059,7 +4233,7 @@ export const ServerTarget = new Juke.Target({
         // dd_log=1: an -invisible world has no console, so the world writes world.log (every runtime) to the round's dd.log.
         // SERVER_CONFIG_DIR picks another config folder (a local copy with AUTO_PROFILE on profiles the boot, for example);
         // WORLD_PARAMS=key=value&key=value adds world params (boot_phase_timers=1 prints the per-phase atom init times).
-        `config-directory=${process.env.SERVER_CONFIG_DIR || 'config/example'}&dd_log=1${process.env.WORLD_PARAMS ? `&${process.env.WORLD_PARAMS}` : ''}`,
+        `config-directory=${process.env.SERVER_CONFIG_DIR || 'config/example'}&dd_log=1&declare-tables=${encodeURIComponent(declareTables)}${process.env.WORLD_PARAMS ? `&${process.env.WORLD_PARAMS}` : ''}`,
       );
     } finally {
       webroot.stop();

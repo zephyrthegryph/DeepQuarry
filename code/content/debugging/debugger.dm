@@ -6,7 +6,7 @@ GLOBAL_REAL(Debugger, /datum/debugger)
 
 /datum/debugger
 	/// Is the debugger enabled?
-	VAR_FINAL/enabled = FALSE
+	VAR_FINAL/enabled = FALSE as num
 	/// The error text, if initializing the debugger errored.
 	VAR_FINAL/error
 	/// The path to the auxtools debug DLL, if it sets.

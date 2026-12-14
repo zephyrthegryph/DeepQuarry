@@ -28,16 +28,15 @@ GLOBAL_LIST_EMPTY(adminfaxes)	//cache for faxes that have been sent to admins
 	density = 0
 
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/fax)
 
 	var/obj/item/card/id/scan = null
 	var/authenticated = null
 	var/rank = null
 
-	var/sendcooldown = 0 // to avoid spamming fax messages
-	var/department = "Unknown" // our department
+	var/sendcooldown = 0 as num // to avoid spamming fax messages
+	var/department = "Unknown" as text // our department
 	var/destination = null // the department we're sending to
-	var/talon = 0 // So that the talon can access their own crew roles for the request
+	var/talon = 0 as num // So that the talon can access their own crew roles for the request
 
 REGISTRY_MEMBERSHIP(/obj/machinery/photocopier/faxmachine, REGISTRY_FAXES)
 
@@ -179,17 +178,17 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	op("send_automated_staff_request", inputs(ui_act("send_automated_staff_request"), menu()), label("Staff Request Form"),
 		needs(req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon), because = /datum/msg/req_failed), req_on_origin(ORIGIN_MENU | ORIGIN_VERB, req_adjacent()), req(PROC_REF(role_request_ready))),
 		asks(/datum/prompt/choice/fax_role_request, fields = list("question" = "Are you sure you want to send automated crew request?", "title" = "Confirmation", "choices" = list("Yes", "No", "Cancel"), "buttons" = TRUE), step = "confirm"),
-		asks(/datum/prompt/choice/fax_role_request, fields = list("question" = "Pick the job to request.", "title" = "Job Request", "choices" = computed(PROC_REF(requestable_jobs)), "buttons" = FALSE), step = "role", when = PROC_REF(request_confirmed)),
-		asks(/datum/prompt/choice/fax_role_request, fields = list("question" = "Pick request reason.", "title" = "Request reason", "choices" = computed(PROC_REF(request_reasons)), "buttons" = FALSE), step = "reason", when = PROC_REF(request_role_picked)),
-		asks(/datum/prompt/choice/fax_role_request, fields = list("question" = computed(PROC_REF(request_final_question)), "title" = "Confirmation", "choices" = list("Yes", "No", "Cancel"), "buttons" = TRUE), step = "final", when = PROC_REF(request_role_picked)),
+		asks(/datum/prompt/choice/fax_role_request, fields = list("question" = "Pick the job to request.", "title" = "Job Request", "choices" = computed(PROC_REF(requestable_jobs)), "buttons" = FALSE), step = "role", when_proc = PROC_REF(request_confirmed)),
+		asks(/datum/prompt/choice/fax_role_request, fields = list("question" = "Pick request reason.", "title" = "Request reason", "choices" = computed(PROC_REF(request_reasons)), "buttons" = FALSE), step = "reason", when_proc = PROC_REF(request_role_picked)),
+		asks(/datum/prompt/choice/fax_role_request, fields = list("question" = computed(PROC_REF(request_final_question)), "title" = "Confirmation", "choices" = list("Yes", "No", "Cancel"), "buttons" = TRUE), step = "final", when_proc = PROC_REF(request_role_picked)),
 		then(PROC_REF(role_request_sent)))
-	op("rename", ui_act("rename"), asks(/datum/prompt/text/fax_paper_title, fields = list("default" = computed(PROC_REF(paper_title_default))), step = "title", when = PROC_REF(can_title)),
+	op("rename", ui_act("rename"), asks(/datum/prompt/text/fax_paper_title, fields = list("default" = computed(PROC_REF(paper_title_default))), step = "title", when_proc = PROC_REF(can_title)),
 		then(PROC_REF(ui_act_rename)))
 	op("send", ui_act("send"),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(default_title_question)), "title" = "Default name detected", "choices" = list("Change Title", "Continue", "Cancel"), "buttons" = TRUE, "timeout" = 0), step = "default_title", when = PROC_REF(default_title_to_admins)),
-		asks(/datum/prompt/text, fields = list("question" = "Enter new fax title", "title" = "This will show up in the preview for staff chat on discord when sending to central.", "default" = computed(PROC_REF(paper_title_default)), "max_len" = MAX_NAME_LEN, "timeout" = 0), step = "new_title", when = PROC_REF(changing_title)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(default_title_question)), "title" = "Default name detected", "choices" = list("Change Title", "Continue", "Cancel"), "buttons" = TRUE, "timeout" = 0), step = "default_title", when_proc = PROC_REF(default_title_to_admins)),
+		asks(/datum/prompt/text, fields = list("question" = "Enter new fax title", "title" = "This will show up in the preview for staff chat on discord when sending to central.", "default" = computed(PROC_REF(paper_title_default)), "max_len" = MAX_NAME_LEN, "timeout" = 0), step = "new_title", when_proc = PROC_REF(changing_title)),
 		then(PROC_REF(ui_act_send)))
-	op("dept", ui_act("dept"), asks(/datum/prompt/choice/fax_department, fields = list("choices" = computed(PROC_REF(department_choices))), step = "department", when = PROC_REF(fax_logged_in)),
+	op("dept", ui_act("dept"), asks(/datum/prompt/choice/fax_department, fields = list("choices" = computed(PROC_REF(department_choices))), step = "department", when_proc = PROC_REF(fax_logged_in)),
 		then(PROC_REF(ui_act_dept)))
 	// behind the open service panel the multitool sets the department; with the panel shut it takes the click and does nothing
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), label("Set department"), needs(req(PROC_REF(maintenance_panel_open), silent = TRUE)),
@@ -201,6 +200,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	op("faxmachine_open_ui", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 2), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 	op("faxmachine_remove_card", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Remove ID card"), needs(req_adjacent(), req_capable(), req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon), because = /datum/msg/req_failed), req_is(nameof(scan), TRUE, because = MSG(faxmachine/no_scan))), then(PROC_REF(interaction_remove_card)))
 	owns_one(nameof(scan), on_destroy = ON_DESTROY_CONTAINED)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/fax)))
 
 /// The window data.
 /obj/machinery/photocopier/faxmachine/ui_data(datum/act/eval/A)
@@ -562,9 +562,9 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 */
 
 /datum/configuration
-	var/chat_webhook_url = ""		// URL of the webhook for sending announcements/faxes to discord chat.
-	var/chat_webhook_key = ""		// Shared secret for authenticating to the chat webhook
-	var/fax_export_dir = "data/faxes"	// Directory in which to write exported fax HTML files.
+	var/chat_webhook_url = "" as text		// URL of the webhook for sending announcements/faxes to discord chat.
+	var/chat_webhook_key = "" as text		// Shared secret for authenticating to the chat webhook
+	var/fax_export_dir = "data/faxes" as text	// Directory in which to write exported fax HTML files.
 
 /**
  * Write the fax to disk as (potentially multiple) HTML files.

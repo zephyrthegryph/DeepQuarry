@@ -3,54 +3,56 @@
 /// A shuttle lives for the round (SSshuttles holds it by tag): never deleted unless forced (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/shuttle)
 /datum/shuttle
-	var/name = ""
-	var/warmup_time = 0
-	var/moving_status = SHUTTLE_IDLE
+	var/name = "" as text
+	var/warmup_time = 0 as num
+	var/moving_status = SHUTTLE_IDLE as num
 	/// Throttles the hyperspace progress sound during a long jump (every 4 seconds).
 	COOLDOWN_DECLARE(progress_sound_cooldown)
 
-	var/list/shuttle_area // Initial value can be either a single area type or a list of area types
+	var/list/shuttle_area // The area types the shuttle is made of; New() swaps them for the areas themselves
 	var/tmp/obj/effect/shuttle_landmark/current_location	//Set current_location_tag, not this: New() resolves the tag into the landmark.
-	var/current_location_tag	// the tag it starts as; resolved into current_location at init
+	var/current_location_tag as text|null	// the tag it starts as; resolved into current_location at init
 
 	COOLDOWN_TMP_DECLARE(arrive_time) //the time at which the shuttle arrives when long jumping
-	var/process_state = IDLE_STATE // Used with SHUTTLE_FLAGS_PROCESS, as well as to store current state. Written by set_process_state().
-	var/always_process = FALSE // Automated shuttles may need idle-state checks.
-	var/category = /datum/shuttle
-	var/multiz = 0	//how many multiz levels, starts at 0 TODO Leshana - Are we porting this?
+	var/process_state = IDLE_STATE as num // Used with SHUTTLE_FLAGS_PROCESS, as well as to store current state. Written by set_process_state().
+	var/always_process = FALSE as num // Automated shuttles may need idle-state checks.
+	var/category = /datum/shuttle //: path
+	var/multiz = 0 as num	//how many multiz levels, starts at 0 TODO Leshana - Are we porting this?
 
 	var/ceiling_type // Type path of turf to roof over the shuttle when at multi-z landmarks. Ignored if null.
 
 
-	var/knockdown = 1 //whether shuttle downs non-buckled people when it moves
+	var/knockdown = 1 as num //whether shuttle downs non-buckled people when it moves
 
-	var/defer_initialisation = FALSE //If this this shuttle should be initialised automatically.
+	var/defer_initialisation = FALSE as num //If this this shuttle should be initialised automatically.
 									//If set to true, you are responsible for initialzing the shuttle manually.
 									//Useful for shuttles that are initialized by map_template loading, or shuttles that are created in-game or not used.
 
 	var/mothershuttle 	//tag of mothershuttle
 	var/motherdock		//tag of mothershuttle landmark, defaults to starting location
 
-	var/tmp/depart_time = 0 //Similar to above, set when the shuttle leaves when long jumping. Used for progress bars.
+	var/tmp/depart_time = 0 as num //Similar to above, set when the shuttle leaves when long jumping. Used for progress bars.
 
-	var/debug_logging = FALSE // If set to true, the shuttle will start broadcasting its debug messages to admins
+	var/debug_logging = FALSE as num // If set to true, the shuttle will start broadcasting its debug messages to admins
 
 	// Future Thoughts: Baystation put "docking" stuff in a subtype, leaving base type pure and free of docking stuff. Is this best?
 
-/datum/shuttle/var/shuttle_flags = SHUTTLE_FLAGS_NONE
+/datum/shuttle/var/shuttle_flags = SHUTTLE_FLAGS_NONE as num
 /// Long jump in transit. A field: the transit repeat runs while it is set. It is a flag rather than
 /// the destination view itself, so a landmark destroyed mid-jump still ends the jump at arrival time
 /// (falling back to the start) instead of stranding the shuttle in transit.
-/datum/shuttle/var/tmp/transit_active = FALSE
+/datum/shuttle/var/tmp/transit_active = FALSE as num
 /// Long jump in transit: the destination and start landmarks (relation views), and whether the
 /// landing warning was made.
 /datum/shuttle/var/tmp/obj/effect/shuttle_landmark/transit_dest
 /datum/shuttle/var/tmp/obj/effect/shuttle_landmark/transit_start
-/datum/shuttle/var/tmp/transit_warned = FALSE
+/datum/shuttle/var/tmp/transit_warned = FALSE as num
+/// A reserved arrival must commit via grid_dock or explicitly restore its source.
+/datum/shuttle/var/tmp/transit_reserved = FALSE as num
 /// Set by New() once the shuttle is registered with SSshuttles.
-/datum/shuttle/var/tmp/registered = FALSE
+/datum/shuttle/var/tmp/registered = FALSE as num
 /// TRUE while a registered shuttle has launch/move work (shuttle_working(), kept by refresh_working()): the 2 s step runs while it is, and an idle shuttle holds no timer.
-/datum/shuttle/var/tmp/working = FALSE
+/datum/shuttle/var/tmp/working = FALSE as num
 
 CAPABILITIES(/datum/shuttle)
 	every(5, then(PROC_REF(long_jump_transit)), when = nameof(transit_active))
@@ -76,8 +78,6 @@ CAPABILITIES(/datum/shuttle)
 		src.name = _name
 
 	var/list/areas = list()
-	if(!islist(shuttle_area))
-		shuttle_area = list(shuttle_area)
 	for(var/T in shuttle_area)
 		var/area/A = locate(T)
 		if(!istype(A))
@@ -136,6 +136,8 @@ SETTER(/datum/shuttle, process_state)
 
 // This creates a graphical warning to where the shuttle is about to land, in approximately five seconds.
 /datum/shuttle/proc/create_warning_effect(obj/effect/shuttle_landmark/destination)
+	if(world.params[SHUTTLE_GRID_PARAMETER] == "1")
+		return // No landing crush on resident grids.
 	if(!destination) // No landmark, no warning to draw — callers may legitimately pass a null interim.
 		return
 	destination.create_warning_effect(src)
@@ -172,19 +174,36 @@ SETTER(/datum/shuttle, process_state)
 	// TODO - Figure out exactly when to play sounds. Before warmup_time delay? Should there be a sleep for waiting for sounds? or no?
 	set_moving_status(SHUTTLE_WARMUP)
 	publish_schedule()
-	after(src, warmup_time*10, PROC_REF(short_jump_warmed_up), with = list(start_location, destination))
+	// Manual detachment has no jump sound or destination warning to wait for.
+	var/datum/shuttle/autodock/ferry/F = src
+	if(istype(F) && F.manual_flight && F.grid_enabled())
+		short_jump_go(start_location, destination)
+		return
+	after(src, warmup_time*10, PROC_REF(short_jump_warmed_up), key = SHUTTLE_ROUTE_TIMER, keeps_dead = TRUE, with = list(start_location, destination))
 
 /datum/shuttle/proc/short_jump_warmed_up(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
+	if(moving_status != SHUTTLE_WARMUP)
+		return
+	if(QDELETED(start_location) || current_location() != start_location || QDELETED(destination))
+		recover_departure()
+		return
 	make_sounds(HYPERSPACE_WARMUP)
 	create_warning_effect(destination)
-	after(src, 5 SECONDS, PROC_REF(short_jump_go), with = list(start_location, destination)) // so the sound finishes.
+	after(src, 5 SECONDS, PROC_REF(short_jump_go), key = SHUTTLE_ROUTE_TIMER, keeps_dead = TRUE, with = list(start_location, destination)) // so the sound finishes.
 
 /datum/shuttle/proc/short_jump_go(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
+	if(moving_status != SHUTTLE_WARMUP)
+		return
+	if(QDELETED(start_location) || current_location() != start_location || QDELETED(destination))
+		recover_departure()
+		return
 	if(!post_warmup_checks())
-		cancel_launch(null)
+		recover_departure()
+		return
 
-	if(!fuel_check()) //fuel error (probably out of fuel) occured, so cancel the launch
-		cancel_launch(null)
+	if(!fuel_check())
+		recover_departure()
+		return
 
 	if (moving_status == SHUTTLE_IDLE)
 		make_sounds(HYPERSPACE_END)
@@ -192,7 +211,10 @@ SETTER(/datum/shuttle, process_state)
 
 	set_moving_status(SHUTTLE_INTRANSIT) //shouldn't matter but just to be safe
 	on_shuttle_departure(start_location, destination)
+	short_jump_transfer(start_location, destination)
 
+/// A ferry may defer the physical transfer while its exterior approaches the berth.
+/datum/shuttle/proc/short_jump_transfer(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
 	attempt_move(destination)
 
 	set_moving_status(SHUTTLE_IDLE)
@@ -215,16 +237,26 @@ SETTER(/datum/shuttle, process_state)
 	// TODO - Figure out exactly when to play sounds. Before warmup_time delay? Should there be a sleep for waiting for sounds? or no?
 	set_moving_status(SHUTTLE_WARMUP)
 	publish_schedule()
-	after(src, warmup_time*10, PROC_REF(long_jump_warmed_up), with = list(start_location, destination, interim, travel_time))
+	after(src, warmup_time*10, PROC_REF(long_jump_warmed_up), key = SHUTTLE_ROUTE_TIMER, keeps_dead = TRUE, with = list(start_location, destination, interim, travel_time))
 
 /datum/shuttle/proc/long_jump_warmed_up(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim, travel_time)
+	if(moving_status != SHUTTLE_WARMUP)
+		return
+	if(QDELETED(start_location) || current_location() != start_location || QDELETED(interim) || QDELETED(destination))
+		recover_departure()
+		return
 	make_sounds(HYPERSPACE_WARMUP)
 	create_warning_effect(interim) // Really doubt someone is gonna get crushed in the interim area but for completeness's sake we'll make the warning.
-	after(src, 5 SECONDS, PROC_REF(long_jump_depart), with = list(start_location, destination, interim, travel_time)) // so the sound finishes.
+	after(src, 5 SECONDS, PROC_REF(long_jump_depart), key = SHUTTLE_ROUTE_TIMER, keeps_dead = TRUE, with = list(start_location, destination, interim, travel_time)) // so the sound finishes.
 
 /datum/shuttle/proc/long_jump_depart(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim, travel_time)
+	if(moving_status != SHUTTLE_WARMUP)
+		return
+	if(QDELETED(start_location) || current_location() != start_location || QDELETED(interim) || QDELETED(destination))
+		recover_departure()
+		return
 	if(!post_warmup_checks())
-		cancel_launch(null)
+		recover_departure()
 
 	if (moving_status == SHUTTLE_IDLE)
 		make_sounds(HYPERSPACE_END)
@@ -236,14 +268,24 @@ SETTER(/datum/shuttle, process_state)
 	set_moving_status(SHUTTLE_INTRANSIT)
 	on_shuttle_departure(start_location, destination)
 
+	begin_long_transit(start_location, destination, interim)
+
+/datum/shuttle/proc/begin_long_transit(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim)
 	if(!attempt_move(interim, TRUE))
 		long_jump_arrived(start_location, destination)
 		return
+	continue_long_transit(start_location, destination, interim)
+
+/datum/shuttle/proc/reserve_long_arrival(obj/effect/shuttle_landmark/destination)
+	return FALSE
+
+/datum/shuttle/proc/continue_long_transit(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim)
 	interim.shuttle_arrived()
 
 	if(process_longjump(current_location(), destination)) // To hook custom shuttle code in
 		return // It handled it for us (shuttle crash or such)
 
+	transit_reserved = reserve_long_arrival(destination)
 	COOLDOWN_RESET(src, progress_sound_cooldown)
 	rel_set(src, nameof(transit_start), start_location)
 	rel_set(src, nameof(transit_dest), destination)
@@ -257,11 +299,17 @@ SETTER(/datum/shuttle, process_state)
 	var/obj/effect/shuttle_landmark/start_location = transit_start
 	var/obj/effect/shuttle_landmark/destination = transit_dest
 	if(COOLDOWN_LAPSED(src, arrive_time))
+		if(transit_reserved < 0 || !attempt_move(destination, FALSE, transit_reserved))
+			if(transit_reserved > 0)
+				if(!flight_grid_abort(ship = src))
+					return
+				transit_reserved = -1
+			if(!attempt_move(start_location))
+				return
+		transit_reserved = FALSE
 		set_transit_active(FALSE)
 		rel_clear(src, nameof(transit_dest))
 		rel_clear(src, nameof(transit_start))
-		if(!attempt_move(destination))
-			attempt_move(start_location) //try to go back to where we started. If that fails, I guess we're stuck in the interim location
 		long_jump_arrived(start_location, destination)
 		return
 	if(COOLDOWN_FINISHED(src, progress_sound_cooldown))
@@ -284,9 +332,14 @@ SETTER(/datum/shuttle, process_state)
 	return 1 //fuel check should always pass in non-overmap shuttles (they have magic engines)
 
 /datum/shuttle/proc/cancel_launch(user, mob/actor)
-	// If we are past warming up its too late to cancel.
-	if (moving_status == SHUTTLE_WARMUP)
-		set_moving_status(SHUTTLE_IDLE)
+	if(moving_status == SHUTTLE_WARMUP)
+		recover_departure()
+
+/// Internal rollback after a failed preflight or a released reservation.
+/// Player cancellation policy still belongs to cancel_launch().
+/datum/shuttle/proc/recover_departure()
+	cancel_after(src, SHUTTLE_ROUTE_TIMER)
+	set_moving_status(SHUTTLE_IDLE)
 /*
 	Docking stuff
 */
@@ -318,9 +371,42 @@ ACTION(observer_shuttle_moved, old_location, destination, FIXED, notice = /datum
 /// A shuttle is about to move: from old_location to destination.
 ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /datum/notice/observer_shuttle_pre_move)
 
+/// Physical origin of the mapped interior. A resident grid keeps this origin through every docking.
+/datum/shuttle/proc/interior_origin() as /turf
+	if(world.params[SHUTTLE_GRID_PARAMETER] == "1")
+		var/turf/origin = flight_grid_origin(ship = src)
+		if(origin)
+			return origin
+	return get_turf(current_location())
+
+/// Only projected by RustyDream. Nullspace avoids a second physical hull.
+/obj/effect/shuttle_section
+	name = "shuttle"
+	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	anchored = TRUE
+	density = FALSE
+	plane = OBJ_PLANE
+	layer = OBJ_LAYER
+
+/// Only turf art needs a section. The map stream publishes the live fixtures
+/// and passengers using their original object IDs during resident flight.
+/datum/shuttle/proc/project_sections(turf/anchor, list/hull, rotate_sections)
+	var/list/proxies = list()
+	for(var/turf/T as anything in hull)
+		if(!T.icon || istype(T, /turf/space))
+			continue
+		var/obj/effect/shuttle_section/section_sprite = make(/obj/effect/shuttle_section, at = null)
+		proxies += section_sprite
+		section_sprite.set_icon(T.icon)
+		section_sprite.set_icon_state(T.icon_state)
+		flight_proxy(ship = src, proxy = section_sprite, local_x = T.x - anchor.x, local_y = T.y - anchor.y, local_z = T.z - anchor.z)
+		if(rotate_sections)
+			flight_rotate(proxy = section_sprite, enabled = TRUE)
+	return proxies
+
 // Move the shuttle to destination if possible.
 // Returns TRUE if we actually moved, otherwise FALSE.
-/datum/shuttle/proc/attempt_move(obj/effect/shuttle_landmark/destination, interim = FALSE)
+/datum/shuttle/proc/attempt_move(obj/effect/shuttle_landmark/destination, interim = FALSE, scheduled = FALSE) as num
 	if(!destination)
 		log_shuttle("Shuttle [src] aborting attempt_move(): null destination landmark.")
 		return FALSE
@@ -338,18 +424,37 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 			log_shuttle("Shuttle [src] aborting attempt_move() because current_location=[current_location()] refuses.")
 		return FALSE
 
+	// The native transaction can reject a stale or occupied berth. Never publish
+	// departure, change controllers or fall back to translating turfs on refusal.
+	var/obj/effect/shuttle_landmark/old_location = current_location()
+	var/resident = world.params[SHUTTLE_GRID_PARAMETER] == "1"
+	if(resident)
+		var/turf/anchor = flight_grid_origin(ship = src)
+		var/list/hull = list()
+		if(!anchor)
+			anchor = get_turf(old_location)
+			for(var/area/A in shuttle_area)
+				for(var/turf/T in contents_of(A))
+					hull += T
+		var/committed = scheduled ? flight_grid_dock(ship = src, destination = get_turf(destination), direction = NORTH) : flight_grid_transfer(ship = src, anchor = anchor, source = get_turf(old_location), destination = get_turf(destination), hull = hull)
+		if(!committed)
+			log_shuttle("Resident shuttle [src] could not reserve [destination] from [old_location].")
+			return FALSE
+		log_world("SHUTTLE_GRID: [src] docked at [destination] with origin [REF(anchor)], registered [length(hull)] turfs")
+
 	// Observer pattern pre-move
-	var/old_location = current_location()
 	PUBLISH(src, observer_shuttle_pre_move, old_location = old_location, destination = destination)
 	current_location().shuttle_departed(src)
 
 	if(debug_logging)
 		log_shuttle("[src] moving to [destination]. Areas are [english_list(shuttle_area)]")
-	var/list/translation = list()
-	for(var/area/A in shuttle_area)
-		if(debug_logging)
-			log_shuttle("Translating [A]")
-		translation += get_turf_translation(get_turf(current_location()), get_turf(destination), A.contents)
+	var/list/translation
+	if(!resident)
+		translation = list()
+		for(var/area/A in shuttle_area)
+			if(debug_logging)
+				log_shuttle("Translating [A]")
+			translation += get_turf_translation(get_turf(current_location()), get_turf(destination), A.contents)
 
 	// Actually do it! (This never fails)
 	perform_shuttle_move(destination, translation)
@@ -377,6 +482,12 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 		for(var/area/our_area in shuttle_area)
 			if(our_area.get_gravity() != new_grav)
 				our_area.gravitychange(new_grav)
+
+	// The same subtype callbacks handle ferry direction, docking and route state.
+	// A committed resident frame owns its turfs and power nodes for the entire round.
+	if(world.params[SHUTTLE_GRID_PARAMETER] == "1")
+		rel_set(src, nameof(current_location), destination)
+		return
 
 	// TODO - Old code used to throw stuff out of the way instead of squashing. Should we?
 

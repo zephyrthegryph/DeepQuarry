@@ -3,10 +3,10 @@
 // Multiz shuttles currently not supported. Non-autodock shuttles currently not supported.
 
 /obj/effect/overmap/visitable/ship/landable
-	var/shuttle                                         // Name of associated shuttle. Must be autodock.
+	var/shuttle as text|null                                         // Name of associated shuttle. Must be autodock.
 	var/obj/effect/shuttle_landmark/ship/landmark       // Record our open space landmark for easy reference.
-	var/multiz = 0										// Index of multi-z levels, starts at 0
-	var/status = SHIP_STATUS_LANDED
+	var/multiz = 0 as num										// Index of multi-z levels, starts at 0
+	var/status = SHIP_STATUS_LANDED as num
 	icon_state = "shuttle_nosprite"
 
 CAPABILITIES(/obj/effect/overmap/visitable/ship/landable)

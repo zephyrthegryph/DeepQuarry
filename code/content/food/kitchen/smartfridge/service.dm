@@ -1,9 +1,11 @@
 /*
  * Chef
  */
+CAPABILITIES(/obj/machinery/smartfridge/chef)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smartfridge/kitchen))
+
 /obj/machinery/smartfridge/chef
 	desc = "For storing all sorts of delicious foods!"
-	circuit = /obj/item/circuitboard/smartfridge/kitchen
 
 /obj/machinery/smartfridge/chef/accept_check(obj/item/O)
 	if(istype(O,/obj/item/reagent_containers/food/snacks))
@@ -13,22 +15,26 @@
 /*
  * Bartender
  */
+CAPABILITIES(/obj/machinery/smartfridge/drinks)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smartfridge/drinks))
+
 /obj/machinery/smartfridge/drinks
 	name = "\improper Smart Drink Storage"
 	desc = "A refrigerated storage unit for tasty tasty alcohol."
 	icon_contents = "drinks"
-	circuit = /obj/item/circuitboard/smartfridge/drinks
 
 /obj/machinery/smartfridge/drinks/accept_check(obj/item/O)
 	if(istype(O,/obj/item/reagent_containers/glass) || istype(O,/obj/item/reagent_containers/food/drinks) || istype(O,/obj/item/reagent_containers/food/condiment))
 		return TRUE
 	return FALSE
 
+CAPABILITIES(/obj/machinery/smartfridge/drinks/showcase)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smartfridge/drinks/showcase))
+
 /obj/machinery/smartfridge/drinks/showcase
 	name = "\improper Drink Showcase"
 	icon_state = "base_showcase"
 	icon_base = "showcase"
-	circuit = /obj/item/circuitboard/smartfridge/drinks/showcase
 
 //Showcase needs a special icon update
 /obj/machinery/smartfridge/drinks/showcase/look_parts(datum/look/look)
@@ -51,11 +57,13 @@
 /*
  * Hydroponics
  */
+CAPABILITIES(/obj/machinery/smartfridge/produce)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smartfridge/produce))
+
 /obj/machinery/smartfridge/produce
 	name = "\improper Smart Produce Storage"
 	desc = "For storing all sorts of perishable produce!"
 	icon_contents = "plants"
-	circuit = /obj/item/circuitboard/smartfridge/produce
 
 /obj/machinery/smartfridge/produce/persistent
 	persistent = /datum/persistent/storage/smartfridge/produce

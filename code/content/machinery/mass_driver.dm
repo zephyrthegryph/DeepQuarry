@@ -7,12 +7,11 @@
 	icon_state = "mass_driver"
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/mass_driver)
 
-	var/power = 1.0
-	var/code = 1.0
-	var/id = null
-	var/drive_range = 50 //this is mostly irrelevant since current mass drivers throw into space, but you could make a lower-range mass driver for interstation transport or something I guess.
+	var/power = 1.0 as num
+	var/code = 1.0 as num
+	var/id = null as text|null
+	var/drive_range = 50 as num //this is mostly irrelevant since current mass drivers throw into space, but you could make a lower-range mass driver for interstation transport or something I guess.
 
 // Buttons and pod consoles find their drivers by id (REL_KEYED sources).
 
@@ -50,12 +49,12 @@
 	return
 
 CAPABILITIES(/obj/machinery/mass_driver)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/mass_driver), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(idle = 2, active = 50))
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(mass_driver_emp))))
-	// the multitool sets the id behind an open panel; with the panel shut it takes the click and does nothing
+	// the multitool sets the id (a text tag, as the maps and the keyed buttons and consoles use) behind an open panel; with the panel shut it takes the click and does nothing
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), label("Set ID"), needs(req(PROC_REF(maintenance_panel_open), silent = TRUE)),
-		asks(/datum/prompt/number, fields = list("title" = computed(PROC_REF(id_title)), "question" = computed(PROC_REF(id_question)), "default" = nameof(id), "max_value" = 9999, "timeout" = 0)),
+		asks(/datum/prompt/text, fields = list("title" = computed(PROC_REF(id_title)), "question" = computed(PROC_REF(id_question)), "default" = nameof(id), "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0)),
 		then(PROC_REF(driver_id_entered)))
 	default_parts()
 

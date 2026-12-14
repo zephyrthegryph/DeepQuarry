@@ -11,9 +11,9 @@
 	health_regen = 1
 	point_return = 25
 	var/list/spores
-	var/max_spores = 3
-	var/spore_delay = 0
-	var/spore_cooldown = 8 SECONDS
+	var/max_spores = 3 as num
+	var/spore_delay = 0 as num
+	var/spore_cooldown = 8 SECONDS as num
 
 // its spores lose their factory or nest (spores is REL_PAIR_LIST with the mob's factory, blob.dm).
 

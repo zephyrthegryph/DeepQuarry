@@ -3,15 +3,15 @@
 	name = "organ"
 	icon = 'icons/obj/surgery.dmi'
 	/// Infection: the organ's own germ count (surface germs on other atoms are a lazy state field, /atom/proc/germs()).
-	var/germ_level = 0
+	var/germ_level = 0 as num
 
 	// Strings.
-	var/organ_tag = "organ"				// Unique identifier.
-	var/parent_organ = BP_TORSO			// Organ holding this object.
+	var/organ_tag = "organ" as text				// Unique identifier.
+	var/parent_organ = BP_TORSO as text|null			// Organ holding this object.
 
 	// Status tracking.
-	var/vital							// Lose a vital limb, die immediately.
-	var/stapled_nerves = FALSE
+	var/vital as num|null							// Lose a vital limb, die immediately.
+	var/stapled_nerves = FALSE as num
 
 	// Reference data.
 	var/mob/living/carbon/human/owner	// Current mob owning the organ.
@@ -21,12 +21,12 @@
 	var/datum/organ_data/data	// Stores data for appearance and investigation
 
 	// Damage vars.
-	var/min_bruised_damage = 10			// Damage before considered bruised
-	var/min_broken_damage = 60 // Damage before becoming broken Flat doubling of all min_broken_damage
-	var/can_reject = 1					// Can this organ reject?
+	var/min_bruised_damage = 10 as num			// Damage before considered bruised
+	var/min_broken_damage = 60 as num // Damage before becoming broken Flat doubling of all min_broken_damage
+	var/can_reject = 1 as num					// Can this organ reject?
 	var/rejecting						// Is this organ already being rejected?
-	var/decays = TRUE					// Can this organ decay at all?
-	var/preserved = 0					// If this is 1, prevents organ decay.
+	var/decays = TRUE as num					// Can this organ decay at all?
+	var/preserved = 0 as num					// If this is 1, prevents organ decay.
 
 	// Language vars. Putting them here in case we decide to do something crazy with sign-or-other-nonverbal languages.
 	var/list/will_assist_languages
@@ -35,24 +35,24 @@
 	// Organ verb vars.
 	var/list/organ_verbs		// Verbs added by the organ when present in the body.
 	var/list/target_parent_classes	// Is the parent supposed to be organic, robotic, assisted?
-	var/forgiving_class = TRUE	// Will the organ give its verbs when it isn't a perfect match? I.E., assisted in organic, synthetic in organic.
+	var/forgiving_class = TRUE as num	// Will the organ give its verbs when it isn't a perfect match? I.E., assisted in organic, synthetic in organic.
 
-	var/butcherable = TRUE
+	var/butcherable = TRUE as num
 	var/meat_type	// What does butchering, if possible, make?
 
 
 /obj/item/organ
 	/// FBP_MECHANICAL or FBP_ASSISTED: the organ is made robotic (robotize()) or assisted (mechassist()) as it initializes. A type sets it instead of
 	/// an Initialize() that only called one of them.
-	var/starts_prosthetic = null
+	var/starts_prosthetic = null as text|null
 	/// Organ condition bits (ORGAN_DEAD, ORGAN_BROKEN, ...).
-	var/status = 0
+	var/status = 0 as num
 	/// Current damage to the organ.
-	var/damage = 0
+	var/damage = 0 as num
 	/// Damage cap.
 	var/max_damage = null
 	/// ORGAN_FLESH / ORGAN_ASSISTED / ORGAN_ROBOT / ...
-	var/robotic = 0
+	var/robotic = 0 as num
 
 // The organ's state is tracked: written through set_status(), set_damage(), set_max_damage() and set_robotic(), which publish the write.
 
@@ -177,7 +177,7 @@
 /obj/item/organ/germs()
 	return germ_level
 
-/obj/item/organ/set_germs(value)
+/obj/item/organ/set_germs(value as num)
 	germ_level = value
 
 /obj/item/organ/adjust_germ_level(amount)		// Unless you're setting germ level directly to 0, use this proc instead
@@ -397,7 +397,7 @@
 			adjust_germ_level(-antibiotics * cycles)	// You waited this long to get treated, you don't really deserve this organ
 
 //Adds autopsy data for used_weapon.
-/obj/item/organ/proc/add_autopsy_data(used_weapon, damage)
+/obj/item/organ/proc/add_autopsy_data(used_weapon, damage as num)
 	var/datum/autopsy_data/W = LAZYACCESS(autopsy_data, used_weapon)
 	if(!W)
 		W = new()
@@ -483,7 +483,7 @@
 /// does the bookkeeping, afflictions travel with it and a vital loss kills.
 /// Forced: removal is a command, not a request. Returns TRUE if it came out.
 /obj/item/organ/proc/removed(mob/living/user)
-	var/mob/living/M = owner
+	var/mob/living/M = body_mob()
 	if(!M)
 		return FALSE
 	if(user && vital)
@@ -693,7 +693,7 @@ CAPABILITIES(/obj/item/organ)
 		return 0
 	return 1
 
-/obj/item/organ/proc/handle_organ_mod_special(removed = FALSE)	// Called when created, transplanted, and removed.
+/obj/item/organ/proc/handle_organ_mod_special(removed = FALSE as num)	// Called when created, transplanted, and removed.
 	if(!istype(owner))
 		return
 
@@ -729,7 +729,7 @@ CAPABILITIES(/obj/item/organ)
 
 #undef ROBOBODY_WASTE_HEAT_PER_PART
 
-/obj/item/organ/proc/check_verb_compatability()		// Used for determining if an organ should give or remove its verbs. I.E., FBP part in a human, no verbs. If true, keep or add.
+/obj/item/organ/proc/check_verb_compatability() as num		// Used for determining if an organ should give or remove its verbs. I.E., FBP part in a human, no verbs. If true, keep or add.
 	if(owner)
 		if(ishuman(owner))
 			var/mob/living/carbon/human/H = owner

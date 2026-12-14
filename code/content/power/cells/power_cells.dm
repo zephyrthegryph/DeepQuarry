@@ -199,8 +199,8 @@ CAPABILITIES(/obj/item/cell/emergency_light)
 	icon = 'icons/obj/power_cells_old.dmi'
 	icon_state = "backup"
 	w_class = ITEMSIZE_SMALL
-	var/amount = 150
-	var/used = FALSE
+	var/amount = 150 as num
+	var/used = FALSE as num
 
 /obj/item/fbp_backup_cell/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
 	if(!used && ishuman(M))
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/item/cell/emergency_light)
 	self_recharge = TRUE
 	charge_delay = 50
 	standard_overlays = FALSE
-	var/swaps_to = /obj/item/cell/device/weapon/recharge/alien
+	var/swaps_to = /obj/item/cell/device/weapon/recharge/alien //: path
 	robot_durability = 100
 
 CAPABILITIES(/obj/item/cell/void)

@@ -47,7 +47,7 @@
 
 	/// Material name -> stored amount. Lazy: empty until something is stored.
 	var/list/materials
-	var/max_storage = 10000
+	var/max_storage = 10000 as num
 	organ_verbs = list(
 		/mob/living/carbon/human/proc/reagent_purge
 	)
@@ -119,7 +119,7 @@
 /// Spend steel on repairing `patient` through treatment `tags`, at most
 /// `max_points` of repair. Steel is charged from what mend() actually
 /// repaired. Returns the points repaired.
-/obj/item/organ/internal/nano/refactory/proc/fund_repair(mob/living/patient, list/tags, max_points)
+/obj/item/organ/internal/nano/refactory/proc/fund_repair(mob/living/patient, list/tags, max_points) as num
 	if(!patient || (status & ORGAN_DEAD) || !length(tags))
 		return 0
 	var/budget = min(max_points, get_stored_material(MAT_STEEL) / NANOFORM_STEEL_PER_POINT)

@@ -12,14 +12,21 @@
 import {
   applyEmbeddedMessage,
   createEmbeddedBackend,
+  disposeEmbeddedBackend,
   type EmbeddedBackend,
 } from 'tgui/embedded';
 import { reportBreadcrumb } from 'tgui/errors';
+import {
+  awaitSnapshot,
+  installSnapshotAtom,
+  trackCommand,
+} from 'tgui/events/snapshot';
 import { configAtom } from 'tgui/events/store';
 import { prepareRequestedInterface } from 'tgui/interfacePreparation';
 import { getStaticWindowGeometry } from 'tgui/windowGeometry';
 import { mainBounds, measureColumn } from '../layout/geometry';
 import { rectContains } from '../layout/model';
+import { LayoutPreference } from '../layout/persistence';
 import type { FloatFollow } from './floatDrag';
 import {
   type DockAction,
@@ -27,7 +34,6 @@ import {
   type DockWindow,
   dockReduce,
   emptyDock,
-  parseSaved,
   STATUS_INTERFACE,
   serializeSaved,
 } from './model';
@@ -39,16 +45,13 @@ const CHAT_INTERFACE = 'Chat';
 
 /** Sends a message of the column page itself (its layout saves, drop answers, logs): the server's window dock (window_dock.dm). */
 export function sendPage(type: string, payload: Record<string, unknown> = {}) {
-  Byond.sendMessage('col/page', { type, payload });
-}
-
-/** Sends a message for one of the column's server windows. */
-export function sendFor(
-  wid: string,
-  type: string,
-  payload: Record<string, unknown> = {},
-) {
-  Byond.sendMessage('col/msg', { wid, type, payload });
+  const instance = (Byond as typeof Byond & { panelInstance?: string })
+    .panelInstance;
+  Byond.sendMessage('col/page', {
+    type,
+    payload,
+    ...(instance ? { instance } : {}),
+  });
 }
 
 /** The list index a point at `y` (page px) falls at among the entries' boxes: before the first entry whose middle is below it, else last. */
@@ -61,6 +64,8 @@ export function dropIndex(
 }
 
 export class ColumnHost {
+  private documents = new Map<string, string>();
+  private retired = new Set<string>();
   /** Where a dragged window would land (a list index), while the drag's drop hint is up. */
   hint: number | null = null;
   private hintSeq = 0;
@@ -72,6 +77,8 @@ export class ColumnHost {
   private listeners = new Set<() => void>();
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private lastSaved = '';
+  private preference?: LayoutPreference;
+  private localTimer?: ReturnType<typeof setTimeout>;
   /** What each docked interface was last told about being on screen (wm/view). */
   private viewHidden = new Map<string, boolean>();
   /** The list index a window was opened at (a drop put it there), until its interface is named and it is placed again at the same index. */
@@ -114,7 +121,7 @@ export class ColumnHost {
         const hidden = this.collapsed(group) || id !== group.active;
         if (this.viewHidden.get(id) === hidden) continue;
         this.viewHidden.set(id, hidden);
-        sendFor(id, 'wm/view', { hidden });
+        this.backends.get(id)?.send('wm/view', { hidden });
       }
     }
     for (const id of this.viewHidden.keys()) {
@@ -137,7 +144,8 @@ export class ColumnHost {
         this.message(payload);
         return true;
       case 'col/close':
-        if (typeof payload?.wid === 'string') this.closed(payload.wid);
+        if (typeof payload?.wid === 'string' && this.current(payload))
+          this.closed(payload.wid);
         return true;
       case 'col/geometry':
         if (typeof payload?.iface === 'string') {
@@ -161,7 +169,8 @@ export class ColumnHost {
       case 'col/init':
         this.lastSaved =
           typeof payload?.saved === 'string' ? payload.saved : '';
-        this.dispatch({ type: 'load', saved: parseSaved(payload?.saved) });
+        this.preference = new LayoutPreference(payload?.scope, this.lastSaved);
+        this.dispatch({ type: 'load', saved: this.preference.restore() });
         this.awaitChat();
         return true;
     }
@@ -172,31 +181,94 @@ export class ColumnHost {
   private floated(payload: any) {
     const id = payload?.window;
     if (typeof id !== 'string') return;
-    this.following?.adopt(id);
+    this.following?.adopt(id, payload.generation);
+  }
+
+  private current(payload: any) {
+    return payload?.document === this.documents.get(payload?.wid);
   }
 
   private open(payload: any) {
     const wid = payload?.wid;
     if (typeof wid !== 'string') return;
-    const backend = createEmbeddedBackend(wid, (type, message) =>
-      sendFor(wid, type, message),
+    const token = payload.document;
+    if (token && this.retired.has(token)) return;
+    if (token && this.documents.get(wid) === token) {
+      this.backends.get(wid)?.send('ready');
+      return;
+    }
+    this.release(wid);
+    const generation = payload.generation;
+    let sequence = 0;
+    if (token) this.documents.set(wid, token);
+    else this.documents.delete(wid);
+    this.viewHidden.delete(wid);
+    // An event queued by an unmounted child must never borrow its replacement's identity.
+    const backend: EmbeddedBackend = createEmbeddedBackend(
+      wid,
+      (type, message = {}) => {
+        if (this.backends.get(wid) !== backend) return;
+        if (type.startsWith('act/') && generation) {
+          const config = backend.store.get(configAtom);
+          if (config.opening || config.window?.generation !== generation)
+            return;
+          message = {
+            ...message,
+            ...trackCommand(backend.store, generation, ++sequence, (current) =>
+              backend.send('snapshot/resync', { generation: current }),
+            ),
+          };
+        }
+        Byond.sendMessage('col/msg', {
+          wid,
+          ...(token ? { document: token } : {}),
+          type,
+          payload: message,
+        });
+      },
     );
     this.backends.set(wid, backend);
+    if (generation)
+      awaitSnapshot(backend.store, generation, (generation) =>
+        backend.send('snapshot/resync', { generation }),
+      );
     const at = typeof payload?.at === 'number' ? payload.at : undefined;
     if (at !== undefined) this.openedAt.set(wid, at);
     const height =
       typeof payload?.height === 'number' ? payload.height : undefined;
     if (height !== undefined) this.openedHeight.set(wid, height);
-    // Its interface and title come with its first update; until then it has no interface, so the saved layout does not hear of it.
+    // Placement and cancellation work before the first data publication.
+    // Leave the page chat mounted until its replacement is actually loaded.
+    const frame = payload.frame;
+    const named =
+      frame?.opening &&
+      generation &&
+      frame.window?.generation === generation &&
+      typeof frame.interface?.name === 'string';
+    if (named) backend.store.set(installSnapshotAtom, { config: frame });
+    const iface =
+      named && frame.interface.name !== CHAT_INTERFACE
+        ? frame.interface.name
+        : '';
+    const position =
+      at ??
+      (iface && !this.state.saved[iface] ? this.unplacedIndex(wid) : undefined);
     this.dispatch({
       type: 'open',
-      window: { id: wid, iface: '', title: '', kind: 'tgui', at, height },
+      window: {
+        id: wid,
+        iface,
+        title: iface ? frame.title || iface : '',
+        kind: 'tgui',
+        at: position,
+        height,
+      },
     });
     reportBreadcrumb(
       'column-mount',
       `${wid} ${payload?.kind ?? ''} ${payload?.document ?? ''}`.trim(),
     );
-    sendFor(wid, 'ready');
+    backend.send('ready');
     reportBreadcrumb(
       'column-ready-sent',
       `${wid} ${payload?.document ?? ''}`.trim(),
@@ -214,11 +286,11 @@ export class ColumnHost {
       typeof payload?.type === 'string'
         ? { type: payload.type as string, payload: payload.payload }
         : null;
-    if (typeof wid !== 'string' || !message) return;
+    if (typeof wid !== 'string' || !message || !this.current(payload)) return;
     const backend = this.backends.get(wid);
     if (!backend) return;
     if (message.type === 'ping') {
-      sendFor(wid, 'ping/reply', message.payload ?? {});
+      backend.send('ping/reply', message.payload ?? {});
       return;
     }
     applyEmbeddedMessage(backend, message.type, message.payload);
@@ -332,11 +404,42 @@ export class ColumnHost {
       'column-close',
       `${wid} ${this.state.windows[wid]?.iface ?? ''}`.trim(),
     );
-    this.backends.delete(wid);
-    this.openedAt.delete(wid);
-    this.openedHeight.delete(wid);
+    this.release(wid);
     this.dispatch({ type: 'close', id: wid });
   }
+
+  private release(wid: string) {
+    const backend = this.backends.get(wid);
+    this.backends.delete(wid);
+    const token = this.documents.get(wid);
+    if (token) {
+      this.retired.add(token);
+      if (this.retired.size > 128) {
+        const oldest = this.retired.values().next().value;
+        if (oldest) this.retired.delete(oldest);
+      }
+    }
+    this.documents.delete(wid);
+    this.viewHidden.delete(wid);
+    this.openedAt.delete(wid);
+    this.openedHeight.delete(wid);
+    if (backend) disposeEmbeddedBackend(backend);
+  }
+
+  disconnect = () => {
+    clearTimeout(this.saveTimer);
+    clearTimeout(this.localTimer);
+    this.rememberLayout();
+    for (const wid of this.backends.keys()) this.release(wid);
+    this.state = emptyDock();
+    this.preference = undefined;
+    this.retired.clear();
+    this.lastSaved = '';
+    this.hintSeq++;
+    this.hint = null;
+    this.following = null;
+    this.changed();
+  };
 
   /** The window config the server sent a docked interface (its floatable, collapsible and closable words). */
   private windowConfig(wid: string) {
@@ -382,8 +485,13 @@ export class ColumnHost {
 
   /** Closes a docked interface (its close button). */
   close(wid: string) {
-    if (!this.mayLeave(wid)) return;
-    sendFor(wid, 'close');
+    if (!this.hasWindowButtons(wid)) return;
+    const backend = this.backends.get(wid);
+    if (!backend) return;
+    backend.send('close');
+    // A refusal rebinds a fresh authorized document. No hidden backend,
+    // private state or late action from this document survives dismissal.
+    if (this.backends.get(wid) === backend) this.closed(wid);
   }
 
   /** The live follow of a drag that floated a window with the button still down (one drag at a time), until its release. */
@@ -405,7 +513,9 @@ export class ColumnHost {
       return false;
     }
     this.trace('float', { wid, at, size });
-    sendFor(wid, 'wm/float', at ? { at, ...(size ? { size } : {}) } : {});
+    this.backends
+      .get(wid)
+      ?.send('wm/float', at ? { at, ...(size ? { size } : {}) } : {});
     return true;
   }
 
@@ -445,7 +555,14 @@ export class ColumnHost {
   private async dropCheck(payload: any) {
     const index = await this.dropTarget(payload, true);
     if (index === null) return;
-    sendPage('WM-Drop', { wid: payload?.wid, index });
+    sendPage('WM-Drop', {
+      wid: payload?.wid,
+      ...(payload?.document && {
+        document: payload.document,
+        generation: payload.generation,
+      }),
+      index,
+    });
   }
 
   /** A drag's hover point (or null: it left): the hint shows the index a drop there would use, the same dropTarget() the drop answers with. */
@@ -481,7 +598,16 @@ export class ColumnHost {
     return dropIndex(boxes, y);
   }
 
+  rememberLayout = () => {
+    clearTimeout(this.localTimer);
+    this.localTimer = undefined;
+    this.preference?.remember(serializeSaved(this.state.saved));
+  };
+
   private scheduleSave() {
+    if (this.preference && this.localTimer === undefined) {
+      this.localTimer = setTimeout(this.rememberLayout, 100);
+    }
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
       const text = serializeSaved(this.state.saved);
@@ -507,3 +633,4 @@ export class ColumnHost {
 }
 
 export const columnHost = new ColumnHost();
+window.addEventListener('pagehide', columnHost.disconnect);

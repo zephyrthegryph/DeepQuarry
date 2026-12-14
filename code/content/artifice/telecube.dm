@@ -30,22 +30,22 @@
 
 	var/tmp/obj/item/telecube/mate
 
-	var/start_paired = FALSE
-	var/mirror_colors = FALSE
+	var/start_paired = FALSE as num
+	var/mirror_colors = FALSE as num
 
-	var/randomize_colors = FALSE
+	var/randomize_colors = FALSE as num
 
-	var/glow_color = "#FFFFFF"
+	var/glow_color = "#FFFFFF" as text
 	/// On the floor (not held or stored): its glow then shows through the dark.
-	var/on_floor = FALSE
+	var/on_floor = FALSE as num
 
-	var/cooldown_time = 30 SECONDS
-	var/ready = TRUE
+	var/cooldown_time = 30 SECONDS as num
+	var/ready = TRUE as num
 
 // How far the cube will search for things to teleport. 0 = only contacting objects / mobs.
-	var/teleport_range = 0 // For all that is holy, do not change this unless you know what you're doing.
+	var/teleport_range = 0 as num // For all that is holy, do not change this unless you know what you're doing.
 
-	var/omniteleport = FALSE // Will this teleport anchored things too?
+	var/omniteleport = FALSE as num // Will this teleport anchored things too?
 
 /// One declared post-chain setup preserves the correlated world-RNG rolls and peer constructor order.
 /obj/item/telecube/proc/create_initial_pair()

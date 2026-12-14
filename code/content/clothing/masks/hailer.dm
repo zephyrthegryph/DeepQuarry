@@ -4,9 +4,9 @@
 	icon_state = "halfgas"
 	var/obj/item/hailer/hailer
 	COOLDOWN_DECLARE(hail_cooldown)
-	var/phrase = 1
-	var/aggressiveness = 1
-	var/safety = 1
+	var/phrase = 1 as num
+	var/aggressiveness = 1 as num
+	var/safety = 1 as num
 	var/static/list/phrase_list = list(
 		"halt" 			= "HALT! HALT! HALT! HALT!",
 		"bobby" 		= "Stop in the name of the Law.",

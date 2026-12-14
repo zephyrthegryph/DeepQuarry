@@ -12,17 +12,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/universal_state)
 /datum/universal_state
 	// Just for reference, for now.
 	// Might eventually add an observatory job.
-	var/name = "Normal"
-	var/desc = "Nothing seems awry."
+	var/name = "Normal" as text
+	var/desc = "Nothing seems awry." as text
 
 	// Sets world.turf, replaces all turfs of type /turf/space.
-	var/space_type         = /turf/space
+	var/space_type         = /turf/space //: path
 
 	// Replaces all turfs of type /turf/space/transit
 
 	// Chance of a floor or wall getting damaged [0-100]
 	// Simulates stuff getting broken due to molecular bonds decaying.
-	var/decay_rate = 0
+	var/decay_rate = 0 as num
 
 // Actually decay the turf.
 /datum/universal_state/proc/DecayTurf(turf/T)

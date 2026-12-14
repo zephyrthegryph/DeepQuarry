@@ -11,29 +11,29 @@
 
 	var/list/network = list(NETWORK_DEFAULT) // ALLOW(instance_list): d: replaced per instance at runtime (26 assignments)
 	var/c_tag = null
-	var/status = 1
+	var/status = 1 as num
 	anchored = TRUE
-	var/invuln = 0
-	var/bugged = 0
+	var/invuln = 0 as num
+	var/bugged = 0 as num
 	var/obj/item/camera_assembly/assembly = null
 
-	var/toughness = 5 //sorta fragile
+	var/toughness = 5 as num //sorta fragile
 
 	//OTHER
 
-	var/view_range = 7
-	var/short_range = 2
+	var/view_range = 7 as num
+	var/short_range = 2 as num
 
-	var/light_disabled = 0
-	var/in_use_lights = 0 // TO BE IMPLEMENTED - LIES.
-	var/alarm_on = 0
+	var/light_disabled = 0 as num
+	var/in_use_lights = 0 as num // TO BE IMPLEMENTED - LIES.
+	var/alarm_on = 0 as num
 
-	var/on_open_network = 0
-	var/always_visible = FALSE //Visable from any map, good for entertainment network cameras
+	var/on_open_network = 0 as num
+	var/always_visible = FALSE as num //Visable from any map, good for entertainment network cameras
 
 	COOLDOWN_DECLARE(affected_by_emp_until)
 	/// The deadline the `camera_timer_token` timer slot was last set for (next_camera_deadline()).
-	var/tmp/camera_timer_at = 0
+	var/tmp/camera_timer_at = 0 as num
 
 	var/client_huds = null
 
@@ -70,7 +70,7 @@ CAPABILITIES(/obj/machinery/camera)
 	on_wire(WIRE_MAIN_POWER1, cut = PROC_REF(power_wire_cut))
 	on_wire(WIRE_CAM_LIGHT, cut = PROC_REF(light_wire_cut), pulse = PROC_REF(light_wire_pulsed))
 	on_wire(WIRE_CAM_ALARM, cut = PROC_REF(alarm_wire_cut), pulse = PROC_REF(alarm_wire_pulsed))
-	op("use_welder", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT), when(PROC_REF(weld_available)), claims(), begins(PROC_REF(weld_start_message)), starts(PROC_REF(weld_started)), wait(PROC_REF(weld_duration)), then(PROC_REF(welder_used)))
+	op("use_welder", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT), when_proc(PROC_REF(weld_available)), claims(), begins(PROC_REF(weld_start_message)), starts(PROC_REF(weld_started)), wait(PROC_REF(weld_duration)), then(PROC_REF(welder_used)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
 	op("use_wire_tools", any_of_tools(TOOL_WIRECUTTER, TOOL_MULTITOOL), when(req_actor_kind(/mob/living/silicon/ai, not = TRUE)), priority(OP_PRIORITY_DEFAULT), wait(0), label("Wires"), then(PROC_REF(wire_tool_used)))
 	op("ai_wire_tools", any_of_tools(TOOL_WIRECUTTER, TOOL_MULTITOOL), when(req_actor_kind(/mob/living/silicon/ai)), priority(OP_PRIORITY_DEFAULT), wait(0), label("Wires"), then(PROC_REF(ai_wire_tool_used)))

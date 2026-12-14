@@ -12,7 +12,7 @@
 
 	name = "automatic shutoff valve"
 	desc = "An automatic valve with control circuitry and pipe integrity sensor, capable of automatically isolating damaged segments of the pipe network."
-	var/close_on_leaks = TRUE	// If false it will be always open
+	var/close_on_leaks = TRUE as num	// If false it will be always open
 	level = 1
 
 /obj/machinery/atmospherics/valve/shutoff/draw(datum/look/look)
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 	membership(joins = REGISTRY_SHUTOFF_VALVES)
 	without("toggle")
 	op("circuit", hand(), label("Toggle automatic control"), wait(0), says(PROC_REF(circuit_message)), then(PROC_REF(circuit_toggled)))
-	op("manual", hand(), gesture(GESTURE_ALT), label("Manually toggle valve"), wait(0), when(PROC_REF(actor_living)),
+	op("manual", hand(), gesture(GESTURE_ALT), label("Manually toggle valve"), wait(0), when_proc(PROC_REF(actor_living)),
 		needs(req(PROC_REF(circuit_off))), says(PROC_REF(manual_message)), then(PROC_REF(manual_toggled)))
 
 /obj/machinery/atmospherics/valve/shutoff/proc/open_initial_valve()
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 	hide(1)
 	leaks_changed()
 
-/obj/machinery/atmospherics/valve/shutoff/proc/circuit_toggled(datum/act/op/A)
+/obj/machinery/atmospherics/valve/shutoff/proc/circuit_toggled(datum/act/op/A) as num
 	animate_toggle()
 	set_close_on_leaks(!close_on_leaks)
 	if(close_on_leaks)
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 /obj/machinery/atmospherics/valve/shutoff/proc/circuit_off(datum/act/A)
 	return close_on_leaks ? /datum/msg/shutoff/automatic : null
 
-/obj/machinery/atmospherics/valve/shutoff/proc/manual_toggled(datum/act/op/A)
+/obj/machinery/atmospherics/valve/shutoff/proc/manual_toggled(datum/act/op/A) as num
 	if(open)
 		close()
 	else

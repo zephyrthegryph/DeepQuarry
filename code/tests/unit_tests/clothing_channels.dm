@@ -191,8 +191,8 @@
 			continue
 		for(var/datum/gear_tweak/gt as anything in G.gear_tweaks)
 			TEST_ASSERT(!istype(gt, /datum/gear_tweak/color), "[G.display_name] ([G.path]) still has the plain colour tweak")
-	TEST_ASSERT(!ispath(text2path("/datum/gear_tweak/recolor")), "the multi-mode recolor tweak still exists")
-	TEST_ASSERT(!ispath(text2path("/datum/gear_tweak/matrix_recolor")), "the matrix recolor tweak still exists")
+	TEST_ASSERT(!ispath(text2type("/datum/gear_tweak/recolor")), "the multi-mode recolor tweak still exists")
+	TEST_ASSERT(!ispath(text2type("/datum/gear_tweak/matrix_recolor")), "the matrix recolor tweak still exists")
 
 	// A coloured item gives up its own colour for its channels, on the item and on the worn sprite, and can be reset.
 	var/obj/item/clothing/under/suit = new CC_TEST_TYPE(run_loc_floor_bottom_left)

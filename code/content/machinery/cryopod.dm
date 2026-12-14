@@ -13,7 +13,6 @@
 	desc = "An interface between crew and the cryogenic storage oversight systems."
 	icon = 'icons/obj/Cryogenic2.dmi'
 	icon_state = "cellconsole"
-	circuit = VARIANT(/obj/item/circuitboard/cryopodcontrol)
 	density = FALSE
 	mode = null
 
@@ -22,9 +21,9 @@
 	var/list/frozen_items
 	var/list/_admin_logs // _ so it shows first in VV
 
-	var/storage_type = "crewmembers"
-	var/storage_name = "Cryogenic Oversight Control"
-	var/allow_items = 1
+	var/storage_type = "crewmembers" as text
+	var/storage_name = "Cryogenic Oversight Control" as text
+	var/allow_items = 1 as num
 
 	req_one_access = list(ACCESS_HEADS)
 
@@ -35,37 +34,45 @@
 	else
 		look.state(initial(icon_state))
 
+CAPABILITIES(/obj/machinery/computer/cryopod/robot)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/robotstoragecontrol)))
+
 /obj/machinery/computer/cryopod/robot
 	name = "robotic storage console"
 	desc = "An interface between crew and the robotic storage systems"
 	icon = 'icons/obj/robot_storage.dmi'
 	icon_state = "console"
-	circuit = VARIANT(/obj/item/circuitboard/robotstoragecontrol)
 
 	storage_type = "cyborgs"
 	storage_name = "Robotic Storage Control"
 	allow_items = 0
 
+CAPABILITIES(/obj/machinery/computer/cryopod/dorms)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/dormscontrol)))
+
 /obj/machinery/computer/cryopod/dorms
 	name = "residential oversight console"
 	desc = "An interface between visitors and the residential oversight systems tasked with keeping track of all visitors in the deeper section of the colony."
-	circuit = VARIANT(/obj/item/circuitboard/dormscontrol)
 
 	storage_type = "visitors"
 	storage_name = "Residential Oversight Control"
 	allow_items = 1
 
+CAPABILITIES(/obj/machinery/computer/cryopod/travel)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/travelcontrol)))
+
 /obj/machinery/computer/cryopod/travel
 	name = "docking oversight console"
 	desc = "An interface between visitors and the docking oversight systems tasked with keeping track of all visitors who enter or exit from the docks."
-	circuit = VARIANT(/obj/item/circuitboard/travelcontrol)
 
 	storage_type = "visitors"
 	storage_name = "Travel Oversight Control"
 	allow_items = 1
 
+CAPABILITIES(/obj/machinery/computer/cryopod/gateway)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/gatewaycontrol)))
+
 /obj/machinery/computer/cryopod/gateway
-	circuit = VARIANT(/obj/item/circuitboard/gatewaycontrol)
 
 	storage_type = "visitors"
 	storage_name = "Travel Oversight Control"
@@ -83,6 +90,7 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 	interface("CryoStorage")
 	ui_shape(allow_items = bool(), real_name = schema_text(), crew = list_of(schema_text()), items = list_of(schema_text()))
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/cryopodcontrol)))
 
 /obj/machinery/computer/cryopod/ui_title(mob/user)
 	return storage_name
@@ -135,27 +143,27 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 	dir = WEST
 	flags = REMOTEVIEW_ON_ENTER
 
-	var/base_icon_state = "cryopod_0" // New Icon
-	var/occupied_icon_state = "cryopod_1" // New Icon
-	var/on_store_message = "has entered long-term storage."
-	var/on_store_name = "Cryogenic Oversight"
-	var/on_enter_visible_message = "starts climbing into the"
+	var/base_icon_state = "cryopod_0" as text // New Icon
+	var/occupied_icon_state = "cryopod_1" as text // New Icon
+	var/on_store_message = "has entered long-term storage." as text
+	var/on_store_name = "Cryogenic Oversight" as text
+	var/on_enter_visible_message = "starts climbing into the" as text
 	var/on_enter_occupant_message = "You feel cool air surround you. You go numb as your senses turn inward."
 	var/on_store_visible_message_1 = "hums and hisses as it moves" //We need two variables because byond doesn't let us have variables inside strings at compile-time.
-	var/on_store_visible_message_2 = "into storage."
-	var/announce_channel = "Common"
+	var/on_store_visible_message_2 = "into storage." as text
+	var/announce_channel = "Common" as text
 	var/allow_occupant_types = list(/mob/living/carbon/human)
 	var/list/disallow_occupant_types
 
-	var/time_till_despawn = 60 // Down to 1 minute to reflect respawn times. //Now 6 seconds. Mind the deciseconds.
-	var/time_entered = 0 // Used to keep track of the safe period.
+	var/time_till_despawn = 60 as num // Down to 1 minute to reflect respawn times. //Now 6 seconds. Mind the deciseconds.
+	var/time_entered = 0 as num // Used to keep track of the safe period.
 	var/obj/item/radio/intercom/announce //
 
 	var/obj/machinery/computer/cryopod/control_computer
 	COOLDOWN_DECLARE(no_computer_message_cooldown)
-	var/applies_stasis = 0 // allow people to change their mind
+	var/applies_stasis = 0 as num // allow people to change their mind
 
-	var/quiet = FALSE // No announcement.
+	var/quiet = FALSE as num // No announcement.
 /obj/machinery/cryopod/robot
 	name = "robotic storage unit"
 	desc = "A storage unit for robots."
@@ -272,10 +280,10 @@ CAPABILITIES(/obj/machinery/cryopod)
 	configure(movable_motion(unacidable = TRUE))
 	setup(PROC_REF(find_control_computer))
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(cryopod_occupied))
-	op("cryopod_insert_grab", inputs(item(/obj/item/grab), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Put grabbed victim in"), needs(req(PROC_REF(can_take_occupant))), needs(req(PROC_REF(loading_passenger_allowed), silent = TRUE)), asks(/datum/prompt/yes_no, list("title" = "Cryopod", "question" = "Would you like to enter long-term storage?"), answerer = PROC_REF(loading_passenger), when = PROC_REF(loading_needs_consent), ends_on_no = TRUE), begins(PROC_REF(loading_message)), wait(2 SECONDS), then(PROC_REF(loading_done)))
+	op("cryopod_insert_grab", inputs(item(/obj/item/grab), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Put grabbed victim in"), needs(req(PROC_REF(can_take_occupant))), needs(req(PROC_REF(loading_passenger_allowed), silent = TRUE)), asks(/datum/prompt/yes_no, list("title" = "Cryopod", "question" = "Would you like to enter long-term storage?"), answerer = PROC_REF(loading_passenger), when_proc = PROC_REF(loading_needs_consent), ends_on_no = TRUE), begins(PROC_REF(loading_message)), wait(2 SECONDS), then(PROC_REF(loading_done)))
 	op("cryopod_eject", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject Pod"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_eject)))
 	op("cryopod_enter", menu(inspect_only = TRUE), label("Enter Pod"), needs(req_adjacent(), req_capable(), req(PROC_REF(self_entry_allowed), silent = TRUE), req(PROC_REF(can_enter))), starts(PROC_REF(self_entry_started)), wait(2 SECONDS), then(PROC_REF(interaction_enter)))
-	op("cryopod_drag_in", item(/mob), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Put in pod"), needs(req_adjacent(), req_capable(), req(PROC_REF(loading_drag_adjacent), silent = TRUE), req(PROC_REF(loading_passenger_allowed), silent = TRUE), req(PROC_REF(can_take_occupant))), asks(/datum/prompt/yes_no, list("title" = "Cryopod", "question" = "Would you like to enter long-term storage?"), answerer = PROC_REF(loading_passenger), when = PROC_REF(loading_needs_consent), ends_on_no = TRUE), begins(PROC_REF(loading_message)), wait(2 SECONDS), then(PROC_REF(loading_done)))
+	op("cryopod_drag_in", item(/mob), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Put in pod"), needs(req_adjacent(), req_capable(), req(PROC_REF(loading_drag_adjacent), silent = TRUE), req(PROC_REF(loading_passenger_allowed), silent = TRUE), req(PROC_REF(can_take_occupant))), asks(/datum/prompt/yes_no, list("title" = "Cryopod", "question" = "Would you like to enter long-term storage?"), answerer = PROC_REF(loading_passenger), when_proc = PROC_REF(loading_needs_consent), ends_on_no = TRUE), begins(PROC_REF(loading_message)), wait(2 SECONDS), then(PROC_REF(loading_done)))
 	ref_one(nameof(control_computer), /obj/machinery/computer/cryopod)
 	owns_one(nameof(announce), starts = /obj/item/radio/intercom, on_destroy = ON_DESTROY_CONTAINED)
 
@@ -328,7 +336,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 	for(var/mob/M in to_despawn)
 		despawn_occupant(M)
 
-	persist_despawned_mob(to_despawn, src)
+	persist_despawned_mob(to_despawn)
 	if(isliving(to_despawn))
 		var/mob/living/L = to_despawn
 		for(var/obj/belly/B as anything in L.vore_organs)
@@ -630,7 +638,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 	if(istype(A.held, /obj/item/grab))
 		var/obj/item/grab/G = A.held
 		return G.grab_target()
-	return ismob(A.held) ? A.held : null
+	return ismob(A.dragged) ? A.dragged : null
 
 /obj/machinery/cryopod/proc/loading_passenger_allowed(datum/act/op/A)
 	var/mob/M = loading_passenger(A)
@@ -686,18 +694,6 @@ CAPABILITIES(/obj/machinery/cryopod)
 
 //Overrides!
 
-/obj/machinery/cryopod
-	// The corresponding spawn point type that user despawning here will return at next round.
-	// Note: We use a type instead of name so that its validity is checked at compile time.
-	var/spawnpoint_type = /datum/spawnpoint/cryo
-
-/obj/machinery/cryopod/robot
-	spawnpoint_type = /datum/spawnpoint/cyborg
-
-// Used at centcomm for the elevator
-/obj/machinery/cryopod/robot/door/dorms
-	spawnpoint_type = /datum/spawnpoint/tram
-
 ///Door specifically for a site in tether. Or other places that uses a 2x1 glass door.
 /obj/machinery/cryopod/robot/door/dorms/tether_glass
 	name = "elevator"
@@ -720,7 +716,6 @@ CAPABILITIES(/obj/machinery/cryopod)
 	occupied_icon_state = "tele1"
 	on_store_message = "has departed via short-range teleport."
 	on_enter_occupant_message = "The teleporter activates, and you step into the swirling portal."
-	spawnpoint_type = /datum/spawnpoint/gateway
 
 /obj/machinery/computer/cryopod/gateway
 	name = "teleport oversight console"

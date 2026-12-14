@@ -11,17 +11,17 @@
 #define POLYMER_SHEETS_PER_FIRING 5
 
 /datum/polymer_recipe
-	var/id
+	var/id as text|null
 	/// The material of the sheets it makes.
-	var/material
+	var/material as text|null
 	/// Reagent id => units per sheet that the furnace's medium must hold.
 	var/list/inputs
 	/// Material names, any one of which the furnace's charge must hold a sheet of per sheet made (a polymer made from sheets), or null.
 	var/list/sheet_sources
 	/// The gas the chamber must be full of (at least MATERIAL_ROAST_OXYGEN moles) and no oxygen to burn in, or null.
-	var/atmosphere
+	var/atmosphere //: path|null
 	/// The process of the chemistry this is, for the log.
-	var/chem_process = CHEM_PROCESS_POLYMERISE
+	var/chem_process = CHEM_PROCESS_POLYMERISE as text
 
 /datum/polymer_recipe/hard_plastic
 	id = "hard_plastic"
@@ -89,8 +89,7 @@ GLOBAL_LIST_INIT(polymer_recipes, build_polymer_recipes())
 	return air.get_moles(atmosphere) >= MATERIAL_ROAST_OXYGEN && air.get_moles(/datum/gas/oxygen) < 1
 
 /// The recipe whose makings the furnace holds in its medium and charge, whatever its chamber holds, or null (what a requirement asks: can it be fired with no sheets in it).
-/proc/polymer_recipe_loaded(obj/machinery/material_furnace/furnace)
-	RETURN_TYPE(/datum/polymer_recipe)
+/proc/polymer_recipe_loaded(obj/machinery/material_furnace/furnace) as /datum/polymer_recipe
 	if(!furnace.reagents?.total_volume && !LAZYLEN(furnace.feedstock))
 		return null
 	for(var/recipe_id in GLOB.polymer_recipes)
@@ -100,8 +99,7 @@ GLOBAL_LIST_INIT(polymer_recipes, build_polymer_recipes())
 	return null
 
 /// The recipe the furnace makes now: the makings are in it and its chamber is right, or null.
-/proc/polymer_recipe_for(obj/machinery/material_furnace/furnace)
-	RETURN_TYPE(/datum/polymer_recipe)
+/proc/polymer_recipe_for(obj/machinery/material_furnace/furnace) as /datum/polymer_recipe
 	if(!furnace.reagents?.total_volume && !LAZYLEN(furnace.feedstock))
 		return null
 	for(var/recipe_id in GLOB.polymer_recipes)

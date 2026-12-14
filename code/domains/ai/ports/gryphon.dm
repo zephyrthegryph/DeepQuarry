@@ -21,7 +21,7 @@
 	// Ambush predator: doesn't aggro the room on sight; it stalks a lone meal.
 	ai_attack_on_sight = FALSE
 	/// Stalking ramp counter — climbs while a lone edible player lingers.
-	var/eat_attempts = 0
+	var/eat_attempts = 0 as num
 	/// The player the gryphon is currently fixating on (a relation view).
 	var/mob/living/maybe_eating = null
 
@@ -43,14 +43,14 @@ TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 /// Edible-prey check mirroring the legacy ai_holder vore_check(): inits vore if
 /// needed, then validates the mob is a living, devourable, mob-vore-permitting
 /// target we have a belly for.
-/mob/living/simple_mob/proc/vore_check(mob/living/L)
+/mob/living/simple_mob/proc/vore_check(mob/living/L) as num
 	if(!voremob_loaded)
 		init_vore(TRUE)
 	if(!vore_selected_of(src))
 		return FALSE
 	if(!isliving(L))
 		return FALSE
-	if(!L.vore_prefs.devourable || !L.vore_prefs.allowmobvore)
+	if(!pref_allowed(L, src, PREF_DEVOUR, PREF_ROLE_PREY) || !pref_allowed(L, src, PREF_MOB_VORE, PREF_ROLE_PREY))
 		return FALSE
 	return TRUE
 

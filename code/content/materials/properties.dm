@@ -109,7 +109,7 @@
 	var/fracture_factor = clamp(fracture_toughness() / 50, 0.25, 1.5)
 	return max(ONE_ATMOSPHERE, effective_strength * max(wall_thickness_mm, 0.1) / max(radius_mm, 1) * fracture_factor * ONE_ATMOSPHERE)
 
-/datum/material/proc/corrosion_rate(reagent_id, temperature = T20C)
+/datum/material/proc/corrosion_rate(reagent_id, temperature = T20C) as num
 	var/datum/reagent/chemical = SSchemistry.ready().chemical_reagents[reagent_id]
 	var/aggression = chemical?.material_corrosivity || 0
 	var/temperature_factor = max(0.25, 1 + (temperature - T20C) / 300)

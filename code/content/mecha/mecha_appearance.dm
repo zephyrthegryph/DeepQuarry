@@ -2,12 +2,12 @@
 
 /obj/mecha
 	// Show the pilot.
-	var/show_pilot = FALSE
+	var/show_pilot = FALSE as num
 
 	// The state of the 'face', or the thing that overlays on the pilot. If this isn't set, it will probably look really weird.
 	var/face_state = null
 	// How many pixels do we bump the pilot upward?
-	var/pilot_lift = 0
+	var/pilot_lift = 0 as num
 
 /obj/mecha/update_transform()
 	// Now for the regular stuff.

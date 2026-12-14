@@ -7,7 +7,7 @@
 	icon = 'icons/obj/weapons.dmi'
 	icon_state = "cartridge"
 	var/datum/gas_mixture/GM = new()
-	var/current_temp = 0
+	var/current_temp = 0 as num
 
 CAPABILITIES(/obj/distilling_tester)
 	reagents(5000, holder = /datum/reagents/distilling)

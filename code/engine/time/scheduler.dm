@@ -17,8 +17,7 @@
 GLOBAL_DATUM(home_scheduler, /datum/time_scheduler)
 GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 
-/proc/time_scheduler()
-	RETURN_TYPE(/datum/time_scheduler)
+/proc/time_scheduler() as /datum/time_scheduler
 	if(!GLOB.home_scheduler)
 		if(!GLOB.live_scheduler)
 			GLOB.live_scheduler = time_scheduler_factory().make()
@@ -27,8 +26,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 
 /// Starts a deterministic test scheduler (time 0, fixed phases). Entities
 /// that join while it is current belong to it.
-/proc/scheduler_test_begin()
-	RETURN_TYPE(/datum/time_scheduler)
+/proc/scheduler_test_begin() as /datum/time_scheduler
 	definition_registry()
 	var/datum/time_scheduler/sched = time_scheduler_factory().make()
 	sched.manual_time = 0
@@ -42,9 +40,15 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	return sched
 
 /proc/scheduler_test_end()
+	var/datum/time_scheduler/sched = GLOB.home_scheduler
 	if(!GLOB.live_scheduler)
 		GLOB.live_scheduler = time_scheduler_factory().make()
 	GLOB.home_scheduler = GLOB.live_scheduler
+	// The test meter owns its own stats. Tear it down on the live clock after handing the scheduler back.
+	if(sched && sched != GLOB.live_scheduler && sched.deterministic && sched.meter != GLOB.live_scheduler.meter)
+		var/datum/tick_meter/test_meter = sched.meter
+		sched.meter = null
+		qdel(test_meter)
 
 /// Advances the current (test) scheduler by `seconds`, one slot at a time.
 /proc/scheduler_advance(seconds)
@@ -59,14 +63,14 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	var/list/type_costs
 	/// Null: world.time. A number: injected time (deciseconds).
 	var/manual_time
-	var/deterministic = FALSE
+	var/deterministic = FALSE as num
 	/// Next phase handed out. Phases are assigned round robin, so a batch of entities joining
 	/// together spreads evenly over a ring's slots instead of clumping by chance.
-	var/phase_seed = 0
+	var/phase_seed = 0 as num
 	/// Width of one cadence slot, deciseconds. Live: one world tick, so a ring's work is spread
 	/// over every tick of its interval rather than landing on every Nth tick. Tests: SCHED_SLOT_DS.
-	var/slot_ds = SCHED_SLOT_DS
-	var/gen = 0
+	var/slot_ds = SCHED_SLOT_DS as num
+	var/gen = 0 as num
 
 	/// behaviour id -> list of rings (one per interval in use).
 	var/list/rings
@@ -84,15 +88,15 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	/// Recs with eager derived values to recompute.
 	var/list/derived_queue
 
-	var/bulk_depth = 0
+	var/bulk_depth = 0 as num
 	var/list/bulk_list
 
 	/// Deadline wheel: SCHED_DEADLINE_BUCKETS lists of (record handle, bid, gen, due) entries. The record is named by its handle (handle_of()), not held: an
 	/// entry whose owner was torn down resolves to nothing and is skipped, and holds no record in the meantime.
 	var/list/buckets
 	/// Next unprocessed decisecond.
-	var/dl_cursor = 0
-	var/dl_processing = FALSE
+	var/dl_cursor = 0 as num
+	var/dl_processing = FALSE as num
 
 	var/list/event_queue
 
@@ -100,22 +104,22 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	var/list/lane_share = list(0.3, 0.3, 0.15, 0.15, 0.05, 0.05) // ALLOW(instance_list): the scheduler is a singleton (one per live kernel, one per test)
 	/// Tests: max hook calls per lane per run (one per lane), and for deadlines.
 	var/list/harness_caps
-	var/harness_deadline_cap = 0
+	var/harness_deadline_cap = 0 as num
 	/// Current phase's absolute tick usage limit and call cap.
-	var/limit = 0
+	var/limit = 0 as num
 	/// The open pass (pass_begin): when it started, its budget, the scheduler time it covers, and whether all due work finished.
-	var/pass_start = 0
-	var/pass_avail = 0
-	var/pass_t = 0
-	var/pass_done = TRUE
-	var/cap = 0
-	var/calls = 0
+	var/pass_start = 0 as num
+	var/pass_avail = 0 as num
+	var/pass_t = 0 as num
+	var/pass_done = TRUE as num
+	var/cap = 0 as num
+	var/calls = 0 as num
 	/// Borrow threshold: a ring whose oldest due slot is this fraction of max_interval late borrows.
-	var/borrow_fraction = 0.75
+	var/borrow_fraction = 0.75 as num
 
 	/// RUNLEVEL_* bit of the current runlevel (live: read from Master each pass). Rings of
 	/// behaviours whose `runlevels` exclude it go dormant.
-	var/runlevel = 0xFFFFFF
+	var/runlevel = 0xFFFFFF as num
 
 	/// Pipelines (pipeline.dm), indexed by pipeline pipe_idx: free frames, parked entities
 	/// (each entity's pipe state knows its index) and the audit's round-robin cursor.
@@ -126,17 +130,17 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	var/list/stage_cost
 	var/list/stage_calls
 	/// Frames run by profiling pipelines (the stage profiler samples every Nth).
-	var/pipe_frames = 0
+	var/pipe_frames = 0 as num
 
 	/// behaviour id -> list(SCHED_STAT_LEN) counters.
 	var/list/stats
 	var/list/errors
 	/// Tests expecting an error: recorded, no stack trace.
-	var/expect_errors = FALSE
+	var/expect_errors = FALSE as num
 	/// Times a lane loop was aborted by a runtime that escaped per-behaviour isolation (run_lane_guarded()).
-	var/lane_faults = 0
-	var/last_run_ms = 0
-	var/runs = 0
+	var/lane_faults = 0 as num
+	var/last_run_ms = 0 as num
+	var/runs = 0 as num
 	/// Where this scheduler charges what it spends, per system (code/controllers/measure/): the live meter, or a
 	/// test's own (scheduler_test_begin()).
 	var/datum/tick_meter/meter
@@ -204,12 +208,11 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	if(!expect_errors)
 		report_caught_exception(e, "om: [msg]")
 
-/datum/time_scheduler/proc/stat_inc(bid, index, amount = 1)
+/datum/time_scheduler/proc/stat_inc(bid, index, amount = 1 as num)
 	var/list/S = stat_for(bid)
 	S[index] += amount
 
-/datum/time_scheduler/proc/stat_for(bid)
-	RETURN_TYPE(/list)
+/datum/time_scheduler/proc/stat_for(bid) as /list
 	var/key = min(bid, SCHED_MAX_STAT_TYPES)
 	if(length(stats) < key)
 		stats.len = key
@@ -225,31 +228,31 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 
 /datum/cadence_ring
 	/// The behaviour this ring runs, by registry id (definition_registry().behaviours); read with behaviour().
-	var/behaviour_id
+	var/behaviour_id as num|null
 	var/interval
 	/// Slot width, deciseconds (the scheduler's slot_ds when the ring was made).
-	var/slot_ds = SCHED_SLOT_DS
+	var/slot_ds = SCHED_SLOT_DS as num
 	var/size
 	var/list/slots
 	/// Per slot: time (ds) the slot last began running.
 	var/list/last_run
 	/// Absolute slot number to process next (never skipped).
-	var/next_abs
+	var/next_abs as num|null
 	/// Slot in progress (deferred mid-slot) or 0, and the position in it.
-	var/cur_slot = 0
-	var/cur_i = 1
-	var/cur_dt = 0
+	var/cur_slot = 0 as num
+	var/cur_i = 1 as num
+	var/cur_dt = 0 as num
 	/// TRUE while the behaviour's runlevels exclude the current one (no slot runs).
-	var/dormant = FALSE
+	var/dormant = FALSE as num
 	/// TRUE when an entity left the slot in progress: its entry is null
 	/// (a tombstone) until the slot finishes, so positions never shift under
 	/// the running loop.
-	var/tombstones = FALSE
+	var/tombstones = FALSE as num
 	/// Entities that joined the slot in progress: appended when it finishes,
 	/// so none runs twice in one slot (leave and rejoin mid-slot).
 	var/list/pending_adds
 
-/datum/cadence_ring/New(datum/scheduled_behaviour/B, interval, now, slot_ds = SCHED_SLOT_DS)
+/datum/cadence_ring/New(datum/scheduled_behaviour/B, interval, now, slot_ds = SCHED_SLOT_DS as num)
 	behaviour_id = B.id
 	src.interval = interval
 	src.slot_ds = slot_ds
@@ -296,7 +299,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 		pending_adds = null
 	tombstones = FALSE
 
-/datum/cadence_ring/proc/population()
+/datum/cadence_ring/proc/population() as num
 	. = 0
 	for(var/list/L as anything in slots)
 		for(var/E in L)
@@ -304,7 +307,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 				.++
 	. += length(pending_adds)
 
-/datum/time_scheduler/proc/ring_for(datum/scheduled_behaviour/B, interval)
+/datum/time_scheduler/proc/ring_for(datum/scheduled_behaviour/B, interval) as /datum/cadence_ring
 	if(length(rings) < B.id)
 		rings.len = B.id
 	var/list/mine = rings[B.id]
@@ -365,7 +368,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 		pass_done = FALSE
 
 /// 2. Borrow pass for rings near their staleness bound.
-/datum/time_scheduler/proc/pass_borrow(tick_limit)
+/datum/time_scheduler/proc/pass_borrow(tick_limit as num)
 	limit = tick_limit
 	for(var/lane in 1 to LANE_COUNT)
 		cap = harness_caps ? harness_caps[lane] : 0
@@ -382,12 +385,17 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	for(var/lane in 1 to LANE_COUNT)
 		pass_lane(lane, tick_limit)
 
+/// Both the kernel's outer lane budget and the scheduler's inner sweep must use
+/// the same share. Otherwise the ordinary presentation cap clips the boot boost.
+/datum/time_scheduler/proc/pass_share(lane as num) as num
+	return lane == LANE_PRESENTATION && presentation_boosted() ? SCHED_BOOT_DRAW_SHARE : lane_share[lane]
+
 /// One lane's share of the pass. `admitted` is TRUE when the caller already passed the lane's latency gate (the kernel's
 /// lane piece: run_lane_phase() asked it): asking again in the same pass would spend the lane's floor twice and shed it.
-/datum/time_scheduler/proc/pass_lane(lane, tick_limit, admitted = FALSE)
+/datum/time_scheduler/proc/pass_lane(lane, tick_limit, admitted = FALSE as num)
 	if(!lane_admitted(lane, admitted))
 		return
-	limit = min(TICK_USAGE + pass_avail * (lane == LANE_PRESENTATION && presentation_boosted() ? SCHED_BOOT_DRAW_SHARE : lane_share[lane]), tick_limit)
+	limit = min(TICK_USAGE + pass_avail * pass_share(lane), tick_limit)
 	cap = harness_caps ? harness_caps[lane] : 0
 	calls = 0
 	if(!run_lane_guarded(lane, pass_t))
@@ -396,11 +404,11 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 /// Whether `lane` runs this pass. L3 lanes are shed under an overrun streak (kernel/latency.dm); the borrow pass
 /// still serves any ring near its staleness bound, and the floor admits one pass a second. One pass asks the gate once:
 /// a caller that already asked passes `admitted`.
-/datum/time_scheduler/proc/lane_admitted(lane, admitted = FALSE)
+/datum/time_scheduler/proc/lane_admitted(lane, admitted = FALSE as num)
 	return admitted || kernel_admit_lane(lane)
 
 /// 4. Leftover budget.
-/datum/time_scheduler/proc/pass_leftovers(tick_limit)
+/datum/time_scheduler/proc/pass_leftovers(tick_limit as num)
 	if(!pass_done && TICK_USAGE < tick_limit && !harness_caps)
 		pass_done = TRUE
 		limit = tick_limit
@@ -419,7 +427,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	last_run_ms = TICK_USAGE_TO_MS(pass_start)
 	return pass_done
 
-/datum/time_scheduler/proc/out_of_budget()
+/datum/time_scheduler/proc/out_of_budget() as num
 	if(TICK_USAGE > limit)
 		return TRUE
 	if(cap && ++calls >= cap)
@@ -442,7 +450,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 		report_caught(e, "lane [lane] aborted: [e] ([e.file]:[e.line])")
 		return FALSE
 
-/datum/time_scheduler/proc/run_lane(lane, t)
+/datum/time_scheduler/proc/run_lane(lane, t) as num
 	. = TRUE
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 	if(harness_lane_fault && harness_lane_fault[lane])
@@ -501,7 +509,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 
 /// Processes every due slot of `R` in order. Never skips a slot: a slot not
 /// reached this run is processed next run with its real elapsed dt.
-/datum/time_scheduler/proc/run_ring(datum/cadence_ring/R, t)
+/datum/time_scheduler/proc/run_ring(datum/cadence_ring/R, t) as num
 	var/now_abs = round(t / R.slot_ds)
 	var/datum/scheduled_behaviour/B = R.behaviour()
 	if(B.runlevels)
@@ -769,7 +777,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 /// later in the same entity's run order, which see them this run.
 /// The queue is double-buffered: the drained list is emptied and becomes the
 /// spare, so a pass allocates nothing.
-/datum/time_scheduler/proc/run_wakes(lane)
+/datum/time_scheduler/proc/run_wakes(lane) as num
 	var/list/Q = wake_q[lane]
 	if(!length(Q))
 		return TRUE
@@ -843,7 +851,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	Q.Cut()
 	return TRUE
 
-/datum/time_scheduler/proc/run_services()
+/datum/time_scheduler/proc/run_services() as num
 	if(!length(service_queue))
 		return TRUE
 	// Double-buffered: services queued while this pass runs go to the spare list.
@@ -895,7 +903,7 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	var/list/L = buckets[(ds % SCHED_DEADLINE_BUCKETS) + 1]
 	L.Add(handle_of(rec), bid, gen, due)
 
-/datum/time_scheduler/proc/run_deadlines(t)
+/datum/time_scheduler/proc/run_deadlines(t) as num
 	var/now_ds = round(t)
 	if(dl_cursor > now_ds)
 		return TRUE
@@ -1107,15 +1115,14 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 /datum/time_scheduler/proc/note_type_cost(datum/scheduled_behaviour/B, datum/E, usage)
 	type_costs["[B.name || B.type]|[E?.type]"] += usage
 
-/datum/time_scheduler/proc/note_slow_step(datum/scheduled_behaviour/B, datum/E, usage, kind = "step")
+/datum/time_scheduler/proc/note_slow_step(datum/scheduled_behaviour/B, datum/E, usage, kind = "step" as text)
 	if(slow_step && slow_step["world_time"] == world.time && slow_step["usage"] >= usage)
 		return
 	slow_step = list("kind" = kind, "behaviour" = "[B.name || B.type]", "entity" = (E ? "[E.type]" : "none"), "name" = "[E]", "usage" = usage, "ms" = round(TICK_DELTA_TO_MS(usage), 0.1), "world_time" = TIME_NOW(CLOCK_WORLD))
 
 GLOBAL_DATUM(time_scheduler_factory, /datum/time_scheduler_factory)
 
-/proc/time_scheduler_factory()
-	RETURN_TYPE(/datum/time_scheduler_factory)
+/proc/time_scheduler_factory() as /datum/time_scheduler_factory
 	if(!GLOB.time_scheduler_factory)
 		GLOB.time_scheduler_factory = new /datum/time_scheduler_factory
 	return GLOB.time_scheduler_factory

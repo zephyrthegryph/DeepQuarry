@@ -2,19 +2,19 @@
 	name = DEVELOPER_WARNING_NAME // "electronic cigarette"
 	desc = "For the modern approach to smoking."
 	icon = 'icons/obj/ecig.dmi'
-	var/cartridge_type = /obj/item/reagent_containers/ecig_cartridge/med_nicotine
+	var/cartridge_type = /obj/item/reagent_containers/ecig_cartridge/med_nicotine //: path
 	var/obj/item/reagent_containers/ecig_cartridge/ec_cartridge // owned: the loaded cartridge, kept in the e-cig's contents
 	w_class = ITEMSIZE_TINY
-	var/brightness_on = 1
+	var/brightness_on = 1 as num
 	chem_volume = 0 //ecig has no storage on its own but has reagent container created by parent obj
 	item_state = "ecigoff"
 	is_pipe = TRUE //to avoid a runtime in examine()
-	var/icon_off
-	var/icon_empty
+	var/icon_off as text|null
+	var/icon_empty as text|null
 	var/ecig_colors = list(null, COLOR_DARK_GRAY, COLOR_RED_GRAY, COLOR_BLUE_GRAY, COLOR_GREEN_GRAY, COLOR_PURPLE_GRAY)
 
 /// Vapes (ecig_step) every 2 s while switched on (replaces the smokable's "lit").
-/obj/item/clothing/mask/smokable/ecig/var/active = 0
+/obj/item/clothing/mask/smokable/ecig/var/active = 0 as num
 
 /// Switching it on or off changes its in-hand and worn state (a draw never writes it).
 /obj/item/clothing/mask/smokable/ecig/proc/set_active(value)

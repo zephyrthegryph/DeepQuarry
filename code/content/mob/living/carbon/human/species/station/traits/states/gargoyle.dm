@@ -1,16 +1,16 @@
 /datum/trait_state/gargoyle
-	var/energy = 100
-	var/transformed = FALSE
-	var/paused = FALSE
+	var/energy = 100 as num
+	var/transformed = FALSE as num
+	var/paused = FALSE as num
 	COOLDOWN_DECLARE(cooldown)
 
 	var/obj/structure/gargoyle/statue	//another easy ref
 
 	//Adjustable mod
-	var/identifier = "statue"
-	var/adjective = "hardens"
-	var/material = "stone"
-	var/tint = "#FFFFFF"
+	var/identifier = "statue" as text
+	var/adjective = "hardens" as text
+	var/material = "stone" as text
+	var/tint = "#FFFFFF" as text
 
 CAPABILITIES(/datum/trait_state/gargoyle)
 	ref_one(nameof(statue), /obj/structure/gargoyle)
@@ -109,7 +109,9 @@ CAPABILITIES(/datum/trait_state/gargoyle)
 
 /// Trait system: gargoyle energy.
 /// One Life step per cycle while attached (doc/rewrite/archive/retirement_log.md L1).
-/datum/trait_state/gargoyle/life_steps()
+/datum/trait_state/gargoyle/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(life_tick), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_gargoyle"))
 
 /// LC-refs: the gargoyle mob (our owner).

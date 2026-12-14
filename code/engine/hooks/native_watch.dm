@@ -19,12 +19,12 @@
 /datum/native_watch
 	/// handle of the datum whose proc runs (weak: the owner holds its watches, not the reverse).
 	var/owner_ref
-	/// Proc path called on `owner` as (watch, ...).
+	/// Proc path called on `owner` as (watch, ...): a proc-ref slot field (New() fills it).
 	var/callback
 	/// SSvg entity handle: this watch's identity, and the subscriber Rust reports.
-	var/handle = 0
+	var/handle = 0 as num
 	/// NATIVE_SRC_* this watch's deliveries are counted under (native_adapter.dm).
-	var/delivery_source = NATIVE_SRC_OTHER
+	var/delivery_source = NATIVE_SRC_OTHER as num
 	/// The on_cross reaction this watch feeds (native_watch_for_reaction()): its crossings deliver through
 	/// rx_crossed() instead of the owner's callback.
 	var/datum/reaction/rx_reaction
@@ -32,6 +32,7 @@
 	var/datum/rx_listener/rx_listener
 
 /datum/native_watch/New(datum/owner, callback)
+	PROC_SLOT(callback)
 	..()
 	owner_ref = handle_of(owner)
 	src.callback = callback
@@ -66,7 +67,7 @@
 		spent(src)
 		return
 	native_fired(delivery_source)
-	call(owner, callback)(arglist(list(src) + arguments))
+	PLANNED_CALL(owner, callback)(arglist(list(src) + arguments))
 
 /// The frame reported this watch crossing `band` (`detail` is the record's numbers): by default the
 /// owner's callback runs with them. World watches queue on their lane, heat watches pick the wake or

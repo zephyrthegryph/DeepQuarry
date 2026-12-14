@@ -14,15 +14,15 @@
 	density = TRUE
 	use_power = USE_POWER_OFF
 
-	var/successful_craft = FALSE	// Are we waiting to be emptied?
-	var/max_energy = 600
+	var/successful_craft = FALSE as num	// Are we waiting to be emptied?
+	var/max_energy = 600 as num
 	var/obj/item/target	// The material or persistent workpiece being bombarded.
 	var/tmp/obj/item/reagent_containers/reagent_container	// Holds the beaker. The process will consume ALL reagents inside it.
 	var/list/storage		// Holds references to items allowed to be used in the fabrication phase.
-	var/max_storage = 3	// How many items can be jammed into it?
+	var/max_storage = 3 as num	// How many items can be jammed into it?
 	var/list/recipes	// The list containing the Particle Smasher's recipes.
 
-/obj/machinery/particle_smasher/var/energy = 0
+/obj/machinery/particle_smasher/var/energy = 0 as num
 /obj/machinery/particle_smasher/examine(mob/user)
 	. = ..()
 	if(Adjacent(user))
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/machinery/particle_smasher)
 	op("attach_beaker", item(/obj/item/reagent_containers/glass/beaker), label("Attach container"),
 		needs(req_is(nameof(reagent_container), FALSE, because = MSG(particle_smasher/has_container))), then(PROC_REF(interaction_attach_beaker)))
 	op("swipe_id", item(/obj/item/card/id), label("Swipe"), then(PROC_REF(interaction_swipe_id)))
-	op("store", item(/obj/item), label("Store"), when(PROC_REF(can_store_item)), then(PROC_REF(interaction_store)))
+	op("store", item(/obj/item), label("Store"), when_proc(PROC_REF(can_store_item)), then(PROC_REF(interaction_store)))
 	op("eject_contents", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject Particle Focus Contents"), when(req_actor_kind(/mob/living)), needs(req(PROC_REF(actor_can_act), because = MSG(particle_smasher/cannot_act))), then(PROC_REF(interaction_eject_contents)))
 	op("secure", tool(TOOL_WRENCH), label("Secure"), wait(0), then(PROC_REF(secured)))
 	owns_one(nameof(target), on_destroy = ON_DESTROY_CONTAINED)
@@ -280,20 +280,20 @@ MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
  */
 
 /datum/particle_smasher_recipe
-	var/display_name = ""
+	var/display_name = "" as text
 	var/list/reagents	// example: = list(REAGENT_ID_PACID = 5)
 	var/list/items		// example: = list(/obj/item/tool/crowbar, /obj/item/welder) Place /foo/bar before /foo. Do not include fruit. Maximum of 3 items.
-	var/recipe_type = PS_RESULT_STACK			// Are we producing a stack or an item?
+	var/recipe_type = PS_RESULT_STACK as text			// Are we producing a stack or an item?
 
 	var/result = /obj/item/stack/material/iron		// The sheet this will produce.
 	var/required_material = /obj/item/stack/material/iron	// The required material sheet.
-	var/required_energy_min = 0			// The minimum energy this recipe can process at.
-	var/required_energy_max = 600		// The maximum energy this recipe can process at.
-	var/required_atmos_temp_min = 0		// The minimum ambient atmospheric temperature required, in kelvin.
-	var/required_atmos_temp_max = 600	// The maximum ambient atmospheric temperature required, in kelvin.
-	var/probability = 0					// The probability for the recipe to be produced. 0 will make it impossible.
-	var/item_consume_chance = 100		// The probability for the items (not materials) used in the recipe to be consume.
-	var/wiki_flag = NONE
+	var/required_energy_min = 0 as num			// The minimum energy this recipe can process at.
+	var/required_energy_max = 600 as num		// The maximum energy this recipe can process at.
+	var/required_atmos_temp_min = 0 as num		// The minimum ambient atmospheric temperature required, in kelvin.
+	var/required_atmos_temp_max = 600 as num	// The maximum ambient atmospheric temperature required, in kelvin.
+	var/probability = 0 as num					// The probability for the recipe to be produced. 0 will make it impossible.
+	var/item_consume_chance = 100 as num		// The probability for the items (not materials) used in the recipe to be consume.
+	var/wiki_flag = NONE as num
 
 /datum/particle_smasher_recipe/proc/check_items(obj/container as obj)
 	. = 1

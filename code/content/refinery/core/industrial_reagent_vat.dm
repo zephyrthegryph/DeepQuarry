@@ -5,7 +5,6 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/industrial_reagent_vat)
 	// Chemical bath funtimes!
 	can_buckle = TRUE
 	default_max_vol = REAGENT_VAT_VOLUME
@@ -62,7 +61,7 @@
 
 /obj/machinery/reagent_refinery/vat/proc/interaction_drain_trolley(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	if(!mousedrop_allowed(user, dropping))
 		return OP_OK
 	var/atom/movable/C = dropping
@@ -73,7 +72,7 @@
 
 /obj/machinery/reagent_refinery/vat/proc/interaction_drain_container(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	if(!mousedrop_allowed(user, dropping))
 		return OP_OK
 	var/atom/movable/C = dropping
@@ -93,3 +92,4 @@ CAPABILITIES(/obj/machinery/reagent_refinery/vat)
 	without("reagent_refinery_set_transfer_amount")
 	op("reagent_vat_drain_trolley", item(/obj/vehicle/train/trolley_tank), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Drain into vat"), then(PROC_REF(interaction_drain_trolley)))
 	op("reagent_vat_drain_container", inputs(item(/obj/item/reagent_containers/glass), item(/obj/item/reagent_containers/food/drinks/glass2), item(/obj/item/reagent_containers/food/drinks/shaker), item(/obj/item/reagent_containers/chem_canister)), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Dump into vat"), then(PROC_REF(interaction_drain_container)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/industrial_reagent_vat)))

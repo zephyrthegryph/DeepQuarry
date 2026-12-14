@@ -6,13 +6,13 @@
 
 
 	vore_fullness_ex = list("stomach" = 0, "taur belly" = 0)
-	var/struggle_anim_stomach = FALSE
-	var/struggle_anim_taur = FALSE
+	var/struggle_anim_stomach = FALSE as num
+	var/struggle_anim_taur = FALSE as num
 
-	var/embedded_flag					//To check if we've need to roll for damage on movement while an item is imbedded in us.
-	var/spitting = 0 					//Spitting and spitting related things. Any human based ranged attacks, be it innate or added abilities.
+	var/embedded_flag as num|null					//To check if we've need to roll for damage on movement while an item is imbedded in us.
+	var/spitting = 0 as num 					//Spitting and spitting related things. Any human based ranged attacks, be it innate or added abilities.
 
-	var/rest_dir = 0					//To lay down in a specific direction
+	var/rest_dir = 0 as num					//To lay down in a specific direction
 
 TYPE_TABLE_DECLARE(/mob/living/carbon/human, initial_species_copy, FALSE)
 
@@ -29,7 +29,7 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, initial_species_copy, FALSE)
 		.[category] = FALSE
 
 /// The species a human is made as (its constructor param, or a species subtype's own), or null for the default.
-/mob/living/carbon/human/var/species_at_make // ALLOW(base_vars): the param() var that about 60 human subtypes set as their species default (human_species.dm, xenomorphs.dm); read in human init via initial(species_at_make) and applied before init by set_species
+/mob/living/carbon/human/var/species_at_make as text|null // ALLOW(base_vars): the param() var that about 60 human subtypes set as their species default (human_species.dm, xenomorphs.dm); read in human init via initial(species_at_make) and applied before init by set_species
 
 /// Its setup hook (setup() in the human's CAPABILITIES): its DNA, blood and alternate look, once its parents' init is done.
 /mob/living/carbon/human/proc/finish_human_init()
@@ -622,7 +622,7 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, hud_record_kinds, list( \
 	timeout = 0
 	var/datum/data/record/record
 	var/hud_type
-	var/record_expected = FALSE
+	var/record_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/hud_status)
 	ref_one(nameof(record), /datum/data/record)
@@ -650,7 +650,7 @@ CAPABILITIES(/datum/prompt/choice/hud_status)
 	timeout = 0
 	var/datum/data/record/record
 	var/hud_type
-	var/record_expected = FALSE
+	var/record_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/hud_comment)
 	ref_one(nameof(record), /datum/data/record)
@@ -919,9 +919,10 @@ CAPABILITIES(/datum/morph_review)
 	if(why_not())
 		retire()
 		return
-	run_step(PROC_REF(start_step))
+	run_review_step(PROC_REF(start_step))
 
-/datum/morph_review/proc/run_step(step, datum/act/request/A)
+/datum/morph_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	var/datum/result/result = safe_call(step, A)
 	if(!result.ok)
 		stack_trace("morph step [step]: [result.error]")
@@ -935,7 +936,7 @@ CAPABILITIES(/datum/morph_review)
 	open_request(src, /datum/prompt/color/morph, PROC_REF(facial_color_picked), answerer = actor, question = "Please select facial hair color.", default = actor.looks.facial_color)
 
 /datum/morph_review/proc/facial_color_picked(datum/act/request/A)
-	run_step(PROC_REF(facial_color_picked_step), A)
+	run_review_step(PROC_REF(facial_color_picked_step), A)
 
 /datum/morph_review/proc/facial_color_picked_step(datum/act/request/A)
 	if(!accept_or_skip(A))
@@ -945,7 +946,7 @@ CAPABILITIES(/datum/morph_review)
 	open_request(src, /datum/prompt/color/morph, PROC_REF(hair_color_picked), answerer = actor, question = "Please select hair color.", default = actor.looks.hair_color)
 
 /datum/morph_review/proc/hair_color_picked(datum/act/request/A)
-	run_step(PROC_REF(hair_color_picked_step), A)
+	run_review_step(PROC_REF(hair_color_picked_step), A)
 
 /datum/morph_review/proc/hair_color_picked_step(datum/act/request/A)
 	if(!accept_or_skip(A))
@@ -955,7 +956,7 @@ CAPABILITIES(/datum/morph_review)
 	open_request(src, /datum/prompt/color/morph, PROC_REF(eye_color_picked), answerer = actor, question = "Please select eye color.", default = actor.looks.eyes_color)
 
 /datum/morph_review/proc/eye_color_picked(datum/act/request/A)
-	run_step(PROC_REF(eye_color_picked_step), A)
+	run_review_step(PROC_REF(eye_color_picked_step), A)
 
 /datum/morph_review/proc/eye_color_picked_step(datum/act/request/A)
 	if(!accept_or_skip(A))
@@ -965,7 +966,7 @@ CAPABILITIES(/datum/morph_review)
 	open_request(src, /datum/prompt/choice/morph, PROC_REF(hair_picked), answerer = actor, question = "Please select hair style", choices = hairs)
 
 /datum/morph_review/proc/hair_picked(datum/act/request/A)
-	run_step(PROC_REF(hair_picked_step), A)
+	run_review_step(PROC_REF(hair_picked_step), A)
 
 /datum/morph_review/proc/hair_picked_step(datum/act/request/A)
 	if(!accept_or_skip(A))
@@ -975,7 +976,7 @@ CAPABILITIES(/datum/morph_review)
 	open_request(src, /datum/prompt/choice/morph, PROC_REF(facial_picked), answerer = actor, question = "Please select facial style", choices = fhairs)
 
 /datum/morph_review/proc/facial_picked(datum/act/request/A)
-	run_step(PROC_REF(facial_picked_step), A)
+	run_review_step(PROC_REF(facial_picked_step), A)
 
 /datum/morph_review/proc/facial_picked_step(datum/act/request/A)
 	if(!accept_or_skip(A))
@@ -985,7 +986,7 @@ CAPABILITIES(/datum/morph_review)
 	open_request(src, /datum/prompt/choice/morph, PROC_REF(gender_picked), answerer = actor, question = "Please select gender.", choices = list("Male", "Female", "Neutral"), buttons = TRUE)
 
 /datum/morph_review/proc/gender_picked(datum/act/request/A)
-	run_step(PROC_REF(gender_picked_step), A)
+	run_review_step(PROC_REF(gender_picked_step), A)
 
 /datum/morph_review/proc/gender_picked_step(datum/act/request/A)
 	if(accept_or_skip(A))
@@ -1051,7 +1052,7 @@ CAPABILITIES(/datum/morph_review)
 	timeout = 0
 	ask_flags = ASK_CONSCIOUS
 	var/mob/recipient
-	var/recipient_expected = FALSE
+	var/recipient_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/remotesay)
 	ref_one(nameof(recipient), /mob)
@@ -1175,7 +1176,7 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 /mob/living/carbon/human/revive()
 
 	if(should_have_organ(O_HEART))
-		vessel.add_reagent(REAGENT_ID_BLOOD,species.blood_volume-vessel.total_volume)
+		vessel.add_reagent(REAGENT_ID_BLOOD,blood_capacity()-vessel.total_volume)
 		fixblood()
 
 	species.create_organs(src) // Reset our organs/limbs.
@@ -1479,12 +1480,13 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 /mob/living/carbon/human/proc/initialize_vessel() //This needs fixing. For some reason mob species is not immediately set in set_species.
 	SHOULD_NOT_OVERRIDE(TRUE)
 	make_blood()
-	if(vessel.total_volume < species.blood_volume)
-		vessel.maximum_volume = species.blood_volume
-		vessel.add_reagent(REAGENT_ID_BLOOD, species.blood_volume - vessel.total_volume)
-	else if(vessel.total_volume > species.blood_volume)
-		vessel.remove_reagent(REAGENT_ID_BLOOD,vessel.total_volume - species.blood_volume) //This one should stay remove_reagent to work even lack of a O_heart
-		vessel.maximum_volume = species.blood_volume
+	var/capacity = blood_capacity()
+	if(vessel.total_volume < capacity)
+		vessel.maximum_volume = capacity
+		vessel.add_reagent(REAGENT_ID_BLOOD, capacity - vessel.total_volume)
+	else if(vessel.total_volume > capacity)
+		vessel.remove_reagent(REAGENT_ID_BLOOD,vessel.total_volume - capacity) //This one should stay remove_reagent to work even lack of a O_heart
+	vessel.maximum_volume = capacity // the vessel holds the body's capacity, also when it was already exactly full
 	fixblood()
 	// Traits (only ever on the mob's private copy) may change unarmed_types; a registered species
 	// built its attacks in New() and is never written here.
@@ -1524,7 +1526,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	var/direction
 
 /// The tile `direction` of us to write on, or null (with a message) if we can't.
-/mob/living/carbon/human/proc/bloody_doodle_turf(direction)
+/mob/living/carbon/human/proc/bloody_doodle_turf(direction) as /turf/simulated
 	var/turf/simulated/T = loc
 	if (!istype(T) || get_equipped_item(SLOT_ID_GLOVES) || !STATE_GET(src, mob_misc, bloody_hands))
 		to_chat(src, span_warning("You cannot reach the floor."))
@@ -2027,10 +2029,10 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		if(species?.flags & NO_BLOOD)
 			return
 		var/blood_volume = vessel.get_reagent_amount(REAGENT_ID_BLOOD)
-		if(blood_volume < species?.blood_volume*species?.blood_level_fatal)
+		if(blood_volume < blood_capacity()*species?.blood_level_fatal)
 			return
 
-		remove_blood(1)
+		remove_blood(blood_share(1))
 		if(istype(loc, /turf/simulated))
 			var/turf/simulated/T = loc
 			T.add_blood(src)

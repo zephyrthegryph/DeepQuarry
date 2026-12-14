@@ -9,14 +9,14 @@
 	w_class = ITEMSIZE_SMALL
 	icon = 'icons/obj/integrated_electronics/electronic_setups.dmi'
 	icon_state = "setup_small"
-	var/max_components = IC_COMPONENTS_BASE
-	var/max_complexity = IC_COMPLEXITY_BASE
-	var/opened = FALSE
-	var/can_anchor = FALSE // If true, wrenching it will anchor it.
+	var/max_components = IC_COMPONENTS_BASE as num
+	var/max_complexity = IC_COMPLEXITY_BASE as num
+	var/opened = FALSE as num
+	var/can_anchor = FALSE as num // If true, wrenching it will anchor it.
 	var/obj/item/cell/device/battery = null // Internal cell which most circuits need to work.
-	var/net_power = 0 // Set every tick, to display how much power is being drawn in total.
-	var/detail_color = COLOR_ASSEMBLY_BLACK
-	var/locked = FALSE // If true, the assembly cannot be opened with a crowbar
+	var/net_power = 0 as num // Set every tick, to display how much power is being drawn in total.
+	var/detail_color = COLOR_ASSEMBLY_BLACK as text
+	var/locked = FALSE as num // If true, the assembly cannot be opened with a crowbar
 	var/tmp/obj/item/card/id/locked_by	// The ID that locked this assembly
 	var/tmp/obj/item/card/id/access_card	// ID card for door access
 	var/list/component_positions // Stores circuit positions as list of lists: list("ref" = ref, "x" = x, "y" = y)
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/item/electronic_assembly)
 /// Cached flag: TRUE when this assembly has at least one circuit that draws or makes power (so
 /// handle_idle_power() actually has work to do). Recomputed on circuit/cell add/remove via
 /// Entered()/Exited(); null until first computed.
-/obj/item/electronic_assembly/var/tmp/power_relevant = null
+/obj/item/electronic_assembly/var/tmp/power_relevant = null as num|null
 
 /// Idle power every 2 s while there is power-relevant work (a battery plus a circuit that makes or draws idle power).
 /obj/item/electronic_assembly/proc/assembly_power_step(datum/act/timer/A)

@@ -20,14 +20,14 @@
 GLOBAL_LIST_INIT(custom_items, load_custom_items())
 
 /datum/custom_item
-	var/assoc_key
-	var/character_name
-	var/inherit_inhands = 1 //if unset, and inhands are not provided, then the inhand overlays will be invisible.
+	var/assoc_key as text|null
+	var/character_name as text|null
+	var/inherit_inhands = 1 as num //if unset, and inhands are not provided, then the inhand overlays will be invisible.
 	var/item_icon
 	var/item_desc
 	var/name
-	var/item_path = /obj/item
-	var/req_access = 0
+	var/item_path = /obj/item //: path|null
+	var/req_access = 0 as num
 	var/list/req_titles
 	var/kit_name
 	var/kit_desc
@@ -152,7 +152,7 @@ GLOBAL_LIST_INIT(custom_items, load_custom_items())
 			if("character_name")
 				current_data.character_name = lowertext(field_data)
 			if("item_path")
-				current_data.item_path = text2path(field_data)
+				current_data.item_path = text2type(field_data)
 			if("item_name")
 				current_data.name = field_data
 			if("item_icon")

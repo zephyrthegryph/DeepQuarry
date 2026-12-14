@@ -46,28 +46,29 @@ GLOBAL_DATUM(map_load_active, /datum/map_load)
 	// The load's inputs. Plain references: the load is a short-lived job and the template outlives it
 	// (a template is a long-lived singleton; a deleted one fails the load at its next step).
 	var/datum/map_template/template
-	var/mode = MAP_LOAD_AT
-	var/centered = FALSE
-	var/origin_x = 0
-	var/origin_y = 0
-	var/origin_z = 0
+	var/mode = MAP_LOAD_AT as num
+	var/centered = FALSE as num
+	var/origin_x = 0 as num
+	var/origin_y = 0 as num
+	var/origin_z = 0 as num
 	/// Run as after(then_owner, 0, then, with = then_with + result) once the load is over (the result is the new z, TRUE, or FALSE); null: nothing.
+	/// A proc-ref slot field: New()'s slot `then` fills it.
 	var/then
 	var/datum/then_owner
 	var/list/then_with
 
-	var/phase = MAP_LOAD_PREPARE
-	var/result = FALSE
+	var/phase = MAP_LOAD_PREPARE as num
+	var/result = FALSE as num
 	/// Where the map goes (the template's corner for an `at` load; 1,1 or centered on the new z).
-	var/place_x = 0
-	var/place_y = 0
-	var/place_z = 0
-	var/new_z = 0
+	var/place_x = 0 as num
+	var/place_y = 0 as num
+	var/place_z = 0 as num
+	var/new_z = 0 as num
 	var/list/bounds
-	var/started_at = 0
-	var/timing_inc_z = 0
-	var/timing_loaded = 0
-	var/steps = 0
+	var/started_at = 0 as num
+	var/timing_inc_z = 0 as num
+	var/timing_loaded = 0 as num
+	var/steps = 0 as num
 
 	// What is being parsed / placed.
 	var/datum/parsed_map/parsed
@@ -88,6 +89,7 @@ CAPABILITIES(/datum/map_load)
 	owns_one(nameof(init_job), /datum/atom_init_job)
 
 /datum/map_load/New(datum/map_template/template, mode, centered, turf/at, then, datum/then_owner, list/then_with)
+	PROC_SLOT(then)
 	rel_set(src, nameof(template), template)
 	src.mode = mode
 	src.centered = centered

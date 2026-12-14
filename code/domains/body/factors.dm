@@ -32,9 +32,9 @@
 	var/desc
 	/// How the book prints a value: "percent" (multipliers), "points",
 	/// "flag" (on/off), "flags" (bitfield).
-	var/format = "points"
+	var/format = "points" as text
 
-/datum/body_factor_def/New(id, name, format, desc)
+/datum/body_factor_def/New(id, name, format as text, desc)
 	..()
 	src.id = id
 	src.name = name
@@ -159,7 +159,7 @@ GLOBAL_TABLE(body_factor_defs, GLOBAL_PROC_REF(build_body_factor_defs))
 	/// Reagent id -> its /datum/reagent_dose, one for every reagent in the body that can change a factor (the body owns them). Lazy.
 	var/list/reagent_doses
 	/// A reagent holder changed since the volumes were last read (on_reagent_change() sets it and settles it at once).
-	var/tmp/reagent_change_pending = FALSE
+	var/tmp/reagent_change_pending = FALSE as num
 	/// Key (FACTOR_SOURCE_*) -> the plan's /datum/factor_source of it (the body owns them). Lazy.
 	var/list/factor_sources
 
@@ -344,7 +344,7 @@ DECLARE_SHARED_CACHE(reagent_merged_species_factors, GLOBAL_PROC_REF(build_reage
 /// body factors) reach this mob — the same rules `on_mob_life` applies: dead
 /// bodies, synthetic processing, and medical allergy (which gives no benefit;
 /// the reaction itself is special_table()).
-/datum/reagent/proc/acts_on_body(mob/living/L)
+/datum/reagent/proc/acts_on_body(mob/living/L) as num
 	if(!L)
 		return FALSE
 	// P2-S13: a species that ignores the reagent by every route gets none of its tags or factors.
@@ -436,8 +436,7 @@ CAPABILITIES(/datum/reagent_dose)
 	factors(PROC_REF(intoxication_table), scale = PROC_REF(dose_scale), rel = nameof(holder), part = REAGENT_PART_INTOXICATION, reads = list("body.reagent_volumes"))
 	factors(PROC_REF(hepatotoxicity_table), scale = PROC_REF(hepatotoxicity_scale), rel = nameof(holder), part = REAGENT_PART_HEPATOTOXICITY, reads = list("body.reagent_volumes"))
 
-/datum/reagent_dose/proc/reagent_def()
-	RETURN_TYPE(/datum/reagent)
+/datum/reagent_dose/proc/reagent_def() as /datum/reagent
 	return SSchemistry.ready().chemical_reagents[reagent_id]
 
 /// The reagent's volume across the mob's holders (the body's snapshot).
@@ -525,7 +524,7 @@ GLOBAL_LIST_EMPTY(worn_factor_defaults)
 
 /// Human-readable lines for a factor table, e.g. "Airway: -80%". `suffix`
 /// is appended to each line (" at full severity", " at a standard dose").
-/proc/body_factor_describe(alist/table, suffix = "")
+/proc/body_factor_describe(alist/table, suffix = "" as text)
 	. = list()
 	if(!length(table))
 		return

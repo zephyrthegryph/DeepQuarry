@@ -10,7 +10,7 @@
 */
 
 /datum/alternate_appearance
-	var/key = ""
+	var/key = "" as text
 	var/image/img
 	/// The mobs shown this appearance: a relation list (partner: atom.alt_appearances_viewing).
 	var/list/mob/viewers

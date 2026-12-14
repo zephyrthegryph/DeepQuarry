@@ -13,10 +13,10 @@
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 
-	var/fabricator_tag = "Upper Level"
-	var/drone_progress = 0
-	var/produce_drones = 2
-	var/time_last_drone = 0
+	var/fabricator_tag = "Upper Level" as text
+	var/drone_progress = 0 as num
+	var/produce_drones = 2 as num
+	var/time_last_drone = 0 as num
 	time_last_drone = 500
 	var/drone_type = /mob/living/silicon/robot/drone
 

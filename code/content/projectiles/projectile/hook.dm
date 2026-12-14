@@ -6,22 +6,22 @@
 	name = "graviton sphere"
 	icon_state = "bluespace"
 
-	var/beam_state = "b_beam"
+	var/beam_state = "b_beam" as text
 
 	damage = 5
 	speed = 2
 
-	var/impact_sound = SFX_EFFECTS_UNCLOAK
+	var/impact_sound = SFX_EFFECTS_UNCLOAK as text
 	var/crack_sound = 'sound/effects/teleport.ogg'
 	fire_sound = SFX_EFFECTS_ZZZT
 
-	var/target_distance = null	// Shamelessly stolen from arcing projectiles.
+	var/target_distance = null as num|null	// Shamelessly stolen from arcing projectiles.
 	var/launcher_intent = null	// The stance the firer pulled the trigger in (receive_firer_stance()).
 
-	var/disarm_chance = 60		// Chance for a successful disarm hit. The inverse is a throw away from the firer.
+	var/disarm_chance = 60 as num		// Chance for a successful disarm hit. The inverse is a throw away from the firer.
 
 	var/static/list/help_messages = list("slaps", "pokes", "nudges", "bumps", "pinches")
-	var/done_mob_unique = FALSE	// Has the projectile already done something to a mob?
+	var/done_mob_unique = FALSE as num	// Has the projectile already done something to a mob?
 
 	var/datum/beam/chain = null
 
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/projectile/energy/hook)
 /obj/item/projectile/energy/hook/receive_firer_stance(stance)
 	launcher_intent = stance
 
-/obj/item/projectile/energy/hook/launch_projectile(atom/target, target_zone, mob/user, params, angle_override, forced_spread = 0)
+/obj/item/projectile/energy/hook/launch_projectile(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread = 0)
 	var/expected_distance = get_dist(target, loc)
 	range = expected_distance // So the hook hits the ground if no mob is hit.
 	target_distance = expected_distance
@@ -61,8 +61,8 @@ CAPABILITIES(/obj/item/projectile/energy/hook)
 
 /obj/item/projectile/energy/hook/after_move()
 	if(chain)
-		var/origin_turf = get_turf(firer)
-		var/target_turf = get_turf(src)
+		var/origin_turf = handle_of(get_turf(firer))
+		var/target_turf = handle_of(get_turf(src))
 		if(!chain.static_beam && (origin_turf != chain.origin_oldloc || target_turf != chain.target_oldloc))
 			chain.origin_oldloc = origin_turf //so we don't keep checking against their initial positions, leading to endless Reset()+Draw() calls
 			chain.target_oldloc = target_turf
@@ -103,7 +103,8 @@ CAPABILITIES(/obj/item/projectile/energy/hook)
 			return
 
 		else
-			if(H.break_all_grabs(firer))
+			var/atom/movable/puller = firer
+			if(iscarbon(puller) && H.break_all_grabs(puller))
 				play_sfx(src, SFX_WEAPONS_THUDSWOOSH)
 				return
 

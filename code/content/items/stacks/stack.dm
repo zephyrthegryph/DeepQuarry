@@ -14,22 +14,22 @@
 	icon = 'icons/obj/stacks_ch.dmi' // materials update
 	/// A shared recipe table of /datum/xform recipes and /datum/xform_group sub-lists (the material or stack_own_recipes() holds it; never owned or cleared by the stack).
 	var/tmp/list/recipes
-	var/singular_name
-	var/amount = 1
-	var/max_amount //also see stack recipes initialisation, param "max_res_amount" must be equal to this max_amount
+	var/singular_name as text|null
+	var/amount = 1 as num
+	var/max_amount as num|null //also see stack recipes initialisation, param "max_res_amount" must be equal to this max_amount
 	var/stacktype //determines whether different stack types can merge
 	var/build_type = null //used when directly applied to a turf
-	var/uses_charge = 0
+	var/uses_charge = 0 as num
 	var/list/charge_costs = null
 	/// The robot module's matter synths this stack draws on (relation list; the module owns them).
 	var/list/datum/matter_synth/synths = null
-	var/no_variants = TRUE // Determines whether the item should update it's sprites based on amount.
+	var/no_variants = TRUE as num // Determines whether the item should update it's sprites based on amount.
 
-	var/pass_color = FALSE // Will the item pass its own color var to the created item? Dyed cloth, wood, etc.
-	var/strict_color_stacking = FALSE // Will the stack merge with other stacks that are different colors? (Dyed cloth, wood, etc)
+	var/pass_color = FALSE as num // Will the item pass its own color var to the created item? Dyed cloth, wood, etc.
+	var/strict_color_stacking = FALSE as num // Will the stack merge with other stacks that are different colors? (Dyed cloth, wood, etc)
 
-	var/beacons = FALSE
-	var/sandbags = FALSE
+	var/beacons = FALSE as num
+	var/sandbags = FALSE as num
 
 SETTER(/obj/item/stack, amount)
 
@@ -42,7 +42,7 @@ CAPABILITIES(/obj/item/stack)
 	op("make", ui_act("make", arg("multiplier", num()), arg("ref", schema_ref(/datum/xform))), then(PROC_REF(ui_act_make)))
 	op("consolidate", item(/obj/item/gripper), passes(), then(PROC_REF(consolidated)))
 	op("combine", item(/obj/item/stack), passes(), when(req(PROC_REF(held_is_another))), then(PROC_REF(combined)))
-	op("split", hand(), ungated(), label("Split"), when(PROC_REF(split_askable)),
+	op("split", hand(), ungated(), label("Split"), when_proc(PROC_REF(split_askable)),
 		asks(/datum/prompt/number, fields = list("title" = "Split stacks", "question" = computed(PROC_REF(split_question)), "default" = 1, "max_value" = computed(PROC_REF(split_max)), "min_value" = 1, "step" = 0.01, "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "amount"),
 		then(PROC_REF(split_asked)))
 	// A recipe takes its build time (none: at once); the stack is claimed meanwhile, and what the recipe asked for comes from produce_recipe().
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/stack)
 	setup(PROC_REF(stack_start))
 
 /// The amount a stack is made with (its constructor param): null for its own, negative for a full stack.
-/obj/item/stack/var/amount_at_make
+/obj/item/stack/var/amount_at_make as num|null
 
 /// A stack sets its stack type, its starting amount (a negative one is a full stack), its in-hand sprite and its sale.
 /obj/item/stack/proc/stack_start()

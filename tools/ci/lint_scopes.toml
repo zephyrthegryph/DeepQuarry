@@ -38,7 +38,7 @@ exempt_files = [
 
 [lint."sys/usr_use"]
 # usr_use.py SKIP_PREFIXES: a `#define` in the macro library is read in the caller's context. code/engine/ is the engine's one reader and
-# writer of usr: the generated native input overrides and with_actor() (code/engine/lifeforms/input.dm).
+# writer of usr: the generated native input overrides, with_actor() and with_actor_callback() (code/engine/lifeforms/input.dm).
 exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/__defines/", "code/defines/engine/", "code/defines/library/", "code/defines/host/", "code/defines/base/", "code/defines/content/", "code/engine/"]
 
 [lint.ui_actions]
@@ -93,8 +93,11 @@ radial_impl_prefixes = ["code/_onclick/hud/radial"]
 # ownership_lint.py: the index, the usage map, unknown_var, kinds, matrix and contradiction still read these
 # files; string_name, removed, callback, handle and raw_write skip them.
 # tracked_lists.dm is build output: the tracked-list mutators it writes (add_<v>, set_<v>_at, ...) are judged where the list is declared.
+# var_setters.dm is build output too: set_var_by_name() is the engine's by-name store, which the ownership accessors (own_*/rel_*/weak_*) call.
+# request_fields.dm is build output: a request type's request_set() writes the fields open_request() names (what request_open() did through
+# set_var_by_name()); a declared relation still goes through rel_set(), every other field is the same plain write.
 exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/world/tgs/"]
-exempt_files = ["code/defines/host/tgs.dm", "code/engine/_generated/tracked_lists.dm"]
+exempt_files = ["code/defines/host/tgs.dm", "code/engine/_generated/tracked_lists.dm", "code/engine/_generated/var_setters.dm", "code/engine/_generated/request_fields.dm"]
 
 # E5 semantic lints (tools/analyze/src/lints/sem_*.rs; tools/analyze/README.md, "Semantic layer").
 # try_calls: extra calls that survive macro expansion as a world-action start (ACT_TRY pairing), besides ACT_TRY, act_try, e0_act_try and the
@@ -164,7 +167,7 @@ list_init_exempt_files = ["code/defines/host/tgs.dm"]
 # Homes for base-type vars (doc/rewrite/proposals/base_vars.md). A var a home macro names on its own type
 # (`TRACKED(/mob, stat)`), or whose declared type is under a home type path (the HUD datum, the profile records,
 # the sparse and cooldown stores), is not a `base_var` site. A lane that lands a new home adds it here.
-base_var_home_macros = ["TRACKED", "TRACKED_SCHEMA", "TRACKED_DATA", "SETTER", "STAT"]
+base_var_home_macros = ["TRACKED", "TRACKED_CHECKED", "TRACKED_TYPED", "TRACKED_CHECKED_TYPED", "TRACKED_DATA", "SETTER", "STAT"]
 base_var_home_types = ["/datum/hud", "/datum/record"]
 # A var declared as a relation on its own type is homed (base_vars.md: references live in relations): an entry of one of these
 # kinds naming it in the CAPABILITIES block of the type that declares it, or an end of links(/A::a, /B::b).
@@ -1125,6 +1128,7 @@ exempt_prefixes = ["code/engine/", "code/library/ownership/"]
 banned_outside = [
   "acceptance @ code/engine/;code/content/properties/constraints.dm;code/content/properties/equip_slots.dm;code/content/vore/eating/vore_consent.dm;code/engine/refs/containment/;code/tests/unit_tests/;code/tests/unit_tests/;code/tests/ = content declares what it means: fits_as(FIT_X)/fits_anyone(), suit_storage(list(...))/no_suit_storage(), holder_takes(reqs...), extend(/datum/act/equip, needs(...)); acceptance() is the engine's channel form (doc/rewrite/proposals/admission.md wave 8)",
   "TRACKED @ code/engine/_generated/;code/__defines/;code/defines/engine/;code/defines/library/;code/defines/host/;code/defines/base/;code/defines/content/ = tracking is automatic: a var that reactive code reads (or that is written through set_<v>()) gets its setter from `analyze gen auto_tracked`. Declare nothing; write the var through set_<v>() (`analyze fix` rewrites a raw write). A setter with side effects is a hand-written set_<v>() plus SETTER(T, v) (doc/rewrite/read_driven_tracking.md)",
+  "TRACKED_CHECKED @ code/engine/_generated/;code/defines/engine/ = a checked setter is generated: write `checked` in the field's `//:` annotation and `analyze gen auto_tracked` writes TRACKED_CHECKED (doc/rewrite/proposals/typed_fields.md section 11)",
   "topic_allowed = the clicker's right to use a holder's links is a requirement: use topic_usable() or req_topic_ok() on the operation",
   "state_changed @ code/engine/;code/library/capabilities/;code/content/machinery/machinery_fields.dm;code/tests/unit_tests/;code/tests/unit_tests/;code/tests/benchmarks/;code/__defines/;code/defines/engine/;code/defines/library/;code/defines/host/;code/defines/base/;code/defines/content/ = the engine's own mark. A write publishes through its tracked var, a relation, a stat or a hold; a key that is not one var is PUBLISH_CHANGE(E, key) (doc/rewrite/final_api.html section 7)",
   "CHANGE_EXPLICIT @ code/engine/;code/__defines/;code/defines/engine/;code/defines/library/;code/defines/host/;code/defines/base/;code/defines/content/;code/tests/unit_tests/;code/tests/unit_tests/ = the engine's own channel of a plain mark: a write publishes through its tracked var, relation, stat or hold, and a key that is not one var is PUBLISH_CHANGE(E, key)",
@@ -1400,7 +1404,7 @@ banned = [
   "datum/recipe = a recipe is a transformation: a type under /transformation/kitchen with a transformation(takes = list(reagent(...), item_term(...), fruit_term(...)), makes = list(item_term(type, n)), cooks_in = ...) entry (code/library/transformations/kitchen.dm)",
   "select_recipe = cooking_select(appliancetype, container, exact) (code/library/transformations/kitchen.dm)",
   "available_recipes = cooking_rules_for(appliancetype): the kitchen rules of one appliance, in the order they are tried",
-  "build_kitchen_recipes = the kitchen rules compile at world setup (static_entries); cooking_rules_for() groups them by appliance",
+  "build_kitchen_recipes = the kitchen rules compile on first use (xform_ensure()); cooking_rules_for() groups them by appliance",
   "build_kitchen_items = kitchen_acceptable_items()",
   "build_kitchen_reagents = kitchen_acceptable_reagents()",
 
@@ -1411,12 +1415,12 @@ banned = [
   "calc_reaction_progress = /datum/xform/proc/progress() (code/library/transformations/transformation_entry.dm)",
   "react_step = xform_step() (code/library/transformations/transformation_settle.dm)",
   "get_reaction_lookup = the holder's xform_regime(); the compiled index is xform_bucket_table(medium, regime)",
-  "chemical_reactions = GLOB.xform_rules / xform_rules_in(MEDIUM_REAGENTS, regime): the compiled transformations",
+  "chemical_reactions = xform_all_rules() / xform_rules_in(MEDIUM_REAGENTS, regime): the compiled transformations",
   "chemical_reactions_by_product = xform_makers_of(MEDIUM_REAGENTS, REGIME_INSTANT, product)",
   "distilled_reactions_by_product = xform_makers_of(MEDIUM_REAGENTS, REGIME_DISTILLING, product)",
   "instant_reactions_by_reagent = xform_bucket_table(MEDIUM_REAGENTS, REGIME_INSTANT)",
   "distilled_reactions_by_reagent = xform_bucket_table(MEDIUM_REAGENTS, REGIME_DISTILLING)",
-  "initialize_chemical_reactions = the transformations compile at world setup (static_entries); nothing builds them lazily",
+  "initialize_chemical_reactions = the transformations compile the first time a rule is asked for (xform_ensure())",
   "distilling_temp_range = holds = temperature_in(lo, hi) in the transformation() entry; a rule's bands are its bands list",
   "log_is_important = important = TRUE in the transformation() entry",
   "temp_shift = energy = per_step(joules) in the transformation() entry",
@@ -1916,6 +1920,9 @@ banned = [
   "om_ui_status_unbind = a window's status is /datum/tgui/status_unwatch() (code/library/ui/tgui/ui_status.dm)",
   "om_ui_status = a window's status is re-checked in phase R by the UI push system (code/library/ui/tgui/ui_status.dm)",
   "tgui_change_mask = the window push is the UI push system: nothing names change channels",
+  "SCHEMA = a field's schema is its `//:` annotation on the declaration line (`var/x = 0 //: num min 0 max 10`, doc/rewrite/proposals/typed_fields.md section 11); `analyze sem annotate-schema --apply` converts",
+  "TRACKED_SCHEMA = write `checked` in the field's `//:` annotation: the build generates the checked setter (TRACKED_CHECKED)",
+  "schema_decl = the schemas come from the field annotation table (`analyze gen field_types`, field_type_rows()); there is no registration type",
   "DECLARE_UI = interface(\"Window\") in the type's CAPABILITIES block (doc/rewrite/final_api.html section 13)",
   "DECLARE_UI_STATE = interface(..., state = nameof(GLOB.x_state)), or a tgui_state() override for a state per instance",
   "UI_ACT = op(\"action\", ui_act(\"action\", arg(...)), needs(...), then(PROC_REF(handler))) with handler(datum/act/op/A, args...)",
@@ -2366,7 +2373,8 @@ exempt_files = ["code/defines/host/tgs.dm", "code/world/kernel/membership.dm", "
 # /datum/gear_tweak: a loadout tweak is a stateless flyweight (a colour, a name prompt): a reference to one names behaviour, not a world entity.
 # Engine records and singletons that are never qdel()ed (reviewed): /datum/authority_grant (a skip-authority token; the two globals hold constants), /datum/containment_slot_factory and /datum/transfer_outputs (one lazy singleton each), /datum/serial (one counter per SERIAL_DEF kind). code/engine/refs/slots.dm is the handle table itself: it names a datum strongly until the destroy transaction has released its slot. /datum/activation (a grant's record, dropped by activation_end(); its holder is a slot), /datum/cap_data (an activation's typed data, dropped with it), /datum/entry_engine (one flyweight per entry kind), /datum/link_watcher (the one holds_while listener), /datum/capability_runtime (a holder's capability bits, removed by its lifecycle cleanup).
 # Flyweight definitions built once from their types and kept for the round, never qdel()ed (an abstract or empty instance is spent at once, before it is indexed): /datum/affliction_trigger (the cause index), /datum/property_provider (a property registry's providers), /datum/contract_opportunity_rule (the contracts system's rules). A reference to one cannot pin a deleted object.
-exempt_types = ["/datum/rx_state", "/datum/rx_listener", "/datum/lookup_read_scope", "/datum/every_hop_watch", "/datum/rx_table", "/datum/notice", "/datum/destroy_batch", "/datum/urgent_request", "/datum/system_stats", "/datum/stat_record", "/datum/authority_grant", "/datum/containment_slot_factory", "/datum/transfer_outputs", "/datum/serial", "/datum/activation", "/datum/cap_data", "/datum/entry_engine", "/datum/link_watcher", "/datum/capability_runtime", "/datum/affliction_trigger", "/datum/property_provider", "/datum/contract_opportunity_rule", "/datum/system", "/datum/shared_cache", "/datum/controller", "/datum/world_service", "/datum/capability", "/datum/reaction", "/datum/xform_group", "/datum/entry", "/datum/xform", "/transformation", "/datum/own_entry", "/datum/derived_entry", "/datum/op_def", "/datum/gear_tweak", "/datum/gas_mixture", "/datum/debugger", "/datum/tracy", "/datum/admins", "/datum/persistent_client", "/datum/player_tips", "/datum/announcement", "/mob/dview", "/mob/proccall_handler", "/datum/look", "/datum/dispatch_context", "/datum/materialize_batch", "/datum/counter", "/datum/work_plan", "/datum/qdel_item", "/datum/state_schema"]
+exempt_types = ["/datum/rx_state", "/datum/rx_listener", "/datum/lookup_read_scope", "/datum/every_hop_watch", "/datum/rx_table", "/datum/notice", "/datum/destroy_batch", "/datum/urgent_request", "/datum/system_stats", "/datum/stat_record", "/datum/authority_grant", "/datum/containment_slot_factory", "/datum/transfer_outputs", "/datum/serial", "/datum/activation", "/datum/cap_data", "/datum/entry_engine", "/datum/link_watcher", "/datum/capability_runtime", "/datum/affliction_trigger", "/datum/property_provider", "/datum/contract_opportunity_rule", "/datum/system", "/datum/shared_cache", "/datum/controller", "/datum/world_service", "/datum/capability", "/datum/reaction", "/datum/xform_group", "/datum/entry", "/datum/xform", "/transformation", "/datum/own_entry", "/datum/derived_entry", "/datum/op_def", "/datum/gear_tweak", "/datum/gas_mixture", "/datum/debugger", "/datum/tracy", "/datum/admins", "/datum/persistent_client", "/datum/player_tips", "/datum/announcement", "/mob/dview", "/mob/proccall_handler", "/datum/look", "/datum/dispatch_context", "/datum/materialize_batch", "/datum/counter", "/datum/work_plan", "/datum/qdel_item", "/datum/state_schema", "/datum/next_tick_call"]
+# /datum/next_tick_call (code/world/world.dm): one world_next_tick() row, a global proc ref and nothing else; never qdel()ed, dropped when /world/Tick() runs it.
 # Reviewed non-entity and singleton types (a reference to one cannot pin a deleted world entity; none is ever qdel()led, grep qdel across code/):
 # /datum/gas_mixture: an opaque handle to the native arena (meter::watched_air, the air system's mix caches).
 # /datum/counter: a diagnostic count (code/engine/state/counter.dm) holds one number and no reference.
@@ -2451,3 +2459,39 @@ exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tes
 [lint.utf8]
 exempt_files = []
 exempt_prefixes = ["tools/analyze/fixtures/cache/code/modules/foo/"]
+
+[lint.byname_write]
+# byname_write.rs: a write by a computed variable name goes through the generated set_var_by_name() (runtime/docs/typed_contracts.md
+# section 4, change 1). Test code is held too (the type inference reads the test image). No exceptions: the engine's writers call it too.
+
+[lint.byname_read]
+# byname_read.rs: a read by a computed variable name goes through the generated get_var_by_name() / initial_var_by_name() /
+# saved_var_by_name() / global_var_by_name(), and a vars list is never a value (runtime/docs/typed_contracts.md section 7, change 2).
+# Test code is held too. No exceptions.
+
+[lint.annotations]
+# annotations.rs: a `//:` field annotation (doc/rewrite/proposals/typed_fields.md section 11) must parse, sit on a field declaration and agree
+# with the DM type and `as` clause. Hard, no baseline, no ALLOW. `any` is counted against its ceiling, which only falls.
+[lint.annotations.ceilings]
+any = 7
+
+[lint.open_call]
+# open_call.rs: a call of a proc named at run time is bounded (runtime/docs/typed_contracts.md section 8): text2path() only in
+# code/host/helpers/text2type.dm (text2type() / path_text_exists() elsewhere), typesof() of a text only for a literal "/type/proc"
+# branch, and a built call name starts with the literal its targets share; a call by a computed name goes through call_named()
+# (code/engine/kernel/named_calls.dm, the guard). Test code is held too. The vendored tgstation-server DMAPI is kept verbatim (its
+# call(dll, function) is a library call, not a proc call).
+exempt_prefixes = ["code/world/tgs/"]
+
+[lint.open_call.ceilings]
+# The game's calls through the run-time-named guard (code/engine/kernel/named_calls.dm; unit tests not counted): only shrinks. A new one is a call by a literal.
+guarded = 179
+
+[lint.typed_stores]
+# typed_stores.rs: a store into a typed field must be proven to fit (doc/rewrite/proposals/typed_fields.md). A shrink-only ratchet over
+# tools/ci/typed_stores_baseline.txt; the generated files and code/tests are not judged (sem::field_census leaves them out). No ALLOW.
+
+[lint.src_entry]
+# src_entry.rs: no proc is entered with a src outside its owner type (doc/rewrite/proposals/typed_fields.md section 7a, decision 6): a
+# call(object, P) with P a proc path, or a verb of /T given to something not a T. A hard lint, no baseline, no ALLOW; what the analyzer
+# cannot type is counted in the note. The generated files and code/tests are not judged.

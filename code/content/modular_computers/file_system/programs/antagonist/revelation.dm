@@ -9,7 +9,7 @@
 	requires_ntnet = FALSE
 	available_on_ntnet = FALSE
 	available_on_syndinet = TRUE
-	var/armed = 0
+	var/armed = 0 as num
 
 /datum/computer_file/program/revelation/run_program(mob/living/user)
 	. = ..(user)

@@ -11,11 +11,8 @@ export const inputFocusRequestAtom = atom<{
 /** The department prefixes the speaker's radios offer (chat/radioChannels). */
 export const radioOptionsAtom = atom<RadioOption[]>([]);
 
-/** The speaker's language and formatting rules for the live preview (chat/languageRules), sent when the row opens. */
+/** The speaker's language and formatting rules for the language shortcuts (chat/languageRules), sent when the row opens. */
 export const languageRulesAtom = atom<LanguageRules | null>(null);
-
-/** Whether the live preview shows (sent with the rules; always on today). */
-export const previewEnabledAtom = atom(true);
 
 /** The channels the speaker can use now (chat/channels): the lobby has OOC only. OOC until the server says. */
 export const availableChannelsAtom = atom<InputChannel[]>(['OOC']);

@@ -73,13 +73,13 @@ SOURCE_DEF(mutation_hulk)
 /datum/status_policy
 	var/id
 	/// Units that wear off per LIFE_CYCLE (a mob's status_rate() may change it).
-	var/wear = 1
+	var/wear = 1 as num
 	/// The rate while the mob rests (status_resting()); 0: no difference.
-	var/wear_resting = 0
+	var/wear_resting = 0 as num
 	/// Most units the status can hold; 0: no cap.
-	var/max_units = 0
+	var/max_units = 0 as num
 	/// Increases pass through the mob's status_scale() (resistances).
-	var/scaled = FALSE
+	var/scaled = FALSE as num
 	/// The generated publish proc of the notice an increase announces (amount), before it applies: remote view ends on it.
 	var/announce
 	/// A screen alert while active (category and type), and a status indicator (icon state).
@@ -91,42 +91,57 @@ SOURCE_DEF(mutation_hulk)
 	var/on_end
 	var/on_increase
 
-/// Status id -> /datum/status_policy, built once at global init from the source rows: list(STAT_X, field = value, ...).
+/// A status's policy, as its row in GLOB.status_policies names it. `announce` (a global proc) and the hooks (procs of the mob) are proc-ref
+/// slots: their fields hold only what a row gave.
+/datum/status_policy/New(id, wear = 1 as num, wear_resting = 0 as num, max_units = 0 as num, scaled = FALSE as num, announce = null, alert = null, alert_type = null, indicator = null, on_start = null, on_end = null, on_increase = null)
+	PROC_SLOT(announce)
+	PROC_SLOT(on_start)
+	PROC_SLOT(on_end)
+	PROC_SLOT(on_increase)
+	src.id = id
+	src.wear = wear
+	src.wear_resting = wear_resting
+	src.max_units = max_units
+	src.scaled = scaled
+	src.announce = announce
+	src.alert = alert
+	src.alert_type = alert_type
+	src.indicator = indicator
+	src.on_start = on_start
+	src.on_end = on_end
+	src.on_increase = on_increase
+
+/// Status id -> /datum/status_policy, built once at global init from its rows: new /datum/status_policy(STAT_X, field = value, ...).
 GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
-		list(STAT_STUNNED, "scaled" = TRUE, "announce" = /proc/publish_living_status_stun, "alert" = "stunned", "alert_type" = /atom/movable/screen/alert/stunned, "indicator" = "stunned",
-			"on_increase" = /mob/proc/status_clear_facing, "on_start" = /mob/proc/status_incapacitation_changed, "on_end" = /mob/proc/status_incapacitation_changed),
-		list(STAT_WEAKENED, "scaled" = TRUE, "announce" = /proc/publish_living_status_weaken, "alert" = "weakened", "alert_type" = /atom/movable/screen/alert/weakened, "indicator" = "weakened",
-			"on_increase" = /mob/proc/status_clear_facing, "on_start" = /mob/proc/status_knocked_down, "on_end" = /mob/proc/status_incapacitation_changed),
-		list(STAT_PARALYZED, "scaled" = TRUE, "announce" = /proc/publish_living_status_paralyze, "alert" = "paralyzed", "alert_type" = /atom/movable/screen/alert/paralyzed, "indicator" = "paralysis",
-			"on_increase" = /mob/proc/status_clear_facing, "on_start" = /mob/proc/status_passed_out, "on_end" = /mob/proc/status_incapacitation_changed),
-		list(STAT_SLEEPING, "scaled" = TRUE, "announce" = /proc/publish_living_status_sleep, "alert" = "asleep", "alert_type" = /atom/movable/screen/alert/asleep, "indicator" = "sleeping",
-			"on_increase" = /mob/proc/status_clear_facing, "on_start" = /mob/proc/status_incapacitation_changed, "on_end" = /mob/proc/status_incapacitation_changed),
-		list(STAT_CONFUSED, "scaled" = TRUE, "alert" = "confused", "alert_type" = /atom/movable/screen/alert/confused, "indicator" = "confused"),
-		list(STAT_BLINDED, "scaled" = TRUE, "announce" = /proc/publish_living_status_blind, "indicator" = "blinded", "on_end" = /mob/proc/status_sight_returned),
-		list(STAT_BLURRY),
-		list(STAT_NEARSIGHTED),
-		list(STAT_DEAFENED, "on_start" = /mob/proc/status_deafness_started, "on_end" = /mob/proc/status_deafness_ended),
-		list(STAT_STUTTERING),
-		list(STAT_MUTED),
-		list(STAT_DRUGGED, "alert" = "high", "alert_type" = /atom/movable/screen/alert/high),
-		list(STAT_SLURRING),
-		list(STAT_DROWSY),
-		list(STAT_HALLUCINATING, "wear" = 2),
-		list(STAT_FEAR),
-		list(STAT_TIREDNESS),
+		new /datum/status_policy(STAT_STUNNED, scaled = TRUE, announce = /proc/publish_living_status_stun, alert = "stunned", alert_type = /atom/movable/screen/alert/stunned, indicator = "stunned",
+			on_increase = /mob/proc/status_clear_facing, on_start = /mob/proc/status_incapacitation_changed, on_end = /mob/proc/status_incapacitation_changed),
+		new /datum/status_policy(STAT_WEAKENED, scaled = TRUE, announce = /proc/publish_living_status_weaken, alert = "weakened", alert_type = /atom/movable/screen/alert/weakened, indicator = "weakened",
+			on_increase = /mob/proc/status_clear_facing, on_start = /mob/proc/status_knocked_down, on_end = /mob/proc/status_incapacitation_changed),
+		new /datum/status_policy(STAT_PARALYZED, scaled = TRUE, announce = /proc/publish_living_status_paralyze, alert = "paralyzed", alert_type = /atom/movable/screen/alert/paralyzed, indicator = "paralysis",
+			on_increase = /mob/proc/status_clear_facing, on_start = /mob/proc/status_passed_out, on_end = /mob/proc/status_incapacitation_changed),
+		new /datum/status_policy(STAT_SLEEPING, scaled = TRUE, announce = /proc/publish_living_status_sleep, alert = "asleep", alert_type = /atom/movable/screen/alert/asleep, indicator = "sleeping",
+			on_increase = /mob/proc/status_clear_facing, on_start = /mob/proc/status_incapacitation_changed, on_end = /mob/proc/status_incapacitation_changed),
+		new /datum/status_policy(STAT_CONFUSED, scaled = TRUE, alert = "confused", alert_type = /atom/movable/screen/alert/confused, indicator = "confused"),
+		new /datum/status_policy(STAT_BLINDED, scaled = TRUE, announce = /proc/publish_living_status_blind, indicator = "blinded", on_end = /mob/proc/status_sight_returned),
+		new /datum/status_policy(STAT_BLURRY),
+		new /datum/status_policy(STAT_NEARSIGHTED),
+		new /datum/status_policy(STAT_DEAFENED, on_start = /mob/proc/status_deafness_started, on_end = /mob/proc/status_deafness_ended),
+		new /datum/status_policy(STAT_STUTTERING),
+		new /datum/status_policy(STAT_MUTED),
+		new /datum/status_policy(STAT_DRUGGED, alert = "high", alert_type = /atom/movable/screen/alert/high),
+		new /datum/status_policy(STAT_SLURRING),
+		new /datum/status_policy(STAT_DROWSY),
+		new /datum/status_policy(STAT_HALLUCINATING, wear = 2),
+		new /datum/status_policy(STAT_FEAR),
+		new /datum/status_policy(STAT_TIREDNESS),
 		// Dizziness and jitters are 0-1000 points: 3 wear off per cycle, 15 while resting.
-		list(STAT_DIZZY, "wear" = 3, "wear_resting" = 15, "max_units" = 1000, "on_start" = /mob/proc/status_dizzy_started, "on_end" = /mob/proc/status_dizzy_ended),
-		list(STAT_JITTERY, "wear" = 3, "wear_resting" = 15, "max_units" = 1000, "on_start" = /mob/proc/status_jittery_started, "on_end" = /mob/proc/status_jittery_ended),
+		new /datum/status_policy(STAT_DIZZY, wear = 3, wear_resting = 15, max_units = 1000, on_start = /mob/proc/status_dizzy_started, on_end = /mob/proc/status_dizzy_ended),
+		new /datum/status_policy(STAT_JITTERY, wear = 3, wear_resting = 15, max_units = 1000, on_start = /mob/proc/status_jittery_started, on_end = /mob/proc/status_jittery_ended),
 )))
 
-/proc/status_policies_build(list/rows)
+/proc/status_policies_build(list/policies)
 	. = list()
-	for(var/list/row as anything in rows)
-		var/datum/status_policy/P = new
-		P.id = row[1]
-		for(var/key in row)
-			if(istext(key))
-				P.vars[key] = row[key] // ALLOW(api): a policy row's named fields copied onto its policy datum, once at build
+	for(var/datum/status_policy/P as anything in policies)
 		.["[P.id]"] = P
 
 /// Status id -> /datum/status_policy.
@@ -134,8 +149,7 @@ GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
 	return GLOB.status_policies
 
 /// The policy of status `id`.
-/proc/status_policy(id)
-	RETURN_TYPE(/datum/status_policy)
+/proc/status_policy(id) as /datum/status_policy
 	var/datum/status_policy/P = status_policies()["[id]"]
 	if(!P)
 		CRASH("[id] is not a status")
@@ -178,7 +192,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 // ---------------------------------------------------------------- writing
 
 /// "Can't go below": the own dose lasts at least `amount` units from now. Never shortens.
-/mob/proc/status_at_least(id, amount)
+/mob/proc/status_at_least(id, amount) as num
 	var/datum/status_policy/P = status_policy(id)
 	amount = status_increase(P, amount)
 	if(amount <= 0)
@@ -195,7 +209,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 	return TRUE
 
 /// Exactly `amount` units from now for the own dose; 0 ends it (other sources' holds stay).
-/mob/proc/status_set(id, amount)
+/mob/proc/status_set(id, amount) as num
 	var/datum/status_policy/P = status_policy(id)
 	if(amount <= 0)
 		release(src, id, SRC_STATUS)
@@ -211,7 +225,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 
 /// Adds `amount` units to the own dose; negative shortens it, and at or below now ends it. An increase is admitted and scaled like
 /// status_at_least(); a capped status never exceeds its cap.
-/mob/proc/status_adjust(id, amount)
+/mob/proc/status_adjust(id, amount) as num
 	var/datum/status_policy/P = status_policy(id)
 	if(amount > 0)
 		amount = status_increase(P, amount)
@@ -260,14 +274,14 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 
 /mob/proc/status_increased(datum/status_policy/P)
 	if(P.on_increase && ismob(src))
-		call(src, P.on_increase)()
+		PLANNED_CALL(src, P.on_increase)()
 
 /// Admission of an increase: the immunity; an admitted one is announced (its notice) before it applies.
-/mob/proc/status_admit(datum/status_policy/P, amount)
+/mob/proc/status_admit(datum/status_policy/P, amount) as num
 	if(status_immune(P.id))
 		return FALSE
 	if(P.announce)
-		call(P.announce)(src, amount)
+		PLANNED_CALL_GLOBAL(P.announce)(src, amount)
 	return TRUE
 
 /// Units of status `id` that wear off per LIFE_CYCLE on this entity.
@@ -293,9 +307,11 @@ PROC_SUMMARY(/mob/proc/status_flipped) // vars[] / call() dispatcher: the walk c
 	if(!P)
 		return
 	if(ismob(src))
-		var/hook = active ? P.on_start : P.on_end
-		if(hook)
-			call(src, hook)()
+		if(active)
+			if(P.on_start)
+				PLANNED_CALL(src, P.on_start)()
+		else if(P.on_end)
+			PLANNED_CALL(src, P.on_end)()
 		if(P.alert || P.indicator)
 			status_shown(P, active)
 	PUBLISH_CHANGE(src, MOB_KEY_STATUS)
@@ -311,7 +327,7 @@ PROC_SUMMARY(/mob/proc/status_flipped) // vars[] / call() dispatcher: the walk c
 	return !!stat_value(M, STAT_GODMODE)
 
 /// Puts the mob in godmode. FALSE if it already was.
-/mob/proc/enable_godmode()
+/mob/proc/enable_godmode() as num
 	if(in_godmode(src))
 		return FALSE
 	hold(src, STAT_GODMODE, source = SRC_GODMODE)

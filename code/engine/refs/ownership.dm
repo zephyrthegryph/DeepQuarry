@@ -28,7 +28,7 @@
 /proc/own_names(datum/holder, var_name, datum/D)
 	if(!(var_name in holder.vars))
 		return FALSE
-	var/value = holder.vars[var_name]
+	var/value = holder.get_var_by_name(var_name)
 	if(value == D)
 		return TRUE
 	if(!REL_LISTLIKE(value))
@@ -86,8 +86,8 @@
 /proc/own_policy(datum/holder, var_name, list/entry)
 	var/policy = entry[OWNE_ARG]
 	if(istext(policy) || ispath(policy))
-		policy = call(holder, own_proc_name(policy))()
-	else if(entry[OWNE_PARTNER] && !holder.vars[entry[OWNE_PARTNER]])
+		policy = call_named(holder, own_proc_name(policy))
+	else if(entry[OWNE_PARTNER] && !holder.get_var_by_name(entry[OWNE_PARTNER]))
 		policy = entry[OWNE_EXTRA]
 	return policy
 
@@ -109,7 +109,7 @@
 			return // released above: it outlives the holder
 		if(OWN_HAND_OVER)
 			var/list/hand_to = own_entry_successor(entry)
-			var/datum/successor = hand_to ? holder.vars[hand_to[1]] : null
+			var/datum/successor = hand_to ? holder.get_var_by_name(hand_to[1]) : null
 			if(isdatum(successor) && !QDELETED(successor) && (hand_to[2] in successor.vars))
 				var/atom/movable/moving = value
 				if(ismovable(moving) && isatom(successor) && moving.loc != successor)
@@ -152,7 +152,7 @@
 /// move_into() (code/engine/declare/transfer.dm); the transfer arguments (user, slot, force, log) are gone from here.
 /proc/_own_set(datum/holder, var_name, datum/value, into = null)
 	var/list/entry = own_entry_of_kind(holder, var_name, OWNK_OWN)
-	var/old = holder.vars[var_name]
+	var/old = holder.get_var_by_name(var_name)
 	if(old == value)
 		return value
 	if(!isnull(value) && !own_guard(holder, value, "_own_set([var_name])")) // the one teardown guard (guard.dm)
@@ -163,7 +163,8 @@
 		return null
 	if(entry && isdatum(value) && !own_stamp(value, holder, var_name))
 		return null
-	holder.vars[var_name] = value // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+	if(!holder.set_var_by_name(var_name, value))
+		declare_report("ownership.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	own_field_changed(holder, var_name)
 	own_mark_changed(holder, var_name) // review 2 M8: every accessor write marks the holder
 	if(entry && isdatum(old))
@@ -173,10 +174,10 @@
 /// Detaches and returns holder.var_name's value, now unowned: the caller adopts it
 /// (_own_set / _own_add elsewhere) or destroys it before returning.
 /proc/own_take(datum/holder, var_name)
-	var/datum/value = holder.vars[var_name]
+	var/datum/value = holder.get_var_by_name(var_name)
 	if(isnull(value))
 		return null
-	holder.vars[var_name] = null // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+	holder.set_var_by_name(var_name, null)
 	own_field_changed(holder, var_name)
 	own_mark_changed(holder, var_name)
 	holder.on_owned_release(var_name, value)
@@ -199,10 +200,11 @@
 	var/held = value.own_holder_ref == SLOT(holder) && value.own_slot == var_name
 	if(entry && !own_stamp(value, holder, var_name))
 		return null
-	var/list/L = holder.vars[var_name]
+	var/list/L = holder.get_var_by_name(var_name)
 	if(!REL_LISTLIKE(L))
 		L = list()
-		holder.vars[var_name] = L // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+		if(!holder.set_var_by_name(var_name, L))
+			declare_report("ownership.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 		own_field_changed(holder, var_name)
 	if(istype(L, /alist))
 		L[value] = TRUE
@@ -220,7 +222,7 @@
 /// Removes `value` from holder's owned list and disposes of it by policy.
 /proc/own_remove(datum/holder, var_name, datum/value)
 	var/list/entry = own_entry_of_kind(holder, var_name, OWNK_OWN)
-	var/list/L = holder.vars[var_name]
+	var/list/L = holder.get_var_by_name(var_name)
 	if(!REL_LISTLIKE(L))
 		return FALSE
 	if(istype(L, /alist))
@@ -241,7 +243,7 @@
 	own_mark_changed(holder, var_name)
 	if(!length(L))
 		if(!istype(L, /alist)) // an alist stays, empty
-			holder.vars[var_name] = null // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+			holder.set_var_by_name(var_name, null)
 		own_field_changed(holder, var_name)
 	if(entry)
 		own_dispose(holder, var_name, value, entry)
@@ -255,7 +257,7 @@
 		return null
 	if(!own_type_ok(holder, var_name, entry, value))
 		return null
-	var/list/L = holder.vars[var_name]
+	var/list/L = holder.get_var_by_name(var_name)
 	if(!REL_LISTLIKE(L) && isnull(value))
 		return null
 	if(REL_LISTLIKE(L) && L[key] == value)
@@ -267,7 +269,8 @@
 	if(!REL_LISTLIKE(L))
 		// A number is an index in a plain list, never a key: a numeric key makes an alist (a sparse table, or a map by id).
 		L = isnum(key) ? alist() : list()
-		holder.vars[var_name] = L // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+		if(!holder.set_var_by_name(var_name, L))
+			declare_report("ownership.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 		own_field_changed(holder, var_name)
 	var/old = L[key]
 	if(isnull(value))
@@ -288,7 +291,7 @@
 /// List or values shape: detaches one member (a value, or the value under a key) and returns it unowned.
 PROC_SUMMARY(/proc/own_take_member) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/own_take_member(datum/holder, var_name, value_or_key)
-	var/list/L = holder.vars[var_name]
+	var/list/L = holder.get_var_by_name(var_name)
 	if(!REL_LISTLIKE(L))
 		return null
 	var/datum/value = null
@@ -341,7 +344,7 @@ PROC_SUMMARY(/proc/own_take_member) // vars[] / call() dispatcher: the walk cann
 /// one-shape var's value. A list/values destination adds (or puts under `dest_key`).
 /proc/own_transfer(datum/from, from_var, datum/dest, dest_var, member = null, dest_key = null)
 	// The one teardown guard (guard.dm), before anything is taken from `from`.
-	var/datum/moving = isnull(member) ? from.vars[from_var] : member
+	var/datum/moving = isnull(member) ? from.get_var_by_name(from_var) : member
 	if(!own_guard(dest, isdatum(moving) ? moving : null, "own_transfer([from_var] -> [dest_var])"))
 		return null
 	// A move into a CONTAINED var is a transfer (transfer.dm): checked here, before anything is taken,
@@ -354,7 +357,7 @@ PROC_SUMMARY(/proc/own_take_member) // vars[] / call() dispatcher: the walk cann
 	var/adopted
 	if(!isnull(dest_key))
 		adopted = _own_put(dest, dest_var, dest_key, value, into = FALSE)
-	else if(REL_LISTLIKE(dest.vars[dest_var]) || own_table_of(dest).entries[dest_var]?[OWNE_LIST])
+	else if(REL_LISTLIKE(dest.get_var_by_name(dest_var)) || own_table_of(dest).entries[dest_var]?[OWNE_LIST])
 		adopted = _own_add(dest, dest_var, value, into = FALSE)
 	else
 		adopted = _own_set(dest, dest_var, value, into = FALSE)
@@ -375,11 +378,11 @@ PROC_SUMMARY(/proc/own_take_member) // vars[] / call() dispatcher: the walk cann
 	if(current)
 		if(current == dest && value.own_slot == dest_var)
 			return value
-		var/list/cur = current.vars[value.own_slot]
+		var/list/cur = current.get_var_by_name(value.own_slot)
 		return own_transfer(current, value.own_slot, dest, dest_var, REL_LISTLIKE(cur) ? value : null, dest_key)
 	if(!isnull(dest_key))
 		return _own_put(dest, dest_var, dest_key, value, into = FALSE)
-	if(REL_LISTLIKE(dest.vars[dest_var]) || own_table_of(dest).entries[dest_var]?[OWNE_LIST])
+	if(REL_LISTLIKE(dest.get_var_by_name(dest_var)) || own_table_of(dest).entries[dest_var]?[OWNE_LIST])
 		return _own_add(dest, dest_var, value, into = FALSE)
 	return _own_set(dest, dest_var, value, into = FALSE)
 
@@ -387,7 +390,7 @@ PROC_SUMMARY(/proc/own_take_member) // vars[] / call() dispatcher: the walk cann
 /// adopts or destroys each). The var is emptied.
 /proc/own_take_all(datum/holder, var_name)
 	. = own_values(holder, var_name)
-	var/value = holder.vars[var_name]
+	var/value = holder.get_var_by_name(var_name)
 	if(isnull(value))
 		return
 	if(islist(value) && var_name == "contents")
@@ -401,7 +404,7 @@ PROC_SUMMARY(/proc/own_take_member) // vars[] / call() dispatcher: the walk cann
 		rel_keys_clear(holder, var_name)
 		own_list_emptied(holder, var_name)
 	else
-		holder.vars[var_name] = null // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+		holder.set_var_by_name(var_name, null)
 	own_field_changed(holder, var_name)
 	for(var/datum/child as anything in .)
 		holder.on_owned_release(var_name, child)
@@ -413,19 +416,19 @@ PROC_SUMMARY(/proc/own_take_member) // vars[] / call() dispatcher: the walk cann
 /// `= list()` stays an empty list for code that reads its length.
 PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/own_list_emptied(datum/holder, var_name)
-	if(istype(holder.vars[var_name], /alist))
+	if(istype(holder.get_var_by_name(var_name), /alist))
 		return // an alist stays, empty: a keyed table or a set is declared with its container
-	if(isnull(initial(holder.vars[var_name])))
-		holder.vars[var_name] = null // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+	if(isnull(holder.initial_var_by_name(var_name)))
+		holder.set_var_by_name(var_name, null)
 
 /// Disposes of everything holder.var_name owns, by policy (or `policy` when given).
 /proc/own_clear(datum/holder, var_name, policy = null)
 	var/list/entry = own_entry_of_kind(holder, var_name, OWNK_OWN)
-	var/value = holder.vars[var_name]
+	var/value = holder.get_var_by_name(var_name)
 	if(isnull(value))
 		return
 	if(!REL_LISTLIKE(value))
-		holder.vars[var_name] = null // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+		holder.set_var_by_name(var_name, null)
 		own_field_changed(holder, var_name)
 		if(entry)
 			own_dispose(holder, var_name, value, entry, policy)
@@ -450,7 +453,7 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 	if(var_name == "contents")
 		return own_contents_members(holder)
 	. = list()
-	var/value = holder.vars[var_name]
+	var/value = holder.get_var_by_name(var_name)
 	if(isdatum(value))
 		. += value
 	else if(istype(value, /alist))
@@ -497,9 +500,9 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 	own_unstamp(D)
 	if(QDELETED(H) && H.gc_destroyed != GC_CURRENTLY_BEING_QDELETED)
 		return
-	var/value = H.vars[var_name]
+	var/value = H.get_var_by_name(var_name)
 	if(value == D)
-		H.vars[var_name] = null // ALLOW(api): the ownership accessor clears the var as part of releasing the owned value
+		H.set_var_by_name(var_name, null)
 		own_field_changed(H, var_name)
 	else if(var_name != "contents" && REL_LISTLIKE(value)) // contents: the dying thing leaves by moving, never by a cut or an index
 		own_list_drop(H, var_name, value, D)
@@ -527,7 +530,7 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 /proc/own_lost(datum/holder, var_name, datum/thing)
 	var/handler = own_table_of(holder).lost_handlers?[var_name]
 	if(handler && !QDELETED(holder))
-		call(holder, handler)(thing)
+		call_named(holder, handler, thing)
 
 /// Phase 3, for a movable: SPILL-policy owned movables still inside go to the drop location.
 /proc/own_spill_phase(atom/movable/AM)
@@ -552,9 +555,9 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 
 /// Takes `value` out of holder.var_name without disposing of it.
 /proc/own_release_member(datum/holder, var_name, datum/value)
-	var/current = holder.vars[var_name]
+	var/current = holder.get_var_by_name(var_name)
 	if(current == value)
-		holder.vars[var_name] = null // ALLOW(api): the ownership accessor clears the var as part of releasing the owned value
+		holder.set_var_by_name(var_name, null)
 		own_field_changed(holder, var_name)
 	else if(var_name == "contents")
 		return // built in: a member leaves by moving (the caller moves it), never by a cut
@@ -584,13 +587,13 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 /proc/own_teardown(datum/D)
 	var/datum/own_table/T = own_table_of(D)
 	for(var/var_name in T.own_vars)
-		if(!isnull(D.vars[var_name]))
+		if(!isnull(D.get_var_by_name(var_name)))
 			own_clear(D, var_name)
 		D.ownership_field_disposed(var_name)
 	// Only once every child is disposed of: a dying child's own teardown may still read its
 	// owner's (now empty) list, e.g. `length(master.ability_objects - src)`.
 	for(var/var_name in T.own_vars)
-		if(islist(D.vars[var_name]) && var_name != "contents" && !length(D.vars[var_name]))
+		if(islist(D.get_var_by_name(var_name)) && var_name != "contents" && !length(D.get_var_by_name(var_name)))
 			own_list_emptied(D, var_name)
 	for(var/var_name in T.proto_vars)
 		proto_teardown(D, var_name)
@@ -600,7 +603,7 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 /proc/own_scrub(datum/D)
 	var/datum/own_table/T = own_table_of(D)
 	for(var/var_name in T.own_vars)
-		var/value = D.vars[var_name]
+		var/value = D.get_var_by_name(var_name)
 		if(isnull(value) || (REL_LISTLIKE(value) && !length(value)))
 			continue
 		OWN_REPORT("[D.type].[var_name] re-set during teardown; deleting what it holds")
@@ -613,7 +616,7 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 		// A null view has nothing to unlink: rel_clear() on it is a no-op for every kind (owned and view clears return on null, a weak one
 		// returns on null, a LIST_STATE one needs a list, and a grant relation of a deleted holder is not re-made). Most of a type's ref vars
 		// are null at scrub, so this skips the kind and list-state lookups that dominated the 35 k calls of a supermatter explosion.
-		if(isnull(D.vars[var_name]))
+		if(isnull(D.get_var_by_name(var_name)))
 			continue
 		rel_clear(D, var_name)
 

@@ -69,7 +69,7 @@
 	// enough that doctors have a real window.
 	var/drain = (severity / 100) * 0.6
 	if(drain > 0)
-		H.remove_blood(drain)
+		H.remove_blood(H.blood_share(drain))
 
 // Scales with brute damage on the affected organ AND with blood loss.
 // A bleeder with a 60-dam stab on a half-empty body runs much faster
@@ -84,7 +84,7 @@
 		var/mob/living/carbon/human/H = owner
 		if(H.vessel && H.species)
 			var/blood_now = H.vessel.get_reagent_amount(REAGENT_ID_BLOOD)
-			var/blood_max = H.species.blood_volume
+			var/blood_max = H.blood_capacity()
 			if(blood_max > 0)
 				var/lost_frac = clamp(1 - (blood_now / blood_max), 0, 1)
 				. *= damage_scale(lost_frac, 0, 0.4, 1.0, 2.0)
@@ -123,7 +123,7 @@
 // so cache the current band and reallocate the dict only on band
 // transition — was allocating fresh on every Life tick.
 /datum/affliction/hypovolemic_shock
-	var/_last_effect_band = -1
+	var/_last_effect_band = -1 as num
 	/// This band's factor table, applied at full value.
 	var/alist/band_factors
 
@@ -173,7 +173,7 @@ CAPABILITIES(/datum/affliction/hypovolemic_shock)
 		var/mob/living/carbon/human/H = owner
 		if(H.vessel && H.species)
 			var/blood_now = H.vessel.get_reagent_amount(REAGENT_ID_BLOOD)
-			var/blood_max = H.species.blood_volume
+			var/blood_max = H.blood_capacity()
 			if(blood_max > 0)
 				var/lost_frac = clamp(1 - (blood_now / blood_max), 0, 1)
 				// At 0% lost the patient isn't actually in shock — barely
@@ -341,8 +341,8 @@ TYPE_TABLE(/datum/affliction/untreated_fracture, affliction_stages, list( \
 	// Severe stage-3 burns crash the body's ability to hold fluid
 	// balance: stage 3 lowers STAT_CIRCULATION.
 	/// total_burn()'s per-tick cache.
-	var/tmp/burn_cache = 0
-	var/tmp/burn_cache_time = 0
+	var/tmp/burn_cache = 0 as num
+	var/tmp/burn_cache_time = 0 as num
 	burn_cache_time = -1
 
 /datum/affliction/burn_shock/New()
@@ -457,10 +457,12 @@ TYPE_TABLE(/datum/affliction/burn_shock, affliction_stages, list( \
 // shows on the thermometer, not just on the readout.
 /datum/affliction/wound_infection/tick()
 	. = ..()
-	if(!location || !owner)
+	// Germs grow on an organ: systemic or on a robot component, nothing feeds the infection.
+	if(!istype(location, /obj/item/organ) || !owner)
 		return
+	var/obj/item/organ/O = location
 	// Its modest fever is the STAT_TEMPERATURE factor (the set point), not a write here.
-	var/germ_level = location.germ_level
+	var/germ_level = O.germ_level
 	// Above INFECTION_LEVEL_ONE the wound is actively feeding the
 	// condition. The extra delta scales with how far past threshold
 	// we are: each 1000 germs over threshold = +1.0/tick (on top of

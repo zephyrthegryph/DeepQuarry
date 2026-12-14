@@ -42,7 +42,7 @@
 	icon_state = "preview"
 	dir = 2
 
-	var/fill_type = FILL_NONE
+	var/fill_type = FILL_NONE as num
 
 	var/static/list/angled_airlock_icon_cache = list() // ALLOW(cache): per-type icon composite built from many src vars across a long proc; conversion risky
 	/// Mandatory: The base door structure icon, very required.
@@ -80,11 +80,11 @@
 	var/spark_broken_icon = 'icons/obj/doors/angled/station/sparks_broken.dmi'
 
 	/// Optional: If fill_value is not FILL_NONE, this color will be applied to the fill of the door
-	var/fill_color
+	var/fill_color as text|null
 	/// Optional: If stripe_icon is not null, this color will be applied to the stripe on the door
-	var/stripe_color
+	var/stripe_color as text|null
 	/// Optional: If door_color_icon is not null, this color will be applied to the door color overlay
-	var/door_color
+	var/door_color as text|null
 
 /obj/machinery/door/airlock/angled_bay/proc/obtain_icon()
 	var/icon/fill_icon

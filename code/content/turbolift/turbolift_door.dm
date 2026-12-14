@@ -23,7 +23,7 @@
 		return ..()
 	for(var/turf/turf in locs)
 		for(var/mob/living/LM in turf)
-			if(LM.mob_size <= MOB_TINY)
+			if(LM.get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_TINY))
 				var/moved = 0
 				for(dir in shuffle(GLOB.cardinal.Copy()))
 					var/dest = get_step(LM,dir)

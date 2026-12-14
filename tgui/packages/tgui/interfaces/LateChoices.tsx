@@ -1,6 +1,15 @@
+import { useRef, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
-import { Box, Button, NoticeBox, Section, Stack } from 'tgui-core/components';
+import {
+  Box,
+  Button,
+  Input,
+  NoticeBox,
+  Section,
+  Stack,
+} from 'tgui-core/components';
+import { SnapshotRetry } from './common/LoadingScreen';
 import type { LateChoicesActions } from './generated/LateChoices';
 
 enum Evac {
@@ -68,33 +77,79 @@ const splitJobs = (
   };
 };
 
-export const LateChoices = (props) => {
-  const { act, data } = useBackend<Data, LateChoicesActions>();
+export const LateChoices = () => {
+  const { config, data, act } = useBackend<Data, LateChoicesActions>();
+  // The same job can be listed under multiple departments. Guard the whole
+  // picker while a double-click is possible, without assuming a reservation.
+  const lastSubmission = useRef(-Infinity);
+  function requestJoin(title: string) {
+    const now = performance.now();
+    if (now - lastSubmission.current < 750) return;
+    lastSubmission.current = now;
+    act('join', { job: title });
+  }
+  const opening = !!config.opening && !Array.isArray(data.jobs);
 
   const { name, duration, evac, jobs = [] } = data;
 
-  const { favorites, departments } = splitJobs(jobs);
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const visible = query
+    ? jobs.filter(
+        (job) =>
+          job.title.toLowerCase().includes(query) ||
+          job.departments.some((department) =>
+            department.toLowerCase().includes(query),
+          ),
+      )
+    : jobs;
+  const { favorites, departments } = splitJobs(visible);
 
   return (
-    <Window width={300} height={660}>
+    // The job list fills the available space. Measuring its empty loading
+    // state would shrink the native frame to the heading and search box.
+    <Window width={300} height={660} autoFit={false}>
       <Window.Content>
         <Stack fill vertical>
           <Stack.Item>
             <Section title="Late Join">
               <Box fontSize={1.4} textAlign="center">
-                Welcome, {name}
+                {opening ? 'Checking available jobs…' : `Welcome, ${name}`}
+                {opening && (
+                  <SnapshotRetry generation={config.window?.generation} />
+                )}
               </Box>
               <Box fontSize={1.2} textAlign="center">
-                Round Duration: {duration}
+                {opening
+                  ? 'You can search while waiting.'
+                  : `Round Duration: ${duration}`}
               </Box>
             </Section>
           </Stack.Item>
-          <Stack.Item grow>
+          <Stack.Item>
+            <Evacuation evac={evac} />
+            <Input
+              fluid
+              placeholder="Search jobs or departments"
+              value={search}
+              onChange={setSearch}
+            />
+          </Stack.Item>
+          <Stack.Item grow style={{ minHeight: 0 }}>
             <Section title="Choose a position" fill scrollable>
+              {!opening && !visible.length && (
+                <Box color="label">
+                  {query ? 'No matching positions.' : 'No positions available.'}
+                </Box>
+              )}
               {favorites.length ? (
                 <Section title={<DepartmentTitle department="Favorites" />}>
                   {favorites.map((job) => (
-                    <JobButton key={job.title} job={job} />
+                    <JobButton
+                      key={job.title}
+                      job={job}
+                      requestJoin={requestJoin}
+                    />
                   ))}
                 </Section>
               ) : null}
@@ -106,7 +161,11 @@ export const LateChoices = (props) => {
                     key={dept}
                   >
                     {jobs.map((job) => (
-                      <JobButton key={job.title} job={job} />
+                      <JobButton
+                        key={job.title}
+                        job={job}
+                        requestJoin={requestJoin}
+                      />
                     ))}
                   </Section>
                 ))}
@@ -156,14 +215,16 @@ const priorityToColor = (priority: number): string => {
   }
 };
 
-const JobButton = (props: { job: Job }) => {
-  const { act } = useBackend();
+const JobButton = (props: {
+  job: Job;
+  requestJoin: (title: string) => void;
+}) => {
   const { job } = props;
   return (
     <Button
       fluid
       color={priorityToColor(job.priority)}
-      onClick={() => act('join', { job: job.title })}
+      onClick={() => props.requestJoin(job.title)}
     >
       <Stack>
         <Stack.Item grow>{job.title}</Stack.Item>

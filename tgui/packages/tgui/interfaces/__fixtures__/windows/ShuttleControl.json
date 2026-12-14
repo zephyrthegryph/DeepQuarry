@@ -2,6 +2,7 @@
 	"shuttle_status": "Docked at the station.",
 	"shuttle_state": "idle",
 	"has_docking": true,
+	"helm": null,
 	"docking_status": "docked",
 	"docking_override": false,
 	"can_launch": true,

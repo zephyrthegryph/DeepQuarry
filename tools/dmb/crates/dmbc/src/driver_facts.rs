@@ -381,19 +381,33 @@ pub fn prepare_pinned_source_abi_with_startup_on_executor_with_artifacts<R: Reso
     executor: &dm_exec::BuildExecutor,
     artifacts: Option<&AbiArtifacts>,
 ) -> Result<PreparedPinnedSourceAbi, AbiError> {
+    let timer = dm_profile::detail_timer("abi.inputs.validate");
     startup
         .validate_for(frontend)
         .map_err(AbiError::unsupported)?;
+    drop(timer);
+    let timer = dm_profile::detail_timer("abi.inputs.resolver");
     let static_resolver = startup
         .resolver(frontend, resolver)
         .map_err(AbiError::unsupported)?;
+    drop(timer);
     let resolver = &static_resolver;
+    let timer = dm_profile::detail_timer("abi.inputs.coverage");
     let coverage = crate::engine_abi_coverage::NamedEngineCoverage::pinned(engine)
         .map_err(AbiError::unsupported)?;
     let policy_identity = coverage.policy_identity();
-    let boundaries = coverage
-        .boundaries_with_units(frontend, startup.unit_members())
-        .map_err(AbiError::unsupported)?;
+    drop(timer);
+    // The boundaries by unit identity across requests (`SelectionRows`), when the session keeps ABI artifacts.
+    let boundaries = match artifacts {
+        Some(store) => coverage.boundaries_retained(
+            frontend,
+            startup.unit_members(),
+            &store.boundary_rows,
+            abi_artifacts::retained::verify(),
+        ),
+        None => coverage.boundaries_with_units(frontend, startup.unit_members()),
+    }
+    .map_err(AbiError::unsupported)?;
     let evaluator = DriverEvaluator {
         pure_calls: None,
         resource_search_context,
@@ -473,6 +487,68 @@ fn prepare_source_abi_mode_on_executor(
     issued_units: Option<&Arc<BTreeMap<UnitIdentity, MemberId>>>,
     artifacts: Option<&AbiArtifacts>,
 ) -> Result<PreparedSourceAbi, AbiError> {
+    // The last successful preparation's units, when every input of the admission is the one they were prepared from
+    // (`abi_artifacts::retained`): a body edit that moves no declaration and no answer takes them by pointer.
+    let retained_key = artifacts.and_then(|store| {
+        abi_artifacts::retained::key(store, frontend, engine, evaluator, resource_search_context, lexical_statics, issued_units)
+    });
+    let mut retained_hit = None;
+    if let (Some(store), Some(key)) = (artifacts, retained_key.as_ref()) {
+        match abi_artifacts::retained::lookup(store, key, boundaries, frontend) {
+            Ok(units) => {
+                dm_profile::request_mark("abi.retained");
+                crate::daemon_eprintln!(
+                    "native ABI retained: the previous preparation's {} units serve this request{}",
+                    units.entries().len(),
+                    if abi_artifacts::retained::verify() { " (verify: preparing in full as well)" } else { "" }
+                );
+                if !abi_artifacts::retained::verify() {
+                    return Ok(PreparedSourceAbi { units, diagnostics: Vec::new() });
+                }
+                retained_hit = Some(units);
+            }
+            Err(reason) => crate::daemon_eprintln!("native ABI retained: not reused ({reason})"),
+        }
+    }
+    let prepared = prepare_source_abi_admitted(
+        frontend,
+        engine,
+        evaluator,
+        boundaries,
+        resource_search_context,
+        executor,
+        lexical_statics,
+        issued_units,
+        artifacts,
+    )?;
+    if let Some(retained) = retained_hit {
+        match abi_artifacts::retained::first_difference(&retained, prepared.units_owner()) {
+            None => crate::daemon_eprintln!("native ABI retain verify: retained units equal the full preparation"),
+            Some(difference) => crate::daemon_eprintln!("native ABI retain verify: MISMATCH {difference}"),
+        }
+    }
+    if let (Some(store), Some(key)) = (artifacts, retained_key) {
+        if prepared.diagnostics.is_empty() {
+            abi_artifacts::retained::remember(store, key, boundaries, prepared.units_owner());
+        } else {
+            abi_artifacts::retained::release(store);
+        }
+    }
+    Ok(prepared)
+}
+
+#[allow(clippy::too_many_arguments)] // As above: the per-unit admission behind the retained answer.
+fn prepare_source_abi_admitted(
+    frontend: &ColdFrontend,
+    engine: &EngineSnapshot,
+    evaluator: &DriverEvaluator<'_>,
+    boundaries: &BTreeMap<UnitIdentity, BoundaryAbi>,
+    resource_search_context: Option<u128>,
+    executor: &dm_exec::BuildExecutor,
+    lexical_statics: bool,
+    issued_units: Option<&Arc<BTreeMap<UnitIdentity, MemberId>>>,
+    artifacts: Option<&AbiArtifacts>,
+) -> Result<PreparedSourceAbi, AbiError> {
     let batch_stage = dm_profile::stage("abi.batch.inputs");
     let batch_inputs = artifacts.and_then(|store| {
         abi_artifacts::batch::inputs(
@@ -515,7 +591,10 @@ fn prepare_source_abi_mode_on_executor(
     let answers = artifacts
         .and_then(|store| store.query_db.as_deref())
         .map(|db| db.request_answers(&answer));
-    let semantic_answers = answers.as_ref().map(abi_artifacts::admission::SemanticAnswers);
+    let semantic_answers = answers.as_ref().zip(artifacts).map(|(answers, store)| abi_artifacts::admission::SemanticAnswers {
+        answers,
+        clean: &store.clean_leaves,
+    });
     let shared_admission = (!evaluator.resolver.observes_reads()
         || evaluator.resolver.transparent_receipt_observer().is_some())
     .then(|| {
@@ -540,6 +619,12 @@ fn prepare_source_abi_mode_on_executor(
     };
     let roster = frontend.callable_roster().map_err(AbiError::unsupported)?;
     let tree = &frontend.snapshot.tree;
+    // Rows retained by identity (`abi_artifacts::retained::Rows`) stand only where every semantic leaf is proven through
+    // the reader index (an admission with the answer oracle) and no observer records the reads admitted leaves deliver.
+    let rows_allowed = evaluator.resolver.transparent_receipt_observer().is_none()
+        && semantic_answers.is_some()
+        && shared_admission.as_ref().is_some_and(|admission| admission.allows_certificate_reuse());
+    let rows_mark = artifacts.and_then(|store| store.query_db.as_ref()?.versioned_mark());
     let scheduled = artifacts
         .map(|store| executor.install(|| {
             abi_scheduler::admitted(
@@ -555,6 +640,7 @@ fn prepare_source_abi_mode_on_executor(
                 batch_inputs.as_deref(),
                 &artifact_keys,
                 batch_capture.as_ref(),
+                rows_allowed,
             )
         }))
         .unwrap_or_default();
@@ -563,6 +649,8 @@ fn prepare_source_abi_mode_on_executor(
         provisional,
         candidate_layouts,
         report,
+        rows: rows_taken,
+        from_rows,
     } = scheduled;
     if !report.is_empty() {
         crate::daemon_eprintln!("{report}");
@@ -580,7 +668,6 @@ fn prepare_source_abi_mode_on_executor(
     let mut changed_layouts: std::collections::HashSet<MemberId> = std::collections::HashSet::new();
     let mut provisional_accepted = 0usize;
     let mut wave_recomputed = 0usize;
-    let mut recomputed_units = Vec::new();
     let mut failures = BTreeMap::new();
     // Only dirty rows enter dependency waves. Admitted immutable layouts already
     // satisfy their current predecessor edges and never re-enter worker dispatch.
@@ -705,14 +792,6 @@ fn prepare_source_abi_mode_on_executor(
                     provisional_accepted += 1;
                 } else {
                     wave_recomputed += 1;
-                    if let Some(identity) = roster.identity(ordinal) {
-                        recomputed_units.push(UnitIdentity {
-                            owner: identity.owner,
-                            name: identity.name,
-                            namespace: if identity.verb { Namespace::Verb } else { Namespace::Proc },
-                            occurrence: identity.occurrence,
-                        });
-                    }
                     let same = match (&result, candidate_layouts.get(&member)) {
                         (Ok(unit), Some(old)) => unit
                             .abi
@@ -747,9 +826,6 @@ fn prepare_source_abi_mode_on_executor(
         }
     }
 
-    if let Some(store) = artifacts {
-        abi_scheduler::forget_recomputed(store, recomputed_units);
-    }
     dm_profile::request_mark("abi.waves");
     if artifacts.is_some() {
         crate::daemon_eprintln!(
@@ -807,6 +883,19 @@ fn prepare_source_abi_mode_on_executor(
     dm_profile::request_mark("abi.certified");
     let prepared = PreparedSourceAbi { units, diagnostics };
     if prepared.diagnostics.is_empty() {
+        if let (Some(store), Some(inputs), Some(capture)) = (artifacts, batch_inputs.as_ref(), batch_capture.as_ref()) {
+            if rows_allowed {
+                abi_artifacts::retained::remember_rows(
+                    store,
+                    Arc::clone(inputs),
+                    rows_mark,
+                    capture,
+                    rows_taken.as_ref(),
+                    &from_rows,
+                    prepared.units_owner(),
+                );
+            }
+        }
         if let (Some(store), Some(inputs)) = (artifacts, batch_inputs) {
             // The recipe serves whole-batch replay, which is opt-in (`DMB_ABI_BATCH_REPLAY=1`); the
             // per-unit scheduler finds the same rows through the exact-key index. Building it costs

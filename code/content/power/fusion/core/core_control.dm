@@ -1,13 +1,12 @@
 /obj/machinery/computer/fusion_core_control
 	desc = "Controls the R-UST fusion core: its field strength and power."
 	name = "\improper R-UST Mk. 8 core control"
-	circuit = VARIANT(/obj/item/circuitboard/fusion_core_control)
 
 	icon_keyboard = "tech_key"
 	icon_screen = "core_control"
 
-	var/id_tag = ""
-	var/scan_range = 25
+	var/id_tag = "" as text
+	var/scan_range = 25 as num
 	var/tmp/obj/machinery/power/fusion_core/cur_viewed_device
 	var/datum/tgui_module/rustcore_monitor/monitor
 
@@ -21,6 +20,7 @@ CAPABILITIES(/obj/machinery/computer/fusion_core_control)
 		then(PROC_REF(tag_entered)))
 	owns_one(nameof(monitor), starts = /datum/tgui_module/rustcore_monitor)
 	ref_one(nameof(cur_viewed_device), /obj/machinery/power/fusion_core)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/fusion_core_control)))
 
 /// Declared setup: prepare core monitor, after the complete parent chain.
 /obj/machinery/computer/fusion_core_control/proc/prepare_core_monitor()

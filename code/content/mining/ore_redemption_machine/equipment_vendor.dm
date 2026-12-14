@@ -11,9 +11,8 @@
 	icon_state = "minevend"
 	density = TRUE
 	anchored = TRUE
-	var/icon_deny = "minevend-deny"
-	var/icon_vend = "minevend-vend"
-	circuit = VARIANT(/obj/item/circuitboard/mining_equipment_vendor)
+	var/icon_deny = "minevend-deny" as text
+	var/icon_vend = "minevend-vend" as text
 	var/obj/item/card/id/inserted_id
 	var/list/prize_list // per_type(): one table per vendor type, built by build_prize_list()
 	/// Entries an admin added to this one vendor (new_prize()): name -> /datum/data/mining_equipment, shown under "Extra".
@@ -22,9 +21,9 @@
 
 
 /datum/data/mining_equipment
-	var/equipment_name = "generic"
+	var/equipment_name = "generic" as text
 	var/equipment_path = null
-	var/cost = 0
+	var/cost = 0 as num
 
 /datum/data/mining_equipment/New(name, path, cost)
 	src.equipment_name = name
@@ -217,7 +216,7 @@
 
 CAPABILITIES(/obj/machinery/mineral/equipment_vendor)
 	cell_grid(w = 1, h = 1, holds = nameof(inserted_id))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/mining_equipment_vendor), maintenance_flags = MACHINE_MAINT_STANDARD))
 	per_type(nameof(prize_list), PROC_REF(build_prize_list))
 	owns_many(nameof(extra_prizes))
 	interface("MiningVendor")
@@ -232,8 +231,8 @@ CAPABILITIES(/obj/machinery/mineral/equipment_vendor)
 		needs(req(PROC_REF(voucher_powered), silent = TRUE)),
 		starts(PROC_REF(voucher_inserted)),
 		asks(/datum/prompt/choice, fields = list("question" = "Pick your equipment.", "title" = "Mining Voucher Redemption", "choices" = list("Kinetic Accelerator + KA Addon", "Resonator + Advanced Ore Scanner", "Survival Pistol & Machete + Survival Addon","1000 Points"), "timeout" = 0), step = "k346"),
-		asks(/datum/prompt/choice, fields = list("question" = "Pick your addon", "title" = "Mining Voucher Redemption", "choices" = list("Cooldown", "Range","Holster"), "timeout" = 0), step = "k362", when = PROC_REF(voucher_wants_ka_addon)),
-		asks(/datum/prompt/choice, fields = list("question" = "Pick your survival addon", "title" = "Mining Voucher Redemption", "choices" = list("Shelter Capsule", "Glucose", "Panacea", "Trauma", "Medipens"), "timeout" = 0), step = "k383", when = PROC_REF(voucher_wants_survival_addon)),
+		asks(/datum/prompt/choice, fields = list("question" = "Pick your addon", "title" = "Mining Voucher Redemption", "choices" = list("Cooldown", "Range","Holster"), "timeout" = 0), step = "k362", when_proc = PROC_REF(voucher_wants_ka_addon)),
+		asks(/datum/prompt/choice, fields = list("question" = "Pick your survival addon", "title" = "Mining Voucher Redemption", "choices" = list("Shelter Capsule", "Glucose", "Panacea", "Trauma", "Medipens"), "timeout" = 0), step = "k383", when_proc = PROC_REF(voucher_wants_survival_addon)),
 		then(PROC_REF(redeem_voucher)))
 	op("insert_id", item(/obj/item/card/id), priority(OP_PRIORITY_DEFAULT - 1), label("Insert ID"), then(PROC_REF(interaction_insert_id)))
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(vendor_blast_sparks)))

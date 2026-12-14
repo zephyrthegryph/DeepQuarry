@@ -6,12 +6,12 @@ SERIAL_DEF(market, 1, FALSE)
 /// not require dedicated export items or shipment machinery.
 /datum/cargo_market_profile
 	abstract_type = /datum/cargo_market_profile
-	var/id
-	var/name = "General freight"
-	var/description = "Commercially useful station freight."
-	var/minimum_units = 4
-	var/maximum_units = 12
-	var/base_price_multiplier = 1.25
+	var/id as text|null
+	var/name = "General freight" as text
+	var/description = "Commercially useful station freight." as text
+	var/minimum_units = 4 as num
+	var/maximum_units = 12 as num
+	var/base_price_multiplier = 1.25 as num
 
 TYPE_TABLE_DECLARE(/datum/cargo_market_profile, accepted_type_paths, list())
 TYPE_TABLE_DECLARE(/datum/cargo_market_profile, accepted_departments, list())
@@ -126,18 +126,18 @@ TYPE_TABLE(/datum/cargo_market_profile/frontier_salvage, accepted_type_paths, li
 /// round objects generated from these capabilities.
 /datum/cargo_market_counterparty
 	abstract_type = /datum/cargo_market_counterparty
-	var/id
-	var/name
-	var/faction_id
-	var/description
-	var/seller_price_multiplier = 1
-	var/buyer_price_multiplier = 1
-	var/covert = FALSE
-	var/allows_contraband = FALSE
-	var/legal_class = CARGO_MARKET_LEGAL_PUBLIC
+	var/id as text|null
+	var/name as text|null
+	var/faction_id as text|null
+	var/description as text|null
+	var/seller_price_multiplier = 1 as num
+	var/buyer_price_multiplier = 1 as num
+	var/covert = FALSE as num
+	var/allows_contraband = FALSE as num
+	var/legal_class = CARGO_MARKET_LEGAL_PUBLIC as text
 	var/active_cover_name
 	/// The trader's own regard for the station, earned deal by deal (one of the three standing layers that set its prices).
-	var/trader_standing = REPUTATION_NEUTRAL
+	var/trader_standing = REPUTATION_NEUTRAL as num
 
 TYPE_TABLE_DECLARE(/datum/cargo_market_counterparty, seller_groups, list())
 
@@ -269,29 +269,29 @@ TYPE_TABLE(/datum/cargo_market_counterparty/veymed, seller_groups, list("Medical
 TYPE_TABLE(/datum/cargo_market_counterparty/veymed, buyer_profiles, list(/datum/cargo_market_profile/medical_goods, /datum/cargo_market_profile/research_goods))
 
 /datum/cargo_market_listing
-	var/id
-	var/counterparty_id
+	var/id as text|null
+	var/counterparty_id as text|null
 	var/datum/supply_pack/pack
-	var/unit_price = 0
-	var/stock = 0
+	var/unit_price = 0 as num
+	var/stock = 0 as num
 	COOLDOWN_DECLARE(expires_at)
 	var/cover_name
 	var/reservation_key
-	var/reserved_account = 0
-	var/retired = FALSE
+	var/reserved_account = 0 as num
+	var/retired = FALSE as num
 
 /datum/cargo_market_bid
-	var/id
-	var/counterparty_id
+	var/id as text|null
+	var/counterparty_id as text|null
 	var/datum/cargo_market_profile/profile
-	var/target_units = 0
-	var/fulfilled_units = 0
-	var/price_multiplier = 1
+	var/target_units = 0 as num
+	var/fulfilled_units = 0 as num
+	var/price_multiplier = 1 as num
 	COOLDOWN_DECLARE(expires_at)
-	var/completed_at = 0
+	var/completed_at = 0 as num
 	var/cover_name
 	var/reservation_key
-	var/reserved_account = 0
+	var/reserved_account = 0 as num
 
 CAPABILITIES(/datum/cargo_market_bid)
 	owns_one(nameof(profile), /datum/cargo_market_profile)
@@ -301,20 +301,20 @@ CAPABILITIES(/datum/cargo_market_bid)
 	return max(0, target_units - fulfilled_units)
 
 /datum/cargo_market_transaction
-	var/id
+	var/id as text|null
 	var/transaction_type
 	var/counterparty_id
 	var/cover_name
 	var/description
-	var/value = 0
-	var/account_number = 0
-	var/principal_account = 0
-	var/occurred_at = 0
-	var/covert = FALSE
-	var/trace_strength = 0
-	var/detected = FALSE
-	var/detected_account = 0
-	var/detected_contact_account = 0
+	var/value = 0 as num
+	var/account_number = 0 as num
+	var/principal_account = 0 as num
+	var/occurred_at = 0 as num
+	var/covert = FALSE as num
+	var/trace_strength = 0 as num
+	var/detected = FALSE as num
+	var/detected_account = 0 as num
+	var/detected_contact_account = 0 as num
 	var/list/audited_accounts
 	var/reservation_key
 
@@ -325,27 +325,27 @@ CAPABILITIES(/datum/cargo_market_bid)
 /obj/structure/closet/crate
 	/// Optional routing selected at the Cargo console. Unmatched contents still
 	/// receive the ordinary spot-market price rather than being destroyed.
-	var/cargo_market_bid_id
-	var/cargo_market_router_account = 0
+	var/cargo_market_bid_id as text|null
+	var/cargo_market_router_account = 0 as num
 	var/cargo_market_contract_key
 
 /datum/exported_crate
 	var/market_bid_id
 	var/market_counterparty_id
-	var/market_router_account = 0
-	var/market_premium = 0
+	var/market_router_account = 0 as num
+	var/market_premium = 0 as num
 	var/market_cover_name
 	var/market_contract_key
 
 /datum/supply_order
 	var/market_listing_id
 	var/market_counterparty_id
-	var/market_requester_account = 0
-	var/quoted_price = 0
-	var/market_stock_reserved = FALSE
+	var/market_requester_account = 0 as num
+	var/quoted_price = 0 as num
+	var/market_stock_reserved = FALSE as num
 	var/market_cover_name
 	var/market_contract_key
-	var/market_contract_funded = FALSE
+	var/market_contract_funded = FALSE as num
 
 /datum/system/supply
 	var/list/market_counterparties
@@ -353,7 +353,7 @@ CAPABILITIES(/datum/cargo_market_bid)
 	var/list/market_bids
 	var/list/market_transactions
 	COOLDOWN_DECLARE(next_market_refresh)
-	var/market_generation = 0
+	var/market_generation = 0 as num
 
 /datum/system/supply/proc/initialize_cargo_market()
 	rel_clear(src, nameof(market_counterparties))
@@ -439,12 +439,12 @@ CAPABILITIES(/datum/cargo_market_bid)
 	counterparty.change_trader_standing(delta)
 	log_game("Trade standing: [counterparty.name] ([counterparty.id]) trader standing [before] -> [counterparty.trader_standing] ([delta > 0 ? "+" : ""][delta], [reason]).")
 
-/datum/system/supply/proc/cargo_market_seller_price(datum/cargo_market_counterparty/counterparty, datum/supply_pack/pack)
+/datum/system/supply/proc/cargo_market_seller_price(datum/cargo_market_counterparty/counterparty, datum/supply_pack/pack) as num
 	var/reputation_factor = 1 - trade_standing_effect(counterparty)
 	var/market_factor = rand(90, 115) / 100
 	return max(1, round(pack_price(pack) * counterparty.seller_price_multiplier * reputation_factor * market_factor))
 
-/datum/system/supply/proc/cargo_market_buyer_multiplier(datum/cargo_market_counterparty/counterparty, datum/cargo_market_profile/profile)
+/datum/system/supply/proc/cargo_market_buyer_multiplier(datum/cargo_market_counterparty/counterparty, datum/cargo_market_profile/profile) as num
 	var/reputation_factor = 1 + trade_standing_effect(counterparty)
 	var/market_factor = rand(90, 115) / 100
 	return max(1.05, round(profile.base_price_multiplier * counterparty.buyer_price_multiplier * reputation_factor * market_factor, 0.01))
@@ -789,7 +789,7 @@ CAPABILITIES(/datum/cargo_market_bid)
 		spent(profile)
 	return /datum/cargo_market_profile/general_manufactured
 
-/datum/system/supply/proc/create_reserved_market_listing(datum/cargo_market_counterparty/counterparty, reserved_account, reservation_key, expires_at, excluded_group)
+/datum/system/supply/proc/create_reserved_market_listing(datum/cargo_market_counterparty/counterparty, reserved_account, reservation_key, expires_at, excluded_group) as /datum/cargo_market_listing
 	var/list/eligible_packs = list()
 	var/list/groups = TYPE_TABLE_GET(counterparty, seller_groups)
 	for(var/pack_name in supply_pack)
@@ -813,7 +813,7 @@ CAPABILITIES(/datum/cargo_market_bid)
 	rel_add(src, nameof(market_listings), listing, listing.id)
 	return listing
 
-/datum/system/supply/proc/create_reserved_market_bid(datum/cargo_market_counterparty/counterparty, profile_id, reserved_account, reservation_key, expires_at, target_units = 12)
+/datum/system/supply/proc/create_reserved_market_bid(datum/cargo_market_counterparty/counterparty, profile_id, reserved_account, reservation_key, expires_at, target_units = 12) as /datum/cargo_market_bid
 	var/profile_path = cargo_market_profile_path(profile_id)
 	var/datum/cargo_market_profile/profile = new profile_path
 	var/datum/cargo_market_bid/bid = new

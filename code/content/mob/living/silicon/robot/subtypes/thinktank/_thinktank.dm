@@ -6,7 +6,7 @@
 	icon = 'icons/mob/screen1.dmi'
 	icon_state = "x3"
 	delete_me = TRUE
-	var/platform_type
+	var/platform_type //: path|null
 
 CAPABILITIES(/obj/effect/landmark/robot_platform)
 	setup(PROC_REF(spawn_platform))
@@ -17,13 +17,15 @@ CAPABILITIES(/obj/effect/landmark/robot_platform)
 		new platform_type(get_turf(src))
 
 /mob/living/silicon/robot/platform
+	/// The module the platform is built with (setup_module() makes `module` from it).
+	var/platform_module_type = null //: path /obj/item/robot_module|null
 	name = "support platform"
 	desc = "A large quadrupedal AI platform, colloquially known as a 'think-tank' due to the flexible onboard intelligence."
 	icon = 'icons/mob/robots_thinktank.dmi'
 	icon_state = "tachi"
 
 	cell_type =   /obj/item/cell/mech
-	module =      /obj/item/robot_module/robot/platform
+	platform_module_type = /obj/item/robot_module/robot/platform
 
 	lawupdate = FALSE
 	modtype = "Standard"
@@ -31,19 +33,19 @@ CAPABILITIES(/obj/effect/landmark/robot_platform)
 
 	mob_size =        MOB_LARGE
 
-	var/has_had_player = FALSE
+	var/has_had_player = FALSE as num
 	var/const/platform_respawn_time = 3 MINUTES
 
-	var/tmp/last_recharge_state =     FALSE
-	var/tmp/recharge_complete =       FALSE
-	var/tmp/recharger_charge_amount = 10 KILOWATTS
-	var/tmp/recharger_tick_cost =     80 KILOWATTS
+	var/tmp/last_recharge_state =     FALSE as num
+	var/tmp/recharge_complete =       FALSE as num
+	var/tmp/recharger_charge_amount = 10 KILOWATTS as num
+	var/tmp/recharger_tick_cost =     80 KILOWATTS as num
 	/// The cell in the recharging port (in our contents).
 	var/obj/item/cell/recharging
 
 	/// Cargo in our contents.
 	var/list/stored_atoms
-	var/max_stored_atoms = 1
+	var/max_stored_atoms = 1 as num
 	var/static/list/can_store_types = list(
 		/mob/living,
 		/obj/item,
@@ -120,8 +122,8 @@ TYPE_TABLE(/mob/living/silicon/robot/platform, robot_component_types, list( \
 
 /mob/living/silicon/robot/platform/setup_module()
 	..()
-	if(ispath(module, /obj/item/robot_module))
-		rel_set(src, nameof(module), new module(src))
+	if(!module && ispath(platform_module_type, /obj/item/robot_module))
+		rel_set(src, nameof(module), new platform_module_type(src))
 
 /mob/living/silicon/robot/platform/module_reset(notify = TRUE)
 	return FALSE

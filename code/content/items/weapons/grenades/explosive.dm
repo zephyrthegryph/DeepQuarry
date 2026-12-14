@@ -6,11 +6,11 @@
 	item_state = "grenade"
 
 	var/fragment_types = list(/obj/item/projectile/bullet/pellet/fragment, /obj/item/projectile/bullet/pellet/fragment, /obj/item/projectile/bullet/pellet/fragment, /obj/item/projectile/bullet/pellet/fragment/strong)
-	var/num_fragments = 63  //total number of fragments produced by the grenade
-	var/explosion_size = 2   //size of the center explosion
+	var/num_fragments = 63 as num  //total number of fragments produced by the grenade
+	var/explosion_size = 2 as num   //size of the center explosion
 
 	//The radius of the circle used to launch projectiles. Lower values mean less projectiles are used but if set too low gaps may appear in the spread pattern
-	var/spread_range = 7
+	var/spread_range = 7 as num
 	loadable = null
 	hud_state = "grenade_frag" // TGMC Ammo HUD Port
 

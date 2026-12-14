@@ -12,20 +12,20 @@
 	desc = "A nanite control system to repair damaged armour plating and wiring while not moving. Destroyed armour can't be restored."
 	icon = 'icons/obj/robot_component.dmi'
 	icon_state = "armor"
-	var/repair_time = 25
-	var/repair_amount = 2.5
-	var/power_tick = 25
-	var/disabled_icon = "armor"
-	var/active_icon = "armor_broken"
+	var/repair_time = 25 as num
+	var/repair_amount = 2.5 as num
+	var/power_tick = 25 as num
+	var/disabled_icon = "armor" as text
+	var/active_icon = "armor_broken" as text
 	var/list/target_components
-	var/repairing = FALSE
+	var/repairing = FALSE as num
 	flags = NOBLUDGEON
 
 CAPABILITIES(/obj/item/self_repair_system)
 	per_type(nameof(target_components), PROC_REF(build_target_components), copy_on_write = TRUE)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 	// The repair itself: every component being mended is worked on each lap, until none is damaged or power runs short. The borg stays still for it.
-	op("self_repair", ai(), needs(req_capable()), takes("components"), starts(PROC_REF(self_repair_started)), wait(PROC_REF(self_repair_interval), repeats = PROC_REF(self_repair_more), after_step = PROC_REF(self_repair_lap)), on_interrupt(PROC_REF(self_repair_finished)), then(PROC_REF(self_repair_finished)))
+	op("self_repair", ai(), needs(req_capable()), takes("components"), starts(PROC_REF(self_repair_started)), wait(PROC_REF(self_repair_interval), repeats = proc_value(PROC_REF(self_repair_more)), after_step = PROC_REF(self_repair_lap)), on_interrupt(PROC_REF(self_repair_finished)), then(PROC_REF(self_repair_finished)))
 
 MSG_DEF_SELF(self_repair/nothing, "The repair system has nothing it can mend.")
 

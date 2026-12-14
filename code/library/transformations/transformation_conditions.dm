@@ -15,44 +15,34 @@
 // These are not the op conditions of code/engine/parts/cond.dm (all_of(), any_of() read an op's act); a transformation has no act, so it has its own
 // small set that reads a subject. Conditions never write.
 
-/proc/xform_cond(kind, list/arguments = null, list/children = null)
-	RETURN_TYPE(/datum/entry)
+/proc/xform_cond(kind, list/arguments = null, list/children = null) as /datum/entry
 	return entry_make(ENTRY_XCOND, kind, arguments, children)
 
-/proc/temperature_in(lo = null, hi = null)
-	RETURN_TYPE(/datum/entry)
+/proc/temperature_in(lo = null, hi = null) as /datum/entry
 	return xform_cond("temperature_in", list("lo" = lo, "hi" = hi))
 
-/proc/pressure_in(lo = null, hi = null)
-	RETURN_TYPE(/datum/entry)
+/proc/pressure_in(lo = null, hi = null) as /datum/entry
 	return xform_cond("pressure_in", list("lo" = lo, "hi" = hi))
 
-/proc/ambient_gas_over(gas_id, moles)
-	RETURN_TYPE(/datum/entry)
+/proc/ambient_gas_over(gas_id, moles) as /datum/entry
 	return xform_cond("ambient_gas_over", list("gas" = gas_id, "moles" = moles))
 
-/proc/ambient_gas_under(gas_id, moles)
-	RETURN_TYPE(/datum/entry)
+/proc/ambient_gas_under(gas_id, moles) as /datum/entry
 	return xform_cond("ambient_gas_under", list("gas" = gas_id, "moles" = moles))
 
-/proc/subject_is(subject_type)
-	RETURN_TYPE(/datum/entry)
+/proc/subject_is(subject_type) as /datum/entry
 	return xform_cond("subject_is", list("type" = subject_type))
 
-/proc/subject_var_over(var_name, value)
-	RETURN_TYPE(/datum/entry)
+/proc/subject_var_over(var_name, value) as /datum/entry
 	return xform_cond("subject_var_over", list("var" = var_name, "value" = value))
 
-/proc/appliance(flags)
-	RETURN_TYPE(/datum/entry)
+/proc/appliance(flags) as /datum/entry
 	return xform_cond("appliance", list("flags" = flags))
 
-/proc/xform_all(...)
-	RETURN_TYPE(/datum/entry)
+/proc/xform_all(...) as /datum/entry
 	return xform_cond("all", null, entry_flatten(args))
 
-/proc/xform_not(condition)
-	RETURN_TYPE(/datum/entry)
+/proc/xform_not(condition) as /datum/entry
 	return xform_cond("not", null, list(condition))
 
 // ---- reading the subject ----
@@ -96,7 +86,7 @@
 	if(isnull(cond))
 		return TRUE
 	if(xform_is_proc_ref(cond))
-		return !!call(X.owner_of(), xform_proc_name(cond))(subject)
+		return !!call_named(X.owner_of(), xform_proc_name(cond), subject)
 	var/datum/entry/E = cond
 	switch(E.key)
 		if("temperature_in")
@@ -128,7 +118,7 @@
 			var/atom/thing = xform_atom_of(subject)
 			if(!thing || !(E.args["var"] in thing.vars))
 				return FALSE
-			return thing.vars[E.args["var"]] > E.args["value"]
+			return thing.get_var_by_name(E.args["var"]) > E.args["value"]
 		if("appliance")
 			var/atom/thing = xform_atom_of(subject)
 			if(!thing || !("appliancetype" in thing.vars))

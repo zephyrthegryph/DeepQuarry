@@ -12,8 +12,8 @@
 	for(var/var_name in row)
 		if(!row[var_name])
 			continue
-		if(thing.vars[var_name] != row[var_name])
-			test.Fail("trash [key] has [var_name] = [thing.vars[var_name]], its row says [row[var_name]]")
+		if(thing.get_var_by_name(var_name) != row[var_name])
+			test.Fail("trash [key] has [var_name] = [thing.get_var_by_name(var_name)], its row says [row[var_name]]")
 			return FALSE
 	return TRUE
 
@@ -84,10 +84,10 @@
 /datum/unit_test/loot_tables_hold_whole_entries
 
 /datum/unit_test/loot_tables_hold_whole_entries/Run()
-	static_entries_ensure("loot_tables_hold_whole_entries")
 	var/checked = 0
-	for(var/path in GLOB.loot_decls)
-		var/datum/loot_decl/decl = GLOB.loot_decls[path]
+	var/list/decls = static_every_loot_decl()
+	for(var/path in decls)
+		var/datum/loot_decl/decl = decls[path]
 		for(var/datum/loot_entry/sub/table in list(decl.main_table, decl.unlucky, decl.uncommon, decl.rare))
 			checked += loot_table_check(src, path, table)
 	TEST_ASSERT(checked > 0, "some loot table has entries")
@@ -219,7 +219,7 @@
 		for(var/var_name in row)
 			if(islist(row[var_name]))
 				continue
-			TEST_ASSERT_EQUAL(suit.vars[var_name], row[var_name], "[key] has [var_name] as its row says")
+			TEST_ASSERT_EQUAL(suit.get_var_by_name(var_name), row[var_name], "[key] has [var_name] as its row says")
 			if(!row[var_name])
 				falsey++
 		qdel(suit)
@@ -291,7 +291,7 @@
 	var/obj/item/circuitboard/sound_board = own(variant_new(VARIANT(/obj/item/circuitboard/autolathe), T))
 	TEST_ASSERT(!edible_trash_item(sound_board), "any other board is not")
 	var/obj/machinery/computer/message_monitor/console = allocate(/obj/machinery/computer/message_monitor, T)
-	TEST_ASSERT_EQUAL(initial(console.circuit), VARIANT(/obj/item/circuitboard/message_monitor), "a machine names its circuit by reference")
+	TEST_ASSERT_EQUAL(machine_rules_of(console).circuit_type, VARIANT(/obj/item/circuitboard/message_monitor), "a machine names its circuit by reference")
 	var/obj/item/circuitboard/board = console.circuit
 	TEST_ASSERT(istype(board), "the circuit is a real board")
 	TEST_ASSERT(variant_is(board, VARIANT(/obj/item/circuitboard/message_monitor)), "and is the row's board")

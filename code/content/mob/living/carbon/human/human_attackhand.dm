@@ -1,6 +1,5 @@
 /// The unarmed attack the human chose to use by default (LK_DEFAULT_ATTACK), or null.
-/mob/living/carbon/human/proc/default_attack()
-	RETURN_TYPE(/datum/unarmed_attack)
+/mob/living/carbon/human/proc/default_attack() as /datum/unarmed_attack
 	return link_get(src, LK_DEFAULT_ATTACK)
 
 /mob/living/carbon/human/proc/get_unarmed_attack(mob/living/carbon/human/target, hit_zone)

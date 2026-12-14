@@ -1,20 +1,20 @@
 /obj/item/gun/magnetic/matfed
 	power_cost = 750
 	load_type = list(/obj/item/stack/material, /obj/item/ore)
-	var/mat_storage = 0			// How much material is stored inside? Input in multiples of 2000 as per auto/protolathe.
-	var/max_mat_storage = 8000	// How much material can be stored inside?
-	var/mat_cost = 500			// How much material is used per-shot?
-	var/ammo_material
+	var/mat_storage = 0 as num			// How much material is stored inside? Input in multiples of 2000 as per auto/protolathe.
+	var/max_mat_storage = 8000 as num	// How much material can be stored inside?
+	var/mat_cost = 500 as num			// How much material is used per-shot?
+	var/ammo_material as text|null
 	var/obj/item/stock_parts/manipulator/manipulator    // Installed manipulator. Mostly for Phoron Bore, higher rating == less mats consumed upon firing. Set to a path to spawn with one of that type.
-	var/rating_modifier = 0 // rating of installed capacitor + manipulator
-	var/loading = FALSE
+	var/rating_modifier = 0 as num // rating of installed capacitor + manipulator
+	var/loading = FALSE as num
 
 
 CAPABILITIES(/obj/item/gun/magnetic/matfed)
 	setup(PROC_REF(configure_initial_ratings))
 	owns_one(nameof(manipulator), /obj/item/stock_parts/manipulator, starts = nameof(manipulator))
 	// Loading sheets from a stack, one every 1.5 seconds, until full or the stack runs out.
-	op("load_sheets", ai(), wait(1.5 SECONDS, repeats = PROC_REF(sheets_more), after_step = PROC_REF(sheet_loaded)), on_interrupt(PROC_REF(sheets_done)), then(PROC_REF(sheets_done)))
+	op("load_sheets", ai(), wait(1.5 SECONDS, repeats = proc_value(PROC_REF(sheets_more)), after_step = PROC_REF(sheet_loaded)), on_interrupt(PROC_REF(sheets_done)), then(PROC_REF(sheets_done)))
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
 
 /obj/item/gun/magnetic/matfed/proc/update_rating_mod()
@@ -185,10 +185,10 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed/phoronbore)
 	configure(item_rules(actions_types = list(/datum/action/item_action/toggle_internal_generator)))
 	owns_one(nameof(soundloop), /datum/looping_sound/small_motor, starts = /datum/looping_sound/small_motor)
 	// Pulls the cord (2 seconds a pull) until the motor starts.
-	op("pull_cord", ai(), takes("pulls"), wait(2 SECONDS, repeats = PROC_REF(pull_more), after_step = PROC_REF(pull_lap)), on_interrupt(PROC_REF(pull_abandoned)), then(PROC_REF(start_motor)))
+	op("pull_cord", ai(), takes("pulls"), wait(2 SECONDS, repeats = proc_value(PROC_REF(pull_more)), after_step = PROC_REF(pull_lap)), on_interrupt(PROC_REF(pull_abandoned)), then(PROC_REF(start_motor)))
 
 /// Generator stage (GEN_OFF/STARTING/IDLE/ACTIVE).
-/obj/item/gun/magnetic/matfed/phoronbore/var/generator_state = GEN_OFF
+/obj/item/gun/magnetic/matfed/phoronbore/var/generator_state = GEN_OFF as num
 
 /obj/item/gun/magnetic/matfed/phoronbore/consume_next_projectile()
 	if(!check_ammo() || !capacitor || capacitor.charge < power_cost)
@@ -294,8 +294,8 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed/phoronbore)
 	set_generator_state(GEN_OFF)
 
 /obj/item/gun/magnetic/matfed/phoronbore/loaded
-	cell = /obj/item/cell/apc
-	capacitor = /obj/item/stock_parts/capacitor
+	cell_type = /obj/item/cell/apc
+	capacitor_type = /obj/item/stock_parts/capacitor
 
 #undef GEN_STARTING
 #undef GEN_OFF

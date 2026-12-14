@@ -14,16 +14,15 @@
 	use_power = USE_POWER_IDLE
 	anchored = FALSE
 
-	circuit = VARIANT(/obj/item/circuitboard/fusion_core)
 
-	var/field_strength = 1//0.01
-	var/target_field_strength = 1
+	var/field_strength = 1 as num//0.01
+	var/target_field_strength = 1 as num
 	var/id_tag
 
-	var/reactant_dump = FALSE	// Does the tokomak actively try to syphon materials?
+	var/reactant_dump = FALSE as num	// Does the tokomak actively try to syphon materials?
 	/// Ordinary processed stock held in the core's shielded material-treatment cradle.
 	var/obj/item/stack/material/processed_alloy/material_sample
-	var/next_material_treatment = 0
+	var/next_material_treatment = 0 as num
 	/// Its running field (Startup()/Shutdown()); the core steps it while it has one.
 	var/obj/effect/fusion_em_field/owned_field
 
@@ -41,7 +40,7 @@ MSG_DEF(fusion_core/sample_loaded, "You secure %I% in %T%'s shielded treatment c
 
 CAPABILITIES(/obj/machinery/power/fusion_core)
 	cell_grid(w = 1, h = 2, holds = nameof(material_sample), access = needs(req_empty(nameof(owned_field), because = MSG(fusion_core/field_on))))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/fusion_core), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(uses_power(idle = 50, active = 500))
 	default_parts()
 	hose_sockets(list(/datum/hose_connector/output))

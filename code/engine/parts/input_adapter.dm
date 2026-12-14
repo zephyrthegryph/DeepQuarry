@@ -2,7 +2,7 @@
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/input_adapter)
 /datum/input_adapter
-	var/name = "abstract"
+	var/name = "abstract" as text
 
 /// Adapters are singletons; GLOB.input_adapters maps type -> instance.
 GLOBAL_LIST_INIT(input_adapters, init_input_adapters())
@@ -23,8 +23,7 @@ GLOBAL_DATUM(input_compatibility, /datum/input_adapter)
 /datum/input_adapter/proc/compatibility_topic(datum/holder, mob/actor, list/href_list)
 	return
 
-/proc/input_compatibility()
-	RETURN_TYPE(/datum/input_adapter)
+/proc/input_compatibility() as /datum/input_adapter
 	if(!GLOB.input_compatibility)
 		GLOB.input_compatibility = new /datum/input_adapter
 	return GLOB.input_compatibility

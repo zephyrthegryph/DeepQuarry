@@ -279,6 +279,8 @@ pub(super) fn initializer_totals(
                 "hits": store.hits.load(Relaxed),
                 "recomputed": store.recomputed.load(Relaxed),
                 "declined": store.declined.load(Relaxed),
+                "rows_reused": store.rows_reused.load(Relaxed),
+                "owners_whole": store.owners_whole.load(Relaxed),
                 "modifier_hits": modifier_hits,
                 "modifier_recomputed": modifier_recomputed,
                 "token_roster_hits": token_roster_hits,
@@ -309,7 +311,7 @@ pub(super) fn abi_totals(
             "scope": "retained_session_total",
             "hits": hits,
             "recomputed": recomputed,
-            "proven_earlier": store.proven_reused(),
+            "clean_leaves": store.clean_leaves(),
         })
     })
 }

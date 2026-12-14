@@ -42,7 +42,7 @@
 
 /datum/affliction_trigger/injury
 	/// Biologies of the injured part this trigger fires for.
-	var/biology = BIOLOGY_ORGANIC
+	var/biology = BIOLOGY_ORGANIC as num
 
 /proc/dispatch_damage_event(wound_class, organ_tag, single_damage, cumulative_damage, obj/item/organ/target, part_biology = BIOLOGY_ORGANIC)
 	for(var/datum/affliction_trigger/injury/c as anything in affliction_triggers_of_kind("/datum/affliction_trigger/injury"))

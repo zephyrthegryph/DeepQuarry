@@ -3,7 +3,7 @@
 	desc = "A strong door."
 	icon = 'icons/obj/doors/windoor.dmi'
 	icon_state = "left"
-	var/base_state = "left"
+	var/base_state = "left" as text
 	min_force = 4
 	hitsound = SFX_EFFECTS_GLASSHIT
 	max_integrity = 150 //If you change this, consiter changing ../door/window/brigdoor/ max_integrity at the bottom of this .dm file
@@ -170,12 +170,12 @@ CAPABILITIES(/obj/machinery/door/window)
 	without("repair")
 	owns_one(nameof(electronics), /obj/item/airlock_electronics)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(door_emp)))
-	op("slice", item(/obj/item/melee/energy/blade), label("Slice open"), when(PROC_REF(not_swinging)), priority(OP_PRIORITY_TAKE_OUT), wait(0), then(PROC_REF(sliced_open)))
+	op("slice", item(/obj/item/melee/energy/blade), label("Slice open"), when_proc(PROC_REF(not_swinging)), priority(OP_PRIORITY_TAKE_OUT), wait(0), then(PROC_REF(sliced_open)))
 	op("shred", hand(), hostile(), label("Smash"), when(req_can_shred(15)), wait(0), then(PROC_REF(shredded)))
-	op("weld_repair", tool(TOOL_WELDER), stance(I_HELP), label("Repair"), when(PROC_REF(not_swinging)), priority(OP_PRIORITY_PART), wait(4 SECONDS), costs(RES_FUEL, 1),
+	op("weld_repair", tool(TOOL_WELDER), stance(I_HELP), label("Repair"), when_proc(PROC_REF(not_swinging)), priority(OP_PRIORITY_PART), wait(4 SECONDS), costs(RES_FUEL, 1),
 		needs(req(PROC_REF(damaged_now), because = MSG(windoor/good_condition))), then(PROC_REF(repaired)), says(MSG(windoor/repaired)))
 	op("crowbar_shut", tool(TOOL_CROWBAR), when(nameof(density)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(nothing_done)))
-	op("pry_out", tool(TOOL_CROWBAR), label("Pry out of the frame"), when(not(nameof(density))), when(PROC_REF(not_swinging)), priority(OP_PRIORITY_PART), wait(4 SECONDS),
+	op("pry_out", tool(TOOL_CROWBAR), label("Pry out of the frame"), when(not(nameof(density))), when_proc(PROC_REF(not_swinging)), priority(OP_PRIORITY_PART), wait(4 SECONDS),
 		then(PROC_REF(pried_out)))
 
 /// A crowbar does nothing to a shut windoor (it neither opens it as a touch nor pries it out).
@@ -273,7 +273,7 @@ CAPABILITIES(/obj/machinery/door/window)
 	icon_state = "leftsecure"
 	base_state = "leftsecure"
 	req_access = list(ACCESS_SECURITY)
-	var/id = null
+	var/id = null as text|null
 	max_integrity = 300 //Stronger doors for prison (regular window door integrity is 150)
 
 /obj/machinery/door/window/brigdoor/shatter()

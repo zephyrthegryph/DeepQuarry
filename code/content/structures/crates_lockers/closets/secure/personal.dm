@@ -2,7 +2,7 @@
 	name = "personal closet"
 	desc = "It's a secure locker for personnel. The first card swiped gains control."
 	req_access = list(ACCESS_ALL_PERSONAL_LOCKERS)
-	var/registered_name = null
+	var/registered_name = null as text|null
 	/* // Removal
 	starts_with = list(
 		/obj/item/radio/headset)
@@ -10,14 +10,14 @@
 
 /obj/structure/closet/secure_closet/personal/patient
 	name = "patient's closet"
-	closet_appearance = /datum/decl/closet_appearance/secure_closet/patient
+	closet_appearance_type = /datum/decl/closet_appearance/secure_closet/patient
 	starts_with = list(
 		/obj/item/clothing/under/medigown,
 		/obj/item/clothing/under/color/white,
 		/obj/item/clothing/shoes/white)
 
 /obj/structure/closet/secure_closet/personal/cabinet
-	closet_appearance = /datum/decl/closet_appearance/cabinet/secure
+	closet_appearance_type = /datum/decl/closet_appearance/cabinet/secure
 	open_sound = SFX_EFFECTS_WOODEN_CLOSET_OPEN
 	close_sound = SFX_EFFECTS_WOODEN_CLOSET_CLOSE
 	starts_with = list(
@@ -32,7 +32,7 @@ MSG_DEF_SELF(personal/unlock_first, "You need to unlock it first.")
 // from then on. The Reset Lock entry frees it for the next card.
 CAPABILITIES(/obj/structure/closet/secure_closet/personal)
 	click_order(BIND_ITEM, "swipe", "lock.toggle")
-	op("swipe", item(/obj/item), label("Swipe ID"), when(not(nameof(opened))), when(PROC_REF(carries_id)),
+	op("swipe", item(/obj/item), label("Swipe ID"), when(not(nameof(opened))), when_proc(PROC_REF(carries_id)),
 		needs(req_is(nameof(broken), FALSE, because = MSG(secure_closet/broken)), req(PROC_REF(card_has_name)), req(PROC_REF(card_may_swipe))), then(PROC_REF(card_swiped)))
 	op("reset_lock", menu(inspect_only = TRUE), label("Reset Lock"), needs(req_capable(), req(PROC_REF(can_reset))), then(PROC_REF(lock_reset)))
 

@@ -241,7 +241,7 @@ GLOBAL_LIST_EMPTY(pristine_blueprint_effects)
 	return TRUE
 
 /obj/item/cell
-	var/material_discharge_limit = INFINITY
+	var/material_discharge_limit = INFINITY as num
 
 /// How clean the material is, 0-100: an ordinary material 80, a processed alloy its batch's quality (100 minus its flaws).
 /datum/material/proc/quality()
@@ -268,7 +268,7 @@ GLOBAL_LIST_EMPTY(pristine_blueprint_effects)
 			. += span_notice("Engineered from <b>[material.display_name]</b> for [build.profile].")
 
 /obj/machinery/portable_atmospherics/canister
-	var/pressure_liner_material_id
+	var/pressure_liner_material_id as text|null
 
 /obj/machinery/portable_atmospherics/canister/examine(mob/user)
 	. = ..()

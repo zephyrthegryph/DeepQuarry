@@ -37,11 +37,11 @@
 		TREAT_HEMOSTATIC = 1,
 	)
 	/// Access depth (INCISION_MADE .. BONE_RETRACTED).
-	var/depth = SURGERY_DEPTH_CLOSED
+	var/depth = SURGERY_DEPTH_CLOSED as num
 	/// The site's bleeders are clamped.
-	var/clamped = FALSE
+	var/clamped = FALSE as num
 	/// Cleanliness (0-100) of the surface the site was opened on.
-	var/sterility = 100
+	var/sterility = 100 as num
 
 /datum/affliction/surgical_incision/on_added()
 	. = ..()
@@ -154,8 +154,7 @@
 // --- Limb helpers ------------------------------------------------------------------------
 
 /// This limb's open surgical site, if any.
-/obj/item/organ/external/proc/get_incision()
-	RETURN_TYPE(/datum/affliction/surgical_incision)
+/obj/item/organ/external/proc/get_incision() as /datum/affliction/surgical_incision
 	for(var/datum/affliction/surgical_incision/I in afflictions_here())
 		return I
 	return null
@@ -170,7 +169,7 @@
 	return (encased && !(is_robotic())) ? BONE_RETRACTED : FLESH_RETRACTED
 
 /// Open the surgical site on this limb to `depth`. Creates the incision.
-/obj/item/organ/external/proc/open_surgical_site(depth, sterility = 100)
+/obj/item/organ/external/proc/open_surgical_site(depth, sterility = 100) as /datum/affliction/surgical_incision
 	if(!owner?.body)
 		return null
 	var/datum/affliction/surgical_incision/I = owner.body.afflict(/datum/affliction/surgical_incision, src)

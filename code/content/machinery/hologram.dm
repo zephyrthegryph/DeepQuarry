@@ -33,27 +33,27 @@ Possible to do for anyone motivated enough:
 	name = "\improper AI holopad"
 	desc = "It's a floor-mounted device for projecting holographic images. It is activated remotely."
 	icon_state = "holopad0"
-	circuit = VARIANT(/obj/item/circuitboard/holopad)
 	plane = TURF_PLANE
 	layer = ABOVE_TURF_LAYER
-	var/power_per_hologram = 500 //per usage per hologram
+	var/power_per_hologram = 500 as num //per usage per hologram
 	use_power = USE_POWER_IDLE
 	var/list/mob/living/silicon/ai/masters //Lazy list of AIs that use the holopad (a relation view)
 	/// The holograms this pad projects, one per master (owned; each names its AI in `master`).
 	var/list/obj/effect/overlay/aiholo/holograms
 	COOLDOWN_DECLARE(request_cooldown) //to prevent request spam. ~Carn
-	var/holo_range = 5 // Change to change how far the AI can move away from the holopad before deactivating.
+	var/holo_range = 5 as num // Change to change how far the AI can move away from the holopad before deactivating.
 
 CAPABILITIES(/obj/machinery/hologram/holopad)
 	configure(obj_rules(show_messages = 1))
 	configure(uses_power(idle = 5))
-	op("holopad_request_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Request AI presence"), asks(/datum/prompt/yes_no, fields = list("title" = "Request AI", "question" = "Would you like to request an AI's presence?", "timeout" = 0), when = PROC_REF(holopad_human_actor)), then(PROC_REF(ai_request_answered)))
-	op("holopad_request_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Request AI presence"), asks(/datum/prompt/yes_no, fields = list("title" = "Request AI", "question" = "Would you like to request an AI's presence?", "timeout" = 0), when = PROC_REF(holopad_human_actor)), then(PROC_REF(ai_request_answered)))
+	op("holopad_request_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Request AI presence"), asks(/datum/prompt/yes_no, fields = list("title" = "Request AI", "question" = "Would you like to request an AI's presence?", "timeout" = 0), when_proc = PROC_REF(holopad_human_actor)), then(PROC_REF(ai_request_answered)))
+	op("holopad_request_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Request AI presence"), asks(/datum/prompt/yes_no, fields = list("title" = "Request AI", "question" = "Would you like to request an AI's presence?", "timeout" = 0), when_proc = PROC_REF(holopad_human_actor)), then(PROC_REF(ai_request_answered)))
 	op("holopad_project", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Project"), then(PROC_REF(holopad_silicon_use)))
 	started_work(step = PROC_REF(work_step))
 	ref_many(nameof(masters))
 	owns_many(nameof(holograms), /obj/effect/overlay/aiholo)
 	display_disconnect_op()
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/holopad)))
 
 /obj/machinery/hologram/holopad/proc/ai_request_answered(datum/act/op/A)
 	if(!A.answer || !A.answer.value)
@@ -88,8 +88,7 @@ CAPABILITIES(/obj/machinery/hologram/holopad)
 
 /// The hologram this pad projects for `user`, or null. (Replaces LAZYACCESS(masters, user): masters
 /// is now a plain list of AIs, and the pad owns the holograms.)
-/obj/machinery/hologram/holopad/proc/hologram_of(mob/living/silicon/ai/user)
-	RETURN_TYPE(/obj/effect/overlay/aiholo)
+/obj/machinery/hologram/holopad/proc/hologram_of(mob/living/silicon/ai/user) as /obj/effect/overlay/aiholo
 	if(!user)
 		return null
 	for(var/obj/effect/overlay/aiholo/H as anything in holograms)

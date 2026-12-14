@@ -4,8 +4,7 @@
 	name = "messaging monitor console"
 	desc = "Used to access and maintain data on messaging servers. Allows you to view PDA and request console messages."
 	icon_screen = "comm_logs"
-	var/hack_icon = "error"
-	circuit = VARIANT(/obj/item/circuitboard/message_monitor)
+	var/hack_icon = "error" as text
 	//Server linked to.
 	var/obj/machinery/message_server/linkedServer
 	//Messages - Saves me time if I want to change something.
@@ -14,14 +13,14 @@
 	var/defaultmsg = list("text" = "Welcome. Please select an option.", "style" = "info")
 	var/rebootmsg = list("text" = "%$&(£: Critical %$$@ Error // !RestArting! <lOadiNg backUp iNput ouTput> - ?pLeaSe wAit!", "style" = "warning")
 	//Computer properties
-	var/hacking = 0		// Is it being hacked into by the AI/Cyborg
-	var/emag = 0		// When it is emagged.
-	var/auth = 0 // Are they authenticated?
+	var/hacking = 0 as num		// Is it being hacked into by the AI/Cyborg
+	var/emag = 0 as num		// When it is emagged.
+	var/auth = 0 as num // Are they authenticated?
 	// Custom temp Properties
-	var/customsender = "System Administrator"
+	var/customsender = "System Administrator" as text
 	var/obj/item/pda/customrecepient
-	var/customjob		= "Admin"
-	var/custommessage 	= "This is a test, please ignore."
+	var/customjob		= "Admin" as text
+	var/custommessage 	= "This is a test, please ignore." as text
 	var/list/temp = null
 
 MSG_DEF_SELF(message_monitor/too_hot, "It is too hot to mess with!")
@@ -71,23 +70,24 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	op("cleartemp", ui_act("cleartemp"), then(PROC_REF(ui_act_cleartemp)))
 	op("auth", ui_act("auth", arg("key", schema_text(4096))), then(PROC_REF(ui_act_auth)))
 	op("deauth", ui_act("deauth"), then(PROC_REF(ui_act_deauth)))
-	op("find", ui_act("find"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/choice, fields = list("title" = "Select a server.", "question" = "Please select a server.", "choices" = computed(PROC_REF(server_prompt_choices)), "timeout" = 0), when = PROC_REF(multiple_servers)), then(PROC_REF(ui_act_find)))
+	op("find", ui_act("find"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/choice, fields = list("title" = "Select a server.", "question" = "Please select a server.", "choices" = computed(PROC_REF(server_prompt_choices)), "timeout" = 0), when_proc = PROC_REF(multiple_servers)), then(PROC_REF(ui_act_find)))
 	op("hack", ui_act("hack"), needs(req_actor_kind(list(/mob/living/silicon/ai, /mob/living/silicon/robot), because = /datum/msg/req_silent)), then(PROC_REF(ui_act_hack)))
 	op("active", ui_act("active"), then(PROC_REF(ui_act_active)))
 	op("del_pda", ui_act("del_pda"), then(PROC_REF(ui_act_del_pda)))
 	op("del_rc", ui_act("del_rc"), then(PROC_REF(ui_act_del_rc)))
-	op("pass", ui_act("pass"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/text, fields = list("question" = "Please enter the current decryption key.", "timeout" = 0), step = "current_key", when = PROC_REF(key_action_ready)), asks(/datum/prompt/text, fields = list("question" = "Please enter the new key (3 - 16 characters max):", "max_len" = 16, "timeout" = 0), step = "new_key", when = PROC_REF(current_key_matches)), then(PROC_REF(ui_act_pass)))
+	op("pass", ui_act("pass"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/text, fields = list("question" = "Please enter the current decryption key.", "timeout" = 0), step = "current_key", when_proc = PROC_REF(key_action_ready)), asks(/datum/prompt/text, fields = list("question" = "Please enter the new key (3 - 16 characters max):", "max_len" = 16, "timeout" = 0), step = "new_key", when_proc = PROC_REF(current_key_matches)), then(PROC_REF(ui_act_pass)))
 	op("delete", ui_act("delete", arg("id"), arg("type", schema_text(4096))), then(PROC_REF(ui_act_delete)))
 	op("set_sender", ui_act("set_sender", arg("val", schema_text(4096))), then(PROC_REF(ui_act_set_sender)))
 	op("set_sender_job", ui_act("set_sender_job", arg("val", schema_text(4096))), then(PROC_REF(ui_act_set_sender_job)))
 	op("set_recipient", ui_act("set_recipient", arg("val")), then(PROC_REF(ui_act_set_recipient)))
 	op("set_message", ui_act("set_message", arg("val", schema_text(4096))), then(PROC_REF(ui_act_set_message)))
 	op("send_message", ui_act("send_message"), then(PROC_REF(ui_act_send_message)))
-	op("addtoken", ui_act("addtoken"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/text, fields = list("title" = "Token creation", "question" = "Enter text you want to be filtered out", "timeout" = 0), when = PROC_REF(key_action_ready)), then(PROC_REF(ui_act_addtoken)))
+	op("addtoken", ui_act("addtoken"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/text, fields = list("title" = "Token creation", "question" = "Enter text you want to be filtered out", "timeout" = 0), when_proc = PROC_REF(key_action_ready)), then(PROC_REF(ui_act_addtoken)))
 	op("deltoken", ui_act("deltoken", arg("deltoken", num())), then(PROC_REF(ui_act_deltoken)))
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
 	ref_one(nameof(customrecepient), /obj/item/pda)
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/message_monitor)))
 
 /obj/machinery/computer/message_monitor/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor

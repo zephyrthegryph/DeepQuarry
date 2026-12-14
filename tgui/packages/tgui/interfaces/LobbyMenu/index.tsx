@@ -66,7 +66,8 @@ export const LobbyMenu = (props) => {
       >
         <LobbyContext.Provider
           value={{
-            animationsDisabled: animationsDisabled,
+            audioDisabled,
+            animationsDisabled,
             animationsFinished: animationsFinished,
             setModal: setModal,
           }}

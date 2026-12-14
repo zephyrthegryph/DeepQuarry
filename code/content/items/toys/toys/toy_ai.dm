@@ -7,7 +7,7 @@
 	icon = 'icons/obj/toy.dmi'
 	icon_state = "AI"
 	w_class = ITEMSIZE_SMALL
-	var/cooldown = 0
+	var/cooldown = 0 as num
 	var/list/possible_answers = null
 
 CAPABILITIES(/obj/item/toy/AI)

@@ -6,10 +6,9 @@
 	density = TRUE
 	anchored = TRUE
 
-	circuit = VARIANT(/obj/item/circuitboard/firework_launcher)
 	var/tmp/obj/item/firework_star/loaded_star
-	var/last_launch = 0
-	var/launch_cooldown = 5 MINUTES
+	var/last_launch = 0 as num
+	var/launch_cooldown = 5 MINUTES as num
 
 /obj/machinery/firework_launcher/proc/stamp_launch_cooldown()
 	STAMP(src, last_launch, CLOCK_WORLD)	// Prevents cheesing cooldown by deconstructing and reconstructing
@@ -27,7 +26,7 @@
 	look.state("launcher[loaded_star ? "1" : "0"][anchored ? "1" : "0"][panel_open ? "_open" : ""]")
 
 CAPABILITIES(/obj/machinery/firework_launcher)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/firework_launcher), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 2 SECONDS))
 	setup(PROC_REF(stamp_launch_cooldown))
 	ref_one(nameof(loaded_star), /obj/item/firework_star)
@@ -122,7 +121,7 @@ CAPABILITIES(/obj/machinery/firework_launcher)
 	flick("launcher_launch", src)
 	return TRUE
 
-/obj/machinery/firework_launcher/proc/get_planet()
+/obj/machinery/firework_launcher/proc/get_planet() as /datum/planet
 	var/turf/T = get_turf(src)
 	if(!T)
 		return

@@ -7,9 +7,9 @@
 
 	use_power = USE_POWER_IDLE
 
-	var/spawn_progress_time = 0
-	var/max_spawn_time = 50
-	var/last_process_time = 0
+	var/spawn_progress_time = 0 as num
+	var/max_spawn_time = 50 as num
+	var/last_process_time = 0 as num
 
 	var/list/construction
 	var/list/spawning_types = list() // ALLOW(instance_list): d: filled in New() with the replicator's output table
@@ -215,7 +215,7 @@ CAPABILITIES(/obj/machinery/replicator)
 	desc = "It's some kind of pod with strange wires and gadgets all over it. This one appears to have a humanoid shaped slot as an input. It has depictions of various creatures on the buttons." //Explain to the user that it turns people into mobs.
 	icon = 'icons/obj/xenoarchaeology.dmi'
 	icon_state = "borgcharger0(old)"
-	var/quantity = 18 //This needs to be replaced with a GUI that lets you select the item you want.
+	var/quantity = 18 as num //This needs to be replaced with a GUI that lets you select the item you want.
 	var/list/viable_mobs
 	//Mostly friendly mobs, but occasionally some dangerous ones.
 	//So if xenoarch isn't careful and is just shoving items willy-nilly without taking the proper precautions they can end up in a bit of trouble!
@@ -297,8 +297,8 @@ CAPABILITIES(/obj/machinery/replicator)
 	if(istype(W, /obj/item/holder/micro)) //Are you putting a micro in it?
 		var/obj/item/holder/micro/micro_holder = W
 		var/mob/living/inserted_mob = micro_holder.held_mob //Get the actual mob.
-		if(!inserted_mob.vore_prefs.allow_spontaneous_tf) //Do they allow TF?
-			to_chat(user, span_notice("You cannot put \the [W] into the machine. ((The prefs of the micro forbid this action.))"))
+		if(!pref_allowed(inserted_mob, user, PREF_TRANSFORM)) //Do they allow TF?
+			to_chat(user, span_notice("You cannot put \the [W] into the machine. [PREF_REFUSAL]"))
 			return TRUE
 		if(inserted_mob.stat == DEAD) //Hey medical...
 			to_chat(user, span_notice("[W] is dead."))
@@ -334,8 +334,8 @@ CAPABILITIES(/obj/machinery/replicator)
 	else if(istype(W,/obj/item/grab)) //Is someone being shoved into the machine?
 		var/obj/item/grab/the_grab = W
 		var/mob/living/inserted_mob = the_grab?.grab_target() //Get the mob that is grabbed.
-		if(!inserted_mob.vore_prefs.allow_spontaneous_tf)
-			to_chat(user, span_notice("You cannot put \the [W] into the machine. ((The prefs of the micro forbid this action.))"))
+		if(!pref_allowed(inserted_mob, user, PREF_TRANSFORM))
+			to_chat(user, span_notice("You cannot put \the [W] into the machine. [PREF_REFUSAL]"))
 			return TRUE
 		if(inserted_mob.stat == DEAD)
 			to_chat(user, span_notice("[W] is dead."))
@@ -412,7 +412,7 @@ CAPABILITIES(/obj/machinery/replicator)
 	desc = "It's some kind of pod with strange wires and gadgets all over it. This one appears to have a humanoid shaped slot as an input and images of various objects on the buttons." //This hole was made for me!
 	icon = 'icons/obj/xenoarchaeology.dmi'
 	icon_state = "borgcharger0(old)"
-	var/quantity = 35 //This needs to be replaced with a GUI that lets you select the item you want.
+	var/quantity = 35 as num //This needs to be replaced with a GUI that lets you select the item you want.
 	var/list/viable_items
 		//Fishing hat was going to be added, but it was simply too powerful for this world.
 
@@ -485,8 +485,8 @@ CAPABILITIES(/obj/machinery/replicator)
 	if(istype(W, /obj/item/holder/micro) || istype(W, /obj/item/holder/mouse)) //Are you putting a micro/mouse in it?
 		var/obj/item/holder/micro/micro_holder = W
 		var/mob/living/inserted_mob = micro_holder.held_mob //Get the actual mob.
-		if(!inserted_mob.vore_prefs.allow_spontaneous_tf) //Do they allow TF?
-			to_chat(user, span_notice("You cannot put \the [W] into the machine. ((The prefs of the micro forbid this action.))"))
+		if(!pref_allowed(inserted_mob, user, PREF_TRANSFORM)) //Do they allow TF?
+			to_chat(user, span_notice("You cannot put \the [W] into the machine. [PREF_REFUSAL]"))
 			return TRUE
 		if(inserted_mob.stat == DEAD) //Hey medical...
 			to_chat(user, span_notice("[W] is dead."))
@@ -522,8 +522,8 @@ CAPABILITIES(/obj/machinery/replicator)
 	else if(istype(W,/obj/item/grab)) //Is someone being shoved into the machine?
 		var/obj/item/grab/the_grab = W
 		var/mob/living/inserted_mob = the_grab?.grab_target() //Get the mob that is grabbed.
-		if(!inserted_mob.vore_prefs.allow_spontaneous_tf)
-			to_chat(user, span_notice("You cannot put \the [W] into the machine. ((The prefs of the micro forbid this action.))"))
+		if(!pref_allowed(inserted_mob, user, PREF_TRANSFORM))
+			to_chat(user, span_notice("You cannot put \the [W] into the machine. [PREF_REFUSAL]"))
 			return TRUE
 		if(inserted_mob.stat == DEAD)
 			to_chat(user, span_notice("[W] is dead."))
@@ -602,8 +602,8 @@ CAPABILITIES(/obj/machinery/replicator/clothing)
 	buttons = TRUE
 	var/mob/instigator
 	var/obj/item/source_item
-	var/instigator_expected = FALSE
-	var/source_item_expected = FALSE
+	var/instigator_expected = FALSE as num
+	var/source_item_expected = FALSE as num
 	var/list/consent_answers
 	var/consent_key
 

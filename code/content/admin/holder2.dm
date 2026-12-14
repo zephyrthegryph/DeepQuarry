@@ -13,17 +13,19 @@ GLOBAL_PROTECT(href_token)
 	var/list/datum/admin_rank/ranks
 	/// The client-level click intercept (a relation view); needs to implement InterceptClickOn(user,params,atom).
 	var/tmp/datum/click_intercept
+	/// Arming a one-shot staff action is valid only for this body.
+	var/tmp/mob/target_actor
 	/// A per-admin rank duplicated for this holder (change_admin_flags), owned.
 	var/datum/admin_rank/custom_rank
 
 	var/target
-	var/name = "nobody's admin datum (no rank)" //Makes for better runtimes
+	var/name = "nobody's admin datum (no rank)" as text //Makes for better runtimes
 	var/tmp/client/owner
 	var/fakekey = null
 
 	var/tmp/datum/marked_datum
 
-	var/admincaster_screen = 0	//See newscaster.dm under machinery for a full description
+	var/admincaster_screen = 0 as num	//See newscaster.dm under machinery for a full description
 	var/datum/feed_message/admincaster_feed_message = new /datum/feed_message   //These two will act as holders.
 	/// The admin newscaster's working channel: a picked network channel (a relation view), or while
 	/// none is picked its own scratch channel (admincaster_feed_channel() reads either).
@@ -31,8 +33,8 @@ GLOBAL_PROTECT(href_token)
 	var/datum/feed_channel/admincaster_scratch_channel = new /datum/feed_channel
 	var/admincaster_signature	//What you'll sign the newsfeeds as
 	/// Tracked mirrors of whether the channel and the Wanted draft can be sent (a requirement cannot read the draft or the network); admincaster_resync() sets them after every change.
-	var/admincaster_channel_ready = FALSE
-	var/admincaster_wanted_ready = FALSE
+	var/admincaster_channel_ready = FALSE as num
+	var/admincaster_wanted_ready = FALSE as num
 
 	/// Code security critcal token used for authorizing href topic calls
 	var/href_token
@@ -40,9 +42,9 @@ GLOBAL_PROTECT(href_token)
 	/// Link from the database pointing to the admin's feedback forum
 	var/fetched_feedback_link
 	/// The io_job job fetching fetched_feedback_link, while one is in flight.
-	var/feedback_link_pending = 0
+	var/feedback_link_pending = 0 as num //: int
 
-	var/deadmined
+	var/deadmined as num|null
 
 	var/datum/filter_editor/filteriffic
 	var/datum/particle_editor/particle_test
@@ -55,12 +57,11 @@ GLOBAL_PROTECT(href_token)
 	/// A lazylist of tagged datums, for quick reference with the View Tags verb
 	var/list/tagged_datums
 
-	var/given_profiling = FALSE
-
-SCHEMA(/datum/admins, feedback_link_pending, int())
+	var/given_profiling = FALSE as num
 
 CAPABILITIES(/datum/admins)
 	ref_one(nameof(click_intercept), /datum)
+	ref_one(nameof(target_actor), /mob)
 	ref_one(nameof(marked_datum), /datum)
 	ref_one(nameof(admincaster_feed_channel), /datum/feed_channel)
 	owns_one(nameof(whitelist_editor), /datum/whitelist_editor)
@@ -84,12 +85,12 @@ CAPABILITIES(/datum/admins)
 	owns_one(nameof(verb_browser), /datum/admin_verb_browser)
 	op("unbanf", topic("unbanf", arg("unbanf", schema_text(), optional = TRUE)), needs(req_rights(R_BAN)), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = computed(PROC_REF(unbanf_question)), "title" = "Confirmation", "choices" = list("Yes", "No")), step = "confirm"), then(PROC_REF(topic_unbanf)))
 	op("warn", topic("warn", arg("warn", schema_text(), optional = TRUE)), needs(req_rights(R_MOD|R_ADMIN)), then(PROC_REF(topic_warn)))
-	op("unbane", topic("unbane", arg("unbane", schema_text(), optional = TRUE)), needs(req_rights(R_BAN)), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = "Temporary Ban?", "title" = "Temporary Ban", "choices" = list("Yes", "No")), step = "temp"), asks(/datum/prompt/number/admin_ban_topic, fields = list("question" = "How long (in minutes)? (Default: 1440)", "title" = "Ban time", "default" = computed(PROC_REF(unbane_default_minutes))), step = "minutes", when = PROC_REF(ban_is_temporary)), asks(/datum/prompt/text/admin_ban_topic, fields = list("question" = "Reason?", "title" = "reason", "default" = computed(PROC_REF(unbane_default_reason))), step = "reason"), then(PROC_REF(topic_unbane)))
+	op("unbane", topic("unbane", arg("unbane", schema_text(), optional = TRUE)), needs(req_rights(R_BAN)), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = "Temporary Ban?", "title" = "Temporary Ban", "choices" = list("Yes", "No")), step = "temp"), asks(/datum/prompt/number/admin_ban_topic, fields = list("question" = "How long (in minutes)? (Default: 1440)", "title" = "Ban time", "default" = computed(PROC_REF(unbane_default_minutes))), step = "minutes", when_proc = PROC_REF(ban_is_temporary)), asks(/datum/prompt/text/admin_ban_topic, fields = list("question" = "Reason?", "title" = "reason", "default" = computed(PROC_REF(unbane_default_reason))), step = "reason"), then(PROC_REF(topic_unbane)))
 	op("jobban2", topic("jobban2", arg("jobban2", schema_ref(/mob), optional = TRUE, among = PROC_REF(topic_registered_mobs))), needs(req_rights(R_BAN)), then(PROC_REF(topic_jobban2)))
-	op("jobban3", topic("jobban3", arg("jobban3", schema_text(), optional = TRUE), arg("jobban4", schema_ref(/mob), optional = TRUE)), needs(req(PROC_REF(jobban3_has_rights), because = MSG(admin_topic/jobban_no_rights)), req(PROC_REF(jobban3_mod_allowed), because = MSG(admin_topic/mod_jobban_disabled)), req(PROC_REF(jobban3_has_target), because = MSG(admin_topic/jobban_no_target)), req(PROC_REF(jobban3_target_not_higher), because = MSG(admin_topic/ban_target_outranks)), req(PROC_REF(jobban3_ready), because = MSG(admin_topic/jobban_not_ready))), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = "Temporary Ban?", "title" = "Temporary Ban", "choices" = list("Yes", "No", "Cancel")), step = "temp", when = PROC_REF(jobban3_asks_ban)), asks(/datum/prompt/number/admin_ban_topic, fields = list("question" = "How long (in minutes)?", "title" = "Ban time", "default" = 1440), step = "mins", when = PROC_REF(ban_is_temporary)), asks(/datum/prompt/text/admin_ban_topic, fields = list("question" = "Reason?", "title" = "Please State Reason"), step = "reason", when = PROC_REF(ban_needs_reason)), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = computed(PROC_REF(jobban3_unban_question)), "title" = "Please Confirm", "choices" = list("Yes", "No")), step = "unjob", when = PROC_REF(jobban3_asks_unban), repeats = PROC_REF(jobban3_more_unbans)), then(PROC_REF(topic_jobban3)))
+	op("jobban3", topic("jobban3", arg("jobban3", schema_text(), optional = TRUE), arg("jobban4", schema_ref(/mob), optional = TRUE)), needs(req(PROC_REF(jobban3_has_rights), because = MSG(admin_topic/jobban_no_rights)), req(PROC_REF(jobban3_mod_allowed), because = MSG(admin_topic/mod_jobban_disabled)), req(PROC_REF(jobban3_has_target), because = MSG(admin_topic/jobban_no_target)), req(PROC_REF(jobban3_target_not_higher), because = MSG(admin_topic/ban_target_outranks)), req(PROC_REF(jobban3_ready), because = MSG(admin_topic/jobban_not_ready))), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = "Temporary Ban?", "title" = "Temporary Ban", "choices" = list("Yes", "No", "Cancel")), step = "temp", when_proc = PROC_REF(jobban3_asks_ban)), asks(/datum/prompt/number/admin_ban_topic, fields = list("question" = "How long (in minutes)?", "title" = "Ban time", "default" = 1440), step = "mins", when_proc = PROC_REF(ban_is_temporary)), asks(/datum/prompt/text/admin_ban_topic, fields = list("question" = "Reason?", "title" = "Please State Reason"), step = "reason", when_proc = PROC_REF(ban_needs_reason)), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = computed(PROC_REF(jobban3_unban_question)), "title" = "Please Confirm", "choices" = list("Yes", "No")), step = "unjob", when_proc = PROC_REF(jobban3_asks_unban), repeats = proc_value(PROC_REF(jobban3_more_unbans))), then(PROC_REF(topic_jobban3)))
 	op("boot2", topic("boot2", arg("boot2", schema_ref(/mob), optional = TRUE)), needs(req(PROC_REF(boot_target_ok), because = MSG(admin_topic/boot_outranked))), asks(/datum/prompt/text/admin_ban_topic, fields = list("question" = "Please enter reason.", "multiline" = TRUE), step = "reason"), then(PROC_REF(topic_boot2)))
 	op("removejobban", topic("removejobban", arg("removejobban", schema_text(), optional = TRUE)), needs(req_rights(R_BAN)), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = computed(PROC_REF(removejobban_question)), "title" = "Unjobban confirmation", "choices" = list("Yes", "No")), step = "confirm"), then(PROC_REF(topic_removejobban)))
-	op("newban", topic("newban", arg("newban", schema_ref(/mob), optional = TRUE)), needs(req(PROC_REF(newban_has_rights), because = MSG(admin_topic/ban_no_rights)), req(PROC_REF(newban_mod_allowed), because = MSG(admin_topic/mod_jobban_disabled)), req(PROC_REF(newban_target_ok), because = MSG(admin_topic/ban_target_admin))), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = "Temporary Ban?", "title" = "Temporary Ban", "choices" = list("Yes", "No", "Cancel")), step = "temp"), asks(/datum/prompt/number/admin_ban_topic, fields = list("question" = "How long (in minutes)?", "title" = "Ban time", "default" = 1440), step = "mins", when = PROC_REF(ban_is_temporary)), asks(/datum/prompt/text/admin_ban_topic, fields = list("question" = "Reason?", "title" = "reason", "default" = "Griefer"), step = "reason", when = PROC_REF(ban_needs_reason)), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = "IP ban?", "title" = "IP Ban", "choices" = list("Yes", "No", "Cancel")), step = "ip", when = PROC_REF(ban_is_permanent)), then(PROC_REF(topic_newban)))
+	op("newban", topic("newban", arg("newban", schema_ref(/mob), optional = TRUE)), needs(req(PROC_REF(newban_has_rights), because = MSG(admin_topic/ban_no_rights)), req(PROC_REF(newban_mod_allowed), because = MSG(admin_topic/mod_jobban_disabled)), req(PROC_REF(newban_target_ok), because = MSG(admin_topic/ban_target_admin))), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = "Temporary Ban?", "title" = "Temporary Ban", "choices" = list("Yes", "No", "Cancel")), step = "temp"), asks(/datum/prompt/number/admin_ban_topic, fields = list("question" = "How long (in minutes)?", "title" = "Ban time", "default" = 1440), step = "mins", when_proc = PROC_REF(ban_is_temporary)), asks(/datum/prompt/text/admin_ban_topic, fields = list("question" = "Reason?", "title" = "reason", "default" = "Griefer"), step = "reason", when_proc = PROC_REF(ban_needs_reason)), asks(/datum/prompt/choice/admin_ban_topic, fields = list("question" = "IP ban?", "title" = "IP Ban", "choices" = list("Yes", "No", "Cancel")), step = "ip", when_proc = PROC_REF(ban_is_permanent)), then(PROC_REF(topic_newban)))
 	op("mute", topic("mute", arg("mute", schema_ref(/mob), optional = TRUE), arg("mute_type", num(), optional = TRUE)), needs(req_rights(R_MOD|R_ADMIN)), then(PROC_REF(topic_mute)))
 	op("CentComReply", topic("CentComReply", arg("CentComReply", schema_ref(/mob/living), optional = TRUE)), needs(req(PROC_REF(centcom_reply_possible), because = MSG(admin_topic/centcom_unreachable))), asks(/datum/prompt/text/admin_comms_topic, fields = list("question" = computed(PROC_REF(centcom_reply_question)), "title" = "Outgoing message from CentCom"), step = "message"), then(PROC_REF(topic_centcomreply)))
 	op("SyndicateReply", topic("SyndicateReply", arg("SyndicateReply", schema_ref(/mob/living/carbon/human), optional = TRUE)), needs(req(PROC_REF(syndicate_reply_possible), because = MSG(admin_topic/syndicate_unreachable))), asks(/datum/prompt/text/admin_comms_topic, fields = list("question" = computed(PROC_REF(syndicate_reply_question)), "title" = "Outgoing message from a shadowy figure..."), step = "message"), then(PROC_REF(topic_syndicatereply)))
@@ -168,7 +169,7 @@ CAPABILITIES(/datum/admins)
 	op("editrightsbrowserhousekeep", topic("editrightsbrowserhousekeep", arg("editrightschange", schema_text(), optional = TRUE), arg("editrightsremove", schema_text(), optional = TRUE), arg("editrightsremoverank", schema_text(), optional = TRUE)), needs(req_rights(R_PERMISSIONS)), then(PROC_REF(topic_editrightsbrowserhousekeep)))
 	op("editrights", topic("editrights", arg("editrights", schema_text(), optional = TRUE), arg("key", schema_text(), optional = TRUE)), needs(req_rights(R_PERMISSIONS)), then(PROC_REF(topic_editrights)))
 	op("call_shuttle", topic("call_shuttle", arg("call_shuttle", schema_text(), optional = TRUE)), needs(req_rights(R_ADMIN|R_EVENT)), then(PROC_REF(topic_call_shuttle)))
-	op("edit_shuttle_time", topic("edit_shuttle_time"), needs(req_rights(R_SERVER)), asks(/datum/prompt/number, fields = list("question" = "Enter new shuttle launch countdown (seconds):", "title" = "Edit Shuttle Launch Time", "default" = computed(PROC_REF(shuttle_launch_default)), "timeout" = 0), step = "launch", when = PROC_REF(shuttle_is_launching)), asks(/datum/prompt/number, fields = list("question" = "Enter new shuttle arrival time (seconds):", "title" = "Edit Shuttle Arrival Time", "default" = computed(PROC_REF(shuttle_arrival_default)), "timeout" = 0), step = "arrive", when = PROC_REF(shuttle_is_arriving)), then(PROC_REF(topic_edit_shuttle_time)))
+	op("edit_shuttle_time", topic("edit_shuttle_time"), needs(req_rights(R_SERVER)), asks(/datum/prompt/number, fields = list("question" = "Enter new shuttle launch countdown (seconds):", "title" = "Edit Shuttle Launch Time", "default" = computed(PROC_REF(shuttle_launch_default)), "timeout" = 0), step = "launch", when_proc = PROC_REF(shuttle_is_launching)), asks(/datum/prompt/number, fields = list("question" = "Enter new shuttle arrival time (seconds):", "title" = "Edit Shuttle Arrival Time", "default" = computed(PROC_REF(shuttle_arrival_default)), "timeout" = 0), step = "arrive", when_proc = PROC_REF(shuttle_is_arriving)), then(PROC_REF(topic_edit_shuttle_time)))
 	op("delay_round_end", topic("delay_round_end"), needs(req_rights(R_SERVER)), then(PROC_REF(topic_delay_round_end)))
 	op("c_mode", topic("c_mode"), needs(req_rights(R_ADMIN|R_EVENT), req(PROC_REF(round_not_started))), asks(/datum/prompt/choice/admin_round_mode_topic, fields = list("question" = computed(PROC_REF(c_mode_question)), "title" = "Game Mode", "choices" = computed(PROC_REF(c_mode_labels))), step = "mode"), then(PROC_REF(topic_c_mode)))
 	op("c_mode2", topic("c_mode2", arg("c_mode2", schema_text(), optional = TRUE)), then(PROC_REF(topic_c_mode2)))
@@ -295,6 +296,7 @@ CAPABILITIES(/datum/admins)
 		alert_to_permissions_elevation_attempt()
 		return
 	if(owner())
+		owner().admin_cancel_target()
 		GLOB.admins -= owner()
 		owner().remove_admin_verbs()
 		// owner.init_verbs() //re-initialize the verb list
@@ -381,8 +383,7 @@ CAPABILITIES(/datum/admins)
 	return FALSE
 
 /// The admin holder of a client (null for a player): what the View Variables dispatch hands its VV_ADMIN_TOPIC ops.
-/proc/admin_holder_of(client/subject)
-	RETURN_TYPE(/datum/admins)
+/proc/admin_holder_of(client/subject) as /datum/admins
 	READS_FROM() // the admin record of a client, not round state
 	return subject?.holder
 

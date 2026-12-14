@@ -61,13 +61,19 @@
 
 	// Unequip each; taking the jumpsuit off drops the ID and pockets.
 	var/obj/item/uniform = worn[SLOT_ID_UNIFORM]
-	TEST_ASSERT(H.unEquip(uniform), "the jumpsuit comes off")
+	var/obj/item/vest = worn[SLOT_ID_SUIT]
+	TEST_ASSERT(!H.unEquip(uniform), "the hazard vest covers the jumpsuit")
+	assert_in_slot(H, uniform, SLOT_ID_UNIFORM, "a covered uniform stays equipped")
+	TEST_ASSERT(H.unEquip(vest), "the covering vest comes off first")
+	TEST_ASSERT_EQUAL(vest.loc, T, "the vest lands on the floor")
+	TEST_ASSERT_NULL(H.get_equipped_item(SLOT_ID_SUIT), "the suit slot is now empty")
+	TEST_ASSERT(H.unEquip(uniform), "the uncovered jumpsuit comes off")
 	TEST_ASSERT_EQUAL(uniform.loc, T, "the jumpsuit lands on the floor")
 	for(var/id in list(SLOT_ID_ID, SLOT_ID_POCKET_L, SLOT_ID_POCKET_R))
 		var/obj/item/I = worn[id]
 		TEST_ASSERT_NULL(H.get_equipped_item(id), "[id] empties with the jumpsuit")
 		TEST_ASSERT_EQUAL(I.loc, T, "[id]'s item falls to the floor")
-	for(var/id in list(SLOT_ID_SUIT, SLOT_ID_BACK, SLOT_ID_BELT, SLOT_ID_HEAD, SLOT_ID_MASK, SLOT_ID_GLOVES, SLOT_ID_SHOES, SLOT_ID_EYES, SLOT_ID_EAR_L))
+	for(var/id in list(SLOT_ID_BACK, SLOT_ID_BELT, SLOT_ID_HEAD, SLOT_ID_MASK, SLOT_ID_GLOVES, SLOT_ID_SHOES, SLOT_ID_EYES, SLOT_ID_EAR_L))
 		var/obj/item/I = worn[id]
 		H.drop_from_inventory(I)
 		TEST_ASSERT_NULL(H.get_equipped_item(id), "[id] is empty after dropping")
@@ -188,6 +194,20 @@
 	TEST_ASSERT(H.equip_to_slot_if_possible(pen, SLOT_ID_POCKET_L, quiet = TRUE), "pen into the pocket")
 	assert_in_slot(H, pen, SLOT_ID_POCKET_L, "pocket")
 
+	var/obj/item/storage/belt/utility/chief/full/tools = allocate(/obj/item/storage/belt/utility/chief/full, T)
+	TEST_ASSERT(findtext(tools.equip_message(H, SLOT_ID_SUIT_STORAGE, tools.equip_refusal(H, SLOT_ID_SUIT_STORAGE)), "Try the belt slot"), "an empty waist is distinct from suit storage")
+	for(var/id in equipment_wear_tags())
+		if(item_fits_slot_flags(tools, id))
+			continue
+		var/refused = tools.equip_refusal(H, id)
+		TEST_ASSERT(refused && findtext(tools.equip_message(H, id, refused), "wrong slot"), "incompatible wearable target [id] identifies the wrong slot")
+	var/obj/item/pda/captain/pda = allocate(/obj/item/pda/captain, T)
+	TEST_ASSERT(H.equip_to_slot_if_possible(pda, SLOT_ID_BELT, quiet = TRUE), "a PDA can occupy the waist")
+	TEST_ASSERT(findtext(tools.equip_message(H, SLOT_ID_SUIT_STORAGE, tools.equip_refusal(H, SLOT_ID_SUIT_STORAGE)), "out of the belt slot"), "a PDA in the way gets actionable feedback")
+	H.drop_from_inventory(pda)
+	TEST_ASSERT(H.equip_to_slot_if_possible(tools, SLOT_ID_BELT, quiet = TRUE), "the CE belt needs no outer suit")
+	assert_in_slot(H, tools, SLOT_ID_BELT, "CE belt at the waist")
+	H.drop_from_inventory(tools)
 	var/obj/item/pen/other = allocate(/obj/item/pen, T)
 	TEST_ASSERT_EQUAL(other.equip_refusal(H, SLOT_ID_SUIT_STORAGE), "you need a suit first", "suit storage needs a suit")
 	var/obj/item/clothing/suit/storage/hazardvest/vest = allocate(/obj/item/clothing/suit/storage/hazardvest, T)

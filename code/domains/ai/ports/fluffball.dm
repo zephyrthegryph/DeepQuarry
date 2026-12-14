@@ -44,16 +44,16 @@ TYPE_TABLE(/mob/living/simple_mob/vore/fluffball, get_ai_behaviors, list( \
 	target_kind = TARGET_MOB
 	no_threat_required = TRUE
 	/// How close another creature has to be to spook the fluffball.
-	var/spook_range = 3
+	var/spook_range = 3 as num
 	/// How far it tries to flee.
-	var/flee_distance = 5
+	var/flee_distance = 5 as num
 
 /datum/ai_behavior/fluffball_flee_pounce/applicable_to(mob/living/owner)
 	return istype(owner, /mob/living/simple_mob/vore/fluffball)
 
 /// Find the nearest creature the fluffball should flee from. Skips food-carriers
 /// and anyone it's friendly toward (gift-givers, faction-mates).
-/datum/ai_behavior/fluffball_flee_pounce/proc/find_scary(datum/ai_brain/brain)
+/datum/ai_behavior/fluffball_flee_pounce/proc/find_scary(datum/ai_brain/brain) as /mob/living
 	var/mob/living/simple_mob/vore/fluffball/F = brain.holder
 	if(!istype(F))
 		return null

@@ -6,12 +6,12 @@
 /datum/sound_set
 	var/id
 	var/list/files
-	var/volume = 50
-	var/vary = FALSE
-	var/extrarange = 0
+	var/volume = 50 as num
+	var/vary = FALSE as num
+	var/extrarange = 0 as num
 	var/falloff = null
 
-/datum/sound_set/New(id, list/files, volume = 50, vary = FALSE, extrarange = 0, falloff = null)
+/datum/sound_set/New(id, list/files, volume = 50 as num, vary = FALSE as num, extrarange = 0 as num, falloff = null)
 	src.id = id
 	src.files = files
 	src.volume = volume
@@ -39,7 +39,7 @@
  * vary / extrarange / falloff default to the set's values when left null.
  * The remaining arguments pass straight to playsound().
  */
-/proc/play_sfx(atom/source, id, volume_mult = 1, volume = null, vary = null, extrarange = null, falloff = null, is_global = FALSE, frequency = null, channel = 0, pressure_affected = TRUE, ignore_walls = TRUE, preference = null, volume_channel = null)
+/proc/play_sfx(atom/source, id, volume_mult = 1 as num, volume = null, vary = null, extrarange = null, falloff = null, is_global = FALSE as num, frequency = null, channel = 0 as num, pressure_affected = TRUE as num, ignore_walls = TRUE as num, preference = null, volume_channel = null)
 	var/datum/sound_set/set_row = sound_set(id)
 	if(!set_row)
 		CRASH("play_sfx: unknown sound set '[id]'")
@@ -722,6 +722,7 @@
 	SOUND_SET(SFX_VOICE_KNUCKLES, list('sound/voice/knuckles.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_LIVEAGAIN, list('sound/voice/liveagain.ogg'), 75, TRUE)
 	SOUND_SET(SFX_VOICE_LONGWHISTLE, list('sound/voice/longwhistle.ogg'), 50, TRUE)
+	SOUND_SET(SFX_VOICE_LONGWHISTLE_ROBOT, list('sound/voice/longwhistle_robot.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_LONG_AWOO, list('sound/voice/long_awoo.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_LWARBLE, list('sound/voice/lwarble.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_MALESCREAM_2, list('sound/voice/malescream_2.ogg'), 50, TRUE)
@@ -783,12 +784,14 @@
 	SOUND_SET(SFX_VOICE_SCREAM_MOTH_MOTH_SCREAM, list('sound/voice/scream/moth/moth_scream.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_SCREAM_SCIENTIST_SCREAM_MIX, list('sound/voice/scream/scientist/scream01.ogg', 'sound/voice/scream/scientist/scream02.ogg', 'sound/voice/scream/scientist/scream06.ogg', 'sound/voice/scream/scientist/scream08.ogg', 'sound/voice/scream/scientist/scream25.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_SHORTWHISTLE, list('sound/voice/shortwhistle.ogg'), 50, TRUE)
+	SOUND_SET(SFX_VOICE_SHORTWHISTLE_ROBOT, list('sound/voice/shortwhistle_robot.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_SHRIEK1, list('sound/voice/shriek1.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_SNORT, list('sound/voice/snort.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_SPIDERCHITTER, list('sound/voice/spiderchitter.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_SPIDERPURR, list('sound/voice/spiderpurr.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_SUCCLET_SHRIEK, list('sound/voice/succlet_shriek.ogg'), 100, TRUE)
 	SOUND_SET(SFX_VOICE_SUMMON_WHISTLE, list('sound/voice/summon_whistle.ogg'), 50, TRUE)
+	SOUND_SET(SFX_VOICE_SUMMON_WHISTLE_ROBOT, list('sound/voice/summon_whistle_robot.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_TEPPI, list('sound/voice/teppi/gyooh1.ogg', 'sound/voice/teppi/gyooh2.ogg', 'sound/voice/teppi/gyooh3.ogg', 'sound/voice/teppi/gyooh4.ogg', 'sound/voice/teppi/gyooh5.ogg', 'sound/voice/teppi/gyooh6.ogg', 'sound/voice/teppi/snoot1.ogg', 'sound/voice/teppi/snoot2.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_TEPPI_CUTE_RUMBLE, list('sound/voice/teppi/cute_rumble.ogg'), 75, TRUE)
 	SOUND_SET(SFX_VOICE_TEPPI_ROAR, list('sound/voice/teppi/roar.ogg'), 10, FALSE)
@@ -804,6 +807,7 @@
 	SOUND_SET(SFX_VOICE_WEH, list('sound/voice/weh.ogg'), 20, FALSE)
 	SOUND_SET(SFX_VOICE_WHEEZE, list('sound/voice/wheeze.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_WOLFWHISTLE, list('sound/voice/wolfwhistle.ogg'), 50, TRUE)
+	SOUND_SET(SFX_VOICE_WOLFWHISTLE_ROBOT, list('sound/voice/wolfwhistle_robot.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_WOOF, list('sound/voice/woof.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_WOOF2, list('sound/voice/woof2.ogg'), 50, TRUE)
 	SOUND_SET(SFX_VOICE_WURBLE, list('sound/voice/wurble.ogg'), 50, TRUE)

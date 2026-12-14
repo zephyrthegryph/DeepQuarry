@@ -6,15 +6,15 @@
 	var/obj/belly/linked_belly
 	var/tmp/taken_over_name
 
-	var/setting_flags = (NIF_SC_ALLOW_EARS|NIF_SC_ALLOW_EYES|NIF_SC_BACKUPS|NIF_SC_PROJECTING)
+	var/setting_flags = (NIF_SC_ALLOW_EARS|NIF_SC_ALLOW_EYES|NIF_SC_BACKUPS|NIF_SC_PROJECTING) as num
 	var/tmp/mob/selected_soul
 	var/tmp/list/brainmobs = list() // ALLOW(instance_list): d: soulgem occupants, edited in place through many paths
-	var/inside_flavor = "A small completely white room with a couch, and a window to what seems to be the outside world. A small sign in the corner says 'Configure Me'."
-	var/capture_message = "Your vision fades in a haze of static, before returning.\nAround you, you see...\n"
-	var/transit_message = "Your surroundings change to..."
-	var/release_message = "Release Message"
-	var/transfer_message = "Transfer Message"
-	var/delete_message = "Delete Message"
+	var/inside_flavor = "A small completely white room with a couch, and a window to what seems to be the outside world. A small sign in the corner says 'Configure Me'." as text
+	var/capture_message = "Your vision fades in a haze of static, before returning.\nAround you, you see...\n" as text
+	var/transit_message = "Your surroundings change to..." as text
+	var/release_message = "Release Message" as text
+	var/transfer_message = "Transfer Message" as text
+	var/delete_message = "Delete Message" as text
 
 CAPABILITIES(/obj/soulgem)
 	setup(PROC_REF(bind_to_owner))
@@ -142,7 +142,7 @@ CAPABILITIES(/obj/soulgem)
 
 // The capture function which transfers the given mob's mind into the soulcatcher
 /obj/soulgem/proc/catch_mob(mob/M, custom_name)
-	if(!(M.vore_prefs.soulcatcher_pref_flags & SOULCATCHER_ALLOW_CAPTURE) && !isobserver(M)) return // Bypass pref check for observer join
+	if(!pref_allowed(M, owner(), PREF_SOUL_CAPTURE) && !isobserver(M)) return // Bypass pref check for observer join
 	if(!M.mind)	return
 	if(isbrain(owner())) return
 	//Create a new brain mob
@@ -389,8 +389,8 @@ CAPABILITIES(/obj/soulgem)
 	taken_over_name = null
 
 /obj/soulgem/proc/take_control(mob/M)
-	if(!(owner().vore_prefs.soulcatcher_pref_flags & SOULCATCHER_ALLOW_CAPTURE) || !(owner().vore_prefs.soulcatcher_pref_flags & SOULCATCHER_ALLOW_TAKEOVER)) return
-	if(!(M.vore_prefs.soulcatcher_pref_flags & SOULCATCHER_ALLOW_CAPTURE) || !(M.vore_prefs.soulcatcher_pref_flags & SOULCATCHER_ALLOW_TAKEOVER)) return
+	if(!pref_allowed(owner(), M, PREF_SOUL_CAPTURE) || !pref_allowed(owner(), M, PREF_SOUL_TAKEOVER)) return
+	if(!pref_allowed(M, owner(), PREF_SOUL_CAPTURE) || !pref_allowed(M, owner(), PREF_SOUL_TAKEOVER)) return
 	if(!own_mind())
 		if(issilicon(owner()) || isanimal(owner()))
 			taken_over_name = owner().name
@@ -431,7 +431,7 @@ CAPABILITIES(/obj/soulgem)
 	for(var/mob/M in range(1, get_turf(owner())))
 		if(M == owner())
 			continue
-		if(!(M.vore_prefs.soulcatcher_pref_flags & SOULCATCHER_ALLOW_TRANSFER))
+		if(!pref_allowed(M, owner(), PREF_SOUL_TRANSFER))
 			continue
 		if(M.client && M.soulgem)
 			valid_objects += M.soulgem
@@ -446,7 +446,7 @@ CAPABILITIES(/obj/soulgem)
 
 /obj/soulgem/proc/soulgem_selected_stage(obj/selected_target, prompted = FALSE)
 	if(!selected_soul()) return
-	if(!(selected_soul().vore_prefs.soulcatcher_pref_flags & SOULCATCHER_ALLOW_TRANSFER)) return
+	if(!pref_allowed(selected_soul(), owner(), PREF_SOUL_TRANSFER)) return
 	var/list/valid_objects = find_transfer_objects()
 	if(!valid_objects || !valid_objects.len)
 		return
@@ -511,7 +511,7 @@ CAPABILITIES(/obj/soulgem)
 		return
 	if(!in_range(gem.owner(), owner()))
 		return
-	if(!(gem.owner().vore_prefs.soulcatcher_pref_flags & SOULCATCHER_ALLOW_TRANSFER))
+	if(!pref_allowed(gem.owner(), owner(), PREF_SOUL_TRANSFER))
 		return
 	if(M.mind == own_mind())
 		rel_clear(src, nameof(own_mind))
@@ -566,9 +566,9 @@ CAPABILITIES(/obj/soulgem)
 
 /obj/soulgem/proc/soulgem_delete_stage(mob/M, response, prompted = FALSE)
 	if(is_taken_over()) return FALSE
-	if(!(M.vore_prefs.soulcatcher_pref_flags & SOULCATCHER_ALLOW_DELETION))
+	if(!pref_allowed(M, owner(), PREF_SOUL_DELETE))
 		return release_mob(M)
-	if(!(M.vore_prefs.soulcatcher_pref_flags & SOULCATCHER_ALLOW_DELETION_INSTANT))
+	if(!pref_allowed(M, owner(), PREF_SOUL_DELETE_INSTANT))
 		if(!prompted)
 			open_request(src, /datum/prompt/choice/soulgem_consent, PROC_REF(soulgem_delete_answered), answerer = M, soulgem_mob = M, question = "Do you really want to allow [owner()] to delete you? On decline, you'll be ghosted.", title = "Allow Deletion", choices = list("No", "Yes"), timeout = 1 MINUTES, buttons = TRUE)
 			return
@@ -633,9 +633,9 @@ CAPABILITIES(/obj/soulgem)
 /datum/prompt/choice/soulgem_consent
 	timeout = 0
 	var/mob/soulgem_mob
-	var/soulgem_mob_expected = FALSE
+	var/soulgem_mob_expected = FALSE as num
 	var/obj/soulgem/soulgem_destination
-	var/soulgem_destination_expected = FALSE
+	var/soulgem_destination_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/soulgem_consent)
 	ref_one(nameof(soulgem_mob), /mob)

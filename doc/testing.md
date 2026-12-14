@@ -156,13 +156,12 @@ full suite and production never skip any of it. A test that starts needing one o
 
 | Token | Skipped work | If a test needs it |
 |---|---|---|
-| `BOOT_NEED_OWN_VALIDATE` | `own_validate_boot()` (the full suite still reports declaration conflicts at boot) | ownership tables build on first use |
 | `BOOT_NEED_EARLY_ASSETS` | Early Assets system | `get_asset_datum()` builds each on first use |
 | `BOOT_NEED_LIGHTING` | `create_all_lighting_objects()`; Lighting stays uninitialized | list it for any test reading light, luminosity or lighting objects |
 | `BOOT_NEED_RADIO` | `GLOB.autospeaker` | list it for any test that announces or speaks on radio |
 | `BOOT_NEED_HOLOMAPS` | holo minimap generation | list it for any test reading `SSholomaps` |
 
-Static entries are deliberately not deferrable: the map load itself resolves `map_resolver` and loot entries through them.
+Static entries are built on first use in every world (a type's static table the first time the type is asked for); `static_every_block_compiles` compiles them all.
 
 Compile time is not reduced: `dm-test` never runs DreamChecker (only `dm` and
 `lint` do), and the icon repack and Verdigris build are already skipped when
@@ -251,6 +250,10 @@ instead of failing (`tools/ci/test_admission_retry.sh`).
 A focused run compiles only `fluffstation.test.dme` (the game plus `UNIT_TESTS` code); the game-only production compile is not part of it. CI runs the production compile (and DreamChecker, "DreamChecker policy" below).
 Nothing gates master any more (`bash tools/land.sh` merges and pushes); a run's cap is `FOCUSED_MAX_MIN`, and the exhaustive refusal is unchanged. The shared compile root (`tools/build/lib/compile_root.ts`) never copies or deletes `*.lk` lock files
 (held by a running DreamDaemon/DreamMaker) and retries a busy (EBUSY) copy for a few seconds before failing with a message. `tools/ci/test_focused_caps.sh` tests the caps against a fake world.
+A name that would run no test is refused before the compile: an abstract parent (`abstract_type` set to itself, which the runner skips) is
+named with its runnable children, and a glob that matches only abstract parents is refused. After the run, every asked test must be in
+the record as passed, failed or skipped; any that is not is listed under `FOCUSED UNRUN` and the run exits 5. `tools/ci/test_focused_zero_run.sh`
+tests both checks.
 
 The exhaustive tier holds the tests that check every subtype of a root, or
 every cell of a large matrix:
@@ -652,16 +655,18 @@ results, so an unchanged rebuild takes about 1.3 s and a proc-body edit about 20
 first build is about two minutes.
 
 ```
-tools/build/build.sh dmbc                      # build tools/dmb/target/release/dmbc (cargo machine slot); skipped when current
+tools/build/build.sh dmbc                      # build and publish the compiler (cargo machine slot); skipped when current
 bash tools/focused_test.sh /datum/unit_test/<name>             # native by default
 DM_COMPILER=dreammaker bash tools/focused_test.sh /datum/unit_test/<name>   # the fallback
 ```
 
-No variable is needed: the executable defaults to `tools/dmb/target/release/dmbc[.exe]` and
-the engine template to `tools/dmb/fixtures/native_template.bin`. With the native compiler selected the
+No variable is needed: the executable is the published `current` (`E:/fluff-cache/dmb-bin`), built with the incremental
+`dev-fast` profile from one publish source tree into one shared target, so a one-line compiler edit on master publishes in minutes
+(CI builds `release`; `DMBC_PROFILE=release` builds a private release compiler for compile-speed numbers; both write the same `.dmb`,
+`tools/dmb/README.md` "Build profiles"), and the engine template is `tools/dmb/fixtures/native_template.bin`. With the native compiler selected the
 `dm`, `dm-test`, `test-repeat`, `bench` and `balance` targets depend on `dmbc` and rebuild it
 when its sources changed. Overrides: `NATIVE_COMPILER`, `NATIVE_ENGINE_TEMPLATE` (an explicit
-compiler is never rebuilt), `NATIVE_WORKERS` (default 4; `DMB_WORKERS` wins), `NATIVE_NO_DAEMON=1` (one-shot, cold),
+compiler is never rebuilt), `NATIVE_WORKERS` (default 4; `DMB_WORKERS` wins), `NATIVE_NO_DAEMON=1` (one-shot: no session, a new process per compile; set it only on purpose, no script sets it since 2026-12-06),
 `DM_COMPILER_STRICT=1` (no DreamMaker fallback on a compiler internal error).
 The native compiler is gentle with the machine by default: `dmbc` (client, daemon and its worker threads) lowers its own priority
 class to below normal at startup (`DMB_PRIORITY=normal` opts out, `idle` goes lower; `tools/dmb/crates/dmbc/src/priority.rs`), DreamChecker runs at
@@ -877,11 +882,12 @@ resident session (measured 8-18 s against 100-170 s cold) and the output is equi
 patched output may keep unreferenced old strings, so it is not byte-identical). The daemon now exits after 60 minutes idle (was 10), matching
 its one-hour session retention (`DMB_DAEMON_IDLE_EXIT_SECS`). The first edit after a daemon restart compiles cold: the patch base lives only in
 memory. The shared cache directory is held to `DMB_CACHE_BUDGET_GB` (default 32) by recency of use. `dmbc --daemon-stats` prints hit rate,
-paths, wall times and miss causes of every compile, the one-shot compiles of focused runs and post-push checks included, grouped by
+paths, wall times and miss causes of every compile, grouped by
 origin (one-shot, shared daemon, private daemon); each record in `E:/fluff-cache/dmb-daemon/compile-stats.jsonl` names its process, compiler
-image, process age, admission wait and stage seconds. A compiler publish prewarms the new compiler before it becomes `current`, also from
-a daemon-less caller (a focused run's tool prep compiles the test variant one-shot), because every disk tier is keyed by the compiler image
-(`tools/dmb/doc/retained_frontend.md`, "Why builds are slow in practice").
+image, process age, admission wait and stage seconds. Focused runs and post-push checks compile through the shared daemon like every other build
+(`NATIVE_NO_DAEMON=1` set on purpose still compiles one-shot). A compiler publish prewarms a daemon session of the new compiler before it
+becomes `current` (the variants compiled in the last six hours, else the unit-test variant), because every disk tier is keyed by the compiler
+image (`tools/dmb/doc/retained_frontend.md`, "Why builds are slow in practice" and "Everything through the daemon").
 
 ### DreamChecker policy (2026-10-16)
 

@@ -28,16 +28,16 @@
 	// The shared airlock program: each console subtype opens its own window.
 	abstract_type = /obj/machinery/embedded_controller/radio/airlock
 	/// Where the cycle is (AIRLOCK_STATE_*) and where it is going (AIRLOCK_TARGET_*).
-	var/cycle_state = AIRLOCK_STATE_IDLE
-	var/target_state = AIRLOCK_TARGET_NONE
+	var/cycle_state = AIRLOCK_STATE_IDLE as num
+	var/target_state = AIRLOCK_TARGET_NONE as num
 	/// The chamber pressure the cycle pumps to (kPa).
-	var/target_pressure = ONE_ATMOSPHERE
+	var/target_pressure = ONE_ATMOSPHERE as num
 	/// Purge: empty the chamber to vacuum before filling it (an external-air airlock always purges).
-	var/purge = FALSE
+	var/purge = FALSE as num
 	/// Doors are bolted shut and opened with their bolts (starts as tag_secure).
-	var/secure = FALSE
+	var/secure = FALSE as num
 	/// The chamber's gas watch reported a change since the last step.
-	var/chamber_heard = FALSE
+	var/chamber_heard = FALSE as num
 	var/tag_pump_out_internal
 	var/tag_pump_out_external
 
@@ -512,7 +512,7 @@ SETTER(/obj/machinery/embedded_controller/radio/airlock, secure)
 
 /// The airlock console's command (it holds this vent by relation): on with a direction and a bound, or off. An unpowered vent ignores it,
 /// as its radio did; the area's air alarms hear its new status.
-/obj/machinery/atmospherics/unary/vent_pump/proc/airlock_pump(power, direction, pressure)
+/obj/machinery/atmospherics/unary/vent_pump/proc/airlock_pump(power, direction as num, pressure)
 	if(!operable())
 		return
 	set_use_power(power)
@@ -524,7 +524,7 @@ SETTER(/obj/machinery/embedded_controller/radio/airlock, secure)
 
 /// The airlock console's command (it holds this vent by relation): on with a direction and a bound, or off. Direction 0 (siphon) and a
 /// bound of 0 (vacuum) are commands like any other: a depressurizing cycle needs both.
-/obj/machinery/atmospherics/binary/dp_vent_pump/proc/airlock_pump(power, direction, pressure)
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/airlock_pump(power, direction as num, pressure)
 	set_use_power(power)
 	if(!isnull(direction))
 		set_pump_direction(direction)

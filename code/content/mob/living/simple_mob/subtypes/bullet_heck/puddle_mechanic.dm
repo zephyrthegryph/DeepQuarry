@@ -8,7 +8,7 @@
 	name = "Targeted"
 	on_created_text = span_notice("You feel like you're being targeted.")
 	stacks = MODIFIER_STACK_FORBID
-	var/puddleitem = /obj/effect/spider/spiderling/antling
+	var/puddleitem = /obj/effect/spider/spiderling/antling //: path
 
 /datum/body_effect/mmo_drop/on_end(mob/living/L, expired)
 	if(L.stat != DEAD)
@@ -17,7 +17,7 @@
 
 /datum/body_effect/mmo_drop/lingering
 	tick_interval = 2 SECONDS
-	var/dropchance = 50
+	var/dropchance = 50 as num
 
 /datum/body_effect/mmo_drop/lingering/on_tick(mob/living/L)
 	if(L.stat != DEAD && prob(dropchance))
@@ -38,7 +38,7 @@
 	icon_state = "explosion_marker"
 	mouse_opacity = 0 //no touching the attack
 	spread_range = 3
-	var/fuse_time = 3.5 SECONDS
+	var/fuse_time = 3.5 SECONDS as num
 
 CAPABILITIES(/obj/item/grenade/shooter/auto_explode)
 	after_init(nameof(fuse_time), then(PROC_REF(fuse_out)))

@@ -42,7 +42,7 @@
 	// Hits on the mob reach equipment through the zone armour (worn_protection.dm), not this path.
 	damage_transmission = list(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 	/// BODY_SLOT_* roles.
-	var/roles = NONE
+	var/roles = NONE as num
 	/// BP_* parts that must all be present (and not stumps).
 	var/list/required_parts
 	/// BP_* parts of which at least one must be present.
@@ -52,8 +52,8 @@
 	var/list/drops_with
 	/// Slot whose item can be in the way of reaching this one, and the extra
 	/// body part flags it blocks this slot by (on top of the item's own coverage).
-	var/covered_by
-	var/cover_flags = NONE
+	var/covered_by as text|null
+	var/cover_flags = NONE as num
 
 /datum/relation_definition/slot/body/refusal(atom/holder, atom/movable/thing, mob/actor)
 	var/mob/living/wearer = holder
@@ -220,7 +220,7 @@
 /// A cyborg's active module slot: takes only its own module's tools.
 /datum/relation_definition/slot/body/module
 	/// Module slot number, 1-3.
-	var/module_index
+	var/module_index as num|null
 
 /datum/relation_definition/slot/body/module/one
 	slot_id = SLOT_ID_MODULE_1

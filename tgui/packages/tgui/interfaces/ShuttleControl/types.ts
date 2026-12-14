@@ -4,6 +4,14 @@ export type Data = Partial<
   MultiData &
     ExploData &
     WebData & {
+      helm: {
+        manual: BooleanLike;
+        occupied: BooleanLike;
+        origin: string;
+        destination: string;
+        chart: string | null;
+        reversible: BooleanLike;
+      } | null;
       shuttle_status: string | null;
       shuttle_state: string | null;
       has_docking: BooleanLike;

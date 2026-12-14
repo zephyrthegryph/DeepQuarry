@@ -21,7 +21,15 @@
 // removes land instantly; the server is still authoritative and our op queue drops
 // each entry once the server reflects it.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
 import {
@@ -44,6 +52,7 @@ import type {
 } from '../../../generated/_schemas';
 import { ColorField, isSlotName } from '../colors';
 import { ColorizedImage, ColorizedImageButton } from '../helper_components';
+import { PageExtrasContext } from '../PageExtras';
 import type { EditorProps } from './index';
 
 type LoadoutData = PrefEditorLoadout;
@@ -156,8 +165,13 @@ export const LoadoutBuilder = ({
   staticData: s,
 }: EditorProps<'loadout'>) => {
   const { act } = useBackend();
+  // The page's other groups (suit sensors, NIF): they sit under the slots.
+  const underSlots = useContext(PageExtrasContext);
 
-  const bodySlots: BodySlot[] = [...(s?.body_slots ?? []), OTHER_BUCKET];
+  const bodySlots: BodySlot[] = useMemo(
+    () => [...(s?.body_slots ?? []), OTHER_BUCKET],
+    [s?.body_slots],
+  );
 
   // Always have a slot selected. Default to Uniform (most common starting point) if it
   // exists, otherwise the first body slot in the table.
@@ -240,7 +254,10 @@ export const LoadoutBuilder = ({
 
   const otherOccupants = d.by_body_slot?.other ?? [];
 
-  const queueOp = (op: OptimisticOp) => setPending((cur) => [...cur, op]);
+  const queueOp = useCallback(
+    (op: OptimisticOp) => setPending((cur) => [...cur, op]),
+    [],
+  );
 
   // Full-window datum picker state — used for the underwear selector. `null` = closed.
   const [pickerCategory, setPickerCategory] = useState<string | null>(null);
@@ -335,7 +352,10 @@ export const LoadoutBuilder = ({
         {/* LEFT: doll grid — body slots PLUS the multi-allowed buckets (Accessories /
             Other / Underwear). Compact 56×64 cells in a 5-row layout so the whole panel
             fits within the default window height without a page scrollbar. */}
-        <Stack.Item width="15.833em">
+        <Stack.Item
+          width="15.833em"
+          style={{ overflowY: 'auto', paddingRight: '0.167em' }}
+        >
           <Box
             style={{
               display: 'grid',
@@ -425,6 +445,7 @@ export const LoadoutBuilder = ({
               }),
             )}
           </Box>
+          {underSlots}
         </Stack.Item>
 
         {/* RIGHT: catalog. Use a tgui `Stack fill vertical` with a `Stack.Item grow` for the
@@ -1157,7 +1178,42 @@ const CatalogScrollList = ({
   );
 };
 
-const CatalogRow = ({
+/// What a catalog row shows, as text: the row is redrawn only when this changes (the window's data is rebuilt on every
+/// update, and a list of hundreds of rows would otherwise be rendered again each time).
+export const catalogRowState = (
+  item: CatalogItem,
+  data: LoadoutData,
+  bodySlots: BodySlot[],
+) => {
+  const occupants = data.by_body_slot?.[item.body_slot] ?? [];
+  const alreadyOn = occupants.includes(item.name);
+  const multi = !!bodySlots.find((b) => bodySlotKey(b) === item.body_slot)
+    ?.multi;
+  return JSON.stringify([
+    alreadyOn,
+    !multi && occupants.length > 0 && !alreadyOn,
+    !alreadyOn && data.total_cost + item.cost > data.max_gear_cost,
+    alreadyOn ? data.tweak_values_by_item?.[item.name] : null,
+    alreadyOn ? data.tweak_meta_by_item?.[item.name] : null,
+  ]);
+};
+
+const CatalogRow = memo(
+  (props: {
+    item: CatalogItem;
+    data: LoadoutData;
+    bodySlots: BodySlot[];
+    onOp: (op: OptimisticOp) => void;
+  }) => <CatalogRowView {...props} />,
+  (prev, next) =>
+    prev.item === next.item &&
+    prev.onOp === next.onOp &&
+    prev.bodySlots === next.bodySlots &&
+    catalogRowState(prev.item, prev.data, prev.bodySlots) ===
+      catalogRowState(next.item, next.data, next.bodySlots),
+);
+
+const CatalogRowView = ({
   item,
   data,
   bodySlots,

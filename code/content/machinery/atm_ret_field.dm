@@ -7,16 +7,15 @@
 	opacity = FALSE
 	density = FALSE
 	use_power = USE_POWER_IDLE
-	var/ispowered = TRUE
-	var/isactive = FALSE
-	var/wasactive = FALSE		//controls automatic reboot after power-loss
-	var/alwaysactive = FALSE	//for a special subtype
+	var/ispowered = TRUE as num
+	var/isactive = FALSE as num
+	var/wasactive = FALSE as num		//controls automatic reboot after power-loss
+	var/alwaysactive = FALSE as num	//for a special subtype
 
 
-	var/hatch_open = FALSE
-	var/wires_intact = TRUE
-	var/field_type = /obj/structure/atmospheric_retention_field
-	circuit = VARIANT(/obj/item/circuitboard/arf_generator)
+	var/hatch_open = FALSE as num
+	var/wires_intact = TRUE as num
+	var/field_type = /obj/structure/atmospheric_retention_field //: path
 
 /obj/machinery/atmospheric_field_generator/impassable
 	desc = "An older model of ARF-G that generates an impassable retention field. Works just as well as the modern variety, but is slightly more energy-efficient.<br><br>Note: prolonged immersion in active atmospheric retention fields may have negative long-term health consequences."
@@ -115,7 +114,8 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator)
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(crowbar_used)))
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(multitool_used)))
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(wirecutter_used)))
-	op("use_welder", lit_welder(fuel = 5), priority(OP_PRIORITY_DEFAULT), when(PROC_REF(welder_applies)), starts(PROC_REF(welder_started)), begins(PROC_REF(welder_begins)), wait(1.5 SECONDS), then(PROC_REF(welder_act_tool_done)))
+	op("use_welder", lit_welder(fuel = 5), priority(OP_PRIORITY_DEFAULT), when_proc(PROC_REF(welder_applies)), starts(PROC_REF(welder_started)), begins(PROC_REF(welder_begins)), wait(1.5 SECONDS), then(PROC_REF(welder_act_tool_done)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/arf_generator)))
 
 /// A pulse took it down (the field drops) or its outage ended (the field comes back if it was on, or is always on).
 /obj/machinery/atmospheric_field_generator/proc/emp_state_changed(datum/act/A)
@@ -180,7 +180,7 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator)
 	plane = MOB_PLANE
 	layer = ABOVE_MOB_LAYER
 	can_atmos_pass = ATMOS_PASS_NO
-	var/basestate = "arfg_field"
+	var/basestate = "arfg_field" as text
 
 	rad_insulation = RAD_LIGHT_INSULATION
 

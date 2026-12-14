@@ -6,7 +6,7 @@
 	name = "\improper CAG deck (white)"
 	desc = "The ever-popular Cards Against The Galaxy word game. Warning: may include traces of broken fourth wall. This is the white deck."
 	icon_state = "cag_white"
-	var/blanks = 5
+	var/blanks = 5 as num
 
 CAPABILITIES(/obj/item/deck/cah)
 	owns_many(nameof(cards), starts = PROC_REF(starting_cards))

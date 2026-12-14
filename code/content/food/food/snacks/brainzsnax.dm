@@ -6,7 +6,7 @@
 	canned_open_state = "brainzsnax-open"
 	filling_color = "#caa3c9"
 	bitesize = 2
-	var/brainmeat = REAGENT_ID_BRAINPROTEIN
+	var/brainmeat = REAGENT_ID_BRAINPROTEIN as text
 
 /// Ten units of its brain meat.
 /obj/item/reagent_containers/food/snacks/canned/brainzsnax/proc/brain_contents()
@@ -17,7 +17,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/canned/brainzsnax)
 	under that in infinitely small letters, \"Warning, product must be eaten within two hours of opening. May contain prion disease. \
 	GrubCo LTD is not liable for any brain damage occurring after consumption of product.\""))
 	configure(item_handling(center_x = 15, center_y = 9))
-	configure(reagents(contents_from = PROC_REF(brain_contents)))
+	configure(reagents(contents_proc = PROC_REF(brain_contents)))
 
 /obj/item/reagent_containers/food/snacks/canned/brainzsnax/red
 	name = "\improper BrainzSnax RED"

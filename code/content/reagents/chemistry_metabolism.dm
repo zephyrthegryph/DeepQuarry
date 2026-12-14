@@ -1,6 +1,6 @@
 /datum/reagents/metabolism
 	var/metabolism_class //CHEM_TOUCH, CHEM_INGEST, or CHEM_BLOOD
-	var/metabolism_speed = 1	// Multiplicative, 1 is full speed, 0.5 is half, etc.
+	var/metabolism_speed = 1 as num	// Multiplicative, 1 is full speed, 0.5 is half, etc.
 	var/mob/living/carbon/parent
 	/// This cycle's uptake, while metabolize() runs: reagent -> its offset in `cycle_out` (Rust's flat answer, CHEM_CYCLE_OUT per reagent).
 	var/tmp/list/cycle_at

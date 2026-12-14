@@ -6,8 +6,8 @@
 	desc = "The base type of fightercraft. Don't spawn this one!"
 
 	var/datum/effect/effect/system/ion_trail_follow/ion_trail
-	var/landing_gear_raised = FALSE //If our landing gear for safely crossing ground turfs is on.
-	var/ground_capable = FALSE //If we can fly over normal turfs and not just space
+	var/landing_gear_raised = FALSE as num //If our landing gear for safely crossing ground turfs is on.
+	var/ground_capable = FALSE as num //If we can fly over normal turfs and not just space
 
 	icon = 'icons/mecha/fighters64x64.dmi' //See ATTRIBUTIONS.md for details on license
 
@@ -312,9 +312,9 @@ TYPE_TABLE(/obj/mecha/combat/fighter/gunpod/recon, mecha_starting_equipment, lis
 
 CAPABILITIES(/obj/mecha/combat/fighter/gunpod)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/technology/gunpod)))
-	op("gunpod_paint", item(/obj/item), label("Paint stripes"), when(PROC_REF(paintable_by_multitool)),
+	op("gunpod_paint", item(/obj/item), label("Paint stripes"), when_proc(PROC_REF(paintable_by_multitool)),
 		asks(/datum/prompt/choice, fields = list("title" = "Paint Zone", "question" = "Please select a target zone.", "choices" = list("Fore Stripe", "Aft Stripe", "CANCEL"), "subject" = computed(PROC_REF(paint_subject)), "ask_flags" = ASK_HELD | ASK_CAPABLE, "timeout" = 0), step = "zone"),
-		asks(/datum/prompt/color/mech_paint, fields = list("subject" = computed(PROC_REF(paint_subject))), step = "color", when = PROC_REF(paint_zone_chosen)),
+		asks(/datum/prompt/color/mech_paint, fields = list("subject" = computed(PROC_REF(paint_subject))), step = "color", when_proc = PROC_REF(paint_zone_chosen)),
 		then(PROC_REF(interaction_gunpod_paint)))
 
 /// A multitool repaints the stripes while the maintenance state is open.

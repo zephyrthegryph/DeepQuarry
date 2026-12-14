@@ -22,7 +22,6 @@
 	desc = "A helpful kiosk for finding out whatever is wrong with you."
 	icon = 'icons/obj/machines/medical_kiosk.dmi'
 	icon_state = "kiosk_off"
-	circuit = VARIANT(/obj/item/circuitboard/medical_kiosk)
 	anchored = TRUE
 	density = TRUE
 
@@ -31,10 +30,10 @@
 
 	//These are the variables that control 'When we were
 	COOLDOWN_DECLARE(dispense_cooldown_until)
-	var/dispense_cooldown = 1 MINUTE //If abused, this can be decreased. The machine gives chems and supplies that are easily and readily available, barring tramadol. If someone intentionally breaks their arm to rob the machines of their tramadol to fuel their addiction, that's a gameplay feature.
+	var/dispense_cooldown = 1 MINUTE as num //If abused, this can be decreased. The machine gives chems and supplies that are easily and readily available, barring tramadol. If someone intentionally breaks their arm to rob the machines of their tramadol to fuel their addiction, that's a gameplay feature.
 
 	/// This determines if the kiosk can dispense or not. Edit the below line to FALSE if you don't want them to do such.
-	var/can_dispense = TRUE
+	var/can_dispense = TRUE as num
 
 /obj/machinery/medical_kiosk/proc/appearance_awake()
 	return (operable() && active_user()) ? 1 : 0
@@ -50,7 +49,7 @@ MSG_DEF_SELF(medical_kiosk/patient_only, "Only a living patient can use this kio
 MSG_DEF_SELF(medical_kiosk/panel_open, "The kiosk's maintenance panel is open.")
 
 CAPABILITIES(/obj/machinery/medical_kiosk)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/medical_kiosk), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(atom_rules(bubble_icon = "medical"))
 	configure(machine_usage(wrench_time = 40))
 	configure(uses_power(idle = 5, active = 200))

@@ -4,16 +4,15 @@
 	desc = "A computer used to control the stationary scrubbers and pumps in the area."
 	icon_keyboard = "atmos_key"
 	icon_screen = "area_atmos"
-	circuit = VARIANT(/obj/item/circuitboard/area_atmos)
 
 	/// Scrubbers found by the last scan (a relation view: dead ones leave by themselves).
 	var/list/obj/machinery/portable_atmospherics/powered/scrubber/huge/connectedscrubbers
-	var/status = ""
+	var/status = "" as text
 
-	var/range = 25
+	var/range = 25 as num
 
 	//Simple variable to prevent me from doing attack_hand in both this and the child computer
-	var/zone = "This computer is working on a wireless range, the range is currently limited to "
+	var/zone = "This computer is working on a wireless range, the range is currently limited to " as text
 
 CAPABILITIES(/obj/machinery/computer/area_atmos)
 	setup(PROC_REF(scanscrubbers))
@@ -25,6 +24,7 @@ CAPABILITIES(/obj/machinery/computer/area_atmos)
 	interface("AreaScrubberControl")
 	ui_shape(scrubbers = list_of(row(id = schema_text(), name = schema_text(), on = bool(), pressure = num(), flow_rate = num(), load = num(), area = schema_text())))
 	op("toggle", ui_act("toggle", arg("id", schema_text(4096))), then(PROC_REF(ui_act_toggle)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/area_atmos)))
 
 /// The connected scrubber with this id, or null.
 /obj/machinery/computer/area_atmos/proc/scrubber_by_id(scrub_id)
@@ -128,13 +128,13 @@ CAPABILITIES(/obj/machinery/computer/area_atmos)
 
 
 // The one that only works in the same map area
-/obj/machinery/portable_atmospherics/powered/scrubber/huge/var/scrub_id = "generic"
+/obj/machinery/portable_atmospherics/powered/scrubber/huge/var/scrub_id = "generic" as text
 
 /obj/machinery/computer/area_atmos/tag
 	name = "Heavy Scrubber Control"
 	zone = "This computer is operating industrial scrubbers nearby."
-	var/scrub_id = "generic"
-	var/last_scan = 0
+	var/scrub_id = "generic" as text
+	var/last_scan = 0 as num
 
 /obj/machinery/computer/area_atmos/tag/scanscrubbers()
 	if(last_scan && ELAPSED(src, last_scan, CLOCK_WORLD) < 20 SECONDS)

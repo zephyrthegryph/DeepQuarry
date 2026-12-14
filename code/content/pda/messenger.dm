@@ -5,11 +5,11 @@
 	title = "SpaceMessenger V4.1.0"
 	template = "pda_messenger"
 
-	var/toff = 0 //If 1, messenger disabled
+	var/toff = 0 as num //If 1, messenger disabled
 	var/list/tnote  //Current Texts
 	COOLDOWN_DECLARE(text_cooldown) //No text spamming
 
-	var/m_hidden = 0 // Is the PDA hidden from the PDA list?
+	var/m_hidden = 0 as num // Is the PDA hidden from the PDA list?
 	var/active_conversation = null // New variable that allows us to only view a single conversation.
 	var/list/conversations    // For keeping up with who we have PDA messsages from.
 	var/list/fakepdas //So that fake PDAs show up in conversations for props. Namedlist of "fakeName" = fakeRef
@@ -168,7 +168,7 @@ CAPABILITIES(/datum/data/pda/app/messenger)
 	question = "Please enter message"
 	timeout = 0
 	recheck_on_open = TRUE
-	var/target_expected = FALSE
+	var/target_expected = FALSE as num
 
 /datum/prompt/text/pda_message/recheck_extra()
 	var/datum/data/pda/app/messenger/program = owner

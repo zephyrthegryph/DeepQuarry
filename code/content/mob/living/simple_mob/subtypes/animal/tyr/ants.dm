@@ -55,7 +55,7 @@
 
 	if(isliving(A) && combat_mode)
 		var/mob/living/L = A
-		if(L.mob_size <= MOB_MEDIUM)
+		if(MOB_EFFECTIVE_CLASS(L) <= MOB_MEDIUM)
 			act_message(src, L, null, MSG_OTHERS(span_danger("%U% sends %T% flying with the impact!")))
 			play_sfx(src, SFX_PUNCH)
 			L.status_at_least(STAT_WEAKENED, 1)
@@ -100,9 +100,9 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/copper)
 	glow_range = 5
 	glow_intensity = 2
 	glow_toggle = TRUE
-	var/exploded = FALSE
-	var/explosion_delay_lower	= 3 SECOND	// Lower bound for explosion delay.
-	var/explosion_delay_upper	= 4 SECONDS	// Upper bound.
+	var/exploded = FALSE as num
+	var/explosion_delay_lower	= 3 SECOND as num	// Lower bound for explosion delay.
+	var/explosion_delay_upper	= 4 SECONDS as num	// Upper bound.
 
 CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/agate)
 	configure(butchery_rules(meat_type = /obj/item/reagent_containers/food/snacks/tyrant_bonus, butchery_loot = list( /obj/item/stack/material/weathered_agate = 18 ), meat_amount = 3))
@@ -266,7 +266,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/graphite)
 	harvest_results = list(
 		/obj/item/stack/material/tritium = 10
 		)
-	var/build_type = /obj/random/ant_building
+	var/build_type = /obj/random/ant_building //: path
 
 CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/builder)
 	configure(butchery_rules(butchery_loot = list( /obj/item/stack/material/tritium = 18 )))
@@ -298,9 +298,9 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/silver)
 	harvest_results = list(
 		/obj/item/stack/material/gold = 10
 		)
-	var/exploded = FALSE
-	var/explosion_delay_lower	= 4 SECOND	// Lower bound for explosion delay.
-	var/explosion_delay_upper	= 5 SECONDS	// Upper bound.
+	var/exploded = FALSE as num
+	var/explosion_delay_lower	= 4 SECOND as num	// Lower bound for explosion delay.
+	var/explosion_delay_upper	= 5 SECONDS as num	// Upper bound.
 
 CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/gold)
 	configure(butchery_rules(meat_type = /obj/item/reagent_containers/food/snacks/tyrant_burn, butchery_loot = list( /obj/item/stack/material/gold = 18 )))
@@ -324,7 +324,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/gold)
 	name = "queen ant"
 	icon_state = "queen_ant"
 	endurance = 60 //four hits with agate sword, five with spear, two with hammer, eight with bow
-	var/build_type = /obj/effect/spider/spiderling/antling
+	var/build_type = /obj/effect/spider/spiderling/antling //: path
 
 CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/queen)
 	configure(butchery_rules(butchery_loot = list( /obj/item/stack/material/valhollide = 4 )))
@@ -422,7 +422,7 @@ CAPABILITIES(/obj/effect/ant_structure)
 	die()
 /obj/effect/ant_structure/trap
 	name = "spore trap"
-	var/modifiertype = /datum/body_effect/berserk
+	var/modifiertype = /datum/body_effect/berserk //: path
 
 /obj/effect/ant_structure/trap/Crossed(atom/movable/source)
 	if(source.is_incorporeal())

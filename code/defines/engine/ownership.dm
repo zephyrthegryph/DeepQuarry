@@ -89,7 +89,7 @@
 
 /// Registry singletons: PATH and subtypes are shared. GETTER(D) returns the registered
 /// instance D stands for (so D is registered iff GETTER(D) == D).
-#define REGISTRY_TYPE(PATH, GETTER) ##PATH/registry_getter() { return GETTER; }
+#define REGISTRY_TYPE(PATH, GETTER) ##PATH/registry_instance() { return GETTER(src); }
 
 
 /// D's slot (slot_of()) with the slot read inline (D must be a typed datum var; a turf's slot is its position, so it takes this too): the hot

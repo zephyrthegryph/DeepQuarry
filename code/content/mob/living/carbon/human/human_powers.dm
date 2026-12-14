@@ -137,7 +137,7 @@
 		if(H.species.name == src.species.name)
 			return
 		to_chat(H, span_filter_notice("[span_red("Your nose begins to bleed...")]"))
-		H.drip(1)
+		H.drip(H.blood_share(1))
 
 /mob/living/carbon/human/proc/psychic_whisper(mob/M)
 	set name = "Psychic Whisper"
@@ -397,7 +397,7 @@ MSG_DEF(human/regen_begins, null, span_filter_notice(span_bold("%U%") + "'s fles
 	timeout = 0
 	ask_flags = ASK_CONSCIOUS
 	var/obj/item/organ/external/head/head
-	var/head_expected = FALSE
+	var/head_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/monitor_state)
 	ref_one(nameof(head), /obj/item/organ/external/head)
@@ -538,7 +538,7 @@ CAPABILITIES(/datum/prompt/choice/monitor_state)
 	var/mob/living/carbon/human/partner
 	var/game
 	var/choice1
-	var/second_move = FALSE
+	var/second_move = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/hand_game_move)
 	ref_one(nameof(partner), /mob/living/carbon/human)
@@ -558,7 +558,7 @@ CAPABILITIES(/datum/prompt/choice/hand_game_move)
 /datum/prompt/choice/hand_game_invite
 	parent_type = /datum/prompt/choice/hand_game_move
 	choices = list("Play", "Refuse")
-	var/initial_refusal
+	var/initial_refusal //: msg
 
 /datum/prompt/choice/hand_game_invite/begin()
 	initial_refusal = request_recheck(src)
@@ -589,7 +589,7 @@ CAPABILITIES(/datum/prompt/choice/hand_game_move)
 	var/mob/living/carbon/human/partner
 	var/game
 	var/choice1
-	var/second_move = FALSE
+	var/second_move = FALSE as num
 
 CAPABILITIES(/datum/prompt/number/hand_game_move)
 	ref_one(nameof(partner), /mob/living/carbon/human)
@@ -792,4 +792,3 @@ CAPABILITIES(/datum/prompt/number/hand_game_move)
 /datum/body_effect/play_dead/on_end(mob/living/L, expired)
 	L.remove_status_indicator("dead")
 	act_message(L, null, others = span_warning("%U% literally just dies!"))
-SCHEMA(/datum/prompt/choice/hand_game_invite, initial_refusal, schema_msg())

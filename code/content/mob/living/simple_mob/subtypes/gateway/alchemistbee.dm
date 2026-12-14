@@ -165,13 +165,13 @@ CAPABILITIES(/obj/item/projectile/bullet/homingcluster)
 	name = "vial"
 	icon = 'icons/obj/vialprojectile.dmi'
 	icon_state = "blue_vial"
-	var/splatter = FALSE			// Will this make a cloud of reagents?
-	var/splatter_volume = 5			// The volume of its chemical container, for said cloud of reagents.
+	var/splatter = FALSE as num			// Will this make a cloud of reagents?
+	var/splatter_volume = 5 as num			// The volume of its chemical container, for said cloud of reagents.
 TYPE_TABLE_DECLARE(/obj/item/projectile/arc/vial, vial_chems, list(REAGENT_ID_MOLD))
 
 // A splattering vial carries its chemicals in equal shares (reagents(), filled as it is made); a plain one carries nothing.
 CAPABILITIES(/obj/item/projectile/arc/vial)
-	reagents(nameof(splatter_volume), contents_from = PROC_REF(splatter_contents))
+	reagents(nameof(splatter_volume), contents_proc = PROC_REF(splatter_contents))
 
 /obj/item/projectile/arc/vial/proc/splatter_contents()
 	. = list()

@@ -12,10 +12,10 @@
 	anchored = TRUE
 	pressure_resistance = 4*ONE_ATMOSPHERE
 	can_atmos_pass = ATMOS_PASS_NO
-	var/win_path = /obj/structure/window/basic
+	var/win_path = /obj/structure/window/basic //: path
 
 CAPABILITIES(/obj/effect/wingrille_spawn)
-	map_resolver(GLOBAL_PROC_REF(resolve_wingrille), vars = list("id", "win_path"))
+	map_resolver(GLOBAL_PROC_REF(resolve_wingrille), reads = list("id", "win_path"))
 
 /// The map resolver of window spawners: records the cell, then (once the load is in place, so every
 /// neighbouring spawner is known) builds a grille and windows on the sides without a neighbour.
@@ -86,5 +86,5 @@ CAPABILITIES(/obj/effect/wingrille_spawn)
 	name = "polarized window grille spawner"
 	color = "#444444"
 	win_path = /obj/structure/window/reinforced/polarized
-	var/id
+	var/id as text|null
 

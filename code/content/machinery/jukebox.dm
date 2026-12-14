@@ -8,23 +8,22 @@
 	desc = "Filled with songs both past and present!"
 	icon = 'icons/obj/jukebox.dmi'
 	icon_state = "jukebox-nopower"
-	var/state_base = "jukebox"
+	var/state_base = "jukebox" as text
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
-	circuit = VARIANT(/obj/item/circuitboard/jukebox)
 	volume = 0.5
 
 	// Vars for hacking
-	var/hacked = 0 // Whether to show the hidden songs or not
-	var/freq = 0 // Currently no effect, will return in phase II of mediamanager.
-	var/loop_mode = JUKEMODE_PLAY_ONCE			// Behavior when finished playing a song
+	var/hacked = 0 as num // Whether to show the hidden songs or not
+	var/freq = 0 as num // Currently no effect, will return in phase II of mediamanager.
+	var/loop_mode = JUKEMODE_PLAY_ONCE as num			// Behavior when finished playing a song
 	// Paired remotes: REL_PAIR_LIST with each remote's paired_juke (declared in modules/media/juke_remote.dm, w7).
 	var/list/obj/item/juke_remote/remotes
 	var/datum/track/current_track
 
 CAPABILITIES(/obj/machinery/media/jukebox)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/jukebox), maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(machine_usage(interface_sound = SFX_MACHINES_BUTTONBEEP))
 	setup(PROC_REF(validate_track_library))
 	configure(uses_power(channel = EQUIP, idle = 10, active = 100))
@@ -338,19 +337,19 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 	hacked = TRUE
 
 	use_power = USE_POWER_OFF
-	circuit = null
 
 	var/list/custom_tracks
 
 CAPABILITIES(/obj/machinery/media/jukebox/ghost)
 	without("silicon_hand") // silicons can't use it by a plain click
-	op("vv_add_track", topic_in(VV_TOPIC, "add_track"), needs(req_rights(R_FUN|R_ADMIN)), asks(/datum/prompt/text, fields = list("title" = "Track URL", "question" = "REQUIRED: Provide URL for track", "timeout" = 0), step = "url"), asks(/datum/prompt/text, fields = list("title" = "Track Title", "question" = "REQUIRED: Provide title for track", "timeout" = 0), step = "title", when = PROC_REF(track_url_entered)), asks(/datum/prompt/number, fields = list("title" = "Track Duration", "question" = "REQUIRED: Provide duration for track (in deciseconds, aka seconds*10)", "timeout" = 0), step = "duration", when = PROC_REF(track_title_entered)), asks(/datum/prompt/text, fields = list("title" = "Track Artist", "question" = "Optional: Provide artist for track", "timeout" = 0), step = "artist", when = PROC_REF(track_duration_entered)), then(PROC_REF(vv_topic_add_track)), on_interrupt(PROC_REF(vv_track_interrupted)))
+	op("vv_add_track", topic_in(VV_TOPIC, "add_track"), needs(req_rights(R_FUN|R_ADMIN)), asks(/datum/prompt/text, fields = list("title" = "Track URL", "question" = "REQUIRED: Provide URL for track", "timeout" = 0), step = "url"), asks(/datum/prompt/text, fields = list("title" = "Track Title", "question" = "REQUIRED: Provide title for track", "timeout" = 0), step = "title", when_proc = PROC_REF(track_url_entered)), asks(/datum/prompt/number, fields = list("title" = "Track Duration", "question" = "REQUIRED: Provide duration for track (in deciseconds, aka seconds*10)", "timeout" = 0), step = "duration", when_proc = PROC_REF(track_title_entered)), asks(/datum/prompt/text, fields = list("title" = "Track Artist", "question" = "Optional: Provide artist for track", "timeout" = 0), step = "artist", when_proc = PROC_REF(track_duration_entered)), then(PROC_REF(vv_topic_add_track)), on_interrupt(PROC_REF(vv_track_interrupted)))
 	op("vv_remove_track", topic_in(VV_TOPIC, "remove_track"), needs(req_rights(R_FUN|R_ADMIN)), asks(/datum/prompt/text, fields = list("title" = "Remove Track", "question" = "Input track title or URL to remove (must be exact)", "timeout" = 0)), then(PROC_REF(vv_topic_remove_track)))
 	op("ghost_use", observer(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(ghost_jukebox_observer_use)))
 	owns_many(nameof(custom_tracks))
 	// its legacy interactions replaced the jukebox's (no ..()): a ghost jukebox takes no touch or item
 	without("fingerprint")
 	without("interact")
+	configure(machine_rules(circuit_type = TRAIT_NONE))
 
 // Just junk to make it sneaky - I wish a lot more stuff was on /obj/machinery/media instead of /jukebox so I could use that.
 /obj/machinery/media/jukebox/ghost/is_incorporeal()

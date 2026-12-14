@@ -17,13 +17,13 @@
 	can_buckle = TRUE
 	var/datum/material/material
 	var/datum/material/padding_material
-	var/base_icon = "bed"
-	var/applies_material_colour = 1
-	var/flippable = TRUE
+	var/base_icon = "bed" as text
+	var/applies_material_colour = 1 as num
+	var/flippable = TRUE as num
 	/// What a stack, wirecutters and a wrench can do to it: pad it, take the padding off, take it apart. FALSE on the kinds that are built to stay as they are.
-	var/can_pad = TRUE
-	var/can_unpad = TRUE
-	var/can_dismantle = TRUE
+	var/can_pad = TRUE as num
+	var/can_unpad = TRUE as num
+	var/can_dismantle = TRUE as num
 
 /// What a draw reads of the frame and the padding: shared material definitions, which never change, so the look reads them through these and does
 /// not watch them (the redraw comes from the tracked material / padding_material vars).
@@ -52,8 +52,8 @@
 	return padding_material?.use_name
 
 /// The frame's material and the padding's (its constructor params; a subtype's defaults).
-/obj/structure/bed/var/material_key = MAT_STEEL
-/obj/structure/bed/var/padding_key
+/obj/structure/bed/var/material_key = MAT_STEEL as text
+/obj/structure/bed/var/padding_key as text|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A bed of no known material is not made.
 /obj/structure/bed/proc/make_of(padding)
@@ -237,8 +237,8 @@ CAPABILITIES(/obj/structure/bed)
 	icon = 'icons/obj/rollerbed.dmi'
 	icon_state = "rollerbed"
 	anchored = FALSE
-	var/bedtype = /obj/structure/bed/roller
-	var/rollertype = /obj/item/roller
+	var/bedtype = /obj/structure/bed/roller //: path
+	var/rollertype = /obj/item/roller //: path
 	flippable = FALSE
 	can_pad = FALSE
 	can_unpad = FALSE
@@ -280,8 +280,8 @@ CAPABILITIES(/obj/structure/bed/roller)
 	icon = 'icons/obj/rollerbed.dmi'
 	icon_state = "folded_rollerbed"
 	w_class = ITEMSIZE_LARGE
-	var/rollertype = /obj/item/roller
-	var/bedtype = /obj/structure/bed/roller
+	var/rollertype = /obj/item/roller //: path
+	var/bedtype = /obj/structure/bed/roller //: path
 
 CAPABILITIES(/obj/item/roller)
 	configure(item_handling(center_x = 17, center_y = 7))

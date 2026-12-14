@@ -1,15 +1,14 @@
 /obj/machinery/computer/pandemic
 	name = "PanD.E.M.I.C 2200"
 	desc = "Used to work with viruses."
-	circuit = VARIANT(/obj/item/circuitboard/pandemic)
 	density = TRUE
 	anchored = TRUE
 	icon = 'icons/obj/pandemic.dmi'
 	icon_state = "pandemic0"
 	use_power = TRUE
 
-	var/printing = FALSE
-	var/wait = FALSE
+	var/printing = FALSE as num
+	var/wait = FALSE as num
 	var/obj/item/reagent_containers/beaker = null
 
 // PanDEMIC Vial
@@ -89,7 +88,7 @@ MSG_DEF_SELF(pandemic/beaker_loaded, "a beaker is already loaded")
 MSG_DEF_SELF(pandemic/not_beaker, "not possible right now")
 
 CAPABILITIES(/obj/machinery/computer/pandemic)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_WRENCH))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/pandemic), maintenance_flags = MACHINE_MAINT_WRENCH))
 	configure(machine_usage(wrench_time = 4 SECONDS))
 	configure(uses_power(idle = 20))
 	op("insert_beaker", inputs(item(/obj/item), menu()), priority(OP_PRIORITY_DEFAULT + 1), label("Insert beaker"), when(any_of(req_on_origin(ORIGIN_MENU), req(PROC_REF(is_beaker_or_syringe)))), needs(req(PROC_REF(is_beaker_or_syringe), because = MSG(pandemic/not_beaker)), req(PROC_REF(empty_slot_holds)), req_adjacent(), req_capable()), then(PROC_REF(interaction_insert_beaker)))
@@ -103,7 +102,7 @@ CAPABILITIES(/obj/machinery/computer/pandemic)
 	op("rename_disease", ui_act("rename_disease", arg("index"), arg("name", schema_text(4096))), then(PROC_REF(ui_act_rename_disease)))
 	op("print_release_form", ui_act("print_release_form", arg("index", num())), needs(req(PROC_REF(release_form_ready))),
 		asks(/datum/prompt/text/pandemic_release_reason, step = "reason", fields = list("title" = "Write", "question" = "Enter a reason for the release", "multiline" = TRUE, "affliction" = computed(PROC_REF(release_strain)), "timeout" = 0)),
-		asks(/datum/prompt/yes_no/pandemic_release_sign, step = "signature", fields = list("title" = "Signature", "question" = "Would you like to add your signature?", "disease" = computed(PROC_REF(release_reason_disease)), "reason" = computed(PROC_REF(release_reason_text)), "timeout" = 0), when = PROC_REF(release_has_reason)), then(PROC_REF(ui_act_print_release_form)))
+		asks(/datum/prompt/yes_no/pandemic_release_sign, step = "signature", fields = list("title" = "Signature", "question" = "Would you like to add your signature?", "disease" = computed(PROC_REF(release_reason_disease)), "reason" = computed(PROC_REF(release_reason_text)), "timeout" = 0), when_proc = PROC_REF(release_has_reason)), then(PROC_REF(ui_act_print_release_form)))
 	extend(TAG_UI, needs(req(PROC_REF(console_works))))
 	owns_one(nameof(beaker), on_destroy = ON_DESTROY_CONTAINED)
 

@@ -63,7 +63,7 @@
 	TEST_ASSERT(length(data["department_finances"]), "Captain finance payload contained no department accounts")
 	var/datum/money_account/engineering_budget = GLOB.department_accounts[DEPARTMENT_ENGINEERING]
 	for(var/budget_var in list("wage_multiplier", "monthly_allocation", "allocation_percent", "allocation_configured"))
-		set_var(engineering_budget, budget_var, engineering_budget.vars[budget_var])
+		set_var(engineering_budget, budget_var, engineering_budget.get_var_by_name(budget_var))
 	var/old_allocation_policy = set_var(SSsupply, "allocation_policy", SSsupply.allocation_policy)
 	TEST_ASSERT(console.set_department_wage(DEPARTMENT_ENGINEERING, 1.25), "valid department wage policy was rejected")
 	TEST_ASSERT_EQUAL(engineering_budget.wage_multiplier, 1.25, "department wage policy did not update")
@@ -1712,7 +1712,7 @@
 
 /datum/shuttle/autodock/ferry/supply/unit_test
 	defer_initialisation = TRUE
-	shuttle_area = /area
+	shuttle_area = list(/area)
 
 /datum/unit_test/supply_buy_ships_event_queued_orders/Run()
 	var/datum/shuttle/autodock/ferry/supply/unit_test/fake_shuttle = new /datum/shuttle/autodock/ferry/supply/unit_test("Unit Test Supply")
@@ -1979,7 +1979,7 @@
 
 /datum/unit_test/cargo_lot_pack/Run()
 	var/turf/test_turf = run_loc_floor_bottom_left ? run_loc_floor_bottom_left : locate(1, 1, 1)
-	TEST_ASSERT(!ispath(text2path("/obj/item/cargo_appraiser")), "the cargo appraiser tool still exists")
+	TEST_ASSERT(!ispath(text2type("/obj/item/cargo_appraiser")), "the cargo appraiser tool still exists")
 	for(var/pack_path in list(/datum/supply_pack/supply/salvage_lot, /datum/supply_pack/supply/surplus_lot))
 		var/datum/supply_pack/pack = new pack_path
 		TEST_ASSERT(ispath(pack.lot_table, /loot), "[pack_path] names no loot table")
@@ -2014,7 +2014,7 @@
 
 /datum/unit_test/crusher_breaks_down_contents/Run()
 	var/turf/test_turf = run_loc_floor_bottom_left ? run_loc_floor_bottom_left : locate(1, 1, 1)
-	TEST_ASSERT(!ispath(text2path("/obj/machinery/recycling/salvage_smelter")), "the salvage smelter still exists")
+	TEST_ASSERT(!ispath(text2type("/obj/machinery/recycling/salvage_smelter")), "the salvage smelter still exists")
 	var/obj/machinery/recycling/crusher/crusher = new(test_turf)
 	crusher.set_dir(EAST)
 	var/obj/item/storage/toolbox/mechanical/box = new(test_turf)

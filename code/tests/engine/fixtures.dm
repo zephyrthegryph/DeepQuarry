@@ -53,8 +53,8 @@ CAPABILITY_TYPE(e0_phase_shift, CAP_PHASE_SHIFT, /datum/e0_cap/phase_shift, key 
 
 /datum/e0_cap/phase_shift/entries()
 	return list(
-		op("shift", label("Phase shift"), menu(button = "phase_shift", bind = "shift+f"), 			when(not(CAP_PROC(is_phased))), 			costs(RES_DARK_ENERGY, cost), 			grants(/datum/e0_cap/phased, on = ON_HOLDER)), // the grant lands on the op's own holder, so its source is this activation: it ends with the ability
-		op("unshift", label("Phase back in"), menu(button = "phase_shift", bind = "shift+f"), 			when(CAP_PROC(is_phased)), 			then(CAP_PROC(shift_back))))
+		op("shift", label("Phase shift"), menu(button = "phase_shift", bind = "shift+f"), 			when(not(proc_value(CAP_PROC(is_phased)))), 			costs(RES_DARK_ENERGY, cost), 			grants(/datum/e0_cap/phased, on = ON_HOLDER)), // the grant lands on the op's own holder, so its source is this activation: it ends with the ability
+		op("unshift", label("Phase back in"), menu(button = "phase_shift", bind = "shift+f"), 			when_proc(CAP_PROC(is_phased)), 			then(CAP_PROC(shift_back))))
 
 /datum/e0_cap/phase_shift/proc/is_phased(datum/act/A)
 	return granted(A.holder, /datum/e0_cap/phased)
@@ -167,11 +167,10 @@ CAPABILITIES(/obj/e0_fixture/door)
 /// The print op of 16.13 without its database step.
 /obj/e0_fixture/library
 	name = "e0 library terminal"
-	var/selected_id = 0
+	var/selected_id = 0 //: int min 0 default 0 checked
 	/// The id the print op's then() read through A.captured(nameof(selected_id)) (written by the handler), and what it logged.
 	var/printed_id
 
-TRACKED_SCHEMA(/obj/e0_fixture/library, selected_id, int(0), default = 0)
 
 MSG_DEF_SELF(library/nothing_selected, "Nothing is selected.")
 
@@ -266,7 +265,7 @@ CAPABILITIES(/obj/e0_fixture/cabinet)
 
 /// The value of a var an engine has not declared yet (a base stat, a material), or null while the var does not exist.
 /proc/e0_var(datum/entity, var_name)
-	return (var_name in entity.vars) ? entity.vars[var_name] : null
+	return (var_name in entity.vars) ? entity.get_var_by_name(var_name) : null
 
 /// TRUE when a menu read (action_options()) lists `key`, optionally only when it is enabled.
 /proc/e0_menu_has(list/menu, key, enabled_only = FALSE)
@@ -370,9 +369,8 @@ CAPABILITIES(/obj/e0_fixture/door_assembly/finished)
 
 /obj/e0_fixture/pump
 	name = "e0 pump"
-	var/target_pressure = 101
+	var/target_pressure = 101 //: num min 0 max MAX_PUMP_PRESSURE step 1 default 101 checked
 
-TRACKED_SCHEMA(/obj/e0_fixture/pump, target_pressure, num(0, MAX_PUMP_PRESSURE, step = 1), default = 101)
 
 CAPABILITIES(/obj/e0_fixture/pump)
 	interface("E0Pump", title = "Gas Pump")

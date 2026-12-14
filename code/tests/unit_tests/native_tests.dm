@@ -117,8 +117,8 @@
 
 /datum/native_rx_fx/reactions()
 	. = ..()
-	. += on_change(native("native_rx_value"), PROC_REF(on_value))
-	. += on_notice(/datum/notice/native, PROC_REF(on_native_notice))
+	. += reaction_on_change(native("native_rx_value"), PROC_REF(on_value))
+	. += reaction_on_notice(/datum/notice/native, PROC_REF(on_native_notice))
 	. += on_cross(native("native_rx_level"), list(10, 20), PROC_REF(on_level), urgent = TRUE)
 
 /datum/native_rx_fx/proc/on_value(list/keys)

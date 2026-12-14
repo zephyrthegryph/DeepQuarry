@@ -11,7 +11,7 @@
 	var/landmark_tag
 	//ID of the controller on the dock side (intialize to id_tag, becomes reference)
 	var/tmp/datum/docking_port/docking_controller
-	var/docking_controller_tag	// the tag it starts as; resolved into docking_controller at init
+	var/docking_controller_tag as text|null	// the tag it starts as; resolved into docking_controller at init
 	//Map of shuttle names to ID of controller used for this landmark for shuttles with multiple ones.
 	var/list/special_dock_targets
 
@@ -25,7 +25,7 @@
 	//Name of the shuttle, null for generic waypoint
 	var/shuttle_restricted
 	//does it use docking codes?
-	var/use_docking_codes = TRUE
+	var/use_docking_codes = TRUE as num
 
 /// Works out the area and turf it lands on and registers under its tag.
 /obj/effect/shuttle_landmark/proc/register_landing()
@@ -88,8 +88,10 @@ CAPABILITIES(/obj/effect/shuttle_landmark)
 /obj/effect/shuttle_landmark/proc/is_valid(datum/shuttle/shuttle)
 	if(shuttle.current_location() == src)
 		return FALSE
+	if(world.params[SHUTTLE_GRID_PARAMETER] == "1" && shuttle.interior_origin() == get_turf(src))
+		return TRUE // Home still holds our cabin. Native reservation verifies ownership.
 	for(var/area/A in shuttle.shuttle_area)
-		var/list/translation = get_turf_translation(get_turf(shuttle.current_location()), get_turf(src), A.contents)
+		var/list/translation = get_turf_translation(shuttle.interior_origin(), get_turf(src), A.contents)
 		if(check_collision(landing_area(), list_values(translation)))
 			return FALSE
 	var/conn = GetConnectedZlevels(z)
@@ -103,7 +105,7 @@ CAPABILITIES(/obj/effect/shuttle_landmark)
 	if(shuttle.current_location() == src)
 		return // TOO LATE!
 	for(var/area/A in shuttle.shuttle_area)
-		var/list/translation = get_turf_translation(get_turf(shuttle.current_location()), get_turf(src), A.contents)
+		var/list/translation = get_turf_translation(shuttle.interior_origin(), get_turf(src), A.contents)
 		for(var/T in list_values(translation))
 			new /obj/effect/temporary_effect/shuttle_landing(T) // It'll delete itself when needed.
 	return
@@ -156,7 +158,7 @@ CAPABILITIES(/obj/effect/shuttle_landmark/automatic)
 
 //Subtype that calls explosion on init to clear space for shuttles
 /obj/effect/shuttle_landmark/automatic/clearing
-	var/radius = 10
+	var/radius = 10 as num
 
 /// A clearing landmark also clears the dense turfs around it.
 /obj/effect/shuttle_landmark/automatic/clearing/find_docking_controller(datum/act/timer/A)
@@ -176,7 +178,7 @@ CAPABILITIES(/obj/effect/shuttle_landmark/automatic)
 	desc = "Burst transmitter used to broadcast all needed information for shuttle navigation systems. Has a flare attached for marking the spot where you probably shouldn't be standing."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "bluflare"
-	var/active
+	var/active as num|null
 
 CAPABILITIES(/obj/item/spaceflare)
 	configure(light_glow(color = "#3728ff"))

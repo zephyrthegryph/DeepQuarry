@@ -130,7 +130,7 @@ CAPABILITIES(/obj/item/clothing/gloves/vox)
 
 
 /obj/item/clothing/gloves/ranger
-	var/glovecolor = "white"
+	var/glovecolor = "white" as text
 	name = "ranger gloves"
 	desc = "The gloves of the Rangers are the least memorable part. They're not even insulated in the show, so children \
 	don't try and take apart a toaster with inadequate protection. They only serve to complete the fancy outfit."
@@ -170,7 +170,7 @@ CAPABILITIES(/obj/item/clothing/gloves/vox)
 	desc = "For showing your devotion to another person. It has a golden glimmer to it."
 	icon_state = "wedring_g"
 	item_state = "wedring_g"
-	var/partnername = ""
+	var/partnername = "" as text
 	special_handling = TRUE
 
 

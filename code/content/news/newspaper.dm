@@ -8,14 +8,14 @@
 	icon = 'icons/obj/bureaucracy.dmi'
 	icon_state = "newspaper"
 	w_class = ITEMSIZE_SMALL	//Let's make it fit in trashbags!
-	var/screen = 0
-	var/pages = 0
-	var/curr_page = 0
+	var/screen = 0 as num
+	var/pages = 0 as num
+	var/curr_page = 0 as num
 	/// The news network's channels at print time (relation list: the network owns them, the paper only reads them).
 	var/list/datum/feed_channel/news_content
 	var/tmp/datum/feed_message/important_message
-	var/scribble=""
-	var/scribble_page = null
+	var/scribble="" as text
+	var/scribble_page = null as num|null
 	resistance_flags = FLAMMABLE
 
 // TGUI migration. The 3-screen browse() pager becomes a
@@ -35,7 +35,7 @@ CAPABILITIES(/obj/item/newspaper)
 	configure(item_combat(attack_verbs = list("bapped")))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_WRAPPER, pickup = SFX_ITEMS_PICKUP_WRAPPER))
 	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), needs(req_actor_kind(/mob/living/carbon/human, because = MSG(newspaper/unintelligible))), then(PROC_REF(interaction_self)))
-	op("scribble", item(/obj/item/pen), priority(OP_PRIORITY_DEFAULT - 2), needs(req(PROC_REF(scribble_refusal))), asks(/datum/prompt/text, fields = list("question" = "Write something", "title" = "Newspaper"), step = "scribble", when = PROC_REF(scribble_free)), passes(), then(PROC_REF(interaction_item)))
+	op("scribble", item(/obj/item/pen), priority(OP_PRIORITY_DEFAULT - 2), needs(req(PROC_REF(scribble_refusal))), asks(/datum/prompt/text, fields = list("question" = "Write something", "title" = "Newspaper"), step = "scribble", when_proc = PROC_REF(scribble_free)), passes(), then(PROC_REF(interaction_item)))
 	interface("Newspaper", title = "The Griffon")
 	ui_shape(curr_page = int(), company_name = schema_text(), scribble_page = int(), scribble = schema_text(), channels = list_of(row(name = schema_text(), author = schema_text(), censored = bool(), messages = list_of(row(title = schema_text(), body = schema_text(), author = schema_text(), message_type = schema_text())))), wanted = nullable(row(author = schema_text(), body = schema_text())))
 	op("next_page", ui_act("next_page"), then(PROC_REF(ui_act_next_page)))

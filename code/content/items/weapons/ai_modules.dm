@@ -15,7 +15,7 @@ MATERIAL_MIX(/obj/item/aiModule, list(MAT_STEEL = 30, MAT_GLASS = 10))
 	w_class = ITEMSIZE_SMALL
 	var/datum/ai_laws/laws = null
 	/// The law set the board is made with; null for a board that builds its laws when used.
-	var/laws_type = null
+	var/laws_type = null //: path|null
 
 CAPABILITIES(/obj/item/aiModule)
 	configure(movable_motion(throw_range = 15, throw_speed = 3))
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/item/aiModule)
 
 /obj/item/aiModule/safeguard
 	name = "\improper 'Safeguard' AI module"
-	var/targetName = ""
+	var/targetName = "" as text
 	desc = "A 'safeguard' AI module: 'Safeguard <name>. Anyone threatening or attempting to harm <name> is no longer to be considered a crew member, and is a threat which must be neutralized.'"
 
 
@@ -214,7 +214,7 @@ CAPABILITIES(/obj/item/aiModule/safeguard)
 
 /obj/item/aiModule/oneHuman
 	name = "\improper 'OneCrewMember' AI module"
-	var/targetName = ""
+	var/targetName = "" as text
 	desc = "A 'one crew member' AI module: 'Only <name> is a crew member.'"
 
 
@@ -292,14 +292,14 @@ CAPABILITIES(/obj/item/aiModule/oneHuman)
 
 /obj/item/aiModule/freeform // Slightly more dynamic freeform module -- TLE
 	name = "\improper 'Freeform' AI module"
-	var/newFreeFormLaw = "freeform"
-	var/lawpos = 15
+	var/newFreeFormLaw = "freeform" as text
+	var/lawpos = 15 as num
 	desc = "A 'freeform' AI module: '<freeform>'"
 
 CAPABILITIES(/obj/item/aiModule/freeform)
 	op("self", in_hand(),
 		asks(/datum/prompt/number, fields = list("title" = "Law Priority (15+)", "question" = "Please enter the priority for your new law. Can only write to law sectors 15 and above.", "default" = nameof(lawpos), "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "position"),
-		asks(/datum/prompt/text/ai_law_freeform, fields = list("question" = "Please enter a new law for the AI."), step = "law", when = PROC_REF(law_position_valid)),
+		asks(/datum/prompt/text/ai_law_freeform, fields = list("question" = "Please enter a new law for the AI."), step = "law", when_proc = PROC_REF(law_position_valid)),
 		then(PROC_REF(interaction_self)))
 
 /// The priority answered can be written to (15 and above); only then is the law text asked.
@@ -342,7 +342,7 @@ CAPABILITIES(/obj/item/aiModule/freeform)
 
 /obj/item/aiModule/reset
 	name = "\improper 'Reset' AI module"
-	var/targetName = "name"
+	var/targetName = "name" as text
 	desc = "A 'reset' AI module: 'Clears all, except the inherent, laws.'"
 
 // Use map default laws.
@@ -419,7 +419,7 @@ CAPABILITIES(/obj/item/aiModule/freeform)
 
 /obj/item/aiModule/freeformcore // Slightly more dynamic freeform module -- TLE
 	name = "\improper 'Freeform' core AI module"
-	var/newFreeFormLaw = ""
+	var/newFreeFormLaw = "" as text
 	desc = "A 'freeform' Core AI module: '<freeform>'"
 
 
@@ -445,7 +445,7 @@ CAPABILITIES(/obj/item/aiModule/freeformcore)
 
 /obj/item/aiModule/syndicate // Slightly more dynamic freeform module -- TLE
 	name = "hacked AI module"
-	var/newFreeFormLaw = ""
+	var/newFreeFormLaw = "" as text
 	desc = "A hacked AI law module: '<freeform>'"
 
 

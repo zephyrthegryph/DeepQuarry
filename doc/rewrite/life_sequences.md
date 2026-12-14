@@ -21,7 +21,9 @@ the shared graph validator and the spread sweep.
 
 `/datum/sequence` is a definition (one per type, `sequence_def()`): `interval`, `step` (fixed step in seconds, 0 for
 variable), `max_catchup`, `clock` (`CLOCK_BIO` for Life), `lane`, `runlevels`, `park_after`, `min_relevance`,
-`wake_all`, `wake_keys`, `table_proc`, `frame_type`, `profile_stride`, and the procs `anchors()`, `conditions()`, `admit(E)`.
+`wake_all`, `wake_keys`, `frame_type`, `profile_stride`, and the procs `entity_steps(E)` (the entity's table; by default
+`E.seq_steps(src)`), `anchors()`, `conditions()`, `admit(E)`. A capability or contributor adds steps through
+`/datum/proc/seq_steps(datum/sequence/seq)`.
 
 One work item per sequence, `/datum/work_item/sequence` (phase P, the sequence's lane, clock and run levels), sweeps
 the sequence's **membership**. Its sweep is spread over the interval like a cadence's (`run_item_spread()`), so a
@@ -243,9 +245,10 @@ reset once per pass.
 - **Suspension**: `admit()` skips a suspended mob (`admit_guard`).
 - **Rewakes**: one timer per member (`seq:<idx>:rewake`) for its soonest step due time (`state.rewake_at`), on its own
   clock. Per-step keyed world-clock timers all landed on the global owner's single list and dominated a 512-human bench.
-- **Dispatch**: `typed_dispatch` sequences call steps through `run_step()`/`ask_step()`; Life's are a generated switch
-  (`life_dispatch.dm`, `tools/dx/life_dispatch_gen.py`). A by-name `call()` on a human costs ~15-20 us (its proc table);
-  the switch ~1.4 us.
+- **Dispatch**: a sequence calls its entity's steps through `run_step()`/`ask_step()` (a planned call of the step's proc-ref
+  slot); Life's override them with a switch `analyze gen` writes from every `seq_step()` literal that names a mob's step proc
+  (`code/engine/_generated/life_dispatch.dm`, `tools/analyze/src/gens/life_dispatch.rs`; no default branch). A by-name
+  `call()` on a human costs ~15-20 us (its proc table); the switch ~1.4 us.
 - **Bench gate**: `life_sequence` now pins the pipeline's cost against a reference runner (section 8's gate without the
   pipeline). `life_sweep` (real mobs, same machine, back to back): h512 kernel 327 ms/s for 2563 frames against the
   pipeline's 373-392 ms/s for 2286-2517; mix 104 against 142-171 ms/s.

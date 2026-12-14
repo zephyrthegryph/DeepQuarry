@@ -93,9 +93,8 @@ GLOBAL_LIST_INIT(reaction_temperature_ambient_words, list("_paint", "carpet", "v
 
 /// The rule type => its band (list(range low, ideal low, ideal high, range high), K): every instant chemistry rule that exists.
 /proc/build_reaction_temperature_table()
-	static_entries_ensure("build_reaction_temperature_table")
 	var/list/table = list()
-	for(var/datum/xform/X as anything in GLOB.xform_rules)
+	for(var/datum/xform/X as anything in xform_all_rules())
 		if(X.medium == MEDIUM_REAGENTS && X.regime == REGIME_INSTANT && !X.route_id && ispath(X.rule_type, /transformation/chem))
 			table[X.rule_type] = GLOB.reaction_temperature_classes[reaction_temperature_class(X.rule_type)]
 	return table

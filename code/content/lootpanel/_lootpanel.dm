@@ -11,11 +11,11 @@
 	/// The search_objects needing processed (a relation list: searchables owns them)
 	var/list/datum/search_object/to_image
 	/// We've been notified about client version
-	var/notified = FALSE
+	var/notified = FALSE as num
 	/// The turf being searched
 	var/tmp/turf/source_turf
 	/// TRUE while icons are left to generate (was SSlooting): the step runs on its own until the queue is empty.
-	var/tmp/imaging = FALSE
+	var/tmp/imaging = FALSE as num
 
 CAPABILITIES(/datum/lootpanel)
 	owns_many(nameof(searchables), /datum/search_object)

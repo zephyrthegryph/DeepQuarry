@@ -26,7 +26,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/centry)
 	var/eff_key
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_table)
-/// One type's compiled table. Read-only after build: never write one.
+/// One type's compiled table. Read-only after build: never write one (its memos, entries_by_kind and static_built, fill themselves).
 /datum/type_table
 	var/owner_type
 	/// owner_type of the table this one was compiled on (null: compiled on nothing). table_build_chain() reuses a cached block table only on
@@ -43,20 +43,22 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_table)
 	/// var names of the rel_grants() entries (relation-scoped grants), or null.
 	var/list/rel_grant_vars
 	/// TRUE when the type declares a while_slotted() entry: the ledger asks before it spends anything on a slot move (scopes.dm).
-	var/has_slotted = FALSE
+	var/has_slotted = FALSE as num
 	/// TRUE when the type declares a type-level entry of a condition-scoped kind (cond_scope.dm).
-	var/has_cond_scoped = FALSE
+	var/has_cond_scoped = FALSE as num
 	/// ENGINE_HOOK_*: the lifecycle work an instance of the type needs.
-	var/hook_flags = 0
+	var/hook_flags = 0 as num
 	/// compiled_entries()' cache: kind -> its centries, valid for `entries_items` (the items list it was built from) at `entries_items_len`.
 	var/list/entries_by_kind
 	var/list/entries_items
-	var/entries_items_len = 0
+	var/entries_items_len = 0 as num
+	/// A static table's (static_entries.dm): static kind -> what its engine made of the table's entry of that kind (static_built_of()), FALSE
+	/// for nothing; filled the first time a type of the table asks.
+	var/list/static_built
 
 /// block type -> /datum/type_table. A static, not a GLOB list: global datums are made while the globals are still being built, and their
 /// declarations (a rel_add(..., key) in a global's New()) must already be readable. The table builds lazily on the first lookup.
-/proc/type_blocks_cache()
-	RETURN_TYPE(/list)
+/proc/type_blocks_cache() as /list
 	var/static/list/cache = list() // ALLOW(cache,sys_static_getter): a mutable static, not a GLOB list, because the declaration tables are built while the globals are still being made
 	return cache
 
@@ -65,8 +67,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_table)
 /// index instead of a proc call; table_of() runs ~2.6 M times in a Southern Cross boot); everything else asks type_table_cache().
 GLOBAL_REAL_VAR(list/type_table_store)
 
-/proc/type_table_cache()
-	RETURN_TYPE(/list)
+/proc/type_table_cache() as /list
 	if(!type_table_store)
 		type_table_store = list()
 	return type_table_store
@@ -83,7 +84,14 @@ GLOBAL_VAR(declare_report_capture)
 	if(reported[message])
 		return
 	reported[message] = TRUE
+	if(!declare_reports_made)
+		declare_reports_made = list()
+	var/list/made = declare_reports_made
+	made += message // the bake world refuses its bake when any was made (baked_tables.dm)
 	stack_trace("DECLARE: [message]")
+
+/// Every declaration error reported in this world, in order (declare_report()). A real global: tables are built while the globals are made.
+GLOBAL_REAL_VAR(list/declare_reports_made)
 
 /// The base proc CAPABILITIES overrides: appends this type's entry block (parents first through ..()).
 /datum/proc/declared_entries(list/into)
@@ -92,16 +100,14 @@ GLOBAL_VAR(declare_report_capture)
 	return
 
 /// The compiled table of D's type, built once per type from its parent's.
-/proc/table_of(datum/D)
-	RETURN_TYPE(/datum/type_table)
+/proc/table_of(datum/D) as /datum/type_table
 	var/datum/type_table/T = type_table_store?[D.type]
 	if(T)
 		return T
 	return table_build(D)
 
 /// The table of a type that declares nothing, shared. Never written.
-/proc/table_empty()
-	RETURN_TYPE(/datum/type_table)
+/proc/table_empty() as /datum/type_table
 	var/static/datum/type_table/empty
 	if(!empty)
 		empty = new
@@ -115,13 +121,18 @@ GLOBAL_VAR(declare_report_capture)
 /// Each block is a proc its type defines (generated `declared_block_<type>()`, by typed path in declared_entries_procs()): text2path() of
 /// "/T/proc/declared_entries" names only the base /datum definition for an override, which built and cached every table empty. A chain that brings no block for a type that has one is not
 /// cached: it is reported, and the empty result returned uncached so table_of() later builds the real table from an instance.
-/proc/table_of_type(type)
-	RETURN_TYPE(/datum/type_table)
+/proc/table_of_type(type) as /datum/type_table
 	if(!ispath(type))
 		return null
 	var/datum/type_table/T = type_table_cache()[type]
 	if(T)
 		return T
+	if(!declare_tables_baking())
+		// A world reads its tables from the declaration bake (baked_tables.dm); only the bake world builds them.
+		for(var/at = type; at; at = type_parent_of(at))
+			if(declared_entries_procs()[at])
+				return table_read(type)
+		return null
 	// The chain declared_entries() would bring, parents first: each ancestor's own block proc (a typed definition, generated), called with no src.
 	var/list/procs = declared_entries_procs()
 	var/list/block_procs = list()
@@ -148,7 +159,10 @@ GLOBAL_VAR(declare_report_capture)
 		return null
 	return table_build_chain(type, chain)
 
+/// The table of D's type: read from the declaration bake (baked_tables.dm). Only the bake world, which writes that bake, builds one here.
 /proc/table_build(datum/D)
+	if(!declare_tables_baking())
+		return table_read(D.type)
 	BOOT_PHASE_BEGIN(bp_chain)
 	var/list/chain = list(new /datum/entry/skip_built)
 	D.declared_entries(chain)
@@ -229,8 +243,7 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 
 /// A table from `parent` (null: empty) plus `entries`, all declared at `origin` (or, when the list carries entry_line() markers and `file` is
 /// given, each at file:line of its own marker). Builds, applies, validates.
-/proc/table_compile(type, datum/type_table/parent, list/entries, origin, file = null)
-	RETURN_TYPE(/datum/type_table)
+/proc/table_compile(type, datum/type_table/parent, list/entries, origin, file = null) as /datum/type_table
 	var/datum/type_table/T = new
 	T.owner_type = type
 	T.parent_owner_type = parent?.owner_type
@@ -275,7 +288,7 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 	return T
 
 /// ENGINE_HOOK_* bits of a compiled table: what the lifecycle must call on an instance of the type.
-/proc/table_hook_flags(datum/type_table/T)
+/proc/table_hook_flags(datum/type_table/T) as num
 	. = 0
 	for(var/datum/centry/C as anything in T.items)
 		if(istype(C.item, /datum/capability))
@@ -438,7 +451,7 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 		return TRUE
 	var/default_value = null
 	if(info.key_param in def.vars)
-		default_value = initial(def.vars[info.key_param])
+		default_value = def.initial_var_by_name(info.key_param)
 	return isnull(default_value) ? FALSE : "[default_value]" == def.selector
 
 /proc/table_find_cap_centry(datum/type_table/T, datum/capability/def)
@@ -612,7 +625,7 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 /proc/type_has_proc(type, name)
 	var/t = type
 	while(t)
-		if(text2path("[t]/proc/[name]") || text2path("[t]/verb/[name]"))
+		if(path_text_exists("[t]/proc/[name]") || path_text_exists("[t]/verb/[name]"))
 			return TRUE
 		t = type_parent_of(t)
 	return FALSE

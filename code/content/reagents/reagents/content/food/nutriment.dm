@@ -11,8 +11,8 @@
 	reagent_state = SOLID
 	metabolism = REM * 4
 	ingest_met = REM * 4
-	var/nutriment_factor = 30 // Per unit
-	var/injectable = 0
+	var/nutriment_factor = 30 as num // Per unit
+	var/injectable = 0 as num
 	color = "#664330"
 	affects_robots = 1
 	wiki_flag = WIKI_FOOD
@@ -58,7 +58,6 @@
 		if(IS_DIONA) return
 		if(IS_UNATHI) removed *= 0.5
 		if(IS_CHIMERA) removed *= 0.25
-	if(issmall(M)) removed *= 2 // Small bodymass, more effect from lower volume.
 	// s Start
 	if(!HAS_SYNTHETIC_BIOLOGY(M))
 		if(!(M.species.allergens & allergen_type) && !(M.species.medallergens & medallergen_type))	//assuming it doesn't cause a horrible reaction, we'll be ok!

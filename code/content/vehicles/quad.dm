@@ -18,14 +18,14 @@
 	active_engines = 1
 	key_type = /obj/item/key/quadbike
 
-	var/frame_state = "quad" //Custom-item proofing!
+	var/frame_state = "quad" as text //Custom-item proofing!
 	var/paint_base = 'icons/obj/vehicles_64x64.dmi'
-	var/custom_frame = FALSE
+	var/custom_frame = FALSE as num
 	//var/datum/looping_sound/vehicle_engine/soundloop //Fluff REMOVE
 
 	paint_color = "#ffffff"
 
-	var/outdoors_speed_mod = 0.7 //The general 'outdoors' speed. I.E., the general difference you'll be at when driving outside.
+	var/outdoors_speed_mod = 0.7 as num //The general 'outdoors' speed. I.E., the general difference you'll be at when driving outside.
 
 
 CAPABILITIES(/obj/vehicle/train/engine/quadbike)
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike)
 	owns_one(nameof(cell), starts = when(not(nameof(built_from_assembly)), /obj/item/cell/high), on_destroy = ON_DESTROY_CONTAINED) // a bike built from an assembly brings no cell
 
 /// Whether the bike was built from an assembly (its constructor param): it then brings no cell of its own.
-/obj/vehicle/train/engine/quadbike/var/built_from_assembly = FALSE
+/obj/vehicle/train/engine/quadbike/var/built_from_assembly = FALSE as num
 
 /obj/vehicle/train/engine/quadbike/proc/stop_initial_quad()
 	turn_off()
@@ -116,11 +116,11 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike/random)
 		M.injure(INJURY_BLUNT, 8 / move_delay, null, src)		// Smaller amount of damage than a tug, since this will always be possible because Quads don't have safeties.
 		var/list/throw_dirs = list(1, 2, 4, 8, 5, 6, 9, 10)
 		if(!emagged)						// By the power of Bumpers TM, it won't throw them ahead of the quad's path unless it's emagged or the person turns.
-			take_damage(round(M.mob_size / 2), BRUTE)
+			take_damage(round(MOB_EFFECTIVE_CLASS(M) / 2), BRUTE)
 			throw_dirs -= dir
 			throw_dirs -= get_dir(M, src) //Don't throw it AT the quad either.
 		else
-			take_damage(round(M.mob_size / 4), BRUTE) // Less damage if they actually put the point in to emag it.
+			take_damage(round(MOB_EFFECTIVE_CLASS(M) / 4), BRUTE) // Less damage if they actually put the point in to emag it.
 		var/turf/T2 = get_step(A, pick(throw_dirs))
 		M.throw_at(T2, 1, 1, src)
 		if(ishuman(load))

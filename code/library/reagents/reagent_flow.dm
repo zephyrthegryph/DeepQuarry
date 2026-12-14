@@ -23,11 +23,11 @@
 /datum/reservation/reagents
 	/// The sink of a transfer (or the thing splashed).
 	var/atom/sink
-	var/flow_mode = REAGENT_FLOW_TRANSFER
+	var/flow_mode = REAGENT_FLOW_TRANSFER as num
 	/// The capacity reserved on the sink, ended with this reservation.
 	var/datum/reservation/reagents/peer
 	/// TRUE for the sink-side record: it holds capacity, not volume.
-	var/capacity_hold = FALSE
+	var/capacity_hold = FALSE as num
 
 /// The (source, sink, mode) an act's reagent op moves: the capability's flow_of(), else the held item into the target.
 /proc/reagent_flow_of(datum/act/op/A)
@@ -177,7 +177,7 @@
 
 /// req_reagents(units, more =, because =, of =): the holder has at least `units` of reagents in it (`more` = TRUE: more than `units`). Read as a
 /// boolean it is a condition: a paint can paints while it has more than 5 units.
-/proc/req_reagents(units = 1, more = FALSE, because = null, of = ON_HOLDER, id = null, fails = null)
+/proc/req_reagents(units = 1 as num, more = FALSE as num, because = null, of = ON_HOLDER, id = null, fails = null)
 	return req_fails_wrap(part_make(/datum/entry/part/req/reagents, list("units" = units, "more" = more, "because" = because, "of" = of, "id" = id)), fails)
 
 /datum/entry/part/req/reagents

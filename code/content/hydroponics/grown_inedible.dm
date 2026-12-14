@@ -6,12 +6,12 @@
 	name = "grown_weapon"
 	icon = 'icons/obj/weapons.dmi'
 	var/plantname
-	var/potency = 1
+	var/potency = 1 as num //: num
 
 
 CAPABILITIES(/obj/item/grown)
 	setup(PROC_REF(item_grown_setup))
-	reagents(50, contents_from = PROC_REF(seed_contents))
+	reagents(50, contents_proc = PROC_REF(seed_contents))
 	param(nameof(planttype_at_make), pos = 1)
 
 /// The plant an inedible harvest is made from (its constructor param).
@@ -75,4 +75,3 @@ CAPABILITIES(/obj/item/corncob)
 CAPABILITIES(/obj/item/bananapeel)
 	configure(movable_motion(throw_range = 20, throw_speed = 4))
 	configure(item_thrown(force = 0))
-SCHEMA(/obj/item/grown, potency, num())

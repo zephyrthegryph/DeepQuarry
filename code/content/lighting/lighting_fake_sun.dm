@@ -12,13 +12,13 @@ GLOBAL_LIST_EMPTY(fake_sunlight_zs)
 	var/shared_settings	//Automatically set if using the family var
 	var/list/choice
 
-	var/do_sun = TRUE
-	var/do_weather = FALSE
-	var/advanced_lighting = FALSE
+	var/do_sun = TRUE as num
+	var/do_weather = FALSE as num
+	var/advanced_lighting = FALSE as num
 
 
 	var/weather_visuals_icon = 'icons/effects/weather.dmi'
-	var/weather_visuals_icon_state = null
+	var/weather_visuals_icon_state = null as text|null
 
 /// Every fake sun in the world, used for checking for family members: a registry, so a deleted sun leaves it.
 REGISTRY_MEMBERSHIP(/obj/effect/fake_sun, REGISTRY_FAKE_SUNS)

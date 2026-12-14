@@ -1,7 +1,7 @@
 /obj/effect/anomaly/bioscrambler
 	name = "bioscrambler anomaly"
 	icon_state = "bioscrambler"
-	anomaly_core = /obj/item/assembly/signaler/anomaly/bioscrambler
+	anomaly_core_type = /obj/item/assembly/signaler/anomaly/bioscrambler
 	pass_flags = PASSTABLE | PASSGLASS | PASSGRILLE
 	layer = ABOVE_MOB_LAYER
 	lifespan = ANOMALY_COUNTDOWN_TIMER * 2
@@ -12,9 +12,9 @@
 	/// Cooldown for every anomaly pulse
 	COOLDOWN_DECLARE(pulse_cooldown)
 	/// How many seconds between each anomaly pulse
-	var/pulse_delay = 10 SECONDS
+	var/pulse_delay = 10 SECONDS as num
 	/// Range of anomaly pulse
-	var/range = 2
+	var/range = 2 as num
 
 CAPABILITIES(/obj/effect/anomaly/bioscrambler)
 	setup(PROC_REF(acquire_initial_target))
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/effect/anomaly/bioscrambler)
 	current_target = new_target
 	rel_set(src, nameof(pursuit_target), new_target)
 
-/obj/effect/anomaly/bioscrambler/proc/find_nearest_target()
+/obj/effect/anomaly/bioscrambler/proc/find_nearest_target() as /mob/living/carbon
 	var/closest_distance = INFINITY
 	var/mob/living/carbon/closest_target = null
 	for(var/mob/living/carbon/target in REGISTRY_MEMBERS(REGISTRY_PLAYERS))

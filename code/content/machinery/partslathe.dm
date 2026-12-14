@@ -20,7 +20,6 @@
 	name = "parts lathe"
 	icon = 'icons/obj/partslathe_vr.dmi'
 	icon_state = "partslathe-idle"
-	circuit = VARIANT(/obj/item/circuitboard/partslathe)
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
@@ -35,10 +34,10 @@
 	var/list/datum/category_item/partslathe/queue = list() // Queue of things to build
 	/// Producer account parallel to each queued design.
 	var/list/queue_producer_accounts = list() // ALLOW(instance_list): d: kept index-parallel with queue (Cut() by index)
-	var/busy = 0			// Currently building stuff y/n
-	var/progress = 0		// How many machine ticks have we spent building current thing?
-	var/mat_efficiency = 3	// Material usage efficiency (less efficient than protolathe)
-	var/speed = 1			// Ticks per tick build speed multiplier
+	var/busy = 0 as num			// Currently building stuff y/n
+	var/progress = 0 as num		// How many machine ticks have we spent building current thing?
+	var/mat_efficiency = 3 as num	// Material usage efficiency (less efficient than protolathe)
+	var/speed = 1 as num			// Ticks per tick build speed multiplier
 
 	// Static list of recipies we will lazily generate
 	// type -> /datum/category_item/partslathe/
@@ -217,7 +216,7 @@ CAPABILITIES(/obj/machinery/partslathe)
 	cell_grid(w = 1, h = 2, holds = nameof(copy_board), access = needs(req_is(nameof(busy), FALSE, because = MSG(partslathe/busy))))
 	per_type(nameof(storage_capacity), PROC_REF(build_storage_capacity), copy_on_write = TRUE)
 	per_type(nameof(materials), PROC_REF(build_materials), copy_on_write = TRUE)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/partslathe), maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(update_recipe_list))
 	configure(uses_power(idle = 30, active = 5000))
 	default_parts()
@@ -291,7 +290,7 @@ CAPABILITIES(/obj/machinery/partslathe)
 	var/mob/user = A.actor
 	var/obj/item/card/id/producer_id = user.GetIdCard()
 	var/producer_account = producer_id?.associated_account_number || 0
-	var/type_to_build = text2path(queue)
+	var/type_to_build = text2type(queue)
 	var/datum/category_item/partslathe/to_build = ispath(type_to_build, /datum) ? partslathe_recipies[type_to_build] : null
 	if(to_build)
 		addToQueue(to_build, producer_account)
@@ -365,7 +364,7 @@ CAPABILITIES(/obj/machinery/partslathe)
 /datum/category_item/partslathe
 	var/path
 	var/list/resources
-	var/time = 2 // In machine controller ticks, so about 4 seconds.
+	var/time = 2 as num // In machine controller ticks, so about 4 seconds.
 
 /datum/category_item/partslathe/dd_SortValue()
 	return name

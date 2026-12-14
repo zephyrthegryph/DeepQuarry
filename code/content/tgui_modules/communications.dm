@@ -16,23 +16,23 @@
 /datum/tgui_module/communications
 	name = "Command & Communications"
 
-	var/current_viewing_message_id = 0
+	var/current_viewing_message_id = 0 as num|null
 	var/current_viewing_message = null
 
 	/// Who is logged in, and how far (REF(user) -> COMM_AUTHENTICATION_*): a login is the person's, not the console's.
 	var/list/logins
-	var/menu_state = COMM_SCREEN_MAIN
-	var/ai_menu_state = COMM_SCREEN_MAIN
+	var/menu_state = COMM_SCREEN_MAIN as num
+	var/ai_menu_state = COMM_SCREEN_MAIN as num
 
 	var/message_cooldown
 	var/centcomm_message_cooldown
 	///Cooldown on how quickly you can change the station's level.
 	COOLDOWN_DECLARE(level_change_cooldown)
-	var/tmp_alertlevel = 0
+	var/tmp_alertlevel = 0 as num
 
 	var/stat_msg1
 	var/stat_msg2
-	var/display_type = "blank"
+	var/display_type = "blank" as text
 
 	var/datum/announcement/priority/crew_announcement
 

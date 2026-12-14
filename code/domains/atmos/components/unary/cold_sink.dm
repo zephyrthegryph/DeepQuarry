@@ -1,6 +1,6 @@
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/unary_atmos/cooler, maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(TYPE_PROC_REF(/obj/machinery, default_apply_parts))
 	configure(uses_power(idle = 5))
 	hose_sockets(list(/datum/hose_connector/input, /datum/hose_connector/output))
@@ -36,22 +36,21 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_OFF
-	circuit = /obj/item/circuitboard/unary_atmos/cooler
 
 	/// The share of the Carnot COP its pump achieves (parts and coolant raise it).
-	var/carnot_fraction = FREEZER_CARNOT_FRACTION
+	var/carnot_fraction = FREEZER_CARNOT_FRACTION as num
 	/// Upper bound on its COP.
-	var/max_cop = 10
+	var/max_cop = 10 as num
 	/// TRUE while it pumps: its heat pump exists exactly while this is set.
-	var/pumping = FALSE
-	var/internal_volume = 600		// L
+	var/pumping = FALSE as num
+	var/internal_volume = 600 as num		// L
 
-	var/max_power_rating = 20000	// Power rating when the usage is turned up to 100
-	var/power_setting = 100
+	var/max_power_rating = 20000 as num	// Power rating when the usage is turned up to 100
+	var/power_setting = 100 as num
 
-	var/set_temperature = T20C		// Thermostat
-	var/cooling = 0
-	var/reagent_cooling = 0
+	var/set_temperature = T20C as num		// Thermostat
+	var/cooling = 0 as num
+	var/reagent_cooling = 0 as num
 
 /obj/machinery/atmospherics/unary/freezer/atmos_init()
 	if(node)
@@ -144,7 +143,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 /obj/machinery/atmospherics/unary/freezer/proc/reconsider(datum/act/A)
 	var/on = !!(operable() && use_power)
 	set_pumping(on)
-	set_cooling(on && network && air_contents.total_moles() && air_contents.return_temperature() > set_temperature)
+	set_cooling(!!(on && network && air_contents.total_moles() && air_contents.return_temperature() > set_temperature))
 
 /// One interval of cooling: coolant and parts set the pump's share of Carnot, it pays its work and uses up coolant (the heat moves in Rust).
 /obj/machinery/atmospherics/unary/freezer/proc/service(datum/act/A)
@@ -158,7 +157,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 	reconsider()
 
 /// How much better than stock its parts make the pump (1: stock).
-/obj/machinery/atmospherics/unary/freezer/proc/get_part_bonus()
+/obj/machinery/atmospherics/unary/freezer/proc/get_part_bonus() as num
 	return max(1, (get_part_rating(/obj/item/stock_parts/manipulator) + get_part_rating(/obj/item/stock_parts/matter_bin)) / 2)
 
 /obj/machinery/atmospherics/unary/freezer/power_change()
@@ -180,7 +179,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 	air_contents.set_volume(max(initial(internal_volume) - 200, 0) + 200 * bin_rating)
 	set_power_level(power_setting)
 
-/obj/machinery/atmospherics/unary/freezer/proc/set_power_level(new_power_setting)
+/obj/machinery/atmospherics/unary/freezer/proc/set_power_level(new_power_setting as num)
 	set_power_setting(new_power_setting)
 	power_rating = max_power_rating * (power_setting/100)
 	heat_entries_refresh(src)

@@ -88,11 +88,11 @@ GLOBAL_VAR_INIT(round_start_time, 0)
 /// count: REALTIMEOFDAY would move back a whole day.
 /datum/wall_clock
 	/// midnights crossed since boot
-	var/rollovers = 0
+	var/rollovers = 0 as num
 	/// world.timeofday at the last check
-	var/last_timeofday = 0
+	var/last_timeofday = 0 as num
 	/// world.realtime of the last accepted rollover (world/New sets the start of the boot day)
-	var/safety_date = 0
+	var/safety_date = 0 as num
 
 /// The one wall clock, made on first use: the time macros run during global init (the metrics system's preinit reads
 /// REALTIMEOFDAY), before GLOB's managed datums exist.

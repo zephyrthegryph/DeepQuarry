@@ -156,6 +156,21 @@ semaphore shared by every worktree on the machine (state under `E:/fluff-cache/s
 A holder that crashes does not block anyone: a slot or queue entry whose pid is gone (the Windows pid of a node or bash holder), or whose heartbeat
 (its `owner` file's mtime, touched every 15 s) is older than `SLOTS_STALE_SEC` (600), is removed by the next waiter. `dm_compile` and `cargo` are never held while waiting for another class, so they cannot deadlock.
 
+**A waiter never outlives its caller** (2026-12-08). An agent's shell runs in a hidden console that goes away with its tool call (ended,
+stopped, timed out). A process left running after that has no console, and the next native console program it starts (cargo, git, node,
+tasklist) makes Git's bash allocate one; when Cygwin's invisible-console path falls back (`cygwin-console-helper.exe`), that console is a
+**visible window** titled `...\Git\usr\bin\bash.exe`. Seen 2026-12-07: a `machine_slots.sh run cargo --label dmbc` waiter whose `build.ts` had
+died sat in a full cargo queue for minutes, then started cargo. So every long wait that later starts a native program records its caller and
+leaves when it is gone (`caller_watch_init` / `caller_alive` in `tools/lib/lockfile.sh`): the parent shell (pid plus start time), or
+`WAIT_CALLER_WINPID` for a native caller (`build.ts` passes `process.pid`; a bash started by a native process sees PPID 1; measured 2026-12-08, a
+non-detached child of node or bun already dies with its parent (libuv's kill-on-close job), so there it is a second line and the orphans that
+matter are those of a bash caller, such as a shell that started the wait in the background and ended). A slot waiter then
+leaves the queue, hands back any slot of a group and exits 125 without running anything; a queued `lane_pool.sh lease --wait` exits 5; a
+focused run's guard (`run_guard.js --caller`) stops a run whose caller is gone like a capped one. Liveness checks never start a native program:
+a Windows pid is looked up with `ps -W` (`winpid_alive`), never `tasklist`. Work meant to outlive its caller is started with
+`tools/lib/detach_process.sh` (a hidden console of its own; its parent is native, so it has no caller to watch). A command already running
+when its caller dies is left to finish. Tests: `machine_slots.sh selftest` (case 8), `tools/ci/test_focused_caps.sh` (3b).
+
 **Fair order and the suite cap.** Queues are oldest first (priority 0, then arrival); only the head takes a slot. A group of test worlds from a
 non-priority caller (full `dm-test`, many-world focused run) takes at most `SLOTS_SUITE_MAX_WORLDS` worlds: unset = 1 while another run is queued
 when it asks (else all it wants), N = always N, 0 = off. Compiler lanes are exempt. It applies to new acquisitions only (nothing
@@ -169,6 +184,12 @@ worlds as earlier ones end). Only the head ever holds part of a group, so two sh
 other, and a sibling world never waits for a slot while another of the run's worlds holds one. The worlds the run launches carry
 `SLOTS_PREHELD=test_world` and do not queue again; the run hands a slot back the moment its world exits. Shell: `slots_group_size`,
 `slots_group_acquire`, `slots_group_release_one`; TypeScript: `acquireSlotGroup()`.
+
+Every native compile, focused runs and post-push checks included, goes through the one shared dmbc daemon (user order 2026-12-06; the
+2026-10-28 order that made those two compile one-shot is gone, and nothing sets `NATIVE_NO_DAEMON` any more): the compile slot picks the root,
+the root is the daemon session, and the daemon admits a build by memory and workers (`tools/dmb/doc/retained_frontend.md`, "Everything through
+the daemon"). A compile the daemon cannot admit within its deadline exits 75 and the build queues again (`lib/admission_retry.ts`,
+`NATIVE_ADMISSION_MAX_MIN`, default 30).
 
 ```sh
 bash tools/machine_slots.sh status              # who holds what, who waits

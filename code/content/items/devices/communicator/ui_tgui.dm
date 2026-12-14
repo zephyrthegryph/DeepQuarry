@@ -3,7 +3,7 @@
 	// Stuff for moving cameras
 	var/turf/last_camera_turf
 	// Stuff needed to render the map
-	var/map_name
+	var/map_name as text|null
 	var/atom/movable/screen/map_view/cam_screen
 	var/list/cam_plane_masters
 	var/atom/movable/screen/background/cam_background
@@ -31,7 +31,7 @@ CAPABILITIES(/obj/item/communicator)
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	ref_many(nameof(communicating))
 	ref_many(nameof(voice_requests))
-	every(2 SECONDS, then(PROC_REF(communicator_step)), when = PROC_REF(has_connections))
+	every(2 SECONDS, then(PROC_REF(communicator_step)), when_proc = PROC_REF(has_connections))
 	after_init(5 SECONDS, then(PROC_REF(register_to_holder)))
 	// alt-click ejects the loaded ID (a silicon's alt-click goes on to its own)
 	op("remove_id", hand(), ungated(), gesture(GESTURE_ALT), label("Remove ID"), when(req_actor_kind(/mob/living/silicon, not = TRUE)), then(PROC_REF(interaction_alt)))
@@ -137,7 +137,7 @@ CAPABILITIES(/obj/item/communicator)
 				vis_set(cam_screen, list(communicator))
 			cam_background.fill_rect(1, 1, 1, 1)
 			cam_background.icon_state = "clear"
-			local_skybox.sky_image = null
+			local_skybox.set_sky_image(null)
 			return
 
 	// If we're not forcing an update for some reason and the cameras are in the same location,
@@ -161,7 +161,7 @@ CAPABILITIES(/obj/item/communicator)
 	cam_background.icon_state = "clear"
 	cam_background.fill_rect(1, 1, (video_range * 2), (video_range * 2))
 
-	local_skybox.sky_image = SSskybox.ready().get_skybox(get_z(last_camera_turf()))
+	local_skybox.set_sky_image(SSskybox.ready().get_skybox(get_z(last_camera_turf())))
 	local_skybox.scale_to_view(video_range * 2)
 	local_skybox.set_position("CENTER", "CENTER", (world.maxx>>1) - last_camera_turf().x, (world.maxy>>1) - last_camera_turf().y)
 
@@ -169,7 +169,7 @@ CAPABILITIES(/obj/item/communicator)
 	vis_clear(cam_screen)
 	cam_background.icon_state = "scanline2"
 	cam_background.fill_rect(1, 1, (video_range * 2), (video_range * 2))
-	local_skybox.sky_image = null
+	local_skybox.set_sky_image(null)
 
 // Proc: tgui_state()
 // Parameters: User

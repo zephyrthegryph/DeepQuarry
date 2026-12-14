@@ -77,11 +77,11 @@
 	service.last_delivery_temperature = destination.return_temperature()
 
 /datum/material_service
-	var/delivered_moles = 0
-	var/last_delivery_pressure = 0
-	var/last_delivery_temperature = 0
-	var/last_work_time = 0
-	var/last_work_duration = 0
+	var/delivered_moles = 0 as num
+	var/last_delivery_pressure = 0 as num
+	var/last_delivery_temperature = 0 as num
+	var/last_work_time = 0 as num
+	var/last_work_duration = 0 as num
 
 /datum/material_service/proc/record_work(input_energy, useful_energy, elapsed = 1)
 	input_energy = max(input_energy, 0)
@@ -99,11 +99,11 @@
 	return max_pressure_setting
 
 /obj/machinery/power/emitter
-	var/material_output_setting = 1
-	var/material_cadence_setting = 1
-	var/material_stored_energy = 0
-	var/material_last_charge = 0
-	var/material_beam_joules = 0
+	var/material_output_setting = 1 as num
+	var/material_cadence_setting = 1 as num
+	var/material_stored_energy = 0 as num
+	var/material_last_charge = 0 as num
+	var/material_beam_joules = 0 as num
 
 /obj/machinery/power/emitter/proc/emitter_efficiency()
 	var/datum/material/element = material_for_role(MATERIAL_ROLE_EMITTER)

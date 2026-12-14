@@ -110,8 +110,8 @@
 	var/datum/window_dock/dock = new /datum/window_dock/may_leave(null)
 	TEST_ASSERT(!dock.undock(ui, "300,40"), "a floating window has nothing to float out of")
 	ui.docked = TRUE
-	TEST_ASSERT(dock.undock(ui, "300,40"), "a docked window floats (reopened by its host)")
-	TEST_ASSERT(ui.closing, "the column copy closes")
+	TEST_ASSERT(!dock.undock(ui, "300,40"), "without a destination the column keeps its window")
+	TEST_ASSERT(!ui.closing && ui.docked, "a failed transfer does not close the source")
 	qdel(dock)
 	qdel(ui)
 

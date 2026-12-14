@@ -21,7 +21,7 @@
  */
 
 /// Whether combat mode is on. Write it with set_combat_mode().
-/mob/var/combat_mode = FALSE
+/mob/var/combat_mode = FALSE as num
 /// ATTACK_VARIANT_* the current Use is running as, or null. Write it with use_attack_variant() or set_use_stance().
 /mob/var/attack_variant = null
 
@@ -141,8 +141,8 @@ SETTER(/mob, attack_variant)
 /atom/movable/screen/combat_mode
 	name = "combat mode"
 	desc = "Toggle combat mode. With it on, attacks come first when you use things."
-	var/off_state = "intent_help"
-	var/on_state = "intent_harm"
+	var/off_state = "intent_help" as text
+	var/on_state = "intent_harm" as text
 
 CAPABILITIES(/atom/movable/screen/combat_mode)
 	click_on(PROC_REF(click_input))
@@ -160,7 +160,7 @@ CAPABILITIES(/atom/movable/screen/combat_mode)
 	set_icon_state(owner.combat_mode ? on_state : off_state)
 
 /// Builds the combat mode button for a HUD. Callers set icon, colour, alpha and layer.
-/datum/hud/proc/make_combat_mode_button(mob/owner, off_state = "intent_help", on_state = "intent_harm")
+/datum/hud/proc/make_combat_mode_button(mob/owner, off_state = "intent_help", on_state = "intent_harm") as /atom/movable/screen/combat_mode
 	var/atom/movable/screen/combat_mode/button = new
 	button.off_state = off_state
 	button.on_state = on_state

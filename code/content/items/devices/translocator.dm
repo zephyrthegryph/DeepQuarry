@@ -6,20 +6,20 @@
 	icon_state = "hand_tele"
 	w_class = ITEMSIZE_SMALL
 
-	var/cell_type = /obj/item/cell/device/weapon
+	var/cell_type = /obj/item/cell/device/weapon //: path
 	var/obj/item/cell/power_source
-	var/charge_cost = 800 // cell/device/weapon has 2400
-	var/battery_lock = 0	//If set, weapon cannot switch batteries
+	var/charge_cost = 800 as num // cell/device/weapon has 2400
+	var/battery_lock = 0 as num	//If set, weapon cannot switch batteries
 
-	var/longrange = 0 //Can teleport very long distances
-	var/abductor = 0 //Can be used on teleportation blocking turfs
+	var/longrange = 0 as num //Can teleport very long distances
+	var/abductor = 0 as num //Can be used on teleportation blocking turfs
 
 	/// Relation list view: our beacons (see REL_LIST below).
 	var/list/obj/item/perfect_tele_beacon/beacons
-	var/loc_network = null //Used if you want to create pre-made beacons on the maps
-	var/ready = 1
-	var/beacons_left = 3
-	var/failure_chance = 5 //Percent
+	var/loc_network = null as text|null //Used if you want to create pre-made beacons on the maps
+	var/ready = 1 as num
+	var/beacons_left = 3 as num
+	var/failure_chance = 5 as num //Percent
 	var/obj/item/perfect_tele_beacon/destination
 	var/list/warned_users
 	var/list/logged_events
@@ -33,10 +33,10 @@
 
 
 	/// What a beacon is called, and what makes them, in the beacon menu's messages (a tome's pages).
-	var/beacon_word = "beacon"
-	var/maker_word = "translocator"
+	var/beacon_word = "beacon" as text
+	var/maker_word = "translocator" as text
 	/// The beacon a new one is made as.
-	var/beacon_type = /obj/item/perfect_tele_beacon
+	var/beacon_type = /obj/item/perfect_tele_beacon //: path
 
 
 CAPABILITIES(/obj/item/perfect_tele)
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/item/perfect_tele)
 	// the old attack_self: pick a beacon on the radial, or make a new one and name it
 	op("choose_beacon", in_hand(), label("Choose beacon"),
 		asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(beacon_choices)), "radial" = TRUE, "tooltips" = TRUE, "autopick_single_option" = TRUE, "timeout" = 0), step = "beacon"),
-		asks(/datum/prompt/text, fields = list("title" = "name", "question" = computed(PROC_REF(beacon_name_question)), "max_len" = 20, "name_text" = TRUE, "timeout" = 0), step = "name", when = PROC_REF(asks_beacon_name)),
+		asks(/datum/prompt/text, fields = list("title" = "name", "question" = computed(PROC_REF(beacon_name_question)), "max_len" = 20, "name_text" = TRUE, "timeout" = 0), step = "name", when_proc = PROC_REF(asks_beacon_name)),
 		then(PROC_REF(beacon_chosen)))
 	// a cell goes in; one of our own beacons goes back in
 	op("load", inputs(item(/obj/item/cell), item(/obj/item/perfect_tele_beacon)), label("Insert"), then(PROC_REF(interaction_item)))
@@ -344,7 +344,7 @@ This device records all warnings given and teleport events for admin review in c
 	var/televored = FALSE
 	if(isbelly(real_dest))
 		var/obj/belly/B = real_dest
-		if(target.vore_prefs.devourable && target.vore_prefs.can_be_drop_prey && B.owner != target)
+		if(pref_allowed(target, user, PREF_DEVOUR, PREF_ROLE_PREY) && pref_allowed(target, user, PREF_SPONT_PREY, PREF_ROLE_PREY) && B.owner != target)
 			televored = TRUE
 			to_chat(target, span_vwarning("\The [src] teleports you right into \a [lowertext(real_dest.name)]!"))
 		else
@@ -418,11 +418,11 @@ This device records all warnings given and teleport events for admin review in c
 
 CAPABILITIES(/obj/item/perfect_tele_beacon)
 	// the first pick-up of someone else's beacon warns first (otherwise the click declines to pick up)
-	op("warn", hand(), label("Pick up"), asks(/datum/prompt/choice, fields = list("title" = "OOC Warning", "question" = computed(PROC_REF(warning_text)), "choices" = list("Take It", "Leave It"), "buttons" = TRUE, "timeout" = 0), when = PROC_REF(needs_warning)), then(PROC_REF(warning_answered)))
+	op("warn", hand(), label("Pick up"), asks(/datum/prompt/choice, fields = list("title" = "OOC Warning", "question" = computed(PROC_REF(warning_text)), "choices" = list("Take It", "Leave It"), "buttons" = TRUE, "timeout" = 0), when_proc = PROC_REF(needs_warning)), then(PROC_REF(warning_answered)))
 	// the old attack_self: eat the beacon, into a chosen belly, after a moment
 	op("eat", in_hand(), label("Eat"), needs(req_actor_kind(/mob/living, because = /datum/msg/req_silent)),
 		asks(/datum/prompt/choice, fields = list("title" = "Eat beacon?", "question" = "You COULD eat the beacon...", "choices" = list("Eat it!", "No, thanks."), "buttons" = TRUE, "timeout" = 0), step = "eat"),
-		asks(/datum/prompt/choice, fields = list("title" = "Select A Belly", "question" = "Which belly?", "choices" = computed(PROC_REF(belly_choices)), "timeout" = 0), step = "belly", when = PROC_REF(asks_belly)),
+		asks(/datum/prompt/choice, fields = list("title" = "Select A Belly", "question" = "Which belly?", "choices" = computed(PROC_REF(belly_choices)), "timeout" = 0), step = "belly", when_proc = PROC_REF(asks_belly)),
 		then(PROC_REF(belly_chosen)))
 	// the five seconds of getting it down, started by belly_chosen() with the belly
 	op("eat_wait", ai(), takes("belly"), wait(5 SECONDS), then(PROC_REF(attack_self_timed_done)))
@@ -528,12 +528,12 @@ REGISTRY_MEMBERSHIP(/obj/item/perfect_tele_beacon/stationary, REGISTRY_TELE_BEAC
 	battery_lock = 1
 	failure_chance = 0 //Percent
 
-	var/phase_power = 75
-	var/recharging = 0
+	var/phase_power = 75 as num
+	var/recharging = 0 as num
 
 CAPABILITIES(/obj/item/perfect_tele/frontier)
 	configure(movable_motion(unacidable = TRUE))
-	op("pump", ai(), wait(1 SECOND, repeats = PROC_REF(pump_more), after_step = PROC_REF(pump_stroke)), on_interrupt(PROC_REF(pump_done)), then(PROC_REF(pump_done)))
+	op("pump", ai(), wait(1 SECOND, repeats = proc_value(PROC_REF(pump_more)), after_step = PROC_REF(pump_stroke)), on_interrupt(PROC_REF(pump_done)), then(PROC_REF(pump_done)))
 
 /obj/item/perfect_tele/frontier/unload_ammo(mob/user, ignore_inactive_hand_check = 0)
 	if(recharging)

@@ -19,21 +19,20 @@
 	icon_state = "biogen-stand"
 	density = TRUE
 	anchored = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/biogenerator)
 	use_power = USE_POWER_IDLE
-	var/processing = 0
+	var/processing = 0 as num
 	var/obj/item/reagent_containers/glass/beaker = null
-	var/points = 0
-	var/build_eff = 1
-	var/eat_eff = 1
+	var/points = 0 as num
+	var/build_eff = 1 as num
+	var/eat_eff = 1 as num
 
 	var/list/item_list
 
 
 /datum/data/biogenerator_item
 	var/equipment_path = null
-	var/equipment_amt = 1
-	var/cost = 0
+	var/equipment_amt = 1 as num
+	var/cost = 0 as num
 
 /datum/data/biogenerator_item/New(name, path, amt, cost)
 	src.name = name
@@ -43,8 +42,8 @@
 
 /datum/data/biogenerator_reagent
 	var/reagent_id = null
-	var/reagent_amt = 0
-	var/cost = 0
+	var/reagent_amt = 0 as num
+	var/cost = 0 as num
 
 /datum/data/biogenerator_reagent/New(name, id, amt, cost)
 	src.name = name
@@ -128,7 +127,7 @@
 CAPABILITIES(/obj/machinery/biogenerator)
 	cell_grid(w = 6, h = 4, slot = CONTAINER_SLOT_BIOGENERATOR, holds = nameof(beaker))
 	slot(CONTAINER_SLOT_BIOGENERATOR, fits = part_make(/datum/entry/part/req/storage/cells))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/biogenerator), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 40))
 	reagents(1000)
 	default_parts()

@@ -973,7 +973,7 @@ CAPABILITIES(/obj/item/clothing/under/medigown)
 //On-mob sprites go in icons\mob\uniform.dmi with the format "white_ranger_uniform_s" - with 'white' replaced with green, cyan, etc... of course! Note the _s - this is not optional.
 //Item sprites go in icons\obj\clothing\ranger.dmi with the format "white_ranger_uniform"
 /obj/item/clothing/under/color/ranger
-	var/unicolor = "white"
+	var/unicolor = "white" as text
 	name = "ranger uniform"
 	desc = "Made from a space-proof fibre and tight fitting, this uniform usually gives the agile Rangers all kinds of protection while not inhibiting their movement. \
 	This costume is instead made from genuine cotton fibre and is based on the season three uniform."
@@ -1247,7 +1247,7 @@ CAPABILITIES(/obj/item/clothing/under/cohesion/striped/testfull)
 /obj/item/clothing/under/customs
 	desc = "A standard SolGov customs uniform. Complete with epaulettes." // SolGov
 
-/obj/item/clothing/var/hides_bulges = FALSE // OwO wats this?
+/obj/item/clothing/var/hides_bulges = FALSE as num // OwO wats this?
 
 /obj/item/clothing/under/permit
 	name = "public nudity permit"
@@ -1300,7 +1300,7 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber)
 	worn_state = "bluespace"
 	desc = "Do you feel like warping spacetime today? Because it seems like that's on the agenda, now. \
 			Allows one to resize themselves at will, and conceals their true weight as well as any bulges or protrusions on their body."
-	var/original_size
+	var/original_size as num|null
 
 CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 	op("bluespace_resize_verb", menu(button = "Adjust Bluespace Fibers"), label("Adjust Bluespace Fibers"), needs(carried()), then(PROC_REF(bluespace_resize_verb)))
@@ -1372,10 +1372,10 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 	icon_state = "bs_bracelet"
 	w_class = ITEMSIZE_TINY
 	glove_level = 1
-	var/original_size
-	var/last_activated = 0
-	var/emagged = FALSE
-	var/target_size = 1
+	var/original_size as num|null
+	var/last_activated = 0 as num
+	var/emagged = FALSE as num
+	var/target_size = 1 as num
 
 /obj/item/proc/equip_special()
 	return
@@ -1384,7 +1384,7 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 	var/mob/M = src.loc
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
-		if(!read_once(H.vore_prefs.resizable))
+		if(!read_once(pref_allowed(H, H, PREF_RESIZE)))
 			return
 		if(H.size_multiplier != target_size)
 			if(!(ELAPSED(src, last_activated, CLOCK_WORLD) > 10 SECONDS))
@@ -1402,7 +1402,7 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 	. = ..()
 	if(ishuman(M) && original_size)
 		var/mob/living/carbon/human/H = M
-		if(!read_once(H.vore_prefs.resizable))
+		if(!read_once(pref_allowed(H, H, PREF_RESIZE)))
 			return
 		STAMP(src, last_activated, CLOCK_WORLD)
 		H.resize(original_size, ignore_prefs = FALSE) // no uncapped
@@ -1879,7 +1879,7 @@ CAPABILITIES(/obj/item/clothing/under/gestalt/sleeveless)
 	title = "Set Size"
 	timeout = 0
 	step = 1
-	var/large_bounds = FALSE
+	var/large_bounds = FALSE as num
 
 /datum/prompt/number/bluespace_clothing_size/prepare(datum/act/A)
 	. = ..()

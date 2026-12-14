@@ -37,7 +37,7 @@ and which lane removes each). Before you write a new helper, system, cache, lazy
 2. **Extend the existing system** instead of adding a sibling. A missing option on `after()`, a new `STAT`, a new part for `op()`, a new `/datum/metrics_source`,
    a new serial kind, a new `HEAT_SOURCE_*`, a new registry: these are all extensions. Say in the commit which form you extended.
 3. If the need is genuinely new and **world-level** (state or periodic work that belongs to no one object), it is a `/datum/system` declared with `SYSTEM_DEF(x)`
-   (section 10). Give it `needs`, a `phase`, `every()` items in `reactions()`, and an `api.dm` that other folders call. Do not add a global list, a `process()`, a
+   (section 10). Give it `needs`, a `phase`, `work_every()` items in `reactions()`, and an `api.dm` that other folders call. Do not add a global list, a `process()`, a
    hand-rolled loop, a second scheduler or a second queue.
 4. A new per-object mechanism (a cache, a lazy record, a copy-on-write scheme, a time table, a reference token) is a **design change**: write it up in `doc/rewrite/`,
    name which entry in section 18 it replaces, and get it agreed. Section 18 exists to make the number of these go down.
@@ -50,6 +50,7 @@ and which lane removes each). Before you write a new helper, system, cache, lazy
 | Need | Use | Section |
 |---|---|---|
 | Declare what a type does | `CAPABILITIES(T)` block of entries | 3 |
+| How big or how heavy a mob is, or how much larger it is than another | `get_effective_size()`, `get_effective_weight()`, `size_over()` | 13 |
 | A number or flag composed from several sources | `STAT` + `hold()` / `contributes()` / `factors()` | 4 |
 | A var that other code reacts to | any var read by reactive code; write through the generated `set_<v>()` | 4 |
 | A rare per-instance value on a base type | `owns_one(lazy = TRUE)` state datum, `burn_of(A).set_fuel(5)` (a `sparse()` slot is the old form) | 6 |
@@ -130,12 +131,12 @@ Example: `configure(uses_power(idle = 45))`, `code/content/admin/magnetic_consol
 Replaces / bans: none.
 Notes: names only what changes; a null argument is inherited.
 
-#### `STATIC_ENTRY(kind)` and the `static_entries` system
-Need: entries that are read without an instance (loot tables, map resolvers, type-trait kinds), compiled once at world setup.
-Defined: `code/defines/engine/declare/markers.dm:39`
+#### `STATIC_ENTRY(kind)`, `static_table_of(type)`, `static_built_of(T, kind)`
+Need: entries that are read without an instance (loot tables, map resolvers, type-trait kinds, transformation rules), built the first time a type is asked for.
+Defined: `code/defines/engine/declare/markers.dm:40`; `static_table_of` at `code/engine/declare/static_entries.dm:53` (the `static_tables` shared cache at `code/engine/declare/static_entries.dm:50`), `static_built_of` at `code/engine/declare/static_entries.dm:89`
 Example: `STATIC_ENTRY(atom_rules)`, `code/content/atom/atom_rules.dm:14`
-Replaces / bans: `DECLARE_LOOT`, `MAP_RESOLVER`, `MAP_RESOLVER_VARS`, lazily built rule caches.
-Notes: the kind's engine sets `static_kind = TRUE` (`code/engine/declare/static_entries.dm:16`). A lookup before setup is reported.
+Replaces / bans: `DECLARE_LOOT`, `MAP_RESOLVER`, `MAP_RESOLVER_VARS`, lazily built rule caches; the `static_entries` system and its setup pass (`static_entries_build`, `static_entries_ensure`, `SSstatic_entries.tables_by_type`) are gone.
+Notes: the kind's engine sets `static_kind = TRUE` (`code/engine/declare/static_entries.dm:23`) and makes what a type reads from its table's entry in `static_build()`, kept on the table. A kind read as a whole names `static_root` (transformations: `/transformation`, compiled by `xform_ensure()`); an entry of it outside the root is a declaration error. A declaration error is reported when the block compiles (first use); `static_every_block_compiles` compiles every block.
 
 ## 4. State
 
@@ -149,7 +150,7 @@ Need: change a var that others react to; the write publishes only when someone r
 Defined: `TRACKED_UNCHANGED` at `code/defines/engine/capabilities.dm:31`, the macro `TRACKED` at `code/defines/engine/capabilities.dm:34` (generator-only)
 Example: write `X.set_severity(v)`, not `X.severity = v`. `analyze fix --apply` rewrites a raw write.
 Replaces / bans: `TRACKED(T, v)` outside generated code, `OM_FIELD*`, `TRACKED_BRIDGED`, `changed()` channels.
-Notes: construction (`Initialize()` writing the instance's own var) is not a change and stays raw. Null is different from 0, "" and FALSE.
+Notes: construction (`Initialize()` writing the instance's own var) is not a change and stays raw. Null is different from 0, "" and FALSE. The build writes `TRACKED_TYPED(T, v, P)` (and `TRACKED_STATE_TYPED`, `TRACKED_CHECKED_TYPED`, beside the untyped forms in the same file) for a var with a declared kind, so the setter's argument is declared as the var is: `value as num`, `value as text`, `obj/item/value`, `list/value` (typed_fields.md decision 5); a var DM cannot declare on an argument (a path, a built-in value type, an untyped var) keeps `set_v(value)`.
 
 #### `SETTER(T, V)`
 Need: a hand-written setter with side effects.
@@ -165,12 +166,68 @@ Example: `TRACKED_DATA(/datum/record/appearance, hair_style)`, `code/content/mob
 Replaces / bans: none.
 Notes: the setter publishes on the record and on the holder.
 
-#### `SCHEMA(T, var, schema_expr)`
-Need: type a var that carries whatever its producer returns (a hook reply, a config value).
-Defined: `code/defines/engine/declare/declare.dm:87`
-Example: `SCHEMA(/datum/alarm, last_name, schema_text())`, `code/content/alarm/alarm.dm:171`
-Replaces / bans: untyped vars (the `untyped` lint is a hard ban: an untyped var assigned an atom, datum or call result is a relation or a `SCHEMA`).
-Notes: on its own line.
+#### Field annotations (`//:` on a var's declaration line)
+Need: say what DM cannot about a field: a type path (`path /datum/blob_type`), a keyed list's key and value types (`list(text = num)`, `alist(num = /obj/item)`), a union (`path|text|null`), a range or a length (`num min 0 max 10 step 1`, `text max 64`), an enum, a default, or that the field truly holds anything (`any`).
+Defined: `tools/analyze/src/sem/field_annotation.rs:1` (the grammar and the table); the one generated table `field_types` at `tools/analyze/src/gens/field_types.rs:1`; checked by the `annotations` lint at `tools/analyze/src/lints/annotations.rs:1`
+Example: `var/target_pressure = 101 //: num min 0 max MAX_PUMP_PRESSURE step 1 default 101 checked`, `code/tests/engine/fixtures.dm`
+Replaces / bans: `SCHEMA(T, v, ...)` and `TRACKED_SCHEMA(T, v, ...)` (deleted with `/datum/schema_decl` and the per-field `__schema_v()` procs; `SCHEMA` and `TRACKED_SCHEMA` are hard-banned in `legacy_forms`). The `annotations` lint (hard, no baseline, no ALLOW) rejects a malformed annotation, one on a line that declares no field, and one that contradicts the DM declaration (`var/obj/item/x //: text`; on `var/list/x` it is a `list(...)`; on `= 0 as num` it may add a range, never null or another kind). `any` is counted: its rule has a ceiling in `[lint.annotations.ceilings]` that only falls.
+Notes: the annotation is the line's comment, so a `//` comment that starts with `:` is always one (`//:text` and `//: txt` fail). Grammar: `type option*`; a type is `num`, `int`, `bool`, `text`, `msg`, `null`, `any`, `path [/base]`, `/T` (an instance), `list[(elem | key = value)]`, `alist(key = value)`, `enum(literal, ...)`, joined with `|` (`any` alone); options are `min N`, `max N`, `step N`, `default literal`, `sanitize plain|name` and `checked` (N: a number or a CONSTANT). `checked` makes the generated tracked setter `TRACKED_CHECKED(T, v)` check each write with `schema_write()`. `analyze gen field_types` compiles every annotation into `field_type_rows()` (test-only fields in `field_type_test_rows()` inside the test guard); `schemas_build()` reads it, and `schema_of()`, `schema_check()` / `schema_write()`, the var editor, the UI types and the ref lints read the schemas it builds. Design: `doc/rewrite/proposals/typed_fields.md` section 11.
+
+#### `D.set_var_by_name(name, value)`
+Need: write a variable whose name is only known at run time (view variables, SDQL, build mode, the state decoders, the map loader, a copy loop, a table of var changes).
+Defined: `var_setters` at `tools/analyze/src/gens/var_setters.rs:1`
+Example: `if(!what.set_var_by_name(attribute, value))`, `code/content/maps/preloader.dm:34`
+Replaces / bans: `D.vars[name] = v` (and `+=`, `|=`, ...) with a computed name, rejected by the `byname_write` lint (hard; no ALLOW). A literal name (`D.vars["amount"]`) or `nameof(x)` stays a plain write; the engine's own writers (relations, ownership, stats, params) call `set_var_by_name()` too and report a refusal through `declare_report()`. The vars list is not written by name anywhere else.
+Notes: generated per type: one `switch` branch per variable the type declares, each a direct assignment. A var declared with an object type takes an object of that type or null (never a type path: the path is its own `x_type` field); `var/list/x` a list or null (only a list when every other value it gets, its initializer, overrides and every store of its name, is a fresh list: then it is never null and a null write is refused, `NameFacts::refuses_null` in `tools/analyze/src/sem/field_census/by_name.rs`; test `by_name_writer_refuses_null_for_a_never_null_list`); a var declared `as num` / `as text` a number / a text or null; anything else returns FALSE (refused, nothing written), and `var_write_refused()` (`code/engine/declare/schema.dm`) logs the first refusal per type and var (`BY-NAME WRITE:` in the world log). Untyped vars take any value; a built-in var takes any value and is written as `src.vars["name"]` with a constant name (the native compiler stores only the built-ins its engine catalog proves); a static or global var (the `GLOB` globals) has a branch, a const var none. TRUE when written. `vars_write()` (view variables) calls it after the schema, stat, relation and trait branches. It is what lets `runtime/crates/type-infer` bound every by-name write (runtime/docs/typed_contracts.md section 4, change 1).
+
+#### `D.get_var_by_name(name)`, `D.initial_var_by_name(name)`, `D.saved_var_by_name(name)`, `global_var_by_name(name)`
+Need: read a variable whose name is only known at run time (view variables, SDQL, the state encoders, map resolvers, a copy loop, a name in a table).
+Defined: `var_getters` at `tools/analyze/src/gens/var_getters.rs:1`
+Example: `var/value = A.get_var_by_name(name)`, `code/content/maps/map_resolvers.dm:74`
+Replaces / bans: `D.vars[name]`, `initial(D.vars[name])`, `issaved(D.vars[name])` and `global.vars[name]` with a computed name, and the vars list used as a value (`var/list/L = D.vars`, `D.vars.Copy()`, `D.vars.Find(k)`, `json_encode(vars)`, a local or param named `vars`), rejected by the `byname_read` lint (hard; no ALLOW, no lists). What stays: `k in D.vars` and `for(var/k in D.vars)` (the names), `D.vars["literal"]`, `D.vars[nameof(x)]` and `NAMEOF(D, vars)`.
+Notes: generated beside the setters: one proc on `/datum` (`/client` included) and one global proc, each of which first returns null (FALSE for `saved_var_by_name`) for the name `"vars"`, then the host's by-name read. So a read by name never yields a vars list, and `runtime/crates/type-infer` proves it from that guard (the name past it is any text but `"vars"`) and follows each read like a field read (runtime/docs/typed_contracts.md section 7, change 2). A missing name reads what `vars[name]` read. `global_var_by_name()` reads the real globals (`GLOBAL_REAL_VAR`, `var/global/x` at the root); `GLOB` globals are `GLOB.get_var_by_name(name)`. `sem::reads` does not follow a call into the getters: a handler that reads by name is a `dynamic_read`. Cost (DreamDaemon): about 0.85-0.93 us a read against 0.39-0.55 us for an inline `D.vars[k]` (the call); a per-type `switch` was measured at up to 8 us and dropped. `map_resolver(..., reads = list(...))` (was `vars =`) names the vars a resolver reads.
+
+#### `text2type(text)`, `path_text_exists(text)` and calls by name (the `open_call` lint)
+Need: turn a text into a type path (an admin's typed path, a saved type, a config key), ask whether a path text names anything, or call a proc whose name is only known at run time.
+Defined: `text2type` at `code/host/helpers/text2type.dm:7`; the lint at `tools/analyze/src/lints/open_call.rs:1`
+Example: `var/type_path = text2type(type_text)`, `code/content/admin/verbs/mapping.dm:156`; a bounded built name: `call(D, "set_[name]")(value)`, `code/content/machinery/portable_turret.dm:903`
+Replaces / bans: `text2path()` anywhere but `code/host/helpers/text2type.dm` (a path read from text may be a proc); `typesof()` of a text that is not a literal `"/type/proc"` / `"/type/verb"` branch; a `call()` name built with no literal beginning (`call(x, "[name]")`, `call("/proc/[name]")`). The `open_call` lint (hard; no ALLOW, no lists) rejects each.
+Notes: `text2type()` returns a type path (`/datum`, `/client`, `/list` and below) or null, never a proc; `path_text_exists()` returns only whether a path (a proc branch included) exists. So every proc value is born from a proc constant (`PROC_REF()` and kin), a verb, or a literal `typesof("/x/proc")`, and `runtime/crates/type-infer` bounds a call by a proc value to the procs those name (one proc, a set of up to 32, or the procs the program names, narrowed to the receiver's class) and a call by a built name to the procs whose name begins with its literal (`"set_"`). The admin's Call Proc takes a global proc by its typed name through `admin_global_proc(name)` (the lint's `admin_proc` rule allows it only in `code/content/admin/callproc/callproc.dm`). A name the code computes goes through `call_named()` and its guard (below; runtime/docs/typed_contracts.md section 9), the admin's Call Proc, SDQL `CALL` and NTSL included.
+
+#### `call_named()`: a call whose proc is named at run time (the guard)
+Need: call a proc whose name or path the code computes (a handler held in a field, a list or a parameter: a sequence step, a timer, a callback, a pathfinding cost).
+Defined: `call_named` at `code/engine/kernel/named_calls.dm:13`, `call_named_list` at `code/engine/kernel/named_calls.dm:19`, a global proc by its path `call_global_named` at `code/engine/kernel/named_calls.dm:27`, the admin's `call_named_admin` at `code/engine/kernel/named_calls.dm:38` and `call_global_admin` at `code/engine/kernel/named_calls.dm:47` (their entries ask `named_call_admin_refusal()` at `code/engine/kernel/named_calls.dm:57` first); the tables `callable_procs()` / `callable_paths()` are generated by `tools/analyze/src/gens/callable_procs.rs`
+Example: `call_named(user, handler, target, params)`, `code/content/keybindings/adapters.dm:82`; `call_named_list(H, builder, builder_args)`, `code/content/mob/living/carbon/human/human_look.dm:170`
+Replaces / bans: `call(x, name)(...)` with a name that is not a literal (a text, a built text with a literal beginning, `PROC_REF()`, `TYPE_PROC_REF()`, `GLOBAL_PROC_REF()`, `nameof()`): the `open_call` lint's `unguarded` rule (hard; no ALLOW, no lists; the vendored TGS DMAPI is exempt by path, its `call(dll, function)` being a library call). Its `guarded` rule counts the game's calls through the guard (unit tests, which exercise the guard, are not counted) with a shrink-only ceiling (`[lint.open_call.ceilings]`): a new one is a call by a literal instead. A name built from a literal beginning stays a plain `call(x, "set_[name]")(...)` (setters, `derive_<var>()`, `spend_<var>()`): the guard admits only names the code takes as values, and that form is already bounded by its beginning.
+Notes: the guard refuses, with a logged runtime (`CRASH`, never a silent coerce), a name the code never takes as a value (`callable_procs()`: every name a proc reference or a literal `call()`/`hascall()` spells), a proc or verb path the code never writes as a value (`callable_paths()`, `typesof(/T/proc)` branches included), a receiver with no proc of that name, a named argument, and an argument that does not fit its parameter's declared object or list type (null always fits; an untyped parameter takes anything). `runtime/crates/type-infer` reads the two tables from the generated code and models each guarded call at its site with exactly that (`runtime/crates/type-infer/src/guard.rs`), so a computed name no longer reaches every parameter of every proc. An admin's Call Proc and SDQL call any proc of the receiver with no arguments; with arguments, only a proc the code takes as a value, each argument fitting its parameter. Any other call with arguments is refused, never run with its arguments dropped: the admin's feedback names the reason and `log_admin()` records it (the same refusal text as a type mismatch); NTSL calls a bound proc through `call_named_list()`. A global proc held as a value (a reaction's global handler, `rx_call_reaction()`) is called by `call_global_named(path, arguments)`: the path must be one the code writes as a value (`GLOBAL_PROC_REF()`), each argument fitting its parameter; a raw `call(path)(...)` by a value the analysis cannot bound reaches every proc, so it goes through the guard too. A proc path is told from a name by `istext()` (`ispath()` is false for a proc path). A name a datum holds as data is a proc reference too: `bolts(drop = PROC_REF(drop_bolts))`, never `"drop_bolts"`, or the guard refuses it. The tables are built on demand, one bucket of rows per lookup's key (1024 bucket part procs, so a world that looks up a few names never builds the rest); rows of a map's own types sit under that map's `USE_MAP_*` define, `world` and the procs the host declares (`/mob/proc/Login`) have none (no literal can name them), and a test-only global's initializer is declared under `#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)` so the model sees it. Cost: one global proc call, a table lookup and an `istype()` per typed argument per call (runtime/docs/typed_contracts.md section 9). Shared with: `text2type()` and the `open_call` lint (above).
+
+#### `PROC_SLOT()` and `PLANNED_CALL()`: a proc-ref slot and its plan dispatcher (no guard)
+Need: call by name, with no per-call lookup or argument check, a proc a declaration named with `PROC_REF()` (a `setup()` handler, a `per_type()` build proc).
+Defined: `PROC_SLOT` at `code/defines/engine/planned_calls.dm:5`, `PLANNED_CALL` at `code/defines/engine/planned_calls.dm:10`; the proof is the `proc_slots` lint (`tools/analyze/src/lints/proc_slots.rs`), the dispatcher list `planned_dispatchers()` is generated by `tools/analyze/src/gens/callable_procs.rs`
+Example: `PROC_SLOT(handler)` opening `/proc/setup()`, `code/engine/lifeforms/setup.dm:39`; `PLANNED_CALL(A, handler)()`, `code/engine/lifeforms/setup.dm:63`
+Replaces / bans: `call_named()` in the plan dispatchers (the entry handlers ran through the guard, the boot's largest share of its cost); `PLANNED_CALL()` outside the plan dispatcher files (`PLANNED_HOMES` in the generator) is the `open_call` lint's `planned` rule (hard).
+Notes: `PROC_SLOT(p)` on the first lines of a global proc declares its parameter `p` a proc-ref slot; the `proc_slots` lint (hard, no ALLOW) requires every call of that proc, generated `CAPABILITIES` blocks included, to give the slot a `PROC_REF()` / `TYPE_PROC_REF()` literal, null, or the calling proc's own slot, never an `arglist()`. A plan row built from such an entry then holds a name the code takes as a value, so the dispatcher calls it with `PLANNED_CALL(target, name)`, a plain `call()`: no guard, no table lookup, and not counted against the `open_call` `guarded` ceiling. `runtime/crates/type-infer` reads `planned_dispatchers()` and bounds such a call by the callable names on the receiver's class (`Guard::planned`), with its arguments as given. Never add a run-time check to make a slot provable (runtime/docs/typed_contracts.md section 9, change 9). Also: a type proc's slot (`/datum/callback/New(thingtocall, proctocall)`, `/datum/priority_queue/New(cmp)`: each type's `New()` is judged at its own `new` expressions, var initializers included); `PLANNED_CALL_GLOBAL(path)` for a global proc held in a slot; and a **slot field**, a var its slot proc assigns from the slot (`delegate = proctocall`, `sorter.cmp = cmp` through a typed local): nothing else may write it (the lint) and its generated by-name setter refuses every write, so the dispatcher that reads it (`Invoke()`, the sorts, the priority queue, the shared cache's `miss()`) calls it with no guard. Slot procs include `then()` and `adjusts_with()` (whose handler `hook_call()` calls planned; `CAP_PROC(x)` is the one way to write a capability proc's name, the lint's `cap_name` rule refusing a hand-built `"cap:"` text), `with_actor(actor, target, PROC_REF(x), list(args))` (a callback datum runs under `with_actor_callback()`), and an ask sequence's `ask_call()` steps, `on_done` and `on_stop`, and `type_list(D, TYPE_PROC_REF(T, x), post)` (a miss builds in place through `build_type_list()`, a slot dispatcher, with the shared cache's `recall()` / `keep()` halves of `miss()`, because a miss's `arglist()` would hide the slot); a capability's callback field (`on_wire(cut = PROC_REF(x))`, `sem::cap_callbacks`) may be passed to a slot as it is. A name that arrives as data (a saved handler, an admin's typed proc name) still goes through the guard: `safe_call_named()`, `call_named()`.
+
+#### No `src` outside its owner type (the `src_entry` lint)
+Need: know that every proc runs with `src` of its owner type (typed `src` field reads for the AOT lane and the type-infer solve).
+Defined: `src_entry` at `tools/analyze/src/lints/src_entry.rs:1` (the judgement: `src_entry_findings` in `tools/analyze/src/sem/field_census.rs`)
+Example: `call(target, PROC_REF(on_hit))(A)` is proven (a proc name); `call(target, /datum/a/proc/foo)()` is refused (`call_path`); `grant(user, granted_verb(/mob/living/carbon/human/proc/x), src)` with `user` a `/mob/living/silicon/robot` is refused (`verb_holder`)
+Replaces / bans: a proc path called with an object, and a verb given to a holder that is not of its owner type (a hard lint, no baseline, no ALLOW). A global proc path is called without an object (`call(P)(...)`).
+Notes: typed_fields.md section 7a, decision 6. A call or grant whose argument the analyzer cannot type is counted in the lint's note, not reported (typing those sources is stages 4 and 5). A top-level `verb_entry(/T/proc/x)` in a type's block is checked against the block's type; one inside a scope that hands it to another holder (`while_slotted()`) is not.
+
+#### Typed field stores (the `typed_stores` lint)
+Need: know that every value a typed field holds is of its declared kind (the var editor, save and load, RustyDream's typed fields).
+Defined: `typed_stores` at `tools/analyze/src/lints/typed_stores.rs:1` (the judgement: `tools/analyze/src/sem/field_census.rs`)
+Example: `var/obj/item/circuitboard/circuit` stored from an untyped proc return is `unproven`; `circuit = /obj/item/circuitboard` is `refused`
+Replaces / bans: a new unproven or refused store into a field with a contract (a declared type, or an initializer that fixes a kind): the lint is a shrink-only ratchet over `tools/ci/typed_stores_baseline.txt`, with no ALLOW. Never add an `istype()` or other run-time check only to pass it.
+Notes: fix a finding by typing the value's source: an `as` return on the proc (`proc/f() as /obj/item`, `as num`, `as text`), a typed parameter, a declared field, `var/list/T` or a `//: list(...)` / `//: alist(K = V)` annotation on the list; an `istype()` the code already makes narrows a local. A number or text field declares its kind on its line: `var/x = 0 as num`, `var/label = "" as text` (`as num|null` / `as text|null` when null is stored; never after a call initializer, which DreamMaker reads as the call's return type); `analyze sem annotate-as [--apply]` writes the clause where the initializer and every store agree, and `analyze sem annotate-kinds [--apply]` declares a field with no kind on its line (`as num|null`, `as text|null`, `//: path|null`, a union) where every store, the maps' edits included, is of known kinds. `analyze sem annotate-returns [--objects] [--apply]` writes an `as` return (`as /obj/item`, `as num`, `as text`, `as /list`) on a proc with none where the strict census proves every definition's returns, overrides included, of that one kind (`tools/analyze/src/sem/field_census/annotate_returns.rs`). A field that takes two kinds is a union annotation (`var/water_depth = 0 //: num|text`, `//: path /obj/mecha|list(path /obj/mecha)`): a store fits when it fits one alternative, a read is any of them, and a store the rule cannot type is judged by the initializer as before (the annotation adds refusals only). A type path and the object made from it are two fields (`x_type` and `x`: `var/cell_type = /obj/item/cell //: path /obj/item/cell|null` beside `var/obj/item/cell/cell`, the object an `owns_one(..., starts = nameof(cell_type))`), never one var holding both. Generated files and tests are not judged; `set_var_by_name()` is the by-name boundary. `analyze sem fields` prints the census behind it. Design: `doc/rewrite/proposals/typed_fields.md`.
+
+#### The typed-locations sidecar (`analyze sem typed-locations`)
+Need: hand the native runtime the declared types it may trust (the type-infer solve, the AOT generator): fields, globals, locals and returns whose every store the rule proves.
+Defined: `typed_locations` at `tools/analyze/src/sem/field_census/typed_locations.rs:489`, the `--why` report `why_report` in the same file; the reader `Typed` at `runtime/crates/type-infer/src/typed.rs:24`
+Example: `analyze sem typed-locations --with-tests --out typed-locations.tsv`, then `type-infer fluffstation.test.dmb --typed typed-locations.tsv` (seeds the solve: each row caps its location; `--typed-check` solves unseeded and only compares; `runtime/tools/type_infer_runs.sh` does both and its `today.table` is seeded); `--why why.tsv` also writes each declared location left unproven with the first site and reason that keeps it so, after a count of the reasons per class (a reason `a typed location not proven` is a cascade from another unproven location)
+Replaces / bans: `declared.rs`'s source scan as a source of declared types for anything the runtime relies on (the scan stays a report).
+Notes: typed_fields.md section 7b, decision 7. Only proven rows are written; every row allows null. The census runs in a strict mode to a fixed point: a read trusts only the locations the previous pass proved, a parameter is never trusted (a call by a name the program does not spell passes any value), a typed list's elements are never trusted. A field is also unproven when its by-name or tracked setter body does not prove its store, a `:` or unknown-receiver store names it, or the host writes it (`F["x"] >> v`, `&v`, `v++` into a non-number). Keys: a field by its declaring type and name, a proc by owner, name and ordinal among that owner's definitions of the name. A typed loop variable that filters (`for (var/T/x in L)`) has no row: the image stores every element before the test. Seeded, `type-infer` meets every value written to a row's location with its kind (`Model::caps`, `typed::seed`); the store check on the seeded table is the proof (0 violations, typed_fields.md 7b). It reports each row as agrees, narrows or disjoint (a disjoint row is a bug in the rule or the solve). The sidecar comes from `analyze` until the rule moves into `dmbc` (decision 8).
 
 #### Tracked list mutators: add, include, remove, set_at, clear, insert, swap, cut (all `<verb>_<v>()`)
 Need: mutate a list that reactive code reads.
@@ -208,7 +265,7 @@ Notes: `hold_until` (`code/engine/stats/store.dm:112`) and `hold_override` (`cod
 #### `hold_table(E, source, table, scale =, stacks =, part =)`
 Need: place a source's whole table of stat values at once.
 Defined: `code/engine/stats/tables.dm:66`
-Example: tables are keyed by stat id, `alist(STAT_SLOWDOWN = 1)`; the engine applies each `factors()` entry through it at `code/engine/stats/recompute.dm:914`.
+Example: tables are keyed by stat id, `alist(STAT_SLOWDOWN = 1)`; the engine applies each `factors()` entry through it at `code/engine/stats/recompute.dm:925`.
 Replaces / bans: `BF_*`, `factor(`.
 Notes: normally reached through `factors()` rather than called.
 
@@ -222,7 +279,7 @@ Notes: `immune_to(STATUS_X, when =)` (`code/engine/stats/contributes.dm:132`) is
 #### `factors(table, scale =, stacks =, rel =, part =)`
 Need: a source type's stat table, held on the entity its relation names.
 Defined: `code/engine/stats/contributes.dm:125`
-Example: `factors(PROC_REF(factor_table), scale = PROC_REF(factor_scale), rel = nameof(owner))`, `code/content/body/affliction.dm:588`
+Example: `factors(PROC_REF(factor_table), scale = PROC_REF(factor_scale), rel = nameof(owner))`, `code/content/body/affliction.dm:598`
 Replaces / bans: a raw `factors =` var on a converted family (`factors_converted` in `tools/ci/lint_scopes.toml`), `BF_*`, `factor(`.
 Notes: `rel` is required. A `factors = alist(...)` data var on a flyweight or prototype read by that type's one entry is final data and stays.
 
@@ -232,6 +289,13 @@ Defined: `code/engine/declare/activation.dm:151`, `revoke` at `code/engine/decla
 Example: `grant(Tar, granted_verb(/mob/living/proc/ventcrawl), Tar)`, `code/content/admin/player_effects.dm:603`
 Replaces / bans: `om_grant`, `DECLARE_VERB`.
 Notes: `what` is a capability id or `granted_verb(path)`.
+
+#### `cap_activation(holder, cap_id, selector)` and `cap_activation_make(holder, cap_id, selector)`
+Need: the type-level activation of a capability on one holder, to reach its state or its `/datum/cap_data`.
+Defined: `code/engine/declare/activation.dm:528`, `cap_activation_make` at `code/engine/declare/activation.dm:534`
+Example: `cap_activation(src, CAP_WRAPPED_SPECIES_FORM, null)` (a read), `cap_activation_make(src, CAP_WRAPPED_SPECIES_FORM, null)` (a write), `code/content/mob/living/carbon/human/species/species_shapeshift.dm:39`
+Replaces / bans: a `create` flag on the lookup.
+Notes: `cap_activation()` never attaches: a read (a draw, a condition, a getter) uses it and gets null while there is none. A writer that needs the record uses `cap_activation_make()`, which attaches it. A read through the making form takes in everything an attach reads, such as the holder's container ledger, so a draw would redraw on every move.
 
 ### Time as a value
 
@@ -277,7 +341,7 @@ Notes: a field is an end time or a start point on a clock, 0 while never set. A 
 #### `lazy_state(feature, /datum/feature_state)` and `owns_one(nameof(v), /datum/v_state, lazy = TRUE)` with `STATE_GET`, `STATE_PEEK`, `STATE_SET`, `STATE_REF`
 Need: a rare per-instance value without a var on a base type.
 Defined: `STATE_SET` at `code/defines/engine/capabilities.dm:53`; the engine in `code/engine/declare/lazy_state.dm`
-Example: `lazy_state(atom_misc, /datum/atom_misc_state)` at `code/domains/world_model/atom/atom.dm:807`; `STATE_SET(src, atom_misc, surface_germs, value)`
+Example: `lazy_state(atom_misc, /datum/atom_misc_state)` at `code/domains/world_model/atom/atom.dm:799`; `STATE_SET(src, atom_misc, surface_germs, value)`
 Replaces / bans: base-type vars (the `base_vars` ratchet) and the old `sparse()` slots (deleted).
 Notes: the fields are the vars of a small state datum. A table-form holder (`lazy_state`) keeps it in an engine table keyed by slot and adds no var; a mob holder (`owns_one(lazy = TRUE)`) owns it in a var. A write of a default value makes nothing. A weak reference field is `ref_one(nameof(f), /type, weak = TRUE)` on the state type, read with `STATE_REF` and written with `STATE_REF_SET`.
 
@@ -292,7 +356,7 @@ Notes: with `copy_on_write = TRUE` the var becomes a tracked list and each mutat
 
 #### `type_trait_of(holder, kind)`, `type_trait_own(holder, kind)`, `set_trait(holder, kind, field, value)`
 Need: per-type constant data a domain owns, with a per-holder copy on write.
-Defined: `code/engine/declare/type_traits.dm:114`, `type_trait_own` at `code/engine/declare/type_traits.dm:154`, `set_trait` at `code/engine/declare/type_traits.dm:167`
+Defined: `code/engine/declare/type_traits.dm:91`, `type_trait_own` at `code/engine/declare/type_traits.dm:136`, `set_trait` at `code/engine/declare/type_traits.dm:153`
 Example: `return type_trait_of(M, ENTRY_USES_POWER)`, `code/content/machinery/machinery_power.dm:51`
 Replaces / bans: base-type data vars (the `base_vars` lint).
 Notes: a new kind needs a `/datum/type_trait` subtype and `STATIC_ENTRY(kind)` (`code/engine/declare/type_traits.dm:16`).
@@ -306,10 +370,10 @@ Notes: the row is applied at preinit; a null, 0 or "" value is skipped. A subtyp
 
 #### `DECLARE_SHARED_CACHE(N, BUILDER, POLICY)`, `CACHED(N, key)`, `INVALIDATE_SHARED_CACHE(N)`, `SHARED_CACHE_UID(D)`
 Need: a global keyed cache of built values.
-Defined: `code/defines/engine/shared_cache.dm:43`, `SHARED_CACHE_UID` at `code/defines/engine/shared_cache.dm:52`, `INVALIDATE_SHARED_CACHE` at `code/defines/engine/shared_cache.dm:58`
+Defined: `code/defines/engine/shared_cache.dm:44`, `SHARED_CACHE_UID` at `code/defines/engine/shared_cache.dm:53`, `INVALIDATE_SHARED_CACHE` at `code/defines/engine/shared_cache.dm:59`
 Example: `DECLARE_SHARED_CACHE(damage_flavour_declared, GLOBAL_PROC_REF(build_damage_flavour_declared), SC_NEVER)`, `code/content/atom/damage_flavour.dm:56`
 Replaces / bans: `var/static/list/..._cache`, `GLOBAL_LIST_*(...cache...)` (the `cache` lint, ceiling 0; typecaches are exempt by name).
-Notes: keys are text, a type path or a `SHARED_CACHE_UID`; never a number or a ref. Returned lists are shared: copy before writing. Policies: `SC_NEVER`, `SC_ON_NOTICE(path)`, `SC_EXPLICIT`.
+Notes: keys are text, a type path or a `SHARED_CACHE_UID`; never a number or a ref. Returned lists are shared: copy before writing. Policies: `SC_NEVER`, `SC_ON_NOTICE(path)`, `SC_EXPLICIT`. A table built on first use is an `SC_NEVER` cache (the static tables, the type traits per entry, the transformation table): the analyzer takes an `SC_NEVER` builder as a boot root (`tools/analyze/src/sem/globals.rs`), so what it fills reads like a registry filled at boot.
 
 #### `derives(nameof(target), PROC_REF(x), from =)` and `starts_as(STATE)`
 Need: keep a var equal to a pure function of other tracked vars; computed at init, recomputed when a `from` var is written.
@@ -324,6 +388,13 @@ Defined: `code/engine/declare/profiles.dm:21`
 Example: `profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("can_be_drop_pred" = TRUE))`, `code/content/items/devices/denecrotizer.dm:43`
 Replaces / bans: var-by-var copy procs.
 Notes: a record holds data only; its procs are the `TRACKED_DATA` setters.
+
+#### `pref_allows(owner, actor, mechanic, role =)` / `pref_allowed()`
+Need: ask whether a character's consent preferences (vore, resizing, soulcatcher, capture, ...) allow another character's act.
+Defined: `code/content/vore/prefs/pref_allows.dm:12`
+Example: `pref_allowed(prey, pred, PREF_DEVOUR)`, `code/content/vore/eating/vore_procs.dm`
+Replaces / bans: every raw `vore_prefs.<consent var>` read, `can_*`/`consents` booleans and the `VORE_CONSENT_*` acceptance channels.
+Notes: returns null to allow or `PREF_REFUSAL` (never says which rule refused); `pref_allowed()` is the boolean. Two-way mechanics also check the actor's own setting with roles swapped. Mechanic ids are `PREF_*` (`code/defines/content/pref_rules.dm`), declared in `code/content/vore/prefs/pref_mechanics.dm`. Read and write a setting with `pref_setting()`, `pref_set()`, `pref_toggle()` (`code/content/vore/prefs/pref_store.dm:25`); the one stored copy is the `/datum/record/vore_prefs` record. Rules (`code/content/vore/prefs/pref_rule_eval.dm`, `pref_rule_store.dm`): each mechanic has a setting and an ordered list of data rows (a verdict and 1-4 ANDed, optionally negated conditions from the fixed `PRC_*` menu); the first matching rule decides, `PREF_RULES_GLOBAL` rules first, else the setting. Edit with `pref_rule_add()`, `pref_rule_replace()`, `pref_rule_remove()`, `pref_rule_move()`; every row is validated by `pref_rule_clean()` and capped (`PREF_MAX_RULES`, `PREF_MAX_GLOBAL_RULES`, `PREF_MAX_CONDITIONS`). The panel is `/datum/preference_editor/vore_rules` (`code/content/client/preferences/editors/vore_rules.dm`, `VoreRulesEditor.tsx`): dropdown-built rules, rules as sentences (`pref_rule_sentence()`), and a tester (`pref_allows(..., explain = list)`). Allow and block lists are `pref_name_add()` / `pref_name_remove()` (`pref_names.dm`, the "on my list" condition). A setting or verdict of Ask on a mechanic a player starts on purpose asks the owner once (`pref_ask.dm`, a `/datum/prompt/yes_no` request); a yes is a 60 s grant for that player and mechanic, and Ask counts as No for an accidental mechanic (`pref_can_ask()`). A record field is written by name with `record_write(R, field, value)` (`code/engine/declare/profiles.dm:118`); `record_export`/`record_import` are gone.
 
 ## 5. Init and construction
 
@@ -429,7 +500,7 @@ Notes: placements live on the thing (`movable_misc` lazy state `grid_cell`, `gri
 
 #### `rel_set`, `rel_add`, `rel_remove`, `rel_clear`, `rel_take`, `rel_move`
 Need: the one write verb set for declared relations; each dispatches on the declared kind (ref, owned, weak, shared).
-Defined: `code/engine/declare/relations.dm:360`, `rel_add` at `code/engine/declare/relations.dm:390`
+Defined: `code/engine/declare/relations.dm:404`, `rel_add` at `code/engine/declare/relations.dm:434`
 Example: `rel_set(src, nameof(focused_obj), req_thing)`, `code/content/admin/access_viewer.dm:81`
 Replaces / bans: `own_set` accessors.
 Notes: a raw write to a declared relation var skips the reverse index and the teardown. Many holders onto one target (a pipeline taking its pipes) is `rel_set_many(holders, var_name, target)` (`code/engine/refs/views.dm:314`): what one `rel_set()` per holder leaves, with the partner list's membership read once, one append and one announcement of the partner var.
@@ -473,7 +544,7 @@ Notes: the destroy transaction (`code/library/lifecycle/transaction.dm:25`) runs
 #### `/datum/notice/borrow_ended` (the borrower hears its target was deleted)
 Need: react when a datum you borrow through a relation is deleted, before you are cleared or deleted with it.
 Defined: `code/engine/change/lifecycle_notices.dm:14`
-Example: `on_notice(/datum/notice/borrow_ended, then(PROC_REF(borrow_ended)))`, `code/engine/parts/run.dm:514` (the waiting op runs its `on_interrupt()`, K8).
+Example: `on_notice(/datum/notice/borrow_ended, then(PROC_REF(borrow_ended)))`, `code/engine/parts/run.dm:516` (the waiting op runs its `on_interrupt()`, K8).
 Replaces / bans: nothing; `on_unlink = PROC_REF(x)` on the relation still runs for every unlink, this one is only the target's deletion.
 Notes: published from relation teardown (phase 4 of the target's destroy transaction) after the borrower's var was cleared; the payload is the borrower's var name (`relation`) and the deleted target's type (`other_type`), never the target. A handler must not touch the target.
 
@@ -503,12 +574,16 @@ Replaces / bans: `om_after`, `addtimer`, `spawn` / `sleep` in effects.
 Notes: the same `key` on the same owner replaces the pending timer; never store the returned id, use a key. Helpers: `cancel_after` (`code/engine/time/after.dm:73`), `after_pending` (`code/engine/time/after.dm:85`), `after_left`, `after_unique`, `after_if_alive`.
 `CLOCK_OWN` pauses with stasis, `CLOCK_WORLD` is real time. Datum arguments in `with =` are captured as tokens; a gone argument arrives as null and the call is dropped and logged unless `keeps_dead = TRUE`.
 
-#### `every(interval, then(...), when =, members =, phase =, lane =, budget =)`
+#### `every(interval, then(...), when =, members =, phase =, lane =)`
 Need: declared periodic work, gated by a condition.
-Defined: `code/engine/actions/reactions.dm:164`
+Defined: `code/engine/actions/every.dm:16`
 Example: `every(2 SECONDS, then(PROC_REF(mode_step)), when = nameof(mode_running))`, `code/content/admin/game_mode_panel.dm:133`
 Replaces / bans: `DECLARE_PERIODIC_WHILE`, `DECLARE_REPEAT`, `PERIODIC_*`, `START_PROCESSING`, the `process()` model.
-Notes: `when` takes a var name, a `PROC_REF`, or `all_of()` / `any_of()` / `not()`. A system's version is `. += every(1 SECOND, PROC_REF(sweep), lane = LANE_BACKGROUND)` in `reactions()`.
+Notes: `when` takes a var name, a `PROC_REF`, or `all_of()` / `any_of()` / `not()`. It takes parts only and runs on the holder's clock as an activation's timer, the handler `x(datum/act/timer/A)`.
+A system's kernel work item is a different engine with its own name: `. += work_every(1 MINUTE, PROC_REF(kick_step), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)` in `reactions()`
+(`code/engine/actions/reactions.dm:183`, example `code/content/client/inactivity_service.dm:13`): the handler is a proc-ref slot run as `x(dt)` (or `x(member, dt)` with `members =`),
+ordered by `phase`, `after` and `lane`, capped by `budget`, and may return `STEP_YIELD`. The other reaction forms of a system's `reactions()` are `reaction_on_change(reads, PROC_REF(x))`,
+`reaction_on_notice(/datum/notice/x, PROC_REF(x))`, `before_op()`, `after_op()` and `on_cross()` (all proc-ref slots); `on_change()` and `on_notice()` are the CAPABILITIES entry forms and take parts only.
 
 #### `wait(t, keeps =, repeats =, after_step =)` and `then(handler, checks =, early =)` (op parts)
 Need: an op's timed delay, and the effect that runs when it ends.
@@ -520,7 +595,7 @@ Notes: `then` is also the handler wrapper in `every`, `after_init`, `on_notice` 
 #### `job(owner, step, budget = 10, then =)`
 Need: long work that must yield the tick, in chunks.
 Defined: `code/engine/kernel/jobs.dm:32`
-Example: `job(src, TYPE_PROC_REF(/datum/map_load, run_step), 20, TYPE_PROC_REF(/datum/map_load, finished))`, `code/content/maps/map_load.dm:110`
+Example: `job(src, TYPE_PROC_REF(/datum/map_load, run_step), 20, TYPE_PROC_REF(/datum/map_load, finished))`, `code/content/maps/map_load.dm:115`
 Replaces / bans: `stoplag`, `INVOKE_ASYNC`.
 Notes: the step is `x(datum/act/timer/A)` and returns `JOB_MORE` or `JOB_DONE`.
 
@@ -535,10 +610,10 @@ Notes: one wheel deadline per owner; timers are rows in the owner's record. A wh
 
 #### Input: `click_on()`, `double_click_on()`, `drag_onto()`, `drag_over()`, `hover()`, `tooltip()`
 Need: react to mouse input. One path: only `code/engine/kernel/entry.dm` overrides BYOND's `Click`, `DblClick`, `MouseDrop` and the other mouse procs; it reads `usr` once and builds a typed `/datum/input_event`.
-Defined: `code/engine/lifeforms/input.dm:27`; `input_submit` at `code/engine/kernel/inbox.dm:621`
+Defined: `code/engine/lifeforms/input.dm:27`; `input_submit` at `code/engine/kernel/inbox.dm:631`; `input_resolving` at `code/engine/kernel/inbox.dm:637`
 Example: `click_on(PROC_REF(dir_clicked))`, `code/content/admin/verbs/buildmode.dm:72`; `drag_onto(PROC_REF(rig_dragged))`, `code/content/clothing/spacesuits/rig/rig.dm:119`
 Replaces / bans: any native mouse-proc override (`mouse_override`, hard ban, generated code included).
-Notes: handler `x(datum/act/input/A)` with `A.actor`, `A.over`, `A.entered`, `A.params`. `INPUT_FALLTHROUGH` (`code/defines/engine/declare/lifeforms.dm:105`) sends the input on to default handling. A subtype re-declaring the form replaces the parent's entry; override the parent's handler and call `..()` to extend. A plain click on a type that declares its own `double_click_on()` (not its `click_on()` handler again) is held for `INPUT_DOUBLE_CLICK_WINDOW` and dropped when the DblClick on it is taken by that entry, so a double click never does the single click's work too; any other click resolves at once. A real client sends one double click as Click, DblClick, Click: the trailing Click on such a type is dropped as the double click's own (`SSinput.take_double_tail()`). `double_click_on(PROC_REF(x), via = PROC_REF(y))` makes a stand-in (a HUD inventory slot, a cell grid piece) whose `y(mob/actor)` names the atom it stands for: its click is held only when that atom tells a double click apart, and `x` forwards the double click to it.
+Notes: handler `x(datum/act/input/A)` with `A.actor`, `A.over`, `A.entered`, `A.params`. `input_resolving()` names the `/datum/input_event` whose resolve() is running now (null from a timer, an AI or server code; an input resolved inside another puts the outer one back): code that must redo "what the player just did" later keeps that event and hands it to `input_submit()` again, which re-runs every requirement (the Ask replay, `code/content/vore/prefs/pref_ask.dm`). `INPUT_FALLTHROUGH` (`code/defines/engine/declare/lifeforms.dm:105`) sends the input on to default handling. A subtype re-declaring the form replaces the parent's entry; override the parent's handler and call `..()` to extend. A plain click on a type that declares its own `double_click_on()` (not its `click_on()` handler again) is held for `INPUT_DOUBLE_CLICK_WINDOW` and dropped when the DblClick on it is taken by that entry, so a double click never does the single click's work too; any other click resolves at once. A real client sends one double click as Click, DblClick, Click: the trailing Click on such a type is dropped as the double click's own (`SSinput.take_double_tail()`). `double_click_on(PROC_REF(x), via = PROC_REF(y))` makes a stand-in (a HUD inventory slot, a cell grid piece) whose `y(mob/actor)` names the atom it stands for: its click is held only when that atom tells a double click apart, and `x` forwards the double click to it.
 
 #### `ACTION(name, fields..., FIXED, notice =)` and `ACT_ATTEMPT(E, token, args)`, `act_done(A)`, `act_cancel(A)`
 Need: a typed world event that others may refuse, take over or modify.
@@ -556,10 +631,10 @@ Notes: an `instead()` with no `then` takes nothing. `adjusts_with(PROC_REF(x))` 
 
 #### `on_notice(/datum/notice/x, then(...))` and `observe(source, trigger, listener, parts...)`
 Need: react after an event, on the type (`on_notice`) or on one source (`observe`).
-Defined: `on_notice` at `code/engine/actions/hooks.dm:105`, `observe` at `code/engine/actions/hooks.dm:168`, `observe_notices` at `code/engine/actions/hooks.dm:212`
+Defined: `on_notice` at `code/engine/actions/hooks.dm:102`, `observe` at `code/engine/actions/hooks.dm:165`, `observe_notices` at `code/engine/actions/hooks.dm:211`, `observe_reaction` at `code/engine/change/delivery.dm:90`
 Example: `on_notice(/datum/notice/bumped, then(PROC_REF(bumped_into)))`, `code/content/artifice/telecube.dm:221`
 Replaces / bans: `om_hook`.
-Notes: `on_op("key", ...)` is sugar for an op-done notice. `observe_notices(source, listener, list(/datum/notice/a = then(...), ...))` follows several notices of one source through one grant (one activation, ended by `unobserve()` of any of them): for a listener that always takes and drops the same notices together, such as a light following its holder (`code/content/lighting/overlay_lighting.dm`).
+Notes: `on_op("key", ...)` is sugar for an op-done notice. A reaction trigger (`reaction_on_change(keys, PROC_REF(h))`, `before_op()`, `on_cross()`) observed with a handler is `observe_reaction(source, trigger, listener, PROC_REF(h))` / `unobserve_reaction()`: `observe()` takes only notice and act types. `observe_notices(source, listener, list(/datum/notice/a = then(...), ...))` follows several notices of one source through one grant (one activation, ended by `unobserve()` of any of them): for a listener that always takes and drops the same notices together, such as a light following its holder (`code/content/lighting/overlay_lighting.dm`).
 
 #### `PUBLISH(E, token, args)`
 Need: publish a past-tense fact that cannot be refused.
@@ -570,7 +645,7 @@ Notes: pure fact; do not use it to ask permission.
 
 #### `on_change(cond, ENTER|EXIT|ANY, then(...), at_most =, when =)`
 Need: react to a state key or condition changing, batched per drain.
-Defined: `code/engine/actions/change.dm:33`
+Defined: `code/engine/actions/change.dm:34`
 Example: `on_change(nameof(density), ANY, then(PROC_REF(reset_path_repeat)))`, `code/content/admin/magnetic_console_panel.dm:16`
 Replaces / bans: `om_changed`, `changed()` channels, `power_change()`-style overrides.
 Notes: runs once per drain however many reads changed. A hop path like `nameof(terminal.charge)` watches the relation var and the far var.
@@ -612,19 +687,19 @@ Example: `op("edit_memory", ui_act("edit_memory"), asks(/datum/prompt/text, fiel
 Replaces / bans: `rerun_ask`, `act_ask`, `cast_ask`, raw `input()` / `alert()` for players.
 Notes: a cancel that must still proceed is `optional = TRUE, default = v`. Kinds: choice, text, number, yes_no, color, checklist, bitfield, colormatrix, file.
 
-#### `open_request(owner, type, handler, fields...)` and `request_answer(actor, value, outcome =)`
+#### `open_request(owner, type, handler, fields...)`, `open_request_valid(owner, type, handler, valid, fields...)` and `request_answer(actor, value, outcome =)`
 Need: anything that waits for an answer (a prompt outside an op, an I/O request, a client query), with timeout, cancel and one outcome enum.
-Defined: `code/defines/engine/kernel.dm:109`; `request_answer` at `code/engine/kernel/requests.dm:434`
+Defined: `code/defines/engine/kernel.dm:123`, `open_request_valid` at `code/defines/engine/kernel.dm:125`; `request_new` at `code/engine/kernel/requests.dm:184`, `request_set_by_name` at `code/engine/kernel/requests.dm:199`, `request_open` at `code/engine/kernel/requests.dm:219`, `request_answer` at `code/engine/kernel/requests.dm:457`
 Example: `open_request(src, /datum/prompt/choice/admin_restart_replay, PROC_REF(restart_replay_answered), answerer = user.mob, ...)`, `code/content/admin/admin.dm:137`
 Replaces / bans: `prompt_flow`, `flow_ask`, `client_ask`, `om_ask`.
-Notes: handler `x(datum/act/request/A)`; outcome `REQ_ANSWERED`, `REQ_CANCELLED`, `REQ_TIMED_OUT`.
+Notes: handler `x(datum/act/request/A)`; outcome `REQ_ANSWERED`, `REQ_CANCELLED`, `REQ_TIMED_OUT`. Each field is a named argument of the request type's generated `request_set()` (`tools/analyze/src/gens/request_fields.rs`, `code/engine/_generated/request_fields.dm`: one parameter per field typed as its field is (`turf/goal`, `body as text|null`), each written by its own plain store, a relation through `rel_set()`), so each argument reaches only its own field and the typed-fields census proves the store from the parameter's type; `valid` (a PROC_REF asked when the answer arrives) is `open_request_valid()`'s own argument, never a field. A builder with a field list made at run time (an `asks()` step, an ask sequence) calls `request_open(request_new(owner, type)?.request_set_by_name(fields), handler)`: the by-name boundary, each field written through `set_var_by_name()` (a value outside the field's type refused and reported through `declare_report()`) or `rel_set()`; never `request_set(arglist(fields))`, whose package would reach every parameter. `request_open()` no longer writes fields by name (runtime/docs/typed_contracts.md section 8).
 
 #### `ask_sequence`: `start_ask_sequence`, `question_step`, `ask_child`, `ask_steps`
 Need: ask a series of prompts for a tool that is not an op, with a done callback.
-Defined: `code/defines/engine/prompts.dm:5`; `ask_child` at `code/content/prompts/sequence.dm:159`, `ask_steps` at `code/content/prompts/sequence.dm:238`
-Example: `start_ask_sequence(/datum/ask_sequence/pin_value, user, null, list(question_step("type_name", /datum/prompt/choice, ...)), PROC_REF(value_ask))`, `code/content/prompts/sequence.dm:4`
+Defined: `code/defines/engine/prompts.dm:5`; `ask_child` at `code/content/prompts/sequence.dm:181`, `ask_steps` at `code/content/prompts/sequence.dm:262`, `ask_call` at `code/content/prompts/sequence.dm:94`
+Example: `start_ask_sequence(/datum/ask_sequence/pin_value, user, null, list(question_step("type_name", /datum/prompt/choice, ...), ask_call(PROC_REF(value_ask))), PROC_REF(value_entered))`, `code/content/prompts/sequence.dm:4`
 Replaces / bans: `flow_ask`, `rerun_ask`, `verb_ask`, `client_ask`, `cast_ask`.
-Notes: a step proc returns `ASK_STOP`, `ASK_WAIT` or `ASK_FINISH`. An admin verb uses `ask_steps`; an admin tool uses `ask_admin` (section 11).
+Notes: a step proc is written `ask_call(PROC_REF(x))` (a proc-ref slot; a bare proc reference in `steps` is not a step) and returns `ASK_STOP`, `ASK_WAIT` or `ASK_FINISH`; `on_done` and `on_stop` are proc-ref slots of `ask_sequence_begin()`, `ask_steps()` and `ask_admin()`. An admin verb uses `ask_steps`; an admin tool uses `ask_admin` (section 11).
 
 ## 10. Systems, kernel and I/O
 
@@ -633,7 +708,7 @@ Need: world-level state and periodic work; one global `SSx` per system. This is 
 Defined: `SYSTEM_DEF` at `code/defines/engine/kernel_timing.dm:52`; `/datum/system` at `code/world/kernel/system.dm:5`
 Example: `SYSTEM_DEF(proximity)` with `periodic_runlevels`, `init_stage` and `VAR_PRIVATE/list/cells`, `code/world/systems/proximity.dm:30`
 Replaces / bans: `SUBSYSTEM_DEF`, `fire()`, `SS_*` flags, `Recover()`, `world_service`, the Master Controller.
-Notes: `needs` is the boot DAG; `phase` is `KERNEL_PHASE_K/S/N/U/D/P/R/G` (`code/defines/engine/kernel.dm:71`, default P); a periodic item is `every()` in `reactions()` with a `lane` (`code/defines/engine/scheduler.dm:5`); `roles` limits `join()`.
+Notes: `needs` is the boot DAG; `phase` is `KERNEL_PHASE_K/S/N/U/D/P/R/G` (`code/defines/engine/kernel.dm:71`, default P); a periodic item is `work_every()` in `reactions()` with a `lane` (`code/defines/engine/scheduler.dm:5`); `roles` limits `join()`.
 A system's `preinit()` runs from `New()`. Other folders call only the system's `api.dm` (the `system_boundary` lint). A system that walks a list saves its cursor and returns `STEP_YIELD` when `KERNEL_OVER_BUDGET`. The loop is `code/world/kernel/loop.dm`.
 
 #### `safe_call(proc_ref, args...)`
@@ -680,12 +755,14 @@ Example: `interface("AccessViewer", title = "Access Viewer", rights = R_DEBUG)`,
 Replaces / bans: `DECLARE_UI`, `DECLARE_UI_STATE`, `UI_ACT_FORWARD`, `UI_ACT`, `UI_DATA`, `UI_SUBACT` (all banned); `ui_window(mob/user)` (`code/library/sys/ui.dm:53`) survives only for `preinitialized = TRUE` hosts.
 Notes: `interface("Foo")` maps to `tgui/packages/tgui/interfaces/<Name>.tsx` or `<Name>/index.tsx` (`tgui/packages/tgui/routes.tsx:51`). `tgui/packages/tgui/interfaces/generated/` is build output; never edit it.
 
+For data that advances without DM writes, use `interface("Window", autoupdate = TRUE)` for ordinary monitors. A live instrument may call `ui.set_autoupdate(TRUE, fast = TRUE)` in `ui_opening(mob/user, datum/tgui/ui)`. The two shared passes run every 0.9 and 0.2 game seconds respectively. A window subscribes to only one pass and leaves it on close. See `code/content/shuttles/shuttle_console.dm`.
+
 #### `ui_data(datum/act/eval/A)`
 Need: return the window's data (`A.actor` is the viewer, `A.holder` the holder).
 Defined: `code/engine/present/outputs.dm:154`
 Example: `/datum/access_viewer/ui_data(datum/act/eval/A)`, `code/content/admin/access_viewer.dm:69`
 Replaces / bans: `UI_DATA`, `UI_DATA_REPLACE`.
-Notes: merged over the capabilities' data under `data["caps"]`. Do not query the database inside it; load with `sql_ask` and show "loading".
+Notes: merged over the capabilities' data under `data["caps"]`. Do not query the database inside it; load with `sql_ask` and show "loading". For data read through another datum or a dynamic callback, override `ui_watch_data(datum/tgui/ui)`, chain `..()` and call `ui.watch_data(source, list(keys...))`. The existing status watch tears the observers down on transfer or close and phase R coalesces pushes. See `code/library/ui/tgui/ui_status.dm` and the airlock wire record in `code/content/machinery/doors/airlock.dm`.
 
 #### `verb_entry(path, login =, when =, hidden =, name =, desc =, on =)` and `granted_verb(path)`
 Need: declare a verb a type or capability has; grant one at run time.
@@ -699,7 +776,7 @@ Need: define an admin verb and ask the admin a chain of questions; ask from an a
 Defined: `ADMIN_VERB` at `code/defines/host/admin_verb.dm:39`, `ask_admin` at `code/content/admin/view_variables/pickers.dm:506`
 Example: `ADMIN_VERB(change_weather, R_DEBUG|R_EVENT, "Change Weather", "Changes the current weather.", ADMIN_CATEGORY_DEBUG_EVENTS)`, `code/content/admin/verbs/debug.dm:666`
 Replaces / bans: `verb_ask`, `rerun_ask`, `client_ask`, `flow_ask`, `DECLARE_VERB`.
-Notes: reuse a picker with `asked.ask_child(/datum/ask_sequence/picker/vv_pick, ...)` (`code/content/prompts/sequence.dm:159`). A verb's tab is a `VERB_CAT_*` define.
+Notes: reuse a picker with `asked.ask_child(/datum/ask_sequence/picker/vv_pick, ...)` (`code/content/prompts/sequence.dm:181`). A verb's tab is a `VERB_CAT_*` define.
 
 #### `to_chat(target, html, type =)`, `visible_message(...)`, `says(MSG(x))` and `begins(MSG(x))`
 Need: tell a player something; broadcast a sight or sound message; op feedback text.
@@ -740,17 +817,17 @@ Notes: to measure something new add a `/datum/metrics_source` with `collect()`; 
 
 #### `loot(table =, count =, chance =, ...)`, `loot_spawn(path, loc, ...)`, `loot_search(table =, wake_chance =)`, `loot_decl_for(path)`
 Need: a spawn table; roll it; a searchable pile.
-Defined: `loot` at `code/library/loot/loot_entries.dm:37`, `loot_search` at `code/library/loot/loot_entries.dm:68`, `loot_decl_for` at `code/content/loot/loot.dm:88`, `loot_spawn` at `code/content/loot/loot.dm:244`
+Defined: `loot` at `code/library/loot/loot_entries.dm:37`, `loot_search` at `code/library/loot/loot_entries.dm:68`, `loot_decl_for` at `code/content/loot/loot.dm:122`, `loot_spawn` at `code/content/loot/loot.dm:280`
 Example: `loot(table = list(/obj/item/clothing/head/cueball), chance = 30)`, `code/content/effects/landmarks.dm:126`; `configure(loot_search(table = /loot/mecha/odd_gygax))`, `code/content/structures/loot_pile.dm:21`
 Replaces / bans: `DECLARE_LOOT` and the `LOOT_*` rows. Do not hand-roll spawn code.
-Notes: a pure table is an abstract `/loot/...` type with its own `CAPABILITIES` block. Both are static entries compiled at world setup. Row constructors: `loot_set`, `loot_sub`, `loot_stack`, `loot_types`.
+Notes: a pure table is an abstract `/loot/...` type with its own `CAPABILITIES` block. Both are static entries built on first use; a declaration is checked then for a roll that comes round to itself (`self_roll`). Row constructors: `loot_set`, `loot_sub`, `loot_stack`, `loot_types`.
 
-#### `map_resolver(GLOBAL_PROC_REF(x), vars = list(...))`
+#### `map_resolver(GLOBAL_PROC_REF(x), reads = list(...))`
 Need: a load-time map atom is resolved by a global proc.
-Defined: `code/library/maps/map_resolver_entry.dm:24`; `map_resolver_proc` at `code/content/maps/map_resolvers.dm:13`
-Example: `map_resolver(GLOBAL_PROC_REF(resolve_instantboom), vars = list("devastation", "flash", "heavyboom", "lightboom"))`, `code/content/effects/explosion.dm:66`
+Defined: `code/library/maps/map_resolver_entry.dm:24`; `map_resolver_proc` at `code/content/maps/map_resolvers.dm:15`, `map_resolver_info_of` at `code/content/maps/map_resolvers.dm:5`
+Example: `map_resolver(GLOBAL_PROC_REF(resolve_instantboom), reads = list("devastation", "flash", "heavyboom", "lightboom"))`, `code/content/effects/explosion.dm:66`
 Replaces / bans: `MAP_RESOLVER`, `MAP_RESOLVER_VARS`.
-Notes: a static entry; a subtype writes `configure(map_resolver(vars = ...))`.
+Notes: a static entry; a subtype writes `configure(map_resolver(reads = ...))`. `reads` names the vars the resolver reads with `MAP_VAR` (it was `vars`; renamed because a `vars` value is banned by `byname_read`).
 
 #### `construction(start(...), stage(...), dismantle(...))`
 Need: a build / dismantle ladder as declared stages.
@@ -875,7 +952,7 @@ Need: add, remove and move chemicals.
 Defined: `add_reagent` at `code/domains/world_model/reagents/holder.dm:154`, `remove_reagent` at `code/domains/world_model/reagents/holder.dm:233`, `trans_to_holder` at `code/domains/world_model/reagents/holder.dm:338`
 Example: `beaker.reagents.add_reagent(br.reagent_id, amt_to_actually_dispense)`, `code/content/machinery/biogenerator.dm:185`
 Replaces / bans: `chemical_reactions*`, `required_reagents`, `distilling_temp_range` (reaction tables).
-Notes: reactions are `/transformation/...` rules settled by `handle_reactions()` (`code/domains/world_model/reagents/holder.dm:142`). Transfers go through `trans_to_holder`; `begin_batch()` / `end_batch()` defer reaction checks across multi-step edits. Never write the shared empty `reagent_list`.
+Notes: reactions are `/transformation/...` rules (compiled the first time one is asked for; every rule: `xform_all_rules()`, never `GLOB.xform_rules`) settled by `handle_reactions()` (`code/domains/world_model/reagents/holder.dm:142`). Transfers go through `trans_to_holder`; `begin_batch()` / `end_batch()` defer reaction checks across multi-step edits. Never write the shared empty `reagent_list`.
 
 #### Material science
 Need: engineered materials that change assembly behaviour.
@@ -889,7 +966,7 @@ Need: a mob's Life as a kernel sequence of declared steps.
 Defined: `code/domains/life/life_steps.dm:22`
 Example: `. += seq_step(PROC_REF(life_light), after = list(LIFE_INPUT), ...)`, `code/domains/life/life_steps.dm:28`
 Replaces / bans: a monolithic `/mob/living/Life()`.
-Notes: per-subtype work goes in `life_type_pre` / `life_type_post`. Each step has a `_due()` proc that must be overridden with it.
+Notes: per-subtype work goes in `life_type_pre` / `life_type_post`. Each step has a `_due()` proc that must be overridden with it. `seq_step()`'s `handler`, `should_run =` and `rewake =` are proc-ref slots (`PROC_REF()` literals only, the `proc_slots` lint); a fixed rewake is `rewake_in =` (deciseconds). A datum that adds steps to a mob's table (a trait state, `seq_extra_add()`) overrides `/datum/proc/seq_steps(datum/sequence/seq)` (`code/engine/kernel/sequence.dm`), returning null for a sequence it does not serve. The steps run through a switch `analyze gen` writes (`code/engine/_generated/life_dispatch.dm`).
 
 #### AI: `/datum/ai_brain` public API
 Need: external code steers a mob's AI.
@@ -927,6 +1004,33 @@ Defined: `code/domains/world_model/atom/atoms_movable.dm:402`
 Example: `forceMove` crashes on a null destination and routes to `doMove`.
 Replaces / bans: raw `loc` writes (the `containment` lint).
 Notes: `abstract_move` is for ghosts and effects. For owned slots use `move_into` (section 6).
+
+### Size and weight
+
+#### `get_effective_size(micro)`, `get_effective_weight()`, `size_over(other)`
+Need: how big and how heavy a living mob is for any interaction (pick-up, step-on, grab, throw, seat, vent, flap, fall, vore fit, digestion, weighing).
+Defined: `get_effective_size` at `code/content/vore/resizing/resize.dm:50`, `get_effective_weight` at `code/content/vore/resizing/resize.dm:67`, `size_over` at `code/content/vore/resizing/resize.dm:73`; unit conversions `MOB_CLASS_SIZE()` and `MOB_EFFECTIVE_CLASS()` at `code/defines/base/mobs.dm:156`
+Example: `var/size_diff = M.size_over(src)` (a pick-up needs 0.50), `code/content/vore/resizing/resize.dm:246`; `if(get_effective_weight() > 325)` (a heavy fall), `code/content/multiz/movement.dm:608`
+Replaces / bans: reading `size_multiplier` or `mob_size` for an interaction check, a `mob_size < MOB_SMALL ||` clause beside a scale check, and a `weight > N || size_multiplier > M` pair.
+Notes: effective size is the character's scale (`size_multiplier`) times the body class (`mob_size` over `MOB_MEDIUM`); a human at scale 1 is 1, a Teshari (`MOB_SMALL`) is 0.5, a human scaled to half is 0.5. Effective weight is the weight pref (`bodyweight` state) times effective size squared. `size_multiplier` stays the drawn scale (icon transform, `resize()`, scale-only effects) and `mob_size` the body class (species, simple mobs, traits); a mob_size-sized number for a formula is `MOB_EFFECTIVE_CLASS(L)`, a threshold for a class is `MOB_CLASS_SIZE(MOB_SMALL)`. The Light/Heavy Frame traits shift the micro (`TRUE`) reading only.
+#### `blood_capacity()`
+Need: how much blood a human holds when full, for any threshold, fraction, refill, scanner reading or dose.
+Defined: `blood_capacity` at `code/domains/body/organs/blood.dm:22`; the vessel follows a scale change in `set_size_multiplier` at `code/domains/body/organs/blood.dm:41` through `rescale_vessel` at `code/domains/body/organs/blood.dm:51`
+Example: `if(blood_volume_raw < capacity * species.blood_level_fatal)` with `var/capacity = blood_capacity()`, `code/domains/body/body_clock.dm`
+Replaces / bans: reading `species.blood_volume` on a living body (it stays only the species datum's base number), a second cached capacity var.
+Notes: the species' `blood_volume` (which already carries the body class: Teshari 400, Unathi 840) times `size_multiplier` (never `get_effective_size()`, which would count the class twice); 0 for a species without blood. A scale change rescales the vessel: `maximum_volume` becomes the new capacity and every reagent in it is multiplied by new over old capacity, so the fill fraction holds. Read it once per call in a loop.
+#### `blood_share()`
+Need: a blood amount authored for a standard body (a bite, a bleed tick, a regeneration cycle, a spell's blood price, a flat restore) taken as this body's share, so the same drain moves the same percent of the blood at any species and scale.
+Defined: `blood_share` at `code/domains/body/organs/blood.dm:34`; `CHEM_REFERENCE_BLOOD` (560) at `code/defines/library/chemistry.dm`
+Example: `B.remove_blood(B.blood_share(82))` in `bloodsuck_human_done`, `code/content/mob/living/carbon/human/species/station/station_special_abilities/helpers.dm`; the bleed rates return it once for every wound (`external_bleed_rate`, `internal_bleed_rate`, `code/domains/body/body_clock.dm`).
+Replaces / bans: a fixed-unit `remove_blood(n)`, `drip(n)` or vessel `add_reagent(REAGENT_ID_BLOOD, n)` on a living body; a second scaling helper or a cached share.
+Notes: `units * blood_capacity() / CHEM_REFERENCE_BLOOD`, 0 without blood; a human at scale 1 gets `units` back. Never for a real container (syringe, blood bag, IV drip, beaker, dialysis): those move true units. What a drinker or collector receives follows the units actually taken: `remove_blood()` and `drip()` return them. An amount already written as a fraction of `blood_capacity()` needs no share.
+#### `body_dose_factor()` and `felt_dose()`
+Need: a reagent's effect depends on the body that takes it (a body with less blood feels a dose more, one with more less). One factor for every reagent, never a per-reagent `issmall()` clause.
+Defined: `body_dose_factor` at `code/domains/world_model/reagents/reagents.dm:253`, `felt_dose` at `code/domains/world_model/reagents/reagents.dm:263`; `CHEM_REFERENCE_BLOOD` and `CHEM_DOSE_FACTOR_MIN/MAX` at `code/defines/library/chemistry.dm`
+Example: `var/effective_dose = felt_dose()` in an `affect_ingest`, `code/content/reagents/reagents/content/food/honey.dm`; the `removed` an `affect_*` proc receives is already scaled.
+Replaces / bans: `if(issmall(M)) removed *= 2` and `effective_dose *= 2` in a reagent's own effect; a size curve on `get_effective_size()`.
+Notes: `on_mob_life()` applies the factor once: `CHEM_REFERENCE_BLOOD` (560, a human at scale 1) over the body's `blood_capacity()`, clamped to 0.5..1.5 (a human at scale 1 x1, a Teshari x1.4, an Unathi x0.667, a human at 0.5 x1.5, at 2 x0.5). Capacity, never current blood, so bleeding does not strengthen medicine; a carbon with no blood capacity is x1. It scales the effect amount and the felt dose; the units leaving the holder, the overdose and the species injury tables use the true amount (`STAT_METABOLISM_MULT` alone sets the rate). The base `affect_ingest`/`affect_touch` move the true units into the blood.
 
 ## 14. The Rust boundary
 
@@ -971,6 +1075,7 @@ Macros are in `code/defines/host/` and `code/defines/engine/`; procs in `code/ho
 | Weighted pick from `list(item = weight)` | `pickweight(L)` (read-only, null-safe) | `code/host/helpers/_lists.dm:226` |
 | Take a random element out | `pick_n_take(list)` | `code/host/helpers/_lists.dm:252` |
 | "Is this one of these types" | `typecacheof()` into a `var/static/list`, then `is_type_in_typecache()` | `code/host/helpers/_lists.dm:139` |
+| "Is every element of this list a `T`" (a boundary storing a typed list) | `list_elements_are(L, /T)`, then store `L.Copy()` | `code/host/helpers/_lists.dm:889` |
 | Player text | `sanitize()`; names `reject_bad_name()` | `code/host/helpers/text.dm:42` |
 | Time constants | `5 SECONDS`, `TICKS` (postfix macros) | `code/defines/engine/time.dm:19` |
 | Constants in a global | `GLOBAL_LIST_INIT` / `GLOBAL_DATUM_INIT`, read as `GLOB.x` | `code/defines/host/__globals.dm:40` |
@@ -1088,14 +1193,15 @@ you are extending the winner, or the design is changing (section 1 of "Before yo
 | Family | Members on master | Winner | Removing lane |
 |---|---|---|---|
 | A rare or timed value on an object | base var; a `cooldowns` lazy state field (`code/library/atom/states/cooldowns_state.dm`); `COOLDOWN_*` and `STAMP` vars (`code/defines/engine/cooldowns.dm:16`); `COOLDOWN_KEYED_*` | Base types hold no var: rare state is `owns_one(lazy = TRUE)` or `lazy_state()`, a base-type time value is a field of the `cooldowns` state, a subtype's own time value is `COOLDOWN_*` / `STAMP`, a data-keyed one is `COOLDOWN_KEYED_*`. Choose by shape, never by a new macro. | `engine/storage-contract` (lazy owned state replaces sparse slots and stamp/cooldown tables used as storage; the time family and `derives()` stay) |
-| Copy-on-write | `per_type(copy_on_write)` (`code/engine/lifeforms/per_type.dm:28`); `type_trait_own` (`code/engine/declare/type_traits.dm:154`); `owns_*(copy_on_write)` with `proto_private` (`code/engine/declare/entries.dm:172`); `LIST_STATE` COW (`code/engine/declare/relations.dm:468`) | `per_type(copy_on_write)` for a starting list, `type_trait_own` for per-type data, `owns_*(copy_on_write)` only for prototype objects. No new `LIST_STATE`. | `state/fields` (S3.5: one shared copy-on-write rule) |
+| Copy-on-write | `per_type(copy_on_write)` (`code/engine/lifeforms/per_type.dm:28`); `type_trait_own` (`code/engine/declare/type_traits.dm:136`); `owns_*(copy_on_write)` with `proto_private` (`code/engine/declare/entries.dm:172`); `LIST_STATE` COW (`code/engine/declare/relations.dm:468`) | `per_type(copy_on_write)` for a starting list, `type_trait_own` for per-type data, `owns_*(copy_on_write)` only for prototype objects. No new `LIST_STATE`. | `state/fields` (S3.5: one shared copy-on-write rule) |
 | Lazy per-instance records (seven shapes) | `rx` (`code/engine/change/state.dm:14`); `sparse_slots`; `cooldown_table`; type-trait overrides (now rows of `per_type_copies`, `code/engine/lifeforms/per_type.dm`); scheduler `rec.dv`; `capability_runtime` (global list, `code/engine/declare/capability_tables.dm:5`); `rx.stats` | Do not add an eighth. New rare state is a lazy owned state (`owns_one(lazy = TRUE)`) or a `profile` record. | `engine/storage-contract` (each lazy shape becomes an owned state datum) |
 | Derived values | `derives()` (`code/engine/lifeforms/derives.dm:23`); `derive()` inside `derived()` (`code/engine/change/derived.dm:104`); `derived_derived` DV rows (`code/engine/state/derived_values.dm:24`); `STAT ... FORMULA` | `derives()` for a derived var, `STAT` for a composed number. Leave `derive()` and the DV rows alone (no content callers). | `engine/demand-refresh` (S2.5: values on read) |
-| Weak reference tokens | `handle_of` (`code/engine/refs/slots.dm`); `own_key` (`code/engine/refs/ownership.dm:28`); `REF()` text (`code/engine/refs/ref_text.dm:3`); `SHARED_CACHE_UID` (`code/defines/engine/shared_cache.dm:52`); weak relations (`code/engine/refs/weak.dm:1`) | Store a `ref_token` or a `weak = TRUE` relation. `REF()` is request-local, never stored. `SHARED_CACHE_UID` only inside cache keys. `own_key` is engine-internal and not for new code. | `engine/refs` (S4.1: generational integer handles replace `own_key`, `own_locate` and the text token) |
+| Weak reference tokens | `handle_of` (`code/engine/refs/slots.dm`); `own_key` (`code/engine/refs/ownership.dm:28`); `REF()` text (`code/engine/refs/ref_text.dm:3`); `SHARED_CACHE_UID` (`code/defines/engine/shared_cache.dm:53`); weak relations (`code/engine/refs/weak.dm:1`) | Store a `ref_token` or a `weak = TRUE` relation. `REF()` is request-local, never stored. `SHARED_CACHE_UID` only inside cache keys. `own_key` is engine-internal and not for new code. | `engine/refs` (S4.1: generational integer handles replace `own_key`, `own_locate` and the text token) |
 | Relation stores | views (`code/engine/refs/views.dm:1`); owned (`code/engine/refs/ownership.dm:1`); sparse `link_ends` (`code/engine/declare/link_state.dm:1`); containment ledger (`code/engine/refs/containment/ledger.dm:1`) | Declare through `ref_*` / `owns_*` / `links` / `slot` and write through `rel_*`. | `engine/refs` (S4.5: collapse the stores) |
 | Pending-work queues | `GLOB.refresh_queue` (`code/engine/change/refresh.dm:262`); `refresh_push_queue`; `GLOB.stat_marked`; `rx_drain`; `look_effects_due` | Write tracked state and let the engine mark; never queue work by hand. | `engine/demand-refresh` (S2.4: one scheduler with lanes) |
 | Watches on Rust state | `watched()` (`code/domains/heat/watched.dm:45`); `world_watch_*` (`code/engine/time/world_watches.dm:47`); `sense_heat` (`code/domains/heat/heat_sense.dm:58`); `gas_dependency_watch` (`code/domains/atmos/gasmixtures/gas_mixture.dm:157`); `sensed` (`code/domains/verdigris/sense.dm:18`); `on_cross` | Reactive code: `watched()` or `sensed()`. Imperative code: the `*_watch_*` procs. Do not add a sixth. | `native/sensing` (S5: `sensed()` / `on_sense()`), after `gas/watch-on-read` |
 | Timers | `after()`; `every()`; `after_init()`; `job()`; `wait()` on an op; `COOLDOWN_*` (a var, not a timer) | Delays are `after`, periodic work is `every` with `when =`, yielding work is `job`. | `engine/refs` (S4.7: timer fixes) |
+| How big or heavy a mob is | `get_effective_size()` / `get_effective_weight()` (`code/content/vore/resizing/resize.dm:50`); raw `size_multiplier` (drawn scale); raw `mob_size` (body class); `species.micro_size_mod` / `macro_size_mod` (Light/Heavy Frame, folded into `get_effective_size`) | `get_effective_size()` / `get_effective_weight()` / `size_over()` for every interaction check; `size_multiplier` only for the drawn scale and `resize()`; `mob_size` only as the body class that feeds them. | none |
 | Appearance caches | `look_cached_image` (`code/engine/present/appearance_builder.dm:900`); the look key `rx.look_key`; `GLOB.overlay_cache` (`code/content/core/global_lists.dm:641`); `set_cached_examine_icon` (`code/host/helpers/icons.dm:342`); `getFlatIcon` (`code/host/helpers/icons.dm:103`) | `draw(look)` with `look_overlay_image` / `look_cached_image`. | none scheduled; do not add a cache |
 | Temperature reads and writes | `get_temperature()` (`code/domains/heat/heat.dm:28`); `body_temperature()`; `return_temperature()` on a mixture; `set_bodytemperature` / `adjust_bodytemperature` | Reads: `get_temperature` (`body_temperature` for mobs, `return_temperature` for mixtures). Writes: always `heat_add` / `heat_set` with a `HEAT_SOURCE_*`. | none; the wrappers stay |
 | Gas getters | per-call `return_*` / `get_moles`; batched `gas_sample` / `read_gas_mixtures`; `adjust_gas`, `adjust_moles`, `set_gas` (one bind) | `gas_sample` for multi-field reads, `adjust_gas` for writes. `assume_gas` is a stable compatibility shim. | `native/sensing` (S5.3-S5.4: snapshot reads and batched writes) |
@@ -1134,3 +1240,12 @@ Probe: `cap_set_marks_outputs\(`
 #### The `stat(...)` entry form inside `CAPABILITIES`
 Landing: a stat declared as an entry rather than a `STAT` line with a var of its own. AGENTS.md section 3a marks it **new**.
 Probe: `^[[:space:]]+stat\(STAT_`
+
+### RustyDream station flight calls
+
+Use the named, typed `flight_*` operations in `code/domains/world_model/flight_api.dm`
+for grid admission, drift and shuttle commands. For example, `flight_grid_crossing(departure = oldloc, arrival = newloc, direction = direct)` takes a source-frame direction.
+The host dispatch table is checked against `runtime/docs/flight_contract.md`.
+Run `python runtime/tools/gen_flight_api.py` to regenerate the station API,
+then `python runtime/tools/test_flight_contract.py` to check the calls.
+Standalone probe worlds exercise the positional host ABI directly.

@@ -8,7 +8,7 @@
 	icon_state = "pclamp0"
 	anchored = TRUE
 	var/obj/machinery/atmospherics/pipe/simple/target
-	var/open = 1
+	var/open = 1 as num
 
 	var/datum/pipe_network/network_node1
 	var/datum/pipe_network/network_node2
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/machinery/clamp)
 	ref_one(nameof(target))
 	ref_one(nameof(network_node1))
 	ref_one(nameof(network_node2))
-	op("toggle", hand(), label("Toggle"), wait(0), when(PROC_REF(attached)), says(MSG(clamp/switched)), then(PROC_REF(toggled)))
+	op("toggle", hand(), label("Toggle"), wait(0), when_proc(PROC_REF(attached)), says(MSG(clamp/switched)), then(PROC_REF(toggled)))
 	// the clamp is dragged onto the one who takes it off
 	op("remove", at_target(/mob/living), gesture(GESTURE_DRAG), label("Remove"), wait(3 SECONDS),
 		needs(req(PROC_REF(dragged_by_self), because = MSG(op/not_available)), req(PROC_REF(released), because = MSG(clamp/active))), says(MSG(clamp/removed)), then(PROC_REF(removed)))

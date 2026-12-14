@@ -7,18 +7,18 @@
 /datum/shuttle/autodock/web_shuttle
 	shuttle_flags = SHUTTLE_FLAGS_ZERO_G
 	var/visible_name = null // The pretty name shown to people in announcements, since the regular name var is used internally for other things.
-	var/cloaked = FALSE
-	var/can_cloak = FALSE
-	var/cooldown = 0
+	var/cloaked = FALSE as num
+	var/can_cloak = FALSE as num
+	var/cooldown = 0 as num
 	COOLDOWN_DECLARE(drive_cooldown)	//the drive is charging until cooldown after we last moved
 	var/datum/shuttle_web_master/web_master = null
-	var/web_master_type = null
-	var/flight_time_modifier = 1.0
-	var/autopilot = FALSE
-	var/can_autopilot = FALSE
-	var/autopilot_delay = 60 // How many ticks to not do anything when not following an autopath. Should equal two minutes.
-	var/autopilot_first_delay = null // If your want your shuttle to stay for a different amount of time for the first time, set this.
-	var/can_rename = TRUE // Lets the pilot rename the shuttle. Only available once.
+	var/web_master_type = null //: path|null
+	var/flight_time_modifier = 1.0 as num
+	var/autopilot = FALSE as num
+	var/can_autopilot = FALSE as num
+	var/autopilot_delay = 60 as num // How many ticks to not do anything when not following an autopath. Should equal two minutes.
+	var/autopilot_first_delay = null as num|null // If your want your shuttle to stay for a different amount of time for the first time, set this.
+	var/can_rename = TRUE as num // Lets the pilot rename the shuttle. Only available once.
 	category = /datum/shuttle/autodock/web_shuttle
 	/// Relation list: the registered pilot helmets.
 	var/list/obj/item/clothing/head/pilot/helmets
@@ -464,7 +464,7 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 	name = "environment sensor"
 	icon = 'icons/obj/airlock_machines.dmi'
 	icon_state = "airlock_sensor_standby"
-	var/id_tag
+	var/id_tag as text|null
 
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
 CAPABILITIES(/obj/machinery/shuttle_sensor)
@@ -517,8 +517,8 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control/web)
 	op("toggle_cloaking", ui_act("toggle_cloaking"), then(PROC_REF(ui_act_toggle_cloaking)))
 	op("toggle_autopilot", ui_act("toggle_autopilot"), then(PROC_REF(ui_act_toggle_autopilot)))
 	op("traverse", ui_act("traverse", arg("traverse", num())), needs(req(PROC_REF(traverse_ready))),
-		asks(/datum/prompt/choice, fields = list("question" = "The shuttle is currently docked! Please undock before continuing.", "title" = "Error", "choices" = list("Cancel","Force Launch"), "buttons" = TRUE, "timeout" = 0), step = "k398", when = PROC_REF(traverse_docked)),
-		asks(/datum/prompt/choice, fields = list("question" = "Forcing a shuttle launch while docked may result in severe injury, death and/or damage to property. Are you sure you wish to continue?", "title" = "Force Launch", "choices" = list("Force Launch", "Cancel"), "buttons" = TRUE, "timeout" = 0), step = "k402", when = PROC_REF(traverse_force_asked)),
+		asks(/datum/prompt/choice, fields = list("question" = "The shuttle is currently docked! Please undock before continuing.", "title" = "Error", "choices" = list("Cancel","Force Launch"), "buttons" = TRUE, "timeout" = 0), step = "k398", when_proc = PROC_REF(traverse_docked)),
+		asks(/datum/prompt/choice, fields = list("question" = "Forcing a shuttle launch while docked may result in severe injury, death and/or damage to property. Are you sure you wish to continue?", "title" = "Force Launch", "choices" = list("Force Launch", "Cancel"), "buttons" = TRUE, "timeout" = 0), step = "k402", when_proc = PROC_REF(traverse_force_asked)),
 		then(PROC_REF(ui_act_traverse)))
 	op("register_helmet", item(/obj/item/clothing/head/pilot), priority(OP_PRIORITY_DEFAULT - 1), label("Register helmet"), when(req(PROC_REF(has_shuttle_holds))), then(PROC_REF(interaction_register_helmet)))
 

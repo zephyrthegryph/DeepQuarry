@@ -71,3 +71,25 @@ describe('MC Health tick graph hover', () => {
     cleanup();
   });
 });
+
+it('shows the selected host interval and worst tick separately from maxima', () => {
+  const host_windows = [5, 30, 300].map((seconds) => ({
+    seconds,
+    count: seconds * 40,
+    over: 1,
+    slow: 2,
+    stages: [{ name: 'Game VM', ms: [1, 2, 3, 4, 5, 90, 7] }],
+  }));
+  const screen = render(
+    <McHealthPanel
+      data={{ ...data, host_windows } as unknown as McHealthData}
+      token={null}
+    />,
+  );
+  expect(screen.getByText(/1200 ticks/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '5 min' }));
+  expect(screen.getByText(/12000 ticks/)).toBeTruthy();
+  const row = screen.getByText('Game VM').closest('tr');
+  expect(row?.lastElementChild?.textContent).toBe('7.00');
+  cleanup();
+});

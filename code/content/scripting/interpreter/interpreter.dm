@@ -26,20 +26,21 @@
 	Var: status
 	A variable indicating that the rest of the current block should be skipped. This may be set to any combination of <Status Macros>.
 */
-	var/status=0
-	var/returnVal
+	var/status=0 as num
+	/// The value of the last return statement: a script value (number, text, list or null).
+	var/returnVal //: any
 
-	var/max_statements=1000 // maximum amount of statements that can be called in one execution. this is to prevent massive crashes and exploitation
-	var/cur_statements=0    // current amount of statements called
-	var/alertadmins=0		// set to 1 if the admins shouldn't be notified of anymore issues
-	var/max_iterations=100 	// max number of uninterrupted loops possible
-	var/max_recursion=50   	// max recursions without returning anything (or completing the code block)
-	var/cur_recursion=0	   	// current amount of recursion
+	var/max_statements=1000 as num // maximum amount of statements that can be called in one execution. this is to prevent massive crashes and exploitation
+	var/cur_statements=0 as num    // current amount of statements called
+	var/alertadmins=0 as num		// set to 1 if the admins shouldn't be notified of anymore issues
+	var/max_iterations=100 as num 	// max number of uninterrupted loops possible
+	var/max_recursion=50 as num   	// max recursions without returning anything (or completing the code block)
+	var/cur_recursion=0 as num	   	// current amount of recursion
 /*
 	Var: persist
 	If 0, global variables will be reset after Run() finishes.
 */
-	var/persist=1
+	var/persist=1 as num
 /*
 	Var: yield_for
 	Set by the script's sleep() (deciseconds): the run unwinds after the current statement, leaving
@@ -54,7 +55,7 @@
 */
 	var/list/resume_frames
 	/// Where the frames of the current unwind go (just after the frames still pending from before).
-	var/unwind_at
+	var/unwind_at as num|null
 
 CAPABILITIES(/datum/n_Interpreter)
 	owns_one(nameof(globalScope), /datum/scope)
@@ -69,8 +70,6 @@ CAPABILITIES(/datum/n_Interpreter)
 	Constructor: New
 	Calls <Load()> with the given parameters.
 */
-// The value of the last return statement: a script value (number, text, list or null).
-SCHEMA(/datum/n_Interpreter, returnVal, schema_any())
 
 /datum/n_Interpreter/New(datum/node/BlockDefinition/GlobalBlock/program=null)
 	.=..()
@@ -87,7 +86,7 @@ SCHEMA(/datum/n_Interpreter, returnVal, schema_any())
 	e.stack.Push(curFunction())
 	src.HandleError(e)
 
-/datum/n_Interpreter/proc/CreateScope(datum/node/BlockDefinition/B)
+/datum/n_Interpreter/proc/CreateScope(datum/node/BlockDefinition/B) as /datum/scope
 	var/datum/scope/S = new(B, curScope())
 	scopes.Push(curScope())
 	rel_set(src, nameof(curScope_ref), S)
@@ -268,7 +267,7 @@ Runs a function block or a proc with the arguments specified in the script.
 			if( !hascall(def, stmt.func_name) )
 				RaiseError(new/datum/runtimeError/UndefinedFunction("[def].[stmt.func_name]"))
 				return
-			return call(def, stmt.func_name)(arglist(params))
+			return call_named_list(def, stmt.func_name, params)
 		else										//def is a path to a global proc
 			return call(def)(arglist(params))
 

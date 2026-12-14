@@ -85,7 +85,7 @@ GLOBAL_ALIST_EMPTY(lives_in)
 /// holder's slot -> (var name -> the slot of the scope datum that var names).
 GLOBAL_ALIST_EMPTY(lives_scope_of)
 
-/datum/var/tmp/lifeform_scoped = FALSE
+/datum/var/tmp/lifeform_scoped = FALSE as num
 
 // ---- the verbs ----
 
@@ -101,7 +101,7 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 /// delete that never reaches ending_begin() (refused, already under way, a runtime before the transaction) would leave the entry in
 /// the global list holding the thing and its `by` (a HUD screen object, a mob) until both hard-delete, so it is dropped here. A thing
 /// a collecting scope deferred (GC_BATCH_DOOMED) keeps its entry for the batch, which runs ending_begin().
-/proc/ending_qdel(datum/thing, cause, datum/by = null, force = FALSE, detail = null)
+/proc/ending_qdel(datum/thing, cause, datum/by = null, force = FALSE as num, detail = null)
 	ending_cause(thing, cause, by)
 	if(!isnull(detail) && ending_causes?[thing])
 		ending_causes[thing] += detail
@@ -111,7 +111,7 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 		ending_causes -= thing
 
 /// Ends `thing` with `cause`. The one place a caused ending deletes: returns TRUE when it ended it.
-/proc/lifeform_end(datum/thing, cause, datum/by = null, force = FALSE)
+/proc/lifeform_end(datum/thing, cause, datum/by = null, force = FALSE as num)
 	if(isnull(thing))
 		return FALSE
 	if(!isdatum(thing)) // an image, an icon: nothing to announce, qdel() hard-deletes it as before
@@ -123,7 +123,7 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 	return TRUE
 
 /// Used up: a charge, a single-use tool, a spent cartridge. `force` is qdel()'s: a thing that refuses deletion (a lighting object) ends anyway.
-/proc/spent(datum/thing, datum/by = null, force = FALSE)
+/proc/spent(datum/thing, datum/by = null, force = FALSE as num)
 	return lifeform_end(thing, END_SPENT, by, force)
 
 /// Eaten, drunk or absorbed by `by`.
@@ -175,7 +175,7 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 		for(var/datum/centry/C as anything in P.on_ending)
 			var/datum/entry/E = C.item
 			try
-				call(thing, E.args["handler"])(cause, by)
+				call_named(thing, E.args["handler"], cause, by)
 			catch(var/exception/e)
 				report_caught_exception(e, "on_ending() of [thing.type]")
 	if(thing.lifeform_scoped)
@@ -214,7 +214,7 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 	var/alive = TRUE
 	var/datum/scope_datum = null
 	if(istext(scope) && (scope in holder.vars))
-		var/value = holder.vars[scope]
+		var/value = holder.get_var_by_name(scope)
 		if(isdatum(value))
 			scope_datum = value
 			alive = !QDELETED(scope_datum)

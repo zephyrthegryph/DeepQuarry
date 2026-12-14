@@ -5,11 +5,11 @@
 	icon_state = "deliverycloset"
 	var/tmp/obj/wrapped
 	density = TRUE
-	var/sortTag = null
+	var/sortTag = null as text|null
 	flags = NOBLUDGEON
 	mouse_drag_pointer = MOUSE_ACTIVE_POINTER
 	var/examtext = null
-	var/nameset = 0
+	var/nameset = 0 as num
 
 /// A fixed offset from low to high for this parcel and a purpose: the same every redraw, different between parcels, so a draw never rolls.
 /proc/parcel_offset(atom/parcel, purpose, low, high)
@@ -56,8 +56,8 @@ CAPABILITIES(/obj/structure/bigDelivery)
 	op("tag", item(/obj/item/destTagger), then(PROC_REF(parcel_tag)))
 	op("label", item(/obj/item/pen),
 		asks(/datum/prompt/choice, fields = list("question" = "What would you like to alter?", "title" = "Select Alteration", "choices" = list("Title", "Description", "Cancel"), "buttons" = TRUE, "timeout" = 0), step = "alteration"),
-		asks(/datum/prompt/text, fields = list("question" = "Label text?", "title" = "Set label", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "encode" = FALSE, "timeout" = 0), step = "title", when = PROC_REF(label_asks_title)),
-		asks(/datum/prompt/text, fields = list("question" = "Label text?", "title" = "Set label", "timeout" = 0), step = "description", when = PROC_REF(label_asks_description)),
+		asks(/datum/prompt/text, fields = list("question" = "Label text?", "title" = "Set label", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "encode" = FALSE, "timeout" = 0), step = "title", when_proc = PROC_REF(label_asks_title)),
+		asks(/datum/prompt/text, fields = list("question" = "Label text?", "title" = "Set label", "timeout" = 0), step = "description", when_proc = PROC_REF(label_asks_description)),
 		then(PROC_REF(parcel_label)))
 	op("item", item(/obj/item), then(PROC_REF(interaction_item)))
 	op("robot_unwrap", remote(), when(req_actor_kind(/mob/living/silicon/robot)), label("Unwrap"), then(PROC_REF(big_delivery_robot_unwrap)))
@@ -166,9 +166,9 @@ DESTROY_EFFECTS(/obj/structure/bigDelivery, new /datum/destroy_effects_data(drop
 	icon = 'icons/obj/storage_vr.dmi'
 	icon_state = "deliverycrate3"
 	var/obj/item/wrapped = null
-	var/sortTag = null
+	var/sortTag = null as text|null
 	var/examtext = null
-	var/nameset = 0
+	var/nameset = 0 as num
 
 
 CAPABILITIES(/obj/item/smallDelivery)
@@ -177,8 +177,8 @@ CAPABILITIES(/obj/item/smallDelivery)
 	op("tag", item(/obj/item/destTagger), then(PROC_REF(parcel_tag)))
 	op("label", item(/obj/item/pen),
 		asks(/datum/prompt/choice, fields = list("question" = "What would you like to alter?", "title" = "Select Alteration", "choices" = list("Title", "Description", "Cancel"), "buttons" = TRUE, "timeout" = 0), step = "alteration"),
-		asks(/datum/prompt/text, fields = list("question" = "Label text?", "title" = "Set label", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "encode" = FALSE, "timeout" = 0), step = "title", when = PROC_REF(label_asks_title)),
-		asks(/datum/prompt/text, fields = list("question" = "Label text?", "title" = "Set label", "timeout" = 0), step = "description", when = PROC_REF(label_asks_description)),
+		asks(/datum/prompt/text, fields = list("question" = "Label text?", "title" = "Set label", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "encode" = FALSE, "timeout" = 0), step = "title", when_proc = PROC_REF(label_asks_title)),
+		asks(/datum/prompt/text, fields = list("question" = "Label text?", "title" = "Set label", "timeout" = 0), step = "description", when_proc = PROC_REF(label_asks_description)),
 		then(PROC_REF(parcel_label)))
 	op("item", item(/obj/item), then(PROC_REF(interaction_item)))
 	op("robot_unwrap", remote(), when(req_actor_kind(/mob/living/silicon/robot)), label("Unwrap"), then(PROC_REF(small_delivery_robot_unwrap)))

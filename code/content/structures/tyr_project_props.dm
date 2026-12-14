@@ -36,7 +36,7 @@ CAPABILITIES(/obj/structure/prop/tyr_elevator)
 	icon_state_closed = "star_door"
 	var/list/code = list() // ALLOW(instance_list): d: the keypad code, generated in New()
 	var/list/lastattempt
-	var/codelen = 6
+	var/codelen = 6 as num
 
 MSG_DEF_SELF(tyrdoor/locked, "The door is locked.")
 
@@ -90,7 +90,7 @@ CAPABILITIES(/obj/machinery/door/blast/puzzle/tyrdoor/keypad)
 
 /obj/machinery/door/blast/puzzle/tyrdoor/firedoor
 	icon_state_closed = "fog_door"
-	var/heatcheck = 300
+	var/heatcheck = 300 as num
 
 /obj/machinery/door/blast/puzzle/tyrdoor/firedoor/proc/ignite(exposed_temperature)
 	if(exposed_temperature > heatcheck)

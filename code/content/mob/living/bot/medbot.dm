@@ -16,26 +16,26 @@
 	botcard_access = list(ACCESS_MEDICAL, ACCESS_MORGUE, ACCESS_SURGERY, ACCESS_CHEMISTRY, ACCESS_VIROLOGY, ACCESS_GENETICS)
 	max_frustration = 7
 
-	var/skin = null //Set to "tox", "ointment" or "o2" for the other two firstaid kits.
+	var/skin = null as text|null //Set to "tox", "ointment" or "o2" for the other two firstaid kits.
 
 	//AI vars
 	COOLDOWN_DECLARE(newpatient_speak_cooldown)
-	var/vocal = 1
+	var/vocal = 1 as num
 
 	//Healing vars
 	var/obj/item/reagent_containers/glass/reagent_glass = null //Can be set to draw from this for reagents.
-	var/injection_amount = 15 //How much reagent do we inject at a time?
+	var/injection_amount = 15 as num //How much reagent do we inject at a time?
 	/// Treat when automated triage reports a demand at least this urgent
 	/// (_band_rank: 1 minor .. 4 critical).
-	var/min_urgency = 1
-	var/use_beaker = 0 //Use reagents in beaker instead of default treatment agents.
-	var/treatment_emag = REAGENT_ID_TOXIN
-	var/declare_treatment = 0 //When attempting to treat a patient, should it notify everyone wearing medhuds?
+	var/min_urgency = 1 as num
+	var/use_beaker = 0 as num //Use reagents in beaker instead of default treatment agents.
+	var/treatment_emag = REAGENT_ID_TOXIN as text
+	var/declare_treatment = 0 as num //When attempting to treat a patient, should it notify everyone wearing medhuds?
 
 	// Are we tipped over?
-	var/is_tipped = FALSE
+	var/is_tipped = FALSE as num
 	//How panicked we are about being tipped over (why would you do this?)
-	var/tipped_status = MEDBOT_PANIC_NONE
+	var/tipped_status = MEDBOT_PANIC_NONE as num
 	//The name we got when we were tipped
 	var/tipper_name
 	//The last time we were tipped/righted and said a voice line, to avoid spam
@@ -247,8 +247,8 @@ CAPABILITIES(/mob/living/bot/medbot)
 	op("togglevoice", ui_act("togglevoice"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_togglevoice)))
 	op("declaretreatment", ui_act("declaretreatment"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_declaretreatment)))
 	op("medbot_item", item(/obj/item/reagent_containers/glass), label("Insert beaker"), needs(req_is(nameof(locked), FALSE, because = MSG(medbot/panel_locked)), req_is(nameof(reagent_glass), FALSE, because = MSG(medbot/has_beaker))), then(PROC_REF(medbot_interaction_item)))
-	op("medbot_tip", hand(), ungated(), stance(I_DISARM), label("Tip over"), when(PROC_REF(can_tip)), priority(OP_PRIORITY_TAKE_OUT), begins(MSG(medbot/tipping)), starts(PROC_REF(pleads)), wait(3 SECONDS), then(PROC_REF(tipped_over)))
-	op("medbot_right", hand(), ungated(), stance(I_HELP), label("Set right"), when(PROC_REF(can_right)), priority(OP_PRIORITY_TAKE_OUT), begins(MSG(medbot/righting)), wait(3 SECONDS), then(PROC_REF(righted)))
+	op("medbot_tip", hand(), ungated(), stance(I_DISARM), label("Tip over"), when_proc(PROC_REF(can_tip)), priority(OP_PRIORITY_TAKE_OUT), begins(MSG(medbot/tipping)), starts(PROC_REF(pleads)), wait(3 SECONDS), then(PROC_REF(tipped_over)))
+	op("medbot_right", hand(), ungated(), stance(I_HELP), label("Set right"), when_proc(PROC_REF(can_right)), priority(OP_PRIORITY_TAKE_OUT), begins(MSG(medbot/righting)), wait(3 SECONDS), then(PROC_REF(righted)))
 	op("medbot_hand_help", hand(), ungated(), stance(I_HELP), label("Open controls"), then(PROC_REF(open_controls)))
 	op("medbot_hand_disarm", hand(), ungated(), stance(I_DISARM), label("Open controls"), then(PROC_REF(open_controls)))
 	op("medbot_hand_grab", hand(), ungated(), stance(I_GRAB), label("Open controls"), then(PROC_REF(open_controls)))
@@ -523,9 +523,9 @@ CAPABILITIES(/obj/item/storage/firstaid)
 	desc = "A first aid kit with a robot arm permanently grafted to it."
 	icon = 'icons/obj/aibots.dmi'
 	icon_state = "firstaid_arm"
-	var/build_step = 0
-	var/created_name = "Medibot" //To preserve the name if it's a unique medbot I guess
-	var/skin = null //Same as medbot, set to tox or ointment for the respective kits.
+	var/build_step = 0 as num
+	var/created_name = "Medibot" as text //To preserve the name if it's a unique medbot I guess
+	var/skin = null as text|null //Same as medbot, set to tox or ointment for the respective kits.
 	w_class = ITEMSIZE_NORMAL
 
 /// The look (the draw sweep: from its layers).

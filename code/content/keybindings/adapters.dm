@@ -79,7 +79,7 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 				return TRUE
 	var/handler = handler_for(action)
 	if(handler)
-		call(user, handler)(target, params)
+		call_named(user, handler, target, params)
 
 /// Use through the op engine with nothing in hand. TRUE if an op answered.
 /datum/input_adapter/proc/use_interaction(mob/user, atom/target)
@@ -144,6 +144,33 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 
 /datum/input_adapter/hands
 	name = "hands"
+
+/// Throw mode selects a map destination. Resolve it before a table, door or other
+/// target can consume the click as an item interaction. Route through the usual
+/// hands adapter so cooldowns, restraints and click intercepts still apply.
+/mob/living/input_map_pick(atom/target, params)
+	if(..())
+		return TRUE
+	if(!STATE_GET(src, mob_misc, in_throw_mode) || !target || !(isturf(target) || isturf(target.loc)))
+		return FALSE
+	if(!get_active_hand() || input_adapter() != INPUT_ADAPTER(hands) || !input_click_plain(params))
+		return FALSE
+	GLOB.input_router.route_click(src, target, params)
+	return TRUE
+
+/// Dream Seeker sends a drop instead of a click if the pointer crosses a tile
+/// while aiming. Only a bare turf drag in throw mode picks its release tile.
+CAPABILITIES_PART(/turf, turf_throw)
+	drag_onto(PROC_REF(throw_drag), onto = /turf)
+
+/turf/proc/throw_drag(datum/act/input/A)
+	var/mob/living/user = A.actor
+	if(!istype(user) || user.client?.click_intercept() || !STATE_GET(user, mob_misc, in_throw_mode))
+		return INPUT_FALLTHROUGH
+	if(!user.input_map_pick(A.over, A.params))
+		return INPUT_FALLTHROUGH
+	log_input("Input: [key_name(user)] aimed a throw by dragging from [AREACOORD(src)] to [AREACOORD(A.over)].")
+	return TRUE
 
 /datum/input_adapter/hands/accept_click(mob/user, atom/target, params)
 	if(!user.checkClickCooldown())
@@ -338,12 +365,10 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 		return TRUE
 	default_use(user, target)
 
-/// A ghost's Use when no op answers: an object's UI, to view; an inquisitive ghost examines.
+/// A ghost's Use when no op answers: view the UI. Inspect stays on its own binding.
 /datum/input_adapter/ghost/default_use(mob/observer/dead/user, atom/target)
 	if(isobj(target))
 		target.tgui_interact(user)
-	if(user.client?.inquisitive_ghost)
-		user.examinate(target)
 	return TRUE
 
 // ---------------------------------------------------------------------------

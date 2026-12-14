@@ -1,9 +1,9 @@
 /obj/item/reagent_containers/food/drinks/glass2
 	name = "glass" // Name when empty
-	var/base_name = "glass" // Name to put in front of drinks, i.e. "[base_name] of [contents]"
+	var/base_name = "glass" as text // Name to put in front of drinks, i.e. "[base_name] of [contents]"
 	desc = "A generic drinking glass." // Description when empty
 	icon = DRINK_ICON_FILE
-	var/base_icon = "square" // Base icon name
+	var/base_icon = "square" as text // Base icon name
 	volume = 30
 	icon_state = "square"
 
@@ -134,6 +134,6 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/glass2)
 	configure(reagent_container(splash = TRUE, ingest_hostile = FALSE))
 	ref_many(nameof(extras), /obj/item)
 	op("hand", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"),
-		asks(/datum/prompt/choice, fields = list("question" = "What would you like to remove from the glass?", "title" = "Removal Choice", "choices" = nameof(extras), "timeout" = 0), step = "k37", when = PROC_REF(asks_extra_removal)),
+		asks(/datum/prompt/choice, fields = list("question" = "What would you like to remove from the glass?", "title" = "Removal Choice", "choices" = nameof(extras), "timeout" = 0), step = "k37", when_proc = PROC_REF(asks_extra_removal)),
 		then(PROC_REF(interaction_hand)))
 	op("glass2_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Glass2 item"), then(PROC_REF(glass2_item)))

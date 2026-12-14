@@ -13,8 +13,8 @@ MATERIAL_MIX(/obj/item/multitool, list(MAT_STEEL = 15,MAT_GLASS = 5))
 	w_class = ITEMSIZE_SMALL
 
 
-	var/mode_index = 1
-	var/toolmode = MULTITOOL_MODE_STANDARD
+	var/mode_index = 1 as num
+	var/toolmode = MULTITOOL_MODE_STANDARD as text
 	var/static/list/modes = list(MULTITOOL_MODE_STANDARD, MULTITOOL_MODE_INTCIRCUITS)
 
 	var/obj/machinery/telecomms/buffer // simple machine buffer for device linkage
@@ -23,7 +23,7 @@ MATERIAL_MIX(/obj/item/multitool, list(MAT_STEEL = 15,MAT_GLASS = 5))
 	var/ref_wiring //An IC ref (ic_ref()) for integrated circuitry. This is now the Omnitool.
 	tool_qualities = list(TOOL_MULTITOOL)
 
-	var/uplink = FALSE
+	var/uplink = FALSE as num
 
 
 CAPABILITIES(/obj/item/multitool)
@@ -35,7 +35,7 @@ CAPABILITIES(/obj/item/multitool)
 	ref_one(nameof(selected_io), /datum/integrated_io)
 	// the old attack_self: a wired connection is cleared; otherwise the multitool's menu
 	op("menu", in_hand(), when(not(nameof(uplink))),
-		asks(/datum/prompt/choice, fields = list("title" = "Multitool Menu", "question" = computed(PROC_REF(menu_question)), "choices" = list("Switch Mode", "Clear Buffers", "Cancel"), "buttons" = TRUE, "timeout" = 0), when = PROC_REF(no_wired_connection)),
+		asks(/datum/prompt/choice, fields = list("title" = "Multitool Menu", "question" = computed(PROC_REF(menu_question)), "choices" = list("Switch Mode", "Clear Buffers", "Cancel"), "buttons" = TRUE, "timeout" = 0), when_proc = PROC_REF(no_wired_connection)),
 		then(PROC_REF(menu_chosen)))
 	// an uplink multitool opens its hidden uplink instead
 	op("uplink", in_hand(), when(nameof(uplink)), then(PROC_REF(open_uplink)))

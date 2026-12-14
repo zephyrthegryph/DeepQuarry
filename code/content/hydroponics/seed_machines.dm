@@ -6,12 +6,12 @@
 	w_class = ITEMSIZE_TINY
 
 	var/list/genes
-	var/genesource = "unknown"
+	var/genesource = "unknown" as text
 
 CAPABILITIES(/obj/item/disk/botany)
 	owns_many(nameof(genes))
 	rolls(ROLL_PIXEL, PIXEL_JITTER(5))
-	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to wipe the disk?", "title" = "Xenobotany Data", "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "wipe", when = PROC_REF(has_genes)), then(PROC_REF(interaction_self)))
+	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to wipe the disk?", "title" = "Xenobotany Data", "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "wipe", when_proc = PROC_REF(has_genes)), then(PROC_REF(interaction_self)))
 
 /// A disk with gene data asks before it is wiped.
 /obj/item/disk/botany/proc/has_genes(datum/act/op/A)
@@ -51,13 +51,13 @@ CAPABILITIES(/obj/item/disk/botany)
 	var/obj/item/seeds/seed // Currently loaded seed packet.
 	var/obj/item/disk/botany/loaded_disk //Currently loaded data disk.
 
-	var/open = 0
+	var/open = 0 as num
 	active = 0
-	var/action_time = 5
+	var/action_time = 5 as num
 	COOLDOWN_DECLARE(action_cooldown)
-	var/eject_disk = 0
-	var/failed_task = 0
-	var/disk_needs_genes = 0
+	var/eject_disk = 0 as num
+	var/failed_task = 0 as num
+	var/disk_needs_genes = 0 as num
 
 /* Currently part upgrades do nothing
 /obj/machinery/botany/RefreshParts()
@@ -173,8 +173,7 @@ CAPABILITIES(/obj/machinery/botany)
 	icon_state = "traitcopier"
 
 	var/tmp/datum/seed/genetics_static	// Currently scanned seed genetic structure.
-	var/degradation = 0     // Increments with each scan, stops allowing gene mods after a certain point.
-	circuit = VARIANT(/obj/item/circuitboard/botany_extractor)
+	var/degradation = 0 as num     // Increments with each scan, stops allowing gene mods after a certain point.
 
 /obj/machinery/botany/extractor/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -308,13 +307,13 @@ CAPABILITIES(/obj/machinery/botany)
 	name = "bioballistic delivery system"
 	icon_state = "traitgun"
 	disk_needs_genes = 1
-	circuit = VARIANT(/obj/item/circuitboard/botany_editor)
 
 CAPABILITIES(/obj/machinery/botany/editor)
 	interface("BotanyEditor")
 	ui_shape(activity = bool(), degradation = num(), disk = bool(), loaded = nullable(schema_text()), sourceName = nullable(schema_text()), locus = nullable(schema_text()))
 	without("ui_open")
 	op("apply_gene", ui_act("apply_gene"), then(PROC_REF(ui_act_apply_gene)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/botany_editor)))
 
 /// /obj/machinery/botany/editor's window data.
 /obj/machinery/botany/editor/ui_data(datum/act/eval/A)
@@ -391,3 +390,4 @@ CAPABILITIES(/obj/machinery/botany/extractor)
 	op("scan_genome", ui_act("scan_genome"), then(PROC_REF(ui_act_scan_genome)))
 	op("get_gene", ui_act("get_gene", arg("get_gene", schema_text(4096))), then(PROC_REF(ui_act_get_gene)))
 	op("clear_buffer", ui_act("clear_buffer"), then(PROC_REF(ui_act_clear_buffer)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/botany_extractor)))

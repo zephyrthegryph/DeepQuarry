@@ -199,9 +199,9 @@
 	anchored = TRUE
 	density = FALSE
 	use_power = USE_POWER_IDLE
-	var/department_id = DEPARTMENT_CIVILIAN
-	var/markup_percent = 25
-	var/machine_id
+	var/department_id = DEPARTMENT_CIVILIAN as text
+	var/markup_percent = 25 as num
+	var/machine_id as text|null
 	var/list/stock_prices
 	var/list/stock_suggested_prices
 	var/list/stock_stocker_accounts
@@ -275,7 +275,7 @@ CAPABILITIES(/obj/machinery/department_storefront)
 	ui_shape(department = schema_text(), balance = num(), markup = num(), authorized = bool(), stock = list_of(row(ref = schema_text(), name = schema_text(), desc = schema_text(), suggested = nullable(num()), price = nullable(num()), quantity = int())))
 	without("ui_open")
 	op("buy", ui_act("buy", arg("ref", schema_ref(/obj/item))), needs(req_adjacent()),
-		asks(/datum/prompt/number/storefront_pin, fields = list("question" = "Enter your account PIN", "title" = "Storefront purchase", "price" = computed(PROC_REF(buy_price)), "timeout" = 0), step = "pin", when = PROC_REF(buy_needs_pin)),
+		asks(/datum/prompt/number/storefront_pin, fields = list("question" = "Enter your account PIN", "title" = "Storefront purchase", "price" = computed(PROC_REF(buy_price)), "timeout" = 0), step = "pin", when_proc = PROC_REF(buy_needs_pin)),
 		then(PROC_REF(ui_act_buy)))
 	op("withdraw", ui_act("withdraw", arg("ref", schema_ref(/obj/item))), then(PROC_REF(ui_act_withdraw)))
 	op("set_price", ui_act("set_price", arg("price", num()), arg("ref", schema_ref(/obj/item))), then(PROC_REF(ui_act_set_price)))
@@ -488,7 +488,7 @@ CAPABILITIES(/obj/machinery/department_storefront)
 	var/obj/structure/closet/crate/shipment
 	var/list/freight_answers
 	var/answer_key
-	var/shipment_expected = FALSE
+	var/shipment_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/freight_certification)
 	ref_one(nameof(shipment), /obj/structure/closet/crate)
@@ -514,7 +514,7 @@ CAPABILITIES(/datum/prompt/choice/freight_certification)
 	var/obj/structure/closet/crate/shipment
 	var/list/freight_answers
 	var/answer_key
-	var/shipment_expected = FALSE
+	var/shipment_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/freight_certification)
 	ref_one(nameof(shipment), /obj/structure/closet/crate)
@@ -540,7 +540,7 @@ CAPABILITIES(/datum/prompt/text/freight_certification)
 	var/obj/structure/closet/crate/shipment
 	var/list/freight_answers
 	var/answer_key
-	var/shipment_expected = FALSE
+	var/shipment_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/number/freight_certification)
 	ref_one(nameof(shipment), /obj/structure/closet/crate)

@@ -15,14 +15,14 @@
 /// A source: its fixed signature and its pool of extras.
 /datum/trace_source
 	/// The material name, ore name or reagent id it is the source of (TRACE_SOURCE_DEFAULT for the fallback).
-	var/id
+	var/id as text|null
 	/// Contaminant reagent id => relative strength (1 when a list is given as plain ids): always carried.
 	var/list/signature
 	/// Contaminant reagent id => weight: what an extra may be.
 	var/list/extras
 	/// How many extras a roll picks, station stock; a lot picks one more (never more than the pool).
-	var/extras_min = 0
-	var/extras_max = 1
+	var/extras_min = 0 as num
+	var/extras_max = 1 as num
 
 /// id => the one instance of each source, built once.
 GLOBAL_LIST_INIT(trace_sources, build_trace_sources())
@@ -36,8 +36,7 @@ GLOBAL_LIST_INIT(trace_sources, build_trace_sources())
 	return table
 
 /// The source of `source_id`, or the default source when it has none of its own.
-/proc/trace_source_of(source_id)
-	RETURN_TYPE(/datum/trace_source)
+/proc/trace_source_of(source_id) as /datum/trace_source
 	return GLOB.trace_sources[source_id] || GLOB.trace_sources[TRACE_SOURCE_DEFAULT]
 
 /// The one place a roll is made. `scope` is TRACE_SCOPE_ROUND (key TRACE_KEY_STATION) or TRACE_SCOPE_LOT (key: the lot: a vein, a shipment, a site). Returns

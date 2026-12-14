@@ -12,29 +12,29 @@
 
 
 
-	var/lights_on = FALSE // Is our integrated light on?
-	var/grabbable = FALSE //disables/enables pick-up mechanics.
-	var/robot_light_col = "#FFFFFF"
+	var/lights_on = FALSE as num // Is our integrated light on?
+	var/grabbable = FALSE as num //disables/enables pick-up mechanics.
+	var/robot_light_col = "#FFFFFF" as text
 	/// Joules the power ledger moved this Life cycle (draws positive, charges negative). Stat panel readout.
-	var/used_power_this_tick = 0
-	var/sight_mode = 0
-	var/custom_name = ""
-	var/custom_sprite = FALSE //Due to all the sprites involved, a var for our custom borgs may be best
+	var/used_power_this_tick = 0 as num
+	var/sight_mode = 0 as num
+	var/custom_name = "" as text
+	var/custom_sprite = FALSE as num //Due to all the sprites involved, a var for our custom borgs may be best
 	var/sprite_name = null // The name of the borg, for the purposes of custom icon sprite indexing.
 	var/crisis //Admin-settable for combat module use.
-	var/crisis_override = 0
-	var/integrated_light_power = 6
+	var/crisis_override = 0 as num
+	var/integrated_light_power = 6 as num
 	var/list/robotdecal_on	// Lazy.
-	var/glowy_enabled = FALSE
+	var/glowy_enabled = FALSE as num
 
 
 //Icon stuff
 
 	var/datum/robot_sprite/sprite_datum 				// Sprite datum, holding all our sprite data. Resolved in Initialize.
-	var/icon_selected = FALSE								// If icon selection has been completed yet
+	var/icon_selected = FALSE as num								// If icon selection has been completed yet
 	var/list/sprite_extra_customization	// Lazy.
-	var/rest_style = "Default"
-	var/notransform
+	var/rest_style = "Default" as text
+	var/notransform as num|null
 
 	var/obj/item/clothing/head/hat // THE hat!
 
@@ -44,11 +44,11 @@
 	var/atom/movable/screen/inv2 = null
 	var/atom/movable/screen/inv3 = null
 
-	var/shown_robot_modules = 0 //Used to determine whether they have the module menu shown or not
+	var/shown_robot_modules = 0 as num //Used to determine whether they have the module menu shown or not
 	var/atom/movable/screen/robot_modules_background
 
-	var/ui_theme = "ntos"
-	var/selecting_module = FALSE
+	var/ui_theme = "ntos" as text
+	var/selecting_module = FALSE as num
 
 //3 Modules can be activated at any one time.
 	var/obj/item/robot_module/module = null
@@ -60,15 +60,15 @@
 	/// The installed cell. Only set_cell() writes this.
 	var/obj/item/cell/cell = null
 	/// Cell the chassis is built with (setup_cell()).
-	var/cell_type = /obj/item/cell/robot_station
+	var/cell_type = /obj/item/cell/robot_station //: path
 	var/obj/machinery/camera/camera = null
 	/// Photo camera type (aiCamera). Null for none.
-	var/photo_camera_type = /obj/item/camera/siliconcam/robot_camera
+	var/photo_camera_type = /obj/item/camera/siliconcam/robot_camera //: path|null
 
 	/// EMP drain on the cell is divided by this.
-	var/cell_emp_mult = 2
+	var/cell_emp_mult = 2 as num
 
-	var/scrubbing = FALSE //Floor cleaning enabled
+	var/scrubbing = FALSE as num //Floor cleaning enabled
 
 	// Subtype limited modules or admin restrictions
 	var/list/restrict_modules_to
@@ -78,38 +78,38 @@
 
 	var/obj/item/mmi/mmi = null
 	/// Set when the borg is destroyed with a mind and a place: the MMI leaves for the turf (the policy of `mmi`).
-	var/tmp/mmi_ejects = FALSE
+	var/tmp/mmi_ejects = FALSE as num
 
 	var/obj/item/pda/ai/rbPDA = null
 
-	var/opened = FALSE
-	var/emagged = FALSE
-	var/emag_items = FALSE
-	var/wiresexposed = FALSE
-	var/locked = TRUE
+	var/opened = FALSE as num
+	var/emagged = FALSE as num
+	var/emag_items = FALSE as num
+	var/wiresexposed = FALSE as num
+	var/locked = TRUE as num
 	/// TRUE while the power bus meets demand. Only update_power_state() writes this.
-	var/has_power = TRUE
+	var/has_power = TRUE as num
 	/// Cached draw of parts, modules and lights, joules per Life cycle.
 	/// Recomputed on change by recompute_power_demand(), never summed per tick.
-	var/power_demand = 0
+	var/power_demand = 0 as num
 	/// Accumulated heat the cooling loop failed to shed (machine physiology).
-	var/heat_debt = 0
+	var/heat_debt = 0 as num
 	// ALLOW(instance_list): d: per-mob req_access with starting entries, edited at runtime; mobs are few
 	var/list/req_access = list(ACCESS_ROBOTICS) // Interned per subtype in Initialize().
-	var/ident = 0
+	var/ident = 0 as num
 	/// FALSE until finish_robot_setup() has run: the build's part and cell installs are not part changes to react to.
-	var/tmp/build_done = FALSE
-	var/viewalerts = 0
-	var/modtype = "Default"
+	var/tmp/build_done = FALSE as num
+	var/viewalerts = 0 as num
+	var/modtype = "Default" as text
 	var/sprite_type = null
-	var/jetpack = 0
-	var/lawupdate = TRUE //Cyborgs will sync their laws with their AI by default
+	var/jetpack = 0 as num
+	var/lawupdate = TRUE as num //Cyborgs will sync their laws with their AI by default
 	var/lockcharge //Used when looking to see if a borg is locked down.
-	var/lockdown = 0 //Controls whether or not the borg is actually locked down.
-	var/speed = 0 //Cause sec borgs gotta go fast //No they dont!
-	var/scrambledcodes = FALSE // Used to determine if a borg shows up on the robotics console. Setting to one hides them.
-	var/tracking_entities = 0 //The number of known entities currently accessing the internal camera
-	var/braintype = JOB_CYBORG
+	var/lockdown = 0 as num //Controls whether or not the borg is actually locked down.
+	var/speed = 0 as num //Cause sec borgs gotta go fast //No they dont!
+	var/scrambledcodes = FALSE as num // Used to determine if a borg shows up on the robotics console. Setting to one hides them.
+	var/tracking_entities = 0 as num //The number of known entities currently accessing the internal camera
+	var/braintype = JOB_CYBORG as text
 
 	var/obj/item/implant/restrainingbolt/bolt	// The restraining bolt installed into the cyborg.
 	var/datum/tgui_module/robot_ui/robotact
@@ -123,8 +123,8 @@
 		/mob/living/proc/lend_prey_control
 	)
 
-	var/has_recoloured = FALSE
-	var/vtec_active = FALSE
+	var/has_recoloured = FALSE as num
+	var/vtec_active = FALSE as num
 
 	var/list/vore_light_states	//Robot exclusive. Lazy.
 	var/list/active_module_types // The types of the active modules (module_slots_changed()). Lazy.
@@ -677,7 +677,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 		op("robot_tap", hand(), ungated(), when(req_empty_hand()), stance(I_DISARM), label("Tap"), then(TYPE_PROC_REF(/mob/living/silicon/robot, robot_hand_disarm))),
 		op("robot_hold", hand(), ungated(), when(req_empty_hand()), stance(I_GRAB), label("Take hold"), then(TYPE_PROC_REF(/mob/living/silicon/robot, robot_hand_grab))),
 		op("robot_punch", hand(), ungated(), when(req_empty_hand()), stance(I_HURT), label("Punch"), then(TYPE_PROC_REF(/mob/living/silicon/robot, robot_hand_hurt))),
-		op("deploy_shell", remote(), label("Deploy to shell"), priority(OP_PRIORITY_NORMAL - 1), when(TYPE_PROC_REF(/mob/living/silicon/robot, shell_open_to_ai)), then(TYPE_PROC_REF(/mob/living/silicon/robot, robot_ai_deploy_shell))),
+		op("deploy_shell", remote(), label("Deploy to shell"), priority(OP_PRIORITY_NORMAL - 1), when_proc(TYPE_PROC_REF(/mob/living/silicon/robot, shell_open_to_ai)), then(TYPE_PROC_REF(/mob/living/silicon/robot, robot_ai_deploy_shell))),
 		op("robot_pry", tool(TOOL_CROWBAR), stance(I_HELP, I_DISARM, I_GRAB), label("Pry the cover or a part"), wait(0), then(TYPE_PROC_REF(/mob/living/silicon/robot, interaction_crowbar))),
 		op("robot_weld_repair", tool(TOOL_WELDER), stance(I_HELP, I_DISARM, I_GRAB), label("Weld the dents"), costs(RES_FUEL, 0), wait(0),
 			needs(req(TYPE_PROC_REF(/mob/living/silicon/robot, repairing_another), because = MSG(robot_tool/self_repair)), req(TYPE_PROC_REF(/mob/living/silicon/robot, has_dents), because = MSG(robot_tool/no_dents))),
@@ -954,7 +954,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	if(!length(removable))
 		to_chat(user, span_filter_notice("There is nothing left to remove."))
 		return FALSE
-	open_request(src, /datum/prompt/choice, PROC_REF(pry_component_chosen), answerer = user, ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE, valid = PROC_REF(pry_component_askable), title = "Remove Component", question = "Which component do you want to pry out?", choices = removable, timeout = 0)
+	open_request_valid(src, /datum/prompt/choice, PROC_REF(pry_component_chosen), PROC_REF(pry_component_askable), answerer = user, ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE, title = "Remove Component", question = "Which component do you want to pry out?", choices = removable, timeout = 0)
 	return TRUE
 
 /// The choices are component name -> slot. Re-checked on the answer: the borg is still open with no cell.
@@ -1103,7 +1103,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 		if(I_HELP)
 			if(grabbable)
 				attempt_to_scoop(H)
-			else if(client && !client.prefs.read_preference(/datum/preference/toggle/human/borg_petting)) // migrated pref
+			else if(client && !pref_allowed(src, H, PREF_BORG_PETTING))
 				act_message(H, src, others = span_notice("%U% reaches out for %T%, but quickly refrains from petting."))
 			else
 				act_message(H, src, others = span_notice("%U% pets %T%."))
@@ -1127,13 +1127,13 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 			grab_vore_interact(H)
 
 /mob/living/silicon/robot/proc/grab_vore_interact(mob/living/carbon/human/H)
-	if(is_vore_predator(H) && H.vore_prefs.devourable && src.vore_prefs.feeding && src.vore_prefs.devourable)
+	if(is_vore_predator(H) && pref_allowed(H, src, PREF_DEVOUR) && pref_allowed(src, H, PREF_FEED) && pref_allowed(src, H, PREF_DEVOUR, PREF_ROLE_PREY))
 		open_request(src, /datum/prompt/choice, PROC_REF(grab_vore_chosen), answerer = H, ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE, title = "Feed or Eat", question = "Do you wish to eat [src] or feed yourself to them?", choices = list("Nevermind!", "Eat", "Feed"), buttons = TRUE, timeout = 0)
 		return
-	if(is_vore_predator(H) && src.vore_prefs.devourable)
+	if(is_vore_predator(H) && pref_allowed(src, H, PREF_DEVOUR, PREF_ROLE_PREY))
 		open_request(src, /datum/prompt/choice, PROC_REF(grab_vore_chosen), answerer = H, ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE, title = "Eat?", question = "Do you wish to eat [src]?", choices = list("Nevermind!", "Eat"), buttons = TRUE, timeout = 0)
 		return
-	if(H.vore_prefs.devourable && src.vore_prefs.feeding)
+	if(pref_allowed(H, src, PREF_DEVOUR) && pref_allowed(src, H, PREF_FEED))
 		open_request(src, /datum/prompt/choice, PROC_REF(grab_vore_chosen), answerer = H, ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE, title = "Feed?", question = "Do you wish to feed yourself to [src]?", choices = list("Nevermind!", "Feed"), buttons = TRUE, timeout = 0)
 
 /mob/living/silicon/robot/proc/grab_vore_chosen(datum/act/request/A)
@@ -1142,10 +1142,10 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	var/mob/living/carbon/human/H = A.request.answerer
 	switch(A.answer.value)
 		if("Eat")
-			if(is_vore_predator(H) && vore_prefs.devourable)
+			if(is_vore_predator(H) && pref_allowed(src, H, PREF_DEVOUR, PREF_ROLE_PREY))
 				feed_grabbed_to_self(H, src)
 		if("Feed")
-			if(H.vore_prefs.devourable && vore_prefs.feeding)
+			if(pref_allowed(H, src, PREF_DEVOUR) && pref_allowed(src, H, PREF_FEED))
 				H.feed_self_to_grabbed(H, src)
 
 //Robots take half damage from basic attacks.
@@ -1186,7 +1186,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	new_hat.forceMove(src)
 
 /// Take the hat off, dropping it at `drop_loc`. Returns the hat.
-/mob/living/silicon/robot/proc/remove_hat(atom/drop_loc)
+/mob/living/silicon/robot/proc/remove_hat(atom/drop_loc) as /obj/item
 	var/obj/item/old_hat = hat
 	if(!old_hat)
 		return null
@@ -1499,7 +1499,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 		return FALSE
 	if(M in src?.buckled_mob_list())
 		return FALSE
-	if(M.size_multiplier > size_multiplier * 1.2)
+	if(M.get_effective_size(FALSE) > get_effective_size(FALSE) * 1.2)
 		to_chat(src, span_warning("This isn't a pony show! You need to be bigger for them to ride."))
 		return FALSE
 
@@ -1549,7 +1549,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 // The traitor HUD images are made once, when the borg turns syndicate or logs in,
 // and removed on logout or when it stops being syndicate. Never per tick.
 
-/mob/living/silicon/robot/proc/set_syndicate(state)
+/mob/living/silicon/robot/proc/set_syndicate(state as num)
 	state = !!state
 	if(syndicate == state)
 		return
@@ -1611,7 +1611,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 		set_emag_items(TRUE)
 
 // Module items found by type: used by upgrade detection (is_installed()).
-/mob/living/silicon/robot/proc/has_upgrade_module(given_type)
+/mob/living/silicon/robot/proc/has_upgrade_module(given_type) as /obj
 	if(!module) //If we don't have a module, don't even bother.
 		return null
 	var/obj/T = locate_in_list(module, given_type)
@@ -1744,7 +1744,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 
 CAPABILITIES(/mob/living/silicon/robot)
 	configure(living_rules(life_set = LIFE_SET_ROBOT))
-	op("set_eye_colour", menu(button = "Set Eye Colour", desc = "Select an eye colour to use.", category = ABILITY_CATEGORY_GENERAL), label("Set Eye Colour"), when(PROC_REF(has_platform_module)), needs(req_self()), asks(/datum/prompt/color, fields = list("title" = "Pupil Colour Selection", "question" = "Select a pupil colour.", "ask_flags" = ASK_CAPABLE, "timeout" = 0), step = "colour", optional = TRUE, default = ""), then(PROC_REF(set_eye_colour_op)))
+	op("set_eye_colour", menu(button = "Set Eye Colour", desc = "Select an eye colour to use.", category = ABILITY_CATEGORY_GENERAL), label("Set Eye Colour"), when_proc(PROC_REF(has_platform_module)), needs(req_self()), asks(/datum/prompt/color, fields = list("title" = "Pupil Colour Selection", "question" = "Select a pupil colour.", "ask_flags" = ASK_CAPABLE, "timeout" = 0), step = "colour", optional = TRUE, default = ""), then(PROC_REF(set_eye_colour_op)))
 	op("alt_mode", menu(button = "Robot Activate Held Object", bind = "ability_alt_mode", desc = "Use the module in your active slot.", category = ABILITY_CATEGORY_GENERAL), label("Robot Activate Held Object"), needs(req_self()), then(PROC_REF(alt_mode_op)))
 	op("cmd_show_laws", menu(button = "Show Laws", desc = "Show the laws you follow.", category = ABILITY_CATEGORY_GENERAL), label("Show Laws"), needs(req_self()), then(PROC_REF(cmd_show_laws_op)))
 	configure(living_rules(vore_icon_bellies = list(), vore_capacity_ex = list(), fire_reaction = FIRE_REACTION_IGNITE))
@@ -1761,7 +1761,7 @@ CAPABILITIES(/mob/living/silicon/robot)
 	setup(PROC_REF(setup_cell))
 	setup(PROC_REF(finish_robot_setup))
 	// a robot its player may name has the pick-name ability beside the utility set (a drone does not)
-	when(PROC_REF(may_pick_name), robot_naming())
+	when_proc(PROC_REF(may_pick_name), robot_naming())
 	ref_one(nameof(inv1), /atom/movable/screen)
 	ref_one(nameof(inv2), /atom/movable/screen)
 	ref_one(nameof(inv3), /atom/movable/screen)
@@ -1777,14 +1777,14 @@ CAPABILITIES(/mob/living/silicon/robot)
 	every(0.8 SECONDS, then(PROC_REF(transform_animation_sounds)), when = nameof(transform_sounds_left))
 	robot_interactions() // robot.dm: its item, tool and touch ops
 	// an opened chassis gives up its cell (or the fried remains of its mount) to whatever hand takes it: a person's, another cyborg's gripper
-	op("take_power_part", hand(), when(req_empty_hand()), when(TYPE_PROC_REF(/mob/living/silicon/robot, power_part_exposed)), label("Remove the cell"),
+	op("take_power_part", hand(), when(req_empty_hand()), when_proc(TYPE_PROC_REF(/mob/living/silicon/robot, power_part_exposed)), label("Remove the cell"),
 		priority(OP_PRIORITY_TAKE_OUT), wait(0), then(TYPE_PROC_REF(/mob/living/silicon/robot, power_part_taken)))
 	// a cyborg clicking itself drops its hat; breaking its restraining bolt is the resist verb's work and ignores a stun, so it is not a physical binding
-	op("drop_hat", hand(), label("Drop hat"), priority(OP_PRIORITY_PART), when(PROC_REF(hat_droppable)), starts(PROC_REF(hat_drop_started)), wait(3 SECONDS), then(PROC_REF(hat_dropped)))
+	op("drop_hat", hand(), label("Drop hat"), priority(OP_PRIORITY_PART), when_proc(PROC_REF(hat_droppable)), starts(PROC_REF(hat_drop_started)), wait(3 SECONDS), then(PROC_REF(hat_dropped)))
 	// Levering the brain out of a stripped chassis (robot.dm): the one doing it stays next to the robot for three seconds.
 	op("extract_mmi", ai(), needs(req_capable()), wait(3 SECONDS), then(TYPE_PROC_REF(/mob/living/silicon/robot, extract_mmi_robot_done)))
 	op("refill_extinguisher", menu(button = "Refill Extinguisher", desc = "Refill your extinguishers from your water reserve.", category = ABILITY_CATEGORY_GENERAL), when(req_self()), label("Refill Extinguisher"), when(nameof(water_res)), then(PROC_REF(extinguisher_refilled)))
-	op("break_bolt", menu(button = "Break Restraining Bolt", desc = "Break your restraining bolt. It takes about ninety seconds of standing still."), label("Break Restraining Bolt"), when(req_self()), when(PROC_REF(bolt_breakable)), begins(PROC_REF(bolt_break_text)), wait(1.5 MINUTES), then(PROC_REF(bolt_broken)))
+	op("break_bolt", menu(button = "Break Restraining Bolt", desc = "Break your restraining bolt. It takes about ninety seconds of standing still."), label("Break Restraining Bolt"), when(req_self()), when_proc(PROC_REF(bolt_breakable)), begins(PROC_REF(bolt_break_text)), wait(1.5 MINUTES), then(PROC_REF(bolt_broken)))
 	owns_one(nameof(camera), /obj/machinery/camera)
 	owns_one(nameof(communicator), /obj/item/communicator/integrated)
 	owns_one(nameof(decal_control), /datum/tgui_module/robot_ui_decals, starts = when(not(nameof(decoy)), /datum/tgui_module/robot_ui_decals))

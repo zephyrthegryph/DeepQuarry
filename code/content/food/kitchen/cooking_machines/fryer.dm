@@ -9,7 +9,6 @@
 	food_color = "#FFAD33"
 	cooked_sound = SFX_MACHINES_DING
 	var/datum/looping_sound/deep_fryer/fry_loop
-	circuit = VARIANT(/obj/item/circuitboard/fryer)
 	appliancetype = FRYER
 	heating_power = 12 KILOWATTS
 
@@ -32,7 +31,7 @@
 	tgui_id = "CookingFryer"
 
 	var/datum/reagents/oil_reagents/oil
-	var/optimal_oil = 2500 //25 litres of cooking oil
+	var/optimal_oil = 2500 as num //25 litres of cooking oil
 
 CAPABILITIES(/obj/machinery/appliance/cooker/fryer)
 	ui_shape(reagents = any)
@@ -43,10 +42,11 @@ CAPABILITIES(/obj/machinery/appliance/cooker/fryer)
 	op("fryer_interaction_oil", item(/obj/item), then(PROC_REF(fryer_interaction_oil)))
 	// A grabbed mob shoved in: the victim has to stay in reach of the user for the two seconds.
 	op("fry_mob", ai(), takes("victim"), wait(2 SECONDS), on_interrupt(PROC_REF(cook_mob_stopped)), then(PROC_REF(cook_mob_done)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/fryer)))
 
 ///Reagent subtype for the fryer.
 /datum/reagents/oil_reagents
-	var/optimal_oil = 2500 //Overridden during init of the fryer.
+	var/optimal_oil = 2500 as num //Overridden during init of the fryer.
 
 
 /obj/machinery/appliance/cooker/fryer/examine(mob/user)

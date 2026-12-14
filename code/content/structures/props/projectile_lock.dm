@@ -6,7 +6,7 @@
 	icon = 'icons/obj/props/prism.dmi'
 	icon_state = "lock"
 
-	var/enabled = 0
+	var/enabled = 0 as num
 	var/lockID = null
 
 	var/list/linked_objects
@@ -27,10 +27,10 @@ CAPABILITIES(/obj/structure/prop/lock)
 	name = "beam lock"
 	desc = "An esoteric object that responds to high intensity light."
 
-	var/projectile_key = /obj/item/projectile/beam
-	var/timed = 0
-	var/timing = 0
-	var/time_limit = 1500 // In ticks. Ten is one second.
+	var/projectile_key = /obj/item/projectile/beam //: path
+	var/timed = 0 as num
+	var/timing = 0 as num
+	var/time_limit = 1500 as num // In ticks. Ten is one second.
 
 	interaction_message = span_notice("The object remains inert to your touch.")
 

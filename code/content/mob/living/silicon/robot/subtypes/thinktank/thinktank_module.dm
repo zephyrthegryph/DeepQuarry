@@ -4,12 +4,12 @@
 
 	hide_on_manifest = TRUE
 
-	var/pupil_color =     COLOR_CYAN
-	var/body_color =      COLOR_WHITE
-	var/eye_color =       COLOR_BEIGE
-	var/armor_color =    "#68a2f2"
+	var/pupil_color =     COLOR_CYAN as text
+	var/body_color =      COLOR_WHITE as text
+	var/eye_color =       COLOR_BEIGE as text
+	var/armor_color =    "#68a2f2" as text
 	var/user_icon =       'icons/mob/robots_thinktank.dmi'
-	var/user_icon_state = "tachi"
+	var/user_icon_state = "tachi" as text
 
 	var/list/decals
 	var/static/list/available_decals = list(

@@ -48,9 +48,9 @@ GLOBAL_LIST_EMPTY(runechat_image_cache) // ALLOW(cache): fixed startup-filled re
 	/// If we are currently processing animation and cleanup at EOL
 	var/ending_life
 	/// When we started animating the message
-	var/animate_start = 0
+	var/animate_start = 0 as num
 	/// Our animation lifespan, how long this message will last
-	var/animate_lifespan = 0
+	var/animate_lifespan = 0 as num
 	/// The row finish_image_generation() has on the runechat queue (SSrunechat.enqueue()), or null.
 	var/list/finish_queued
 
@@ -189,7 +189,7 @@ CAPABILITIES(/datum/chatmessage)
 	if(!VERB_SHOULD_YIELD)
 		return finish_image_generation(msgwidth, mheight, target, owner, complete_text, lifespan)
 
-	finish_queued = SSrunechat.enqueue(src, PROC_REF(finish_image_generation), list(msgwidth, mheight, target, owner, complete_text, lifespan))
+	finish_queued = SSrunechat.enqueue(src, list(msgwidth, mheight, target, owner, complete_text, lifespan))
 
 /datum/chatmessage/proc/finish_image_generation(msgwidth, mheight, atom/target, mob/owner, complete_text, lifespan)
 	finish_queued = null

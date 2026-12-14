@@ -13,12 +13,12 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/plump_pie)
 	rolls(nameof(name), pick_one(list("exceptional plump pie")), when = nameof(exceptional), from = list(nameof(exceptional)))
 	rolls(nameof(desc), pick_one(list("Microwave is taken by a fey mood! It has cooked an exceptional plump pie!")), when = nameof(exceptional), from = list(nameof(exceptional)))
 	rolls(nameof(exceptional), chance(10))
-	configure(reagents(contents_from = PROC_REF(exceptional_contents)))
+	configure(reagents(contents_proc = PROC_REF(exceptional_contents)))
 	configure(reagents(add = list(REAGENT_ID_FUNGI = 2)))
 
 /obj/item/reagent_containers/food/snacks/plump_pie
 	/// Whether the microwave's fey mood made it exceptional (rolls()).
-	var/exceptional = FALSE
+	var/exceptional = FALSE as num
 
 /obj/item/reagent_containers/food/snacks/plump_pie/proc/exceptional_contents()
 	return exceptional ? list(REAGENT_ID_NUTRIMENT = 8, REAGENT_ID_TRICORDRAZINE = 5) : null

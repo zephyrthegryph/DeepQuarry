@@ -42,7 +42,7 @@
 /datum/contract_requirement/qualified_material_delivery
 	name = "Qualified material delivery"
 	var/datum/contract_event_filter/assay_filter
-	var/minimum_amount = 1
+	var/minimum_amount = 1 as num
 	var/list/qualified_lots
 	var/source_department
 

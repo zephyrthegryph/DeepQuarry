@@ -38,25 +38,24 @@
 	density = TRUE
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
-	circuit = VARIANT(/obj/item/circuitboard/clonepod)
 	icon = 'icons/obj/cloning.dmi'
 	icon_state = "pod_0"
 	req_access = list(ACCESS_GENETICS) // For premature unlocking.
 	VAR_PRIVATE/mob/living/occupant_mob = null
-	var/heal_level = 20				// Growth quality: the clone is released once its genetic damage falls to clone_release_load().
-	var/heal_rate = 1
+	var/heal_level = 20 as num				// Growth quality: the clone is released once its genetic damage falls to clone_release_load().
+	var/heal_rate = 1 as num
 	locked = 0
 	var/obj/machinery/computer/cloning/connected //So we remember the connected clone machine.
 	/// The body record being grown: handed over by the console in growclone(), deleted once the body is made.
 	var/datum/transhuman/body_record/growing_record
-	var/mess = 0					// Need to clean out it if it's full of exploded clone.
-	var/attempting = 0				// One clone attempt at a time thanks
-	var/eject_wait = 0				// Don't eject them as soon as they are created fuckkk
+	var/mess = 0 as num					// Need to clean out it if it's full of exploded clone.
+	var/attempting = 0 as num				// One clone attempt at a time thanks
+	var/eject_wait = 0 as num				// Don't eject them as soon as they are created fuckkk
 
 	var/list/containers	// Beakers for our liquid biomass
-	var/container_limit = 3			// How many beakers can the machine hold?
+	var/container_limit = 3 as num			// How many beakers can the machine hold?
 
-	var/speed_coeff
+	var/speed_coeff as num|null
 	var/efficiency
 
 // its containers drop out and the growing clone is ejected.
@@ -100,14 +99,13 @@
 		return
 	rel_set(src, nameof(occupant_mob), L)
 
-/obj/machinery/clonepod/proc/get_occupant()
-	RETURN_TYPE(/mob/living)
+/obj/machinery/clonepod/proc/get_occupant() as /mob/living
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return occupant_mob
 
 CAPABILITIES(/obj/machinery/clonepod)
 	cell_grid(w = nameof(container_limit), h = 2, holds = nameof(containers))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/clonepod), maintenance_flags = MACHINE_MAINT_STANDARD))
 	// Linked console: the pod is one of its pods (two-sided; clears when either dies).
 	links(/obj/machinery/clonepod::connected, /obj/machinery/computer/cloning::pods, b_many = TRUE)
 	started_work(step = PROC_REF(work_step), starts = TRUE, gate = PROC_REF(clonepod_occupied), wakes_on = list(nameof(occupant_mob)), gate_waits = TRUE)
@@ -528,7 +526,7 @@ CAPABILITIES(/obj/machinery/clonepod/full)
 /obj/item/implant/health
 	name = "health implant"
 	known_implant = TRUE
-	var/healthstring = ""
+	var/healthstring = "" as text
 
 /obj/item/implant/health/proc/sensehealth()
 	if(!implanted)

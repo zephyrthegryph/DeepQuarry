@@ -11,7 +11,7 @@
 	/// The movable we relay container moves to.
 	var/atom/movable/holder
 	var/list/parents
-	var/noparents = FALSE
+	var/noparents = FALSE as num
 
 CAPABILITIES(/datum/recursive_move)
 	ref_one(nameof(holder))

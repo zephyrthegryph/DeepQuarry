@@ -11,14 +11,14 @@
 	endurance = 50
 	req_one_access = list(ACCESS_ROBOTICS, ACCESS_HYDROPONICS, ACCESS_XENOBIOLOGY)
 
-	var/action = "" // Used to update icon
-	var/waters_trays = 1
-	var/refills_water = 1
-	var/uproots_weeds = 1
-	var/replaces_nutriment = 0
-	var/collects_produce = 0
-	var/removes_dead = 0
-	var/times_idle = 0
+	var/action = "" as text // Used to update icon
+	var/waters_trays = 1 as num
+	var/refills_water = 1 as num
+	var/uproots_weeds = 1 as num
+	var/replaces_nutriment = 0 as num
+	var/collects_produce = 0 as num
+	var/removes_dead = 0 as num
+	var/times_idle = 0 as num
 	var/obj/structure/reagent_dispensers/watertank/tank
 
 
@@ -37,7 +37,7 @@ CAPABILITIES(/mob/living/bot/farmbot)
 	owns_one(nameof(tank), /obj/structure/reagent_dispensers/watertank)
 	ref_one(nameof(tank_at_make), /obj/structure/reagent_dispensers/watertank)
 	interface("Farmbot", input = menu())
-	ui_shape(on = bool(), locked = bool(), tank = bool(), tankVolume = num(), tankMaxVolume = num(), waters_trays = bool(), refills_water = bool(), uproots_weeds = bool(), replaces_nutriment = bool())
+	ui_shape(on = bool(), locked = bool(), tank = bool(), tankVolume = num(), tankMaxVolume = num(), waters_trays = nullable(bool()), refills_water = nullable(bool()), uproots_weeds = nullable(bool()), replaces_nutriment = nullable(bool()))
 	op("touch", hand(), stance(I_HELP), label("Open controls"), then(PROC_REF(farmbot_touched)))
 	op("power", ui_act("power"), then(PROC_REF(ui_act_power)))
 	op("water", ui_act("water"), then(PROC_REF(ui_act_water)))
@@ -47,7 +47,7 @@ CAPABILITIES(/mob/living/bot/farmbot)
 	param(nameof(tank_at_make), pos = 1, apply = PROC_REF(take_tank), keep = FALSE)
 	owns_one(nameof(tank), on_destroy = ON_DESTROY_CONTAINED)
 
-/// The window's data: the bot's state, its tank, and its behaviour settings (the window shows them while the panel is unlocked).
+/// The window's data: the bot's state, its tank, and its behaviour settings while the panel is unlocked (null while locked).
 /mob/living/bot/farmbot/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["on"] = on
@@ -55,10 +55,15 @@ CAPABILITIES(/mob/living/bot/farmbot)
 	data["tank"] = !!tank
 	data["tankVolume"] = tank ? tank.reagents.total_volume : 0
 	data["tankMaxVolume"] = tank ? tank.reagents.maximum_volume : 0
-	data["waters_trays"] = !!waters_trays
-	data["refills_water"] = !!refills_water
-	data["uproots_weeds"] = !!uproots_weeds
-	data["replaces_nutriment"] = !!replaces_nutriment
+	data["waters_trays"] = null
+	data["refills_water"] = null
+	data["uproots_weeds"] = null
+	data["replaces_nutriment"] = null
+	if(!locked)
+		data["waters_trays"] = !!waters_trays
+		data["refills_water"] = !!refills_water
+		data["uproots_weeds"] = !!uproots_weeds
+		data["replaces_nutriment"] = !!replaces_nutriment
 	return data
 
 
@@ -342,8 +347,8 @@ CAPABILITIES(/mob/living/bot/farmbot)
 	desc = "A water tank with a robot arm permanently grafted to it."
 	icon = 'icons/obj/chemical_tanks.dmi'
 	icon_state = "water_arm"
-	var/build_step = 0
-	var/created_name = "Farmbot"
+	var/build_step = 0 as num
+	var/created_name = "Farmbot" as text
 	var/obj/tank
 	w_class = ITEMSIZE_NORMAL
 

@@ -8,9 +8,8 @@
 	food_color = "#A34719"
 	can_burn_food = TRUE
 	/// The icon_state family the oven draws: "<prefix>open", "<prefix>closed_off", "<prefix>closed_on", "<prefix>closed_cooking".
-	var/state_prefix = "oven"
+	var/state_prefix = "oven" as text
 	var/datum/looping_sound/oven/oven_loop
-	circuit = VARIANT(/obj/item/circuitboard/oven)
 	heating_power = 6 KILOWATTS
 	//Based on a double deck electric convection oven
 
@@ -50,6 +49,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/oven)
 	op("toggle_door_alt", hand(), ungated(), gesture(GESTURE_ALT), label("Toggle door"), when(all_of(req(/mob/living, of = ON_ACTOR), req_actor_kind(/mob/living/silicon/ai, not = TRUE))), then(PROC_REF(oven_interaction_toggle_door)))
 	op("toggle_door_alt_no_touch", hand(), ungated(), gesture(GESTURE_ALT), label("Toggle door"), when(not(all_of(req(/mob/living, of = ON_ACTOR), req_actor_kind(/mob/living/silicon/ai, not = TRUE)))), then(PROC_REF(oven_interaction_no_touch)))
 	op("toggle_door", ui_act("toggle_door"), needs(req(/mob/living, of = ON_ACTOR, silent = TRUE), req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(req_silent))), then(PROC_REF(ui_act_toggle_door)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/oven)))
 
 
 
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/oven)
 	return OP_OK
 
 /// Start closed just so people don't try to preheat with it open, lol.
-/obj/machinery/appliance/cooker/oven/var/open = FALSE
+/obj/machinery/appliance/cooker/oven/var/open = FALSE as num
 
 /// With the door open it doesn't step at all (the door's heat loss is the body's coupling).
 /obj/machinery/appliance/cooker/oven/cooker_needs_step()

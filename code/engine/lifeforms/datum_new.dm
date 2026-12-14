@@ -6,7 +6,7 @@
 
 /// Set on a type by its declaration macros: /datum/New() starts the declarations of a non-atom
 /// instance. A type-level default: no per-instance cost.
-/datum/var/tmp/has_declarations = FALSE
+/datum/var/tmp/has_declarations = FALSE as num
 
 /datum/New()
 	if(!isatom(src))
@@ -15,7 +15,7 @@
 		else if(has_declarations)
 			lifecycle_initialize(src)
 		// rx_type_enrols()'s per-type cache read inline: every datum made passes here (1.1 M at a full-map boot), almost none enrol.
-		var/enrols = GLOB?.rx_enrol_cache?[type]
+		var/enrols = rx_enrol_cache?[type]
 		if(isnull(enrols))
 			enrols = rx_type_enrols(src)
 		if(enrols)

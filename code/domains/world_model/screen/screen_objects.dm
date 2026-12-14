@@ -58,9 +58,14 @@
 /atom/movable/screen/close
 	name = "close"
 
-/atom/movable/screen/close/proc/storage_closed(datum/act/input/A)
+/// A storage closes through its own close(), so a type that does more on closing (an egg box or a cigarette pack shuts its lid) does it;
+/// anything else with a grid (a machine) just closes the grid.
+/atom/movable/screen/close/proc/storage_closed(datum/act/input/A) as num
 	var/obj/master = master_ref
-	if(master)
+	if(istype(master, /obj/item/storage))
+		var/obj/item/storage/S = master
+		S.close(A.actor)
+	else if(master)
 		cell_grid_close(master, A.actor)
 	return 1
 
@@ -94,7 +99,7 @@ CAPABILITIES(/atom/movable/screen/item_action)
 	name = "grab"
 
 /// A click on the grab screen is the grab's own (s_click()).
-/atom/movable/screen/grab/proc/grab_clicked(datum/act/input/A)
+/atom/movable/screen/grab/proc/grab_clicked(datum/act/input/A) as num
 	var/obj/master = master_ref
 	var/obj/item/grab/G = master
 	G.s_click(src)
@@ -136,11 +141,10 @@ GLOBAL_LIST_INIT(zone_sel_regions, list(
 	name = "damage zone"
 	icon_state = "zone_sel"
 	screen_loc = ui_zonesel
-	var/selecting = BP_TORSO
+	var/selecting = BP_TORSO as text
 	var/static/list/hover_overlays_cache = list() // ALLOW(cache): overlay objects placed in vis_contents (pooled objects)
-	var/hovering_choice
+	var/hovering_choice //: text
 
-SCHEMA(/atom/movable/screen/zone_sel, hovering_choice, schema_text())
 
 CAPABILITIES(/atom/movable/screen/zone_sel)
 	hover(PROC_REF(zone_hovered))
@@ -213,7 +217,7 @@ CAPABILITIES(/atom/movable/screen/zone_sel)
 /atom/movable/screen/zone_sel/proc/get_zone_at(icon_x, icon_y)
 	return zone_sel_zone_at(icon_x, icon_y)
 
-/atom/movable/screen/zone_sel/proc/set_selected_zone(choice, mob/user)
+/atom/movable/screen/zone_sel/proc/set_selected_zone(choice as text, mob/user)
 	if(isobserver(user))
 		return
 	if(choice != selecting)
@@ -667,7 +671,7 @@ CAPABILITIES(/atom/movable/screen/setup_preview/bg)
 	click_on(PROC_REF(bg_clicked))
 
 /// A click on the backdrop steps the character preview to the next background.
-/atom/movable/screen/setup_preview/bg/proc/bg_clicked(datum/act/input/A)
+/atom/movable/screen/setup_preview/bg/proc/bg_clicked(datum/act/input/A) as num
 	// migrated bgstate
 	if(pref())
 		// bgstate_options moved onto the pref subtype as bgstate_choices.
@@ -676,7 +680,7 @@ CAPABILITIES(/atom/movable/screen/setup_preview/bg)
 		var/datum/preference/text/human/bgstate/bg_pref = GLOB.preference_entries[/datum/preference/text/human/bgstate]
 		var/list/options = bg_pref?.bgstate_choices
 		pref().update_preference_by_type(/datum/preference/text/human/bgstate, next_in_list(pref().read_preference(/datum/preference/text/human/bgstate), options))
-		pref().update_preview_icon()
+		pref().update_preview_icon_lazy()
 	return TRUE
 
 /**
@@ -699,7 +703,7 @@ CAPABILITIES(/atom/movable/screen/setup_preview/bg)
 	mouse_opacity = 1
 	plane = PLANE_HOLOMAP
 
-	var/running = FALSE
+	var/running = FALSE as num
 
 	var/atom/movable/screen/mapper/mask_full/mask_full
 	var/atom/movable/screen/mapper/mask_ping/mask_ping
@@ -737,7 +741,7 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 	vis_add(frame, list(powbutton, mapbutton))
 	vis_add(src, frame)
 
-/atom/movable/screen/movable/mapper_holder/proc/update(atom/movable/screen/mapper/map, atom/movable/screen/mapper/extras_holder/extras, ping = FALSE)
+/atom/movable/screen/movable/mapper_holder/proc/update(atom/movable/screen/mapper/map, atom/movable/screen/mapper/extras_holder/extras, ping = FALSE as num)
 	if(!running)
 		set_running(TRUE)
 		if(ping)
@@ -768,7 +772,7 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 		owner().pinging = !owner().pinging
 		on()
 
-/atom/movable/screen/movable/mapper_holder/proc/off(inform = TRUE)
+/atom/movable/screen/movable/mapper_holder/proc/off(inform = TRUE as num)
 	frame.powered = FALSE
 	vis_clear(bg)
 	vis_remove(src, list(mask_ping, mask_full, extras_holder()))
@@ -777,7 +781,7 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 	if(inform)
 		owner().stop_updates()
 
-/atom/movable/screen/movable/mapper_holder/proc/on(inform = TRUE)
+/atom/movable/screen/movable/mapper_holder/proc/on(inform = TRUE as num)
 	frame.powered = TRUE
 	if(inform)
 		owner().start_updates()
@@ -797,8 +801,8 @@ CAPABILITIES(/atom/movable/screen/mapper)
 
 // Holds the actual map image
 /atom/movable/screen/mapper/map
-	var/offset_x = 32
-	var/offset_y = 32
+	var/offset_x = 32 as num
+	var/offset_y = 32 as num
 
 // I really wish I could use filters for this instead of this multiplication-masking technique
 // but alpha filters can't be animated, which means I can't use them for the 'sonar ping' mode.
@@ -829,7 +833,7 @@ CAPABILITIES(/atom/movable/screen/mapper)
 	mouse_opacity = 1
 	vis_flags = VIS_INHERIT_ID
 	/// The power light shows while the unit runs.
-	var/powered = FALSE
+	var/powered = FALSE as num
 
 /atom/movable/screen/mapper/frame/draw(datum/look/look)
 	..()
@@ -890,8 +894,8 @@ CAPABILITIES(/atom/movable/screen/mapper/mapbutton)
 	icon = 'icons/holomap_markers.dmi'
 	plane = PLANE_HOLOMAP_ICONS
 
-	var/offset_x = -8
-	var/offset_y = -8
+	var/offset_x = -8 as num
+	var/offset_y = -8 as num
 
 // Holds markers in its vis_contents. It uses an alpha filter to crop them to the HUD screen size
 /atom/movable/screen/mapper/extras_holder
@@ -906,13 +910,13 @@ CAPABILITIES(/atom/movable/screen/mapper/mapbutton)
 	icon = 'icons/mob/screen_ammo.dmi'
 	icon_state = "ammo"
 	screen_loc = ui_ammo_hud1
-	var/warned = FALSE
+	var/warned = FALSE as num
 	/// The icon_state of the loaded-rounds light (null while the magazine is empty).
 	var/ammo_state
 	/// The icon_state of the empty-magazine light (null until the empty flash has played).
 	var/empty_state
 	/// The round count shown as digits.
-	var/rounds_text
+	var/rounds_text as text|null
 	var/static/list/ammo_screen_loc_list = list(ui_ammo_hud1, ui_ammo_hud2, ui_ammo_hud3 ,ui_ammo_hud4)
 	/// The gun this hud reports (a relation view)
 	var/obj/item/gun/our_gun
@@ -921,7 +925,7 @@ CAPABILITIES(/atom/movable/screen/ammo)
 	ref_one(nameof(our_gun))
 	click_on(PROC_REF(firemode_clicked))
 
-/atom/movable/screen/ammo/proc/firemode_clicked(datum/act/input/A)
+/atom/movable/screen/ammo/proc/firemode_clicked(datum/act/input/A) as num
 	var/mob/user = A.actor
 	if(!user.checkClickCooldown())
 		return TRUE
@@ -1078,4 +1082,3 @@ CAPABILITIES(/atom/movable/screen/ammo)
 
 CAPABILITIES(/atom/movable/screen/close)
 	click_on(PROC_REF(storage_closed))
-

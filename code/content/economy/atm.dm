@@ -11,7 +11,7 @@ log transactions
 #define TRANSFER_FUNDS 2
 #define VIEW_TRANSACTION_LOGS 3
 
-/obj/item/card/id/var/money = 2000
+/obj/item/card/id/var/money = 2000 as num
 
 /obj/machinery/atm
 	name = "Automatic Teller Machine"
@@ -20,17 +20,16 @@ log transactions
 	icon_state = "atm"
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	circuit =  VARIANT(/obj/item/circuitboard/atm)
 	flags = WALL_ITEM
 	var/tmp/datum/money_account/authenticated_account
-	var/number_incorrect_tries = 0
-	var/previous_account_number = 0
-	var/max_pin_attempts = 3
-	var/ticks_left_locked_down = 0
-	var/ticks_left_timeout = 0
-	var/machine_id = ""
+	var/number_incorrect_tries = 0 as num
+	var/previous_account_number = 0 as num
+	var/max_pin_attempts = 3 as num
+	var/ticks_left_locked_down = 0 as num
+	var/ticks_left_timeout = 0 as num
+	var/machine_id = "" as text
 	var/tmp/obj/item/card/held_card
-	var/view_screen = NO_SCREEN
+	var/view_screen = NO_SCREEN as num
 
 
 /obj/machinery/atm/proc/assign_machine_id(datum/act/timer/A)
@@ -201,7 +200,7 @@ CAPABILITIES(/obj/machinery/atm)
 	op("print_transaction", ui_act("print_transaction"), then(PROC_REF(ui_act_print_transaction)))
 	// lowering the level asks for the PIN again unless the account's own card is in the machine
 	op("change_security_level", ui_act("change_security_level", arg("new_security_level", num(0, 2))),
-		asks(/datum/prompt/number, fields = list("question" = "Re-enter your account PIN to lower the security level", "title" = "Confirm PIN", "timeout" = 0), step = "k325", when = PROC_REF(lowering_needs_pin)),
+		asks(/datum/prompt/number, fields = list("question" = "Re-enter your account PIN to lower the security level", "title" = "Confirm PIN", "timeout" = 0), step = "k325", when_proc = PROC_REF(lowering_needs_pin)),
 		then(PROC_REF(ui_act_change_security_level)))
 	op("attempt_auth", ui_act("attempt_auth", arg("account_num", num()), arg("account_pin", num())), then(PROC_REF(ui_act_attempt_auth)))
 	op("transfer", ui_act("transfer", arg("funds_amount", num()), arg("purpose"), arg("target_acc_number", num())), needs(req(PROC_REF(req_atm_amount_valid)), req(PROC_REF(req_atm_has_funds))), then(PROC_REF(ui_act_transfer)))
@@ -212,6 +211,7 @@ CAPABILITIES(/obj/machinery/atm)
 	op("atm_insert_card", item(/obj/item/card), priority(OP_PRIORITY_DEFAULT - 1), label("Insert card"), then(PROC_REF(atm_insert_card)))
 	op("atm_deposit_cash", item(/obj/item/spacecash), priority(OP_PRIORITY_DEFAULT - 1), label("Deposit cash"), then(PROC_REF(atm_deposit_cash)))
 	op("atm_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(not_silicon_user))), then(PROC_REF(atm_use)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/atm)))
 
 /obj/machinery/atm/proc/ui_act_insert_card(datum/act/op/A)
 	if(held_card())

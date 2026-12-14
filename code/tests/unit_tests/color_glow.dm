@@ -9,6 +9,14 @@
 		if(I.plane == PLANE_EMISSIVE && islist(I.color) && I.color[17] > 0)
 			. += I
 
+/// The glowing overlays of the mob's own list (ACCESSORY_BLOCKER_LAYER) that are the eyes': the head's eye sprite on the emissive plane.
+/datum/unit_test/proc/cg_eye_glow(mob/living/carbon/human/H, list/layers)
+	. = list()
+	var/obj/item/organ/external/head/head_organ = H.limb_tagged(BP_HEAD)
+	for(var/image/I in cg_emissive(layers[ACCESSORY_BLOCKER_LAYER]))
+		if(head_organ && I.icon == head_organ.eye_icon_location && I.icon_state == head_organ.eye_icon)
+			. += I
+
 /// A slot saved with the Glowing Eyes trait loads without it, and its eye colour glows fully. A slot without it glows nowhere.
 /datum/unit_test/color_glow_trait_save_migrates
 
@@ -23,7 +31,7 @@
 	var/list/save_data = P.get_save_data_for_savefile_identifier(PREFERENCE_CHARACTER)
 	TEST_ASSERT(!("/datum/trait/neutral/glowing_eyes" in save_data["neu_traits"]), "the trait is gone from the slot")
 	TEST_ASSERT("/datum/trait/neutral/glowing_body" in save_data["neu_traits"], "the other traits stay")
-	TEST_ASSERT(!ispath(text2path("/datum/trait/neutral/glowing_eyes")), "and the trait has no type any more")
+	TEST_ASSERT(!ispath(text2type("/datum/trait/neutral/glowing_eyes")), "and the trait has no type any more")
 	P.save_character()
 	P.savefile.save()
 	var/datum/json_savefile/again = new(P.path)
@@ -79,8 +87,9 @@
 	H.looks.set_skin_glow(25)
 	refresh_flush()
 	layers = H.look_layers()
-	var/list/eyes = cg_emissive(layers[EYES_LAYER])
-	TEST_ASSERT_EQUAL(length(eyes), 1, "glowing eyes draw one emissive overlay")
+	TEST_ASSERT(!length(cg_emissive(layers[EYES_LAYER])), "the eye glow is not inside the eyes layer's picture")
+	var/list/eyes = cg_eye_glow(H, layers)
+	TEST_ASSERT_EQUAL(length(eyes), 1, "glowing eyes draw one emissive overlay among the mob's own")
 	var/image/eye = eyes[1]
 	TEST_ASSERT_EQUAL(emissive_strength_of(eye.color), glow_level_alpha(50), "at half the strength")
 	TEST_ASSERT(length(cg_emissive(layers[HAIR_LAYER])) == 0, "the hair group itself stays on the lit plane")
@@ -230,7 +239,7 @@
 				marking_overlays++
 				TEST_ASSERT_EQUAL(emissive_strength_of(I.color), 255, "the marking glows at Secondary's level")
 				continue
-			TEST_ASSERT(I.plane == PLANE_EMISSIVE && layer == EYES_LAYER, "only the marking and the eyes glow, not [I.icon_state] of [I.icon]")
+			TEST_ASSERT(I.plane == PLANE_EMISSIVE && layer == ACCESSORY_BLOCKER_LAYER, "only the marking and the eyes glow, not [I.icon_state] of [I.icon]")
 	TEST_ASSERT_EQUAL(marking_overlays, 2, "the torso and groin zones of the marking glow, and nothing else of the body")
 	fdel(P.path)
 	test_driver_end()
@@ -301,3 +310,79 @@
 	TEST_ASSERT_EQUAL(cg_matrix_apply(GLOB.em_mask_matrix, half_blocker[1], half_blocker[2], half_blocker[3], half_blocker[4])[4], 0, "a translucent blocker cuts no hole either")
 	var/list/low = cg_matrix_apply(emissive_color_at(5), 1, 1, 1, 1)
 	TEST_ASSERT_EQUAL(low[4], 1, "a weak emissive stays opaque, so over a blocker it shows at its own strength")
+
+/// The user's saved Unathi (eyes on Tertiary, Tertiary glowing): the eyes draw one emissive overlay at full strength, from a sprite that has pixels, and no
+/// whole-body blocker of the mob covers it: they share one layer and the blocker is the earlier overlay.
+/datum/unit_test/color_glow_eyes_real_save
+
+/datum/unit_test/color_glow_eyes_real_save/Run()
+	test_driver_begin()
+	var/datum/preferences/test_stub/P = palette_test_prefs(list(
+		"species" = "Unathi", "digitigrade" = 1, "skin_color" = "primary", "hair_color" = "primary", "eyes_color" = "tertiary",
+		"palette_linked" = TRUE, "palette_primary" = "#f29f04", "palette_secondary" = "#c66ba0", "palette_tertiary" = "#e23272",
+		"color_glow" = list("eyes_color" = 100, "slot:tertiary" = 100),
+	))
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
+	P.copy_to(H)
+	refresh_flush()
+	TEST_ASSERT_EQUAL(H.looks.eyes_glow, 100, "the eyes on Tertiary take its level")
+	var/obj/item/organ/external/head/head_organ = H.limb_tagged(BP_HEAD)
+	log_test("eyes: head [head_organ] eye_icon [head_organ?.eye_icon] at [head_organ?.eye_icon_location], should_have_organ [H.should_have_organ(O_EYES)], dispersed [H.species.dispersed_eyes]")
+	var/list/layers = H.look_layers()
+	TEST_ASSERT(!length(cg_emissive(layers[EYES_LAYER])), "the eye glow is not inside the eyes layer, where the mob's buffer would take it")
+	var/list/eyes = cg_eye_glow(H, layers)
+	TEST_ASSERT_EQUAL(length(eyes), 1, "the glowing eyes draw one emissive overlay among the mob's own, with the marking glows")
+	TEST_ASSERT(eyes[1] in layers[ACCESSORY_BLOCKER_LAYER], "in the list of the mob's own overlays")
+	var/image/eye = eyes[1]
+	log_test("eye glow: [eye.icon] [eye.icon_state] layer [eye.layer] plane [eye.plane] strength [emissive_strength_of(eye.color)]")
+	TEST_ASSERT_EQUAL(emissive_strength_of(eye.color), 255, "at the Tertiary level")
+	var/list/states = icon_states(eye.icon)
+	TEST_ASSERT(eye.icon_state in states, "the eye sprite [eye.icon_state] exists in [eye.icon]")
+	TEST_ASSERT(H.em_block, "a human has its own emissive blocker")
+	TEST_ASSERT_EQUAL(H.em_block.layer, eye.layer, "the body's blocker and the eye glow share one layer, so they stay one run among other mobs")
+	TEST_ASSERT(cg_blocker_precedes_glows(H), "the body's blocker is drawn before every glow of the mob (same layer: the overlay order decides), so it never covers the eyes")
+	fdel(P.path)
+	test_driver_end()
+
+/// True when every emissive overlay of the mob sits on EMISSIVE_MOB_LAYER and every glow among them comes after a blocker in the mob's overlay list.
+/datum/unit_test/proc/cg_blocker_precedes_glows(mob/M)
+	var/seen_blocker = FALSE
+	var/glows = 0
+	for(var/image/I as anything in M.overlays.Copy())
+		if(I.plane != PLANE_EMISSIVE)
+			continue
+		if(I.layer != EMISSIVE_MOB_LAYER)
+			TEST_FAIL("[M]'s emissive overlay [I.icon_state] is on layer [I.layer], not the shared EMISSIVE_MOB_LAYER: it would sort against other mobs' emissive by that layer, not by the mob")
+			return FALSE
+		if(islist(I.color) && I.color[17] > 0)
+			glows++
+			if(!seen_blocker)
+				return FALSE
+		else
+			seen_blocker = TRUE
+	return glows > 0
+
+/// Two glowing characters, one in front of the other: each one's emissive overlays (blocker, marking and eye glows) draw on one shared layer, the blocker first, so the
+/// plane's sort keeps each character's overlays one run and orders the runs as it orders the mobs. (A glow on a higher layer than another mob's blocker would draw over
+/// that mob whoever stands in front.)
+/datum/unit_test/color_glow_mobs_stack_as_units
+
+/datum/unit_test/color_glow_mobs_stack_as_units/Run()
+	test_driver_begin()
+	var/datum/preferences/test_stub/P = palette_test_prefs(list(
+		"species" = "Unathi", "digitigrade" = 1, "skin_color" = "primary", "hair_color" = "primary", "eyes_color" = "tertiary",
+		"palette_linked" = TRUE, "palette_primary" = "#f29f04", "palette_secondary" = "#c66ba0", "palette_tertiary" = "#e23272",
+		"color_glow" = list("eyes_color" = 100, "slot:tertiary" = 100, "slot:primary" = 100),
+	))
+	var/turf/T = test_floor()
+	var/mob/living/carbon/human/back = allocate(/mob/living/carbon/human, T)
+	var/mob/living/carbon/human/front = allocate(/mob/living/carbon/human, T)
+	P.copy_to(back)
+	P.copy_to(front)
+	refresh_flush()
+	for(var/mob/living/carbon/human/H in list(back, front))
+		TEST_ASSERT(H.em_block, "[H] has its own emissive blocker")
+		TEST_ASSERT_EQUAL(H.em_block.layer, EMISSIVE_MOB_LAYER, "[H]'s blocker is on the shared emissive layer")
+		TEST_ASSERT(cg_blocker_precedes_glows(H), "[H]'s overlays on the emissive plane are on one layer, the blocker before every glow")
+	fdel(P.path)
+	test_driver_end()

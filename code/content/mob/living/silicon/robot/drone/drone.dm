@@ -47,23 +47,23 @@ DECLARE_SHARED_CACHE_EX(mob_hat, GLOBAL_PROC_REF(build_mob_hat), SC_NEVER, 1024,
 	mob_size = MOB_SMALL
 
 	//Used for self-mailing.
-	var/mail_destination = ""
-	var/law_type = /datum/ai_laws/drone
-	var/module_type = /obj/item/robot_module/drone
-	var/hat_x_offset = 0
-	var/hat_y_offset = -13
-	var/serial_number = 0
-	var/name_override = 0
+	var/mail_destination = "" as text
+	var/law_type = /datum/ai_laws/drone //: path
+	var/module_type = /obj/item/robot_module/drone //: path
+	var/hat_x_offset = 0 as num
+	var/hat_y_offset = -13 as num
+	var/serial_number = 0 as num
+	var/name_override = 0 as num
 
-	var/foreign_droid = FALSE
+	var/foreign_droid = FALSE as num
 
 	holder_type = /obj/item/holder/drone
 
 
 	var/static/list/shell_types = list("Classic" = "repairbot", "Eris" = "maintbot")
-	var/can_pick_shell = TRUE
+	var/can_pick_shell = TRUE as num
 	var/list/shell_accessories
-	var/can_blitz = FALSE
+	var/can_blitz = FALSE as num
 
 /mob/living/silicon/robot/drone/is_sentient()
 	return FALSE
@@ -206,8 +206,8 @@ CAPABILITY_DEF(drone_shell, CAP_DRONE_SHELL, key = NONE)
 		op("pick_shell", label("Customize appearance"), menu(button = "Customize appearance"),
 			when(req_self()), needs(req(TYPE_PROC_REF(/mob/living/silicon/robot/drone, can_pick_shell_now), because = MSG(drone_ability/shell_picked))),
 			asks(/datum/prompt/choice, fields = list("title" = "Customize Shell", "question" = "Select a shell. NOTE: You can only do this once during this drone-lifetime.", "choices" = computed(TYPE_PROC_REF(/mob/living/silicon/robot/drone, shell_choices))), step = "shell"),
-			asks(/datum/prompt/choice, fields = list("title" = "Eye Color", "question" = "Select eye color:", "choices" = list("blue", "red", "orange", "green", "violet")), step = "eyes", when = TYPE_PROC_REF(/mob/living/silicon/robot/drone, shell_has_eyes)),
-			asks(/datum/prompt/choice, fields = list("title" = "Eye Color", "question" = "Select plating color:", "choices" = list("blue", "red", "orange", "green", "brown")), step = "plating", when = TYPE_PROC_REF(/mob/living/silicon/robot/drone, shell_has_plating)),
+			asks(/datum/prompt/choice, fields = list("title" = "Eye Color", "question" = "Select eye color:", "choices" = list("blue", "red", "orange", "green", "violet")), step = "eyes", when_proc = TYPE_PROC_REF(/mob/living/silicon/robot/drone, shell_has_eyes)),
+			asks(/datum/prompt/choice, fields = list("title" = "Eye Color", "question" = "Select plating color:", "choices" = list("blue", "red", "orange", "green", "brown")), step = "plating", when_proc = TYPE_PROC_REF(/mob/living/silicon/robot/drone, shell_has_plating)),
 			on_interrupt(TYPE_PROC_REF(/mob/living/silicon/robot/drone, shell_cancelled)),
 			then(TYPE_PROC_REF(/mob/living/silicon/robot/drone, ability_pick_shell))))
 
@@ -351,7 +351,7 @@ CAPABILITIES(/mob/living/silicon/robot/drone)
 
 /mob/living/silicon/robot/drone/proc/question(client/C)
 	if(!C || jobban_isbanned(C,JOB_CYBORG))	return
-	open_request(src, /datum/prompt/choice, PROC_REF(question_answered), answerer = C.mob, valid = PROC_REF(question_askable), title = "Maintenance drone reboot", question = "Someone is attempting to reboot a maintenance drone. Would you like to play as one?", choices = list("Yes", "No", "Never for this round"), buttons = TRUE, timeout = 0)
+	open_request_valid(src, /datum/prompt/choice, PROC_REF(question_answered), PROC_REF(question_askable), answerer = C.mob, title = "Maintenance drone reboot", question = "Someone is attempting to reboot a maintenance drone. Would you like to play as one?", choices = list("Yes", "No", "Never for this round"), buttons = TRUE, timeout = 0)
 
 /// A ghost is offered a rebooting drone. Re-checked on the answer: still has a client, and the drone is still unoccupied.
 /mob/living/silicon/robot/drone/proc/question_askable(datum/request/R)

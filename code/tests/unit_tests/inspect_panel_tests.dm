@@ -24,6 +24,8 @@
 	var/obj/item/clothing/under/uniform = allocate(/obj/item/clothing/under/color/grey)
 	TEST_ASSERT(subject.equip_to_slot_if_possible(uniform, SLOT_ID_UNIFORM, quiet = TRUE), "the subject can wear a uniform")
 	var/list/data = inspect_panel_data(viewer, subject, list("a line"), list())
+	TEST_ASSERT_NULL(data["staff"], "a player cannot see staff tools")
+	TEST_ASSERT_NULL(data["staff_target"], "a player receives no staff action token")
 	TEST_ASSERT_EQUAL(data["target"], capitalize(subject.name), "the panel is headed by the target's name")
 	TEST_ASSERT(istext(data["kind"]) && length(data["kind"]), "a human has a kind for the subtitle")
 	TEST_ASSERT(istext(data["distance"]) && length(data["distance"]), "and a distance")
@@ -105,6 +107,48 @@
 	TEST_ASSERT(islist(bare_south), "a bare human has a portrait description")
 	TEST_ASSERT(json_encode(inspect_portrait_sprite(dressed, SOUTH)) != json_encode(bare_south), "the south portrait shows the uniform")
 	TEST_ASSERT(json_encode(inspect_portrait_sprite(dressed, EAST)) != json_encode(inspect_portrait_sprite(bare, EAST)), "a turned portrait shows the uniform")
+
+/datum/unit_test/inspect_panel/space_portrait
+
+/datum/unit_test/inspect_panel/space_portrait/run_gate()
+	var/turf/base = tile(2, 2)
+	var/base_type = base.type
+	var/turf/space/space = base.ChangeTurf(/turf/space)
+	space.set_icon_state("white")
+	var/list/stars = inspect_portrait_sprite(space, NORTH)
+	TEST_ASSERT_EQUAL(space.icon_state, "white", "the viewport keeps the skybox mask")
+	space.set_icon_state("3")
+	var/list/custom = inspect_portrait_sprite(space, NORTH)
+	space.ChangeTurf(base_type)
+	TEST_ASSERT_EQUAL(stars["icon_state"], "default", "standalone space uses the starfield")
+	// With dust or lighting layers the flattener puts the base on a blank canvas.
+	var/custom_state = custom["icon_state"]
+	for(var/list/transform in custom["transform"])
+		if(transform["type"] == RUSTG_ICONFORGE_BLEND_ICON)
+			var/list/layer = transform["icon"]
+			if(layer["icon_file"] == stars["icon_file"])
+				custom_state = layer["icon_state"]
+	TEST_ASSERT_EQUAL(custom_state, "3", "a non-mask space state is preserved")
+
+/// A wall uses a directional mask per corner. Its south mask must not inherit the panel's north portrait facing.
+/datum/unit_test/inspect_panel/wall_portrait_corners
+
+/datum/unit_test/inspect_panel/wall_portrait_corners/run_gate()
+	var/turf/base = tile(2, 2)
+	var/base_type = base.type
+	var/turf/simulated/wall/wall = base.ChangeTurf(/turf/simulated/wall)
+	draw_now(wall)
+	var/list/sprite = inspect_portrait_sprite(wall, NORTH)
+	wall.ChangeTurf(base_type)
+	TEST_ASSERT(islist(sprite), "a wall has a portrait description")
+	var/corners = NONE
+	for(var/list/transform in sprite["transform"])
+		if(transform["type"] != RUSTG_ICONFORGE_BLEND_ICON)
+			continue
+		var/list/mask = transform["icon"]
+		if(findtext(mask["icon_state"], "solid") == 1)
+			corners |= mask["dir"]
+	TEST_ASSERT_EQUAL(corners, NORTH | SOUTH | EAST | WEST, "the portrait includes all four wall corner masks")
 
 /// The panel's payload for the stat panel carries the target, its flavor state, and no placement or turn data.
 /datum/unit_test/inspect_panel/stat_panel_payload

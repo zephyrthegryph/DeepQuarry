@@ -7,13 +7,13 @@
 	name = GAME_SWEEPER
 	desc = "A game about avoiding the mines"
 	icon_state = "gamble_sweeper"
-	game_ui = /datum/board_game/vore_sweeper
+	game_ui_type = /datum/board_game/vore_sweeper
 
 /datum/board_game/vore_sweeper
 	name = GAME_SWEEPER
 	table_icon = "gamble_sweeper"
-	var/grid_size = 8
-	var/mine_count = 10
+	var/grid_size = 8 as num
+	var/mine_count = 10 as num
 	var/mob/dealer
 	var/list/placed_mines
 	var/list/revealed_fields

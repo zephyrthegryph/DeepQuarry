@@ -23,30 +23,30 @@
 // anything load-bearing belongs on the condition itself.
 /datum/affliction_symptom
 	/// Display name in scanner UI when the symptom is scanner-visible.
-	var/name = "symptom"
+	var/name = "symptom" as text
 	/// Bitfield of SYMPTOM_AUDIENCE_*.
-	var/audiences = SYMPTOM_AUDIENCE_PATIENT | SYMPTOM_AUDIENCE_PUBLIC
+	var/audiences = SYMPTOM_AUDIENCE_PATIENT | SYMPTOM_AUDIENCE_PUBLIC as num
 
 	/// % chance per Life() tick to fire a patient drip message while
 	/// the patient is conscious. The actual message list is shared
 	/// across all instances of a symptom subtype via the per-type
 	/// proc `get_patient_messages()`.
-	var/patient_message_chance = 4
+	var/patient_message_chance = 4 as num
 
 	/// % chance per Life() tick to fire a public emote. Emotes live
 	/// in `get_public_emotes()` — one shared list per symptom subtype.
-	var/public_emote_chance = 3
+	var/public_emote_chance = 3 as num
 
 	/// The phrase the scanner reads when this symptom is active.
 	/// Free-form, e.g. "dry cough", "elevated breathing rate".
-	var/scanner_phrase
+	var/scanner_phrase as text|null
 
 	/// Third-person clinical description used by reference materials.
 	/// Where `patient_messages` are first-person flavour ("You feel
 	/// uncomfortably warm"), this is what a doctor reading a textbook
 	/// would see ("Sensation of warmth across the body, often without
 	/// elevated skin temperature").
-	var/clinical_description
+	var/clinical_description as text|null
 
 	/// Reference-book category. Symptoms are grouped by visibility:
 	///   "Subjective" — felt only by the patient (pain, dizziness)
@@ -56,18 +56,18 @@
 	///                  (e.g. measurable abdominal tenderness)
 	/// A symptom can sensibly belong to several; we pick the dominant
 	/// one for grouping, since the book also shows the audience list.
-	var/category = "Subjective"
+	var/category = "Subjective" as text
 	/// Optional finer grouping rendered as a grey subheader in the
 	/// book index. Use for theme clusters (e.g. "Pain" / "Vision" /
 	/// "Breathing"). Null = no subgroup.
-	var/subcategory
+	var/subcategory as text|null
 
 	/// Line shown on the patient's `examine` output when this symptom is
 	/// active and externally visible (audiences includes _PUBLIC). The
 	/// string is rendered as-is; the helper does NOT prepend "you see"
 	/// or similar, so write a full short sentence: "They are bleeding
 	/// heavily from a limb." Null = fall back to the symptom name.
-	var/examine_line
+	var/examine_line as text|null
 
 /// Per-type content procs. Each subtype overrides these to return a
 /// `var/static/list/` local — DM initializes the static once per
@@ -124,8 +124,7 @@ TYPE_TABLE_DECLARE(/datum/affliction_symptom, get_public_emotes, null)
 	return (audiences & SYMPTOM_AUDIENCE_SCANNER) && scanner_phrase
 
 /// The shared singleton for a symptom type.
-/proc/affliction_symptom(symptom_type)
-	RETURN_TYPE(/datum/affliction_symptom)
+/proc/affliction_symptom(symptom_type) as /datum/affliction_symptom
 	var/static/list/singletons = list()
 	. = singletons[symptom_type]
 	if(!.)

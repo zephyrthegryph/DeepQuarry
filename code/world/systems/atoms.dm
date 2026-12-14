@@ -2,8 +2,6 @@ SYSTEM_DEF(atoms)
 	name = "Atoms"
 	needs = list(
 		/datum/system/garbage,
-		// The map-time resolver table and the loot declarations (static entries) are read as the atoms initialize.
-		/datum/system/static_entries,
 		// The early assets load before the atoms (they set the tracked init state the atoms then read).
 		/datum/system/early_assets,
 		/datum/system/mapping,
@@ -19,9 +17,9 @@ SYSTEM_DEF(atoms)
 	/// A stack of list(source, desired initialized state)
 	/// We read the source of init changes from the last entry, and assert that all changes will come with a reset
 	var/list/initialized_state = list()
-	var/base_initialized
+	var/base_initialized as num|null
 
-	var/atom_initialized = INITIALIZATION_INSSATOMS
+	var/atom_initialized = INITIALIZATION_INSSATOMS as num
 
 	var/list/BadInitializeCalls = list()
 
@@ -39,11 +37,11 @@ SYSTEM_DEF(atoms)
 	/// varedits) rows, run after the outermost InitializeAtoms() of the load created its atoms.
 	var/list/deferred_resolvers
 	/// InitializeAtoms() nesting depth; deferred resolvers flush when it returns to 0.
-	var/initialize_depth = 0
+	var/initialize_depth = 0 as num
 	/// TRUE while the boot map loads (initialize()): its settling drain is the first kernel tick's.
-	var/booting = FALSE
+	var/booting = FALSE as num
 
-	var/init_start_time = 0
+	var/init_start_time = 0 as num
 
 	#ifdef PROFILE_MAPLOAD_INIT_ATOM
 	var/list/mapload_init_times = list()
@@ -63,6 +61,9 @@ SYSTEM_DEF(atoms)
 	log_world("Atoms boot: InitializeAtoms (map atoms) took [(REALTIMEOFDAY - atoms_phase_start) / 10]s.")
 	log_world("Atoms boot split (map atoms): [atoms_boot_split_text(lazy_before)]")
 	boot_phase_report("map atoms")
+	ctor_plan_census_report("map atoms")
+	ctor_plan_census_scanned_report("map atoms")
+	rx_enrol_census_report("map atoms")
 	log_world("Atoms boot: hook capabilities: [length(GLOB.hook_caps_interned)] built, [GLOB.hook_caps_reused] reused from the pool (each reuse skipped a datum_signature() walk).")
 	booting = FALSE
 	atom_initialized = INITIALIZATION_INNEW_REGULAR
@@ -72,18 +73,9 @@ SYSTEM_DEF(atoms)
 	atoms_phase_start = REALTIMEOFDAY
 	validate_property_registry()
 	log_world("Atoms boot: validate_property_registry took [(REALTIMEOFDAY - atoms_phase_start) / 10]s.")
-	atoms_phase_start = REALTIMEOFDAY
-	// Map load and the initial materialize batch are done: validate the ownership table of every
-	// mapped and registered type now, not on first use (doc/rewrite/ownership.md sec 8).
-	#ifdef UNIT_TESTS
-	if(unit_test_boot_skips(BOOT_NEED_OWN_VALIDATE))
-		unit_test_boot_skipped(BOOT_NEED_OWN_VALIDATE, "own_validate_boot (ownership tables are built on first use instead)")
-	else
-		own_validate_boot()
-	#else
-	own_validate_boot()
-	#endif
-	log_world("Atoms boot: own_validate_boot took [(REALTIMEOFDAY - atoms_phase_start) / 10]s.")
+	// The ownership, declaration and static tables are built the first time a type is asked for (a declaration conflict is reported then; the
+	// unit tests build every one): what the map load asked for so far.
+	static_entries_report("atoms")
 
 /datum/system/atoms/proc/InitializeAtoms(list/atoms, list/atoms_to_return)
 	// -params bench_construction_census=1: the hook-firing census of construction writes, with construction publishing as before (refresh.dm).
@@ -212,6 +204,8 @@ SYSTEM_DEF(atoms)
 /// Exists solely so a runtime in the creation logic doesn't cause initialized to totally break.
 /datum/system/atoms/proc/CreateAtoms(datum/materialize_batch/batch, list/atoms)
 	var/list/mapload_arg = list(TRUE)
+	var/last_type
+	var/last_bits = 0
 	#ifdef TESTING
 	var/count = 0
 	#endif
@@ -225,7 +219,16 @@ SYSTEM_DEF(atoms)
 				var/atom/A = atoms[I]
 				if(!(A.flags & ATOM_INITIALIZED))
 					PROFILE_INIT_ATOM_BEGIN()
-					InitAtom(A, TRUE, mapload_arg)
+					// The type's plan, read again only where the type changes (a load meets its types in runs): an inert type's atom takes the lean
+					// InitAtomInert(), every other InitAtom().
+					if(A.type != last_type)
+						last_type = A.type
+						last_bits = ctor_plan_of(A)
+					if((last_bits & CTOR_INERT) && !A.color && !QDELING(A))
+						InitAtomInert(A, last_bits, mapload_arg, TRUE)
+						ctor_inert_inits++
+					else
+						InitAtom(A, TRUE, mapload_arg)
 					PROFILE_INIT_ATOM_END(A)
 					#ifdef TESTING
 					count++
@@ -241,8 +244,17 @@ SYSTEM_DEF(atoms)
 		var/split_kind
 		var/split_run = 0
 		var/split_at = split ? rustg_time_microseconds(ATOMS_SPLIT_CLOCK) : 0
+		// The census of what the scan initializes, by type (ctor_plan_census_scanned_report()): counted by run of one type, written where the type changes.
+		var/census_type
+		var/census_run = 0
 		for(var/atom/A as anything in world)
 			if(!(A.flags & ATOM_INITIALIZED))
+				if(A.type != census_type)
+					if(census_run)
+						ctor_plan_census_scanned(census_type, census_run)
+					census_type = A.type
+					census_run = 0
+				census_run++
 				if(split)
 					var/kind = isturf(A) ? "turfs" : isobj(A) ? "objs" : ismob(A) ? "mobs" : isarea(A) ? "areas" : "other atoms"
 					if(kind != split_kind)
@@ -255,7 +267,14 @@ SYSTEM_DEF(atoms)
 				PROFILE_INIT_ATOM_BEGIN()
 				// One atom's throw is reported with its type and the scan goes on: an abort here left every later atom uninitialized.
 				try
-					InitAtom(A, FALSE, mapload_arg)
+					if(A.type != last_type)
+						last_type = A.type
+						last_bits = ctor_plan_of(A)
+					if((last_bits & CTOR_INERT) && !A.color && !QDELING(A))
+						InitAtomInert(A, last_bits, mapload_arg, FALSE)
+						ctor_inert_inits++
+					else
+						InitAtom(A, FALSE, mapload_arg)
 				catch(var/exception/scan_e)
 					A.flags |= ATOM_INITIALIZED
 					LAZYADD(GLOB.boot_system_failures, "world scan: [A.type] at [A.x],[A.y],[A.z]: [scan_e.name]")
@@ -270,6 +289,8 @@ SYSTEM_DEF(atoms)
 					batch_yield_point(batch)
 		if(in_chunk)
 			batch.chunks++
+		if(census_run)
+			ctor_plan_census_scanned(census_type, census_run)
 		if(split_kind)
 			atoms_boot_split_add(split_kind, split_at)
 			GLOB.atoms_boot_split_counts[split_kind] += split_run
@@ -294,7 +315,7 @@ SYSTEM_DEF(atoms)
 
 /// Use this to set initialized to prevent error states where the old initialized is overridden, and we end up losing all context
 /// Accepts a state and a source, the most recent state is used, sources exist to prevent overriding old values accidentally
-/datum/system/atoms/proc/set_tracked_initalized(state, source)
+/datum/system/atoms/proc/set_tracked_initalized(state as num, source)
 	if(!length(initialized_state))
 		base_initialized = atom_initialized
 	initialized_state += list(list(source, state))

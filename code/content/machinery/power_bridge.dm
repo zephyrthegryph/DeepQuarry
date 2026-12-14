@@ -30,7 +30,7 @@
 	/// Region id -> /datum/material_power_overlay, for regions holding an engineered conductor.
 	var/alist/power_material_overlays = alist()
 	/// Last id handed to a detached test grid (counts down from 0).
-	var/power_test_grid_serial = 0
+	var/power_test_grid_serial = 0 as num
 	/// Areas whose static or one-off loads changed since the last step.
 	var/list/power_dirty_areas = list() // SSmachines singleton (M3 power); one instance
 	/// Cables with an engineered conductor; their regions run the material overlay.
@@ -38,7 +38,7 @@
 	/// The APCs and SMES the current power step still has to poll, while a budgeted step is yielded between
 	/// ticks; null when no poll is in progress (poll_power_storage()).
 	var/list/power_poll_queue
-	var/power_poll_index = 1
+	var/power_poll_index = 1 as num
 
 CAPABILITIES(/datum/system/machines)
 	owns_one(nameof(power_grids), /datum/power_grid_registry, starts = /datum/power_grid_registry)

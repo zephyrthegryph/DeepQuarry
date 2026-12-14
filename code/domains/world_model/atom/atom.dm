@@ -6,10 +6,10 @@
  */
 /atom
 	layer = TURF_LAYER //This was here when I got here. Why though?
-	var/level = 2
-	var/flags = NONE
+	var/level = 2 as num|null
+	var/flags = NONE as num
 	// was_bloodied, blood_color, fluorescent are the forensic_* vars (code/datums/sparse_vars/forensics.dm)
-	var/pass_flags = 0
+	var/pass_flags = 0 as num
 	// atom_say_verb removed (no subtype ever overrode it; inlined to "says" in atom_say)
 	var/datum/forensics_crime/forensic_data
 
@@ -40,7 +40,7 @@
 	// Use SET_UPDATE_ON_Z / GET_UPDATE_ON_Z macros (see observer_listener helpers).
 
 	/// Radiation insulation types
-	var/rad_insulation = RAD_NO_INSULATION
+	var/rad_insulation = RAD_NO_INSULATION as num
 
 
 /atom/Destroy()
@@ -154,7 +154,7 @@ READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
 
 //Register listeners on turfs in a certain range. Entries call HasProximity(turf, arrived, old_loc);
 // `callback` is kept for the callers' readability and must be HasProximity.
-/atom/proc/sense_proximity(range = 1, callback)
+/atom/proc/sense_proximity(range = 1 as num, callback)
 	ASSERT(callback)
 	ASSERT(isturf(loc))
 	var/list/turfs = trange(range, src)
@@ -163,7 +163,7 @@ READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
 
 //Unregister from prox listening in a certain range. You should do this BEFORE you move, but if you
 // really can't, then you can set the center where you moved from.
-/atom/proc/unsense_proximity(range = 1, callback, center)
+/atom/proc/unsense_proximity(range = 1 as num, callback, center)
 	ASSERT(isturf(center) || isturf(loc))
 	var/list/turfs = trange(range, center ? center : src)
 	for(var/turf/T as anything in turfs)
@@ -254,7 +254,7 @@ READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
 	return desc
 
 //All atoms
-/atom/proc/examine(mob/user, infix = "", suffix = "")
+/atom/proc/examine(mob/user, infix = "" as text, suffix = "" as text)
 	SHOULD_CALL_PARENT(TRUE)
 	//This reformat names to get a/an properly working on item descriptions when they are bloody
 	var/f_name = "\a [src][infix]."
@@ -346,7 +346,7 @@ SETTER(/atom, density)
 	return TRUE
 SETTER(/atom, invisibility)
 
-/atom/proc/ex_act(strength = 3)
+/atom/proc/ex_act(strength = 3 as num)
 	var/datum/act/explode/blast = ACT_ATTEMPT(src, explode, strength)
 	if(ACT_REFUSED_BY(blast))
 		return COMPONENT_IGNORE_EXPLOSION
@@ -444,7 +444,7 @@ SETTER(/atom, invisibility)
 // Use for objects performing visible actions
 // message is output to anyone who can see, e.g. "The [src] does something!"
 // blind_message (optional) is what blind people will hear e.g. "You hear something!"
-/atom/proc/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "<span style='font-size: 1.5em'>👁</span>", chat_type)
+/atom/proc/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "<span style='font-size: 1.5em'>👁</span>" as text, chat_type)
 
 	var/list/see
 	if(isbelly(loc))
@@ -551,7 +551,7 @@ SETTER(/atom, invisibility)
 		I.appearance_flags = APPEARANCE_UI_IGNORE_ALPHA
 		flick_overlay(I, speech_bubble_hearers, 30)
 
-/atom/proc/speech_bubble(bubble_state = "", bubble_loc = src, list/bubble_recipients = list())
+/atom/proc/speech_bubble(bubble_state = "" as text, bubble_loc = src, list/bubble_recipients = list())
 	return
 
 /atom/Entered(atom/movable/AM, atom/old_loc)
@@ -596,13 +596,12 @@ SETTER(/atom, invisibility)
 
 STATIC_ENTRY(passable)
 
-/proc/passable(pass_flags = null)
-	RETURN_TYPE(/datum/entry)
+/proc/passable(pass_flags = null) as /datum/entry
 	return entry_make(ENTRY_PASSABLE, null, list("pass_flags" = pass_flags))
 
 /datum/type_trait/passable
 	/// PASS* bits a mover needs one of to go through (barricades, tables, beds: PASSTABLE; glass: PASSGLASS). NONE: density decides.
-	var/pass_flags = NONE
+	var/pass_flags = NONE as num
 
 /datum/type_trait/passable/copy_values(datum/type_trait/passable/into)
 	into.pass_flags = pass_flags
@@ -748,7 +747,7 @@ PROC_SUMMARY(/atom/proc/get_oversized_icon_offsets) // sampled: where a message 
 *	Returns a list of viruses in the atom.
 *	Include EXTRAPOLATOR_SPECIAL_HANDLED in the list if the extrapolation act has been handled by this proc or a signal, and should not be handled by the extrapolator itself.
 */
-/atom/proc/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run = FALSE)
+/atom/proc/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run = FALSE as num)
 	. = list(EXTRAPOLATOR_RESULT_DISEASES = list()) // ALLOW(sys_const_list_alloc): fresh result container that overrides fill via EXTRAPOLATOR_ACT_ADD_DISEASES(., ...)
 
 /**

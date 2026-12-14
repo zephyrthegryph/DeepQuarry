@@ -2,10 +2,10 @@
 	name = "flux wave anomaly"
 	icon_state = "flux"
 	density = TRUE
-	anomaly_core = /obj/item/assembly/signaler/anomaly/flux
-	var/canshock = FALSE
-	var/shockdamage = 20
-	var/emp_zap = FLUX_EMP
+	anomaly_core_type = /obj/item/assembly/signaler/anomaly/flux
+	var/canshock = FALSE as num
+	var/shockdamage = 20 as num
+	var/emp_zap = FLUX_EMP as num
 
 /obj/effect/anomaly/flux/proc/start_flux_filters()
 	apply_wibbly_filters(src)
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/effect/anomaly/flux)
 			new /obj/effect/effect/sparks(loc)
 
 /obj/effect/anomaly/flux/minor
-	anomaly_core = null
+	anomaly_core_type = null
 
 /obj/effect/anomaly/flux/anomalyPulse()
 	if(!..())

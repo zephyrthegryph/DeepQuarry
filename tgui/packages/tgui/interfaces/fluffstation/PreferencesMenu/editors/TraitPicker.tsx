@@ -1,18 +1,11 @@
 // FluffAdd — Trait picker UI. Three columns (positive/neutral/negative), point + max-trait
-// budget header, blood color swatch, click-to-add from the pool, click-to-remove from the
+// budget header, click-to-add from the pool, click-to-remove from the
 // selected list.
 
 import { useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
-import {
-  Box,
-  Button,
-  ColorBox,
-  Input,
-  Section,
-  Stack,
-} from 'tgui-core/components';
+import { Box, Button, Input, Section, Stack } from 'tgui-core/components';
 import type { PrefEditorTraitPickerStatic } from '../../../generated/_schemas';
 import type { EditorProps } from './index';
 
@@ -41,12 +34,14 @@ export const TraitPicker = ({
   const traitsRemaining = d.max_traits - d.total_traits;
 
   return (
-    <Box>
+    // The page fills the window: the budget header keeps its height and the three columns share the rest, each scrolling by itself.
+    <Box style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Box
         mb={1}
         px={1}
         py={0.5}
         style={{
+          flex: '0 0 auto',
           backgroundColor: 'rgba(255,255,255,0.05)',
           borderRadius: '0.167em',
         }}
@@ -64,22 +59,6 @@ export const TraitPicker = ({
               trait slots left ({d.total_traits}/{d.max_traits})
             </Box>
           </Stack.Item>
-          <Stack.Item>
-            <Stack inline align="center">
-              <Stack.Item>Blood:</Stack.Item>
-              <Stack.Item>
-                <ColorBox color={d.blood_color} />
-              </Stack.Item>
-              <Stack.Item>
-                <Button
-                  icon="palette"
-                  onClick={() => send(act, 'set_blood_color', {})}
-                >
-                  {d.blood_color}
-                </Button>
-              </Stack.Item>
-            </Stack>
-          </Stack.Item>
         </Stack>
         <Box mt={1}>
           <Input
@@ -92,12 +71,15 @@ export const TraitPicker = ({
       </Box>
       <Box
         style={{
+          flex: '1 1 0',
+          minHeight: 0,
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 18em), 1fr))',
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+          gridTemplateRows: 'minmax(0, 1fr)',
           gap: '0.5em',
         }}
       >
-        <Box style={{ minWidth: 0 }}>
+        <Box style={{ minWidth: 0, minHeight: 0, height: '100%' }}>
           <TraitColumn
             label="Positive"
             categoryKey="pos"
@@ -107,7 +89,7 @@ export const TraitPicker = ({
             search={search}
           />
         </Box>
-        <Box style={{ minWidth: 0 }}>
+        <Box style={{ minWidth: 0, minHeight: 0, height: '100%' }}>
           <TraitColumn
             label="Neutral"
             categoryKey="neu"
@@ -117,7 +99,7 @@ export const TraitPicker = ({
             search={search}
           />
         </Box>
-        <Box style={{ minWidth: 0 }}>
+        <Box style={{ minWidth: 0, minHeight: 0, height: '100%' }}>
           <TraitColumn
             label="Negative"
             categoryKey="neg"
@@ -162,15 +144,8 @@ const TraitColumn = ({
   const color = COLUMN_COLOR[categoryKey];
 
   return (
-    <Section
-      title={label}
-      style={{
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-    >
-      <Box style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+    <Section fill scrollable title={label}>
+      <Box>
         <Box mb={0.25} bold color={color} fontSize="1.1em">
           Selected
         </Box>

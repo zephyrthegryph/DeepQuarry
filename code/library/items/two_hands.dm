@@ -16,7 +16,7 @@ CAPABILITY_TYPE(two_hands, CAP_TWO_HANDS, /datum/capability/lib/two_hands, key =
 
 /datum/capability/lib/two_hands/entries()
 	return list(
-		op("lift", hand(), priority(OP_PRIORITY_PART), when(CAP_PROC(empty_handed)), label("Pick up"), \
+		op("lift", hand(), priority(OP_PRIORITY_PART), when_proc(CAP_PROC(empty_handed)), label("Pick up"), \
 			needs(req(CAP_PROC(has_hand)), req(CAP_PROC(other_hand_free))), passes()))
 
 /datum/capability/lib/two_hands/proc/empty_handed(datum/act/op/A)

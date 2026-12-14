@@ -7,16 +7,16 @@
 	var/tmp/datum/admins/admindatum
 
 	var/admin_fax_links = null
-	var/isCrayon = 0
+	var/isCrayon = 0 as num
 	var/origin = null
 	var/tmp/mob/sender
 	var/tmp/obj/machinery/photocopier/faxmachine/destination
 
-	var/header = null
-	var/headerOn = TRUE
+	var/header = null as text|null
+	var/headerOn = TRUE as num
 
-	var/footer = null
-	var/footerOn = FALSE
+	var/footer = null as text|null
+	var/footerOn = FALSE as num
 
 /obj/item/paper/admin/proc/generateInteractions()
 	//clear first
@@ -129,6 +129,10 @@ CAPABILITIES(/obj/item/paper/admin)
 	admin_write("[id]", user)
 	return TRUE
 
+/// The admin writer asks through its own prompt; the player paper's raw-editor action does not apply to it.
+/obj/item/paper/admin/ui_act_write_text(datum/act/op/A, id, text)
+	return FALSE
+
 /obj/item/paper/admin/ui_act_write_end(datum/act/op/A)
 	var/mob/user = A.actor
 	admin_write("end", user)
@@ -238,7 +242,7 @@ CAPABILITIES(/obj/item/paper/admin)
 /datum/prompt/text/admin_paper_write_review
 	timeout = 0
 	var/mob/write_operator
-	var/write_operator_expected = FALSE
+	var/write_operator_expected = FALSE as num
 	var/write_id
 	var/list/write_answers
 	var/write_key

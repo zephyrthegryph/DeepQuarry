@@ -17,3 +17,7 @@ proc-macro2 = "1.0"
 [dependencies.syn]
 version = "2.0"
 features = ["full", "parsing", "printing"]
+
+[features]
+# The in-process host (the own runtime): binds are plain functions registered in vg_host's table instead of byondapi exports.
+inproc = []

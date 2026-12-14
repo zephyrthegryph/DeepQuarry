@@ -14,19 +14,18 @@
 
 STATIC_ENTRY(item_handling)
 
-/proc/item_handling(center_x = null, center_y = null, randpixel = null, preserve = null, no_attack_log = null, no_random_knockdown = null, zoom_name = null, cavity_implantable = null)
-	RETURN_TYPE(/datum/entry)
+/proc/item_handling(center_x = null, center_y = null, randpixel = null, preserve = null, no_attack_log = null, no_random_knockdown = null, zoom_name = null, cavity_implantable = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_HANDLING, null, list("center_x" = center_x, "center_y" = center_y, "randpixel" = randpixel, "preserve" = preserve, "no_attack_log" = no_attack_log, "no_random_knockdown" = no_random_knockdown, "zoom_name" = zoom_name, "cavity_implantable" = cavity_implantable))
 
 /datum/type_trait/item_handling
-	var/center_x = 16
-	var/center_y = 16
-	var/randpixel = 6
-	var/preserve = 0
-	var/no_attack_log = 0
-	var/no_random_knockdown = FALSE
+	var/center_x = 16 as num
+	var/center_y = 16 as num
+	var/randpixel = 6 as num
+	var/preserve = 0 as num
+	var/no_attack_log = 0 as num
+	var/no_random_knockdown = FALSE as num
 	var/zoom_name = null
-	var/cavity_implantable = TRUE
+	var/cavity_implantable = TRUE as num
 
 /datum/type_trait/item_handling/copy_values(datum/type_trait/item_handling/into)
 	into.center_x = center_x

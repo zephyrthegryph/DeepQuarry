@@ -16,8 +16,8 @@
 	/// The mover whose size and access the search honours; null: a generic one.
 	var/atom/movable/mover
 	/// How close counts as there, and the longest path worth finding.
-	var/target_distance = 1
-	var/max_path_length = 128
+	var/target_distance = 1 as num
+	var/max_path_length = 128 as num
 	/// The search to run: one of the PATH_ALGORITHM_* types.
 	var/algorithm = PATH_ALGORITHM_ASTAR
 	/// The access the mover carries, or null.
@@ -41,12 +41,12 @@ SYSTEM_DEF(pathing)
 	/// Open path requests, oldest first.
 	var/list/queue
 	/// TRUE while the worker is searching.
-	var/working = FALSE
-	var/searched = 0
+	var/working = FALSE as num
+	var/searched = 0 as num
 	/// Searches run per algorithm (PATH_ALGORITHM_* type text -> count), for the metrics and the tests.
 	var/list/searched_by_algorithm
-	var/found = 0
-	var/dropped = 0
+	var/found = 0 as num
+	var/dropped = 0 as num
 
 CAPABILITIES(/datum/system/pathing)
 	ref_many(nameof(queue), /datum/io/path)
@@ -55,8 +55,8 @@ CAPABILITIES(/datum/system/pathing)
 /// A search that found nothing: the navigation revision it failed under and when. The path system owns one per failed search key.
 /datum/path_failure
 	/// GLOB.ai_navigation_revision when the search failed.
-	var/revision = 0
-	var/failed_at = 0
+	var/revision = 0 as num
+	var/failed_at = 0 as num
 
 #define PATHFINDER_TIMEOUT 50
 /// A cached failure is also dropped after this long, because not every map edit bumps the navigation revision.
@@ -74,21 +74,21 @@ CAPABILITIES(/datum/system/pathing)
 	/// for this reason, much like with maploading,
 	/// it's somewhat pointless to have more than one operation going
 	/// at a time
-	var/pathfinding_mutex = FALSE
+	var/pathfinding_mutex = FALSE as num
 	/// pathfinding calls blocked
-	var/pathfinding_blocked = 0
+	var/pathfinding_blocked = 0 as num
 	/// pathfinding cycle - this is usable because of the mutex
 	/// this is used in place of a closed list in algorithms like JPS
 	/// to maximize performance.
-	var/tmp/pathfinding_cycle = 0
+	var/tmp/pathfinding_cycle = 0 as num
 	/// Failed search key -> the /datum/path_failure that records it (Q9).
 	var/list/failed_searches
 	/// Searches answered from failed_searches.
-	var/failure_cache_hits = 0
+	var/failure_cache_hits = 0 as num
 
 /// Waits for the search mutex. Returns FALSE if it is still held after `timeout`. pathfinding_blocked
 /// counts the callers waiting here; the only exit from this proc is the bottom, so it is always put back.
-/datum/system/pathing/proc/wait_for_mutex(datum/pathfinding/waiter, timeout = PATHFINDER_TIMEOUT)
+/datum/system/pathing/proc/wait_for_mutex(datum/pathfinding/waiter, timeout = PATHFINDER_TIMEOUT) as num
 	++pathfinding_blocked
 	// Many waiters back off further, so a pile-up does not turn into a stoplag storm.
 	var/backoff = pathfinding_blocked < 10 ? 1 : 3
@@ -100,7 +100,19 @@ CAPABILITIES(/datum/system/pathing)
 			break
 	--pathfinding_blocked
 
-/datum/system/pathing/proc/run_pathfinding(datum/pathfinding/instance)
+/// Takes ownership of one search. Requests need a turf path before the search releases its actor and endpoint relations.
+/// Direct callers such as path_jps() take the original nodes instead.
+/datum/system/pathing/proc/run_pathfinding(datum/pathfinding/instance, expand_path = FALSE as num)
+	try
+		. = search_nodes(instance)
+		if(expand_path)
+			. = instance.turf_path(.)
+	catch(var/exception/fault)
+		qdel(instance)
+		throw fault
+	qdel(instance)
+
+/datum/system/pathing/proc/search_nodes(datum/pathfinding/instance)
 	STAMP(instance, started_at, CLOCK_WORLD)
 	if(!wait_for_mutex(instance))
 		stack_trace("pathfinder timeout; check debug logs.")
@@ -170,8 +182,7 @@ CAPABILITIES(/datum/system/pathing)
 	if(R.access)
 		instance.ss13_with_access = R.access.Copy()
 	LAZYSET(searched_by_algorithm, "[R.algorithm]", LAZYACCESS(searched_by_algorithm, "[R.algorithm]") + 1)
-	var/list/found_nodes = run_pathfinding(instance)
-	return instance.turf_path(found_nodes)
+	return run_pathfinding(instance, expand_path = TRUE)
 
 /datum/system/pathing/metrics()
 	. = ..()

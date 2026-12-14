@@ -1,22 +1,21 @@
 // Shared (doc/rewrite/ownership.md §2): immortal registry singletons and DEFs.
 //
-// REGISTRY_TYPE(path, getter) replaces the fiat the static type list list: membership is proven at
+// REGISTRY_TYPE(path, getter) (getter: a global proc's bare name) replaces the fiat the static type list list: membership is proven at
 // runtime by the getter, which returns the registered instance D stands for. The registry
 // declarations themselves live next to each registry (grep REGISTRY_TYPE); the ones for types
 // with no better home are in registry_types.dm.
 
-/// REGISTRY_TYPE(PATH, GETTER): the getter proc path for this type's registry, or null.
-/datum/proc/registry_getter()
+/// REGISTRY_TYPE(PATH, GETTER): the registered instance this datum stands for (its registry's getter, called directly), or null for a
+/// type that is no registry's.
+/datum/proc/registry_instance()
 	return null
 
 /// TRUE when `D` is the registered instance of its registry: shared, immortal, never tracked.
 /proc/is_registered(datum/D)
 	if(!isdatum(D))
 		return FALSE
-	var/getter = D.registry_getter()
-	if(isnull(getter))
-		return FALSE
-	return call(getter)(D) == D
+	var/datum/registered = D.registry_instance()
+	return !isnull(registered) && registered == D
 
 /// Points holder.var_name at a registered instance (or null). Asserts registration.
 /proc/shared_set(datum/holder, var_name, datum/value)
@@ -24,7 +23,8 @@
 		return null
 	if(!isnull(value) && !is_registered(value))
 		OWN_REPORT("[holder.type].[var_name] is SHARED but [value.type] is not a registered instance (own it, or make the var PROTO)")
-	holder.vars[var_name] = value // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+	if(!holder.set_var_by_name(var_name, value))
+		declare_report("shared.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	own_field_changed(holder, var_name)
 	return value
 
@@ -36,7 +36,7 @@
 	for(var/name in D.vars)
 		if(name in list("vars", "gc_destroyed", "sched_rec", "change_listen", "handle_slot", "refs_in", "datum_flags", "tag", "own_holder_ref", "own_slot", "cached_ref"))
 			continue
-		var/value = D.vars[name]
+		var/value = D.get_var_by_name(name)
 		if(!issaved(value) && !islist(value))
 			continue
 		.[name] = md5(def_freeze_value(value, 2))
@@ -55,12 +55,15 @@
 		return "[V.type]@[ref(V)]"
 	return "[value]"
 
-/// Every registered instance of every enumerable registry (GLOB.registry_enum_procs,
-/// registry_types.dm).
+/// The enumerable registries' instance lists, for the DEF freeze: each a list (or assoc) of registered instances whose vars must not change
+/// after boot. The engine knows none; the library's registries answer (code/library/ownership/registry_types.dm).
+/datum/controller/global_vars/proc/registry_enumerations()
+	return list()
+
+/// Every registered instance of every enumerable registry (GLOB.registry_enumerations()).
 /proc/def_freeze_instances()
 	. = list()
-	for(var/enum_proc in GLOB.registry_enum_procs)
-		var/list/instances = call(enum_proc)()
+	for(var/list/instances as anything in GLOB.registry_enumerations())
 		for(var/key in instances)
 			var/datum/D = isdatum(key) ? key : instances[key]
 			if(isdatum(D))

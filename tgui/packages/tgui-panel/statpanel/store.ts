@@ -29,6 +29,7 @@ export type Verb = [string, string, string?];
 export type State = {
   version: number;
   currentTab: string;
+  query: string;
   statusParts: string[];
   /** Where the admin's eye is, for the MC Health panel's Advanced section. */
   mcLocation: string;
@@ -44,6 +45,7 @@ export type State = {
   /** Date.now() when the abilities arrived: the cooldowns count down from it. */
   abilitiesAt: number;
   tickets: string[][];
+  openTickets: number;
   misc: Record<string, any[][]>;
   sdql2: string[][];
   permanentTabs: string[];
@@ -59,7 +61,8 @@ export function initialState(): State {
   return {
     version: 0,
     currentTab: 'Status',
-    statusParts: ['Loading...'],
+    query: '',
+    statusParts: ['Waiting for station status…'],
     mcLocation: '',
     mcMetrics: null,
     hrefToken: null,
@@ -71,6 +74,7 @@ export function initialState(): State {
     abilities: null,
     abilitiesAt: 0,
     tickets: [],
+    openTickets: 0,
     misc: {},
     sdql2: [],
     permanentTabs: ['Status'],
@@ -154,6 +158,7 @@ export function verbGroupsOf(
 /** A search result: what to show, where it lives, the command it runs. */
 export type Found = {
   label: string;
+  verb?: boolean;
   path: string;
   command: string;
   /** A panel result: Enter or a click opens this view instead of running a command. */
@@ -202,6 +207,7 @@ export function searchAll(
     if (!views.includes(place.view)) continue;
     found.push({
       label: verb[1],
+      verb: true,
       path: `${place.view} › ${place.group}`,
       command: verbCommand(verb[1]),
     });
@@ -247,6 +253,7 @@ export class StatStore {
   state = initialState();
   private listeners = new Set<() => void>();
   private host: Host;
+  private pickers = new Map<string, string>();
 
   constructor(host: Host) {
     this.host = host;
@@ -268,9 +275,22 @@ export class StatStore {
     const leaving =
       next.currentTab !== home && !visibleTabs(next).includes(next.currentTab);
     if (leaving) next.currentTab = home;
+    // Change the displayed page and clear its filter in the same update,
+    // including server-driven navigation. Regular data pushes keep it.
+    if (
+      next.view !== this.state.view ||
+      next.serverPage !== this.state.serverPage ||
+      next.currentTab !== this.state.currentTab
+    ) {
+      next.query = '';
+    }
     this.state = next;
     if (leaving) this.host.sendMessage('Set-Tab', { tab: home });
     for (const listener of this.listeners) listener();
+  }
+
+  setQuery(query: string) {
+    if (query !== this.state.query) this.changed({ query });
   }
 
   /** Shows a view (and, for Server, a page): the server is told which tab's data to send. */
@@ -286,9 +306,16 @@ export class StatStore {
     this.setTab(dataTabOf(this.state.view, this.state.serverPage));
   }
 
+  runVerb(name: string) {
+    const id = this.pickers.get(name);
+    if (id) this.host.sendMessage('Admin-Picker', { id });
+    else run(verbCommand(name));
+  }
+
   /** Acts on a search result: opens a panel, or runs the command. */
   activate(found: Found) {
     if (found.opens) this.setView(found.opens.view, found.opens.page);
+    else if (found.verb) this.runVerb(found.label);
     else run(found.command);
   }
 
@@ -340,6 +367,7 @@ export class StatStore {
     const tabs = state.permanentTabs;
     switch (type) {
       case 'init_verbs':
+        this.pickers = new Map(Object.entries(payload.pickers || {}));
         // The server just cut panel_tabs: it needs the permanent tabs back.
         for (const tab of tabs) this.host.sendMessage('Send-Tabs', { tab });
         this.changed({
@@ -358,11 +386,13 @@ export class StatStore {
         break;
       }
       case 'update_stat': {
+        // An incomplete push must not replace the last usable snapshot.
+        if (!validStationLines(payload?.global_data)) break;
         const statusParts = [
           payload.ping_str,
           ...payload.global_data,
-          ...(payload.other_str || []),
-        ].filter((part) => part !== null && part !== undefined);
+          ...(Array.isArray(payload.other_str) ? payload.other_str : []),
+        ].filter((part): part is string => typeof part === 'string');
         // Unchanged lines: no new state, so nothing re-renders.
         if (sameLines(statusParts, state.statusParts)) break;
         this.changed({ statusParts });
@@ -431,6 +461,7 @@ export class StatStore {
         this.changed({
           hrefToken: null,
           tickets: [],
+          openTickets: 0,
           sdql2: [],
           permanentTabs: this.withoutTabs(tabs, ['MC', 'Tickets', 'SDQL2']),
         });
@@ -449,7 +480,8 @@ export class StatStore {
         break;
       case 'update_tickets':
         this.changed({
-          tickets: payload,
+          tickets: payload.rows,
+          openTickets: payload.open,
           permanentTabs: this.withTab(tabs, 'Tickets'),
         });
         break;
@@ -510,7 +542,15 @@ export class StatStore {
 
   /** The Debug tab's reset. */
   wipeVerbs() {
+    this.pickers.clear();
     this.changed({ verbs: [] });
     this.host.sendMessage('Update-Verbs');
   }
+}
+
+export function validStationLines(lines: unknown): lines is string[] {
+  return (
+    Array.isArray(lines) &&
+    lines.some((line) => typeof line === 'string' && line.trim())
+  );
 }

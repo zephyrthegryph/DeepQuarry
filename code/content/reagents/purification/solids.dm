@@ -17,7 +17,7 @@
 /// How far one solid in a glass has dissolved: a record the glass owns, naming the solid.
 /datum/solid_progress
 	/// 0 (whole) to 1 (gone).
-	var/progress = 0
+	var/progress = 0 as num|null
 
 CAPABILITIES(/datum/solid_progress)
 	ref_one(nameof(item), /obj/item)
@@ -107,8 +107,7 @@ CAPABILITIES(/datum/solid_progress)
 
 /// What a solid dissolves into, as reagent id => units: its feedstock (a sheet by its grinding row, an ore with the traces of its vein, any other item as the grinder
 /// makes it) with the traces and contaminants it carries. The grinder's numbers, so a solid never dissolves into more than it cost to make.
-/proc/solid_feedstock(obj/item/O)
-	RETURN_TYPE(/list)
+/proc/solid_feedstock(obj/item/O) as /list
 	var/list/result = list()
 	var/obj/item/stack/material/sheet = O
 	if(istype(sheet))
@@ -213,8 +212,7 @@ CAPABILITIES(/datum/solid_progress)
 		dissolve_one(O, seconds * speed)
 
 /// The record of how far this solid has dissolved, or null when it has not begun.
-/obj/item/reagent_containers/glass/proc/dissolution_of(obj/item/O)
-	RETURN_TYPE(/datum/solid_progress)
+/obj/item/reagent_containers/glass/proc/dissolution_of(obj/item/O) as /datum/solid_progress
 	for(var/datum/solid_progress/record as anything in dissolutions)
 		if(record.item == O)
 			return record

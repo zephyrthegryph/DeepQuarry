@@ -16,7 +16,7 @@ CAPABILITIES(/obj/effect/decal/cleanable/crayon)
 	param(nameof(age), pos = 4)
 
 /// What was drawn (its constructor param): a rune or graffiti picks its design.
-/obj/effect/decal/cleanable/crayon/var/drawing_kind = "rune"
+/obj/effect/decal/cleanable/crayon/var/drawing_kind = "rune" as text
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
 /obj/effect/decal/cleanable/crayon/proc/draw_kind(kind)

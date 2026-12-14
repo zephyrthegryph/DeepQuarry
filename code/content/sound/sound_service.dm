@@ -4,9 +4,9 @@
 // is a lazy system (outside the boot DAG), set up on first use through SSsounds.ready(). The API is in sound_api.dm.
 SYSTEM_DEF(sounds)
 	name = "Sounds"
-	var/static/using_channels_max = CHANNEL_HIGHEST_AVAILABLE //BYOND max channels
+	var/static/using_channels_max = CHANNEL_HIGHEST_AVAILABLE as num //BYOND max channels
 	/// Amount of channels to reserve for random usage rather than reservations being allowed to reserve all channels. Also a nice safeguard for when someone screws up.
-	var/static/random_channels_min = 50
+	var/static/random_channels_min = 50 as num
 
 	// Hey uh these two needs to be initialized fast because the whole "things get deleted before init" thing.
 	/// Assoc list, `"[channel]" =` the reserving datum's ref text, or DATUMLESS for an unsafe-reserved channel.
@@ -20,9 +20,9 @@ SYSTEM_DEF(sounds)
 	/// Associative list of all reserved channels associated to their position. `"[channel_number]" =` index as number
 	var/list/reserved_channels
 	/// lower iteration position - Incremented and looped to get "random" sound channels for normal sounds. The channel at this index is returned when asking for a random channel.
-	var/channel_random_low
+	var/channel_random_low as num|null
 	/// higher reserve position - decremented and incremented to reserve sound channels, anything above this is reserved. The channel at this index is the highest unreserved channel.
-	var/channel_reserve_high
+	var/channel_reserve_high as num|null
 	/// Assoc list of character speaking sounds, contains lists of sounds per key for use with pick()
 	var/talk_sound_map = list()
 

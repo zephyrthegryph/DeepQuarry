@@ -2,13 +2,13 @@
 /datum/artifact_effect/vampire
 	name = "Cultic Vampirism"
 	effect_type = EFFECT_VAMPIRE
-	var/last_bloodcall = 0
-	var/bloodcall_interval = 50
-	var/last_eat = 0
-	var/eat_interval = 100
-	var/charges = 0
+	var/last_bloodcall = 0 as num
+	var/bloodcall_interval = 50 as num
+	var/last_eat = 0 as num
+	var/eat_interval = 100 as num
+	var/charges = 0 as num
 	var/list/nearby_mobs
-	var/harvested = FALSE
+	var/harvested = FALSE as num
 
 	effect_state = "gravisphere"
 	effect_color = "#ff0000"
@@ -34,8 +34,7 @@
 		B.set_basecolor(M.species.get_blood_colour(M))
 		//legacy .target reference removed (no equivalent on /datum/ai_brain).
 		B.add_blooddna(M.dna,M)
-		var/blood_to_remove = (rand(10,30))
-		M.remove_blood(blood_to_remove)
+		var/blood_to_remove = M.remove_blood(M.blood_share(rand(10,30))) // the units actually taken charge the artifact
 		if(harvested)
 			charges += blood_to_remove/10 //Anywhere from 1 to 3 charges based on how much it sucks, plus the extra blood puddle.. This means you can reasonably get things from the harvested variant.
 			/// In testing, (with it set to effect = 1 aka AURA, it got ~18 charges with 300 anobattery usage, 22% blood loss from the person being drained, and 41 damage to them (plus the resulting 20 asphyxiation from low blood)

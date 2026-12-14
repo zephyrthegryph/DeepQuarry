@@ -10,10 +10,10 @@
 /datum/event2/event/pda_spam
 	length_lower_bound = 30 MINUTES
 	length_upper_bound = 1 HOUR
-	var/spam_debug = FALSE // If true, notices of the event sending spam go to `log_game()`.
-	var/last_spam_time = 0 // world.time of most recent spam.
-	var/next_spam_attempt_time = 0 // world.time of next attempt to try to spam.
-	var/give_up_after = 5 MINUTES
+	var/spam_debug = FALSE as num // If true, notices of the event sending spam go to `log_game()`.
+	var/last_spam_time = 0 as num // world.time of most recent spam.
+	var/next_spam_attempt_time = 0 as num // world.time of next attempt to try to spam.
+	var/give_up_after = 5 MINUTES as num
 	var/tmp/obj/machinery/message_server/MS
 	var/tmp/obj/machinery/exonet_node/node
 

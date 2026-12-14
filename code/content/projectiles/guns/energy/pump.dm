@@ -43,8 +43,8 @@
 //Gun Locking Mechanism
 /obj/item/gun/energy/locked
 	req_access = list(ACCESS_ARMORY) //for toggling safety
-	var/locked = 1
-	var/lockable = 1
+	var/locked = 1 as num
+	var/lockable = 1 as num
 
 /// Old attackby.
 /obj/item/gun/energy/locked/gun_item(datum/act/op/A)
@@ -90,8 +90,8 @@
 
 	battery_lock = 1
 
-	var/recharging = 0
-	var/phase_power = 15
+	var/recharging = 0 as num
+	var/phase_power = 15 as num
 
 	projectile_type = /obj/item/projectile/beam/phaser
 	//Changed beam type to new phaser beam type.
@@ -142,7 +142,7 @@
 CAPABILITIES(/obj/item/gun/energy/locked/frontier)
 	configure(atom_rules(description_fluff = "The NT Brand Model E2 Secured Phaser System, a specialty phaser that has an intergrated chip that prevents the user from opperating the weapon within the vicinity of any NanoTrasen opperated outposts/stations/bases. However, this chip can be disabled so the weapon CAN BE used in the vicinity of any NanoTrasen opperated outposts/stations/bases. The weapon doesn't use traditional weapon power cells and instead works via a pump action that recharges the internal cells. It is a staple amongst exploration personell who usually don't have the license to opperate a lethal weapon through NT and provides them with a weapon that can be recharged away from civilization.", emp_protection = EMP_PROTECT_CONTENTS))
 	configure(movable_motion(unacidable = TRUE))
-	op("pump", ai(), wait(1 SECOND, repeats = PROC_REF(pump_more), after_step = PROC_REF(pump_cycle)), on_interrupt(PROC_REF(pump_end)), then(PROC_REF(pump_end)))
+	op("pump", ai(), wait(1 SECOND, repeats = proc_value(PROC_REF(pump_more)), after_step = PROC_REF(pump_cycle)), on_interrupt(PROC_REF(pump_end)), then(PROC_REF(pump_end)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(frontier_emp_shield)))
 
 /// Rugged: the pulse reaches the internal cells two steps weaker.

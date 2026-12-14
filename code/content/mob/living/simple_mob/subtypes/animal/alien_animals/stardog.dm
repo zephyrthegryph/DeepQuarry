@@ -45,15 +45,15 @@
 	copy_prefs_to_mob = FALSE
 	player_msg = "The dog accepts you into itself, allowing you to dictate what will happen. The dog occasionally thinks unknowable thoughts, though you can understand some of its needs and desires. The dog shares its experience with you. You can navigate space, 'transition' to certain locations, and you can dine upon some of the space weather. The dog doesn't seem to know how any of this works exactly, this is just how things are for the dog, they come as naturally to the dog as blinking."
 
-	var/affinity = 0
+	var/affinity = 0 as num
 	var/obj/structure/control_pod/control_node = null
-	var/admin_override = FALSE	//If true, makes affinity and nutrition irrelevant.
+	var/admin_override = FALSE as num	//If true, makes affinity and nutrition irrelevant.
 	// ALLOW(instance_list): d: per-mob weather_areas, sized at creation and filled in place; mobs are few
 	var/list/weather_areas = list()	//We'll call a proc on these areas when we eat, don't worry!
 
 CAPABILITIES(/mob/living/simple_mob/vore/overmap/stardog)
 	configure(atom_rules(armor_spec = "melee=1000;bullet=1000;laser=1000;energy=1000;bomb=1000;bio=1000;rad=1000", catalogue_data = list(/datum/category_item/catalogue/fauna/stardog)))
-	op("transition", menu(button = "Transition", desc = "Attempt to go to the location you have arrived at, or return to space!"), label("Transition"), needs(req_self(), req(PROC_REF(transition_ready))), asks(/datum/prompt/choice/stardog_transition, fields = list("choices" = computed(PROC_REF(transition_destinations))), step = "destination", when = PROC_REF(transition_on_map)), then(PROC_REF(transition_op)))
+	op("transition", menu(button = "Transition", desc = "Attempt to go to the location you have arrived at, or return to space!"), label("Transition"), needs(req_self(), req(PROC_REF(transition_ready))), asks(/datum/prompt/choice/stardog_transition, fields = list("choices" = computed(PROC_REF(transition_destinations))), step = "destination", when_proc = PROC_REF(transition_on_map)), then(PROC_REF(transition_op)))
 	op("eat_space_weather", menu(button = "Eat Space Weather", desc = "Eat carp or rocks!"), label("Eat Space Weather"), needs(req_self()), then(PROC_REF(eat_space_weather_op)))
 	op("eject", menu(button = "Stop Controlling the Dog", desc = "Stop controlling the dog and return to your own body."), label("Eject"), needs(req_self()), then(PROC_REF(eject_op)))
 	configure(living_rules(say_list_type = /datum/say_list/softdog))
@@ -94,7 +94,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 /// Old attack_hand: pick someone out of the fur. Offered while there is someone to pick (the target list is the asks() step's choices).
 /mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_possible(datum/act/op/A)
 	var/mob/living/user = A.actor
-	return (read_once(istype(user) && user.vore_prefs.pickup_pref && STATE_GET(user, living_misc, pickup_active) && length(fur_pick_targets()))) ? null : /datum/msg/req_failed // preferences and who stands in the fur are asked when the click is made
+	return (read_once(istype(user) && pref_allowed(user, src, PREF_PICKUP) && STATE_GET(user, living_misc, pickup_active) && length(fur_pick_targets()))) ? null : /datum/msg/req_failed // preferences and who stands in the fur are asked when the click is made
 
 /// The players standing in the fur who may be picked up.
 /mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_targets()
@@ -104,7 +104,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 			continue
 		if(!(isliving(player) && istype(player.loc,/turf/simulated/floor/outdoors/fur) && player.client))
 			continue
-		if(player.vore_prefs.resizable && player.vore_prefs.pickup_pref)
+		if(pref_allowed(player, src, PREF_RESIZE) && pref_allowed(player, src, PREF_PICKUP))
 			possible_targets |= player
 	return possible_targets
 
@@ -135,9 +135,9 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	if(src.admin_override)
 		src.affinity = 9999
 		src.set_nutrition(9999)
-	if(src.vore_prefs.devourable)	//This will cause problems probably so please do not eat the dog
-		src.vore_prefs.set_devourable(FALSE)
-		src.vore_prefs.set_digestable(FALSE)
+	if(pref_setting(src, PREF_DEVOUR) != PREF_NO)	//This will cause problems probably so please do not eat the dog
+		pref_set(src, PREF_DEVOUR, PREF_NO)
+		pref_set(src, PREF_DIGEST, PREF_NO)
 	if(src.ckey && src.control_node)
 		if(nutrition_of(src) <= 200)
 			src.adjust_affinity(-10)
@@ -418,9 +418,9 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	edge_blending_priority = 4
 	initial_flooring = /datum/decl/flooring/fur
 	resistance_flags = BOMB_PROOF // it's a living hide: blasts don't tear it up
-	var/tree_chance = 25
+	var/tree_chance = 25 as num
 	var/tree_color = null
-	var/tree_type = /obj/structure/flora/tree/fur
+	var/tree_type = /obj/structure/flora/tree/fur //: path
 
 CAPABILITIES(/turf/simulated/floor/outdoors/fur)
 	setup(PROC_REF(plant_initial_tree))
@@ -546,7 +546,7 @@ MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 	pixel_y = 0
 	shake_animation_degrees = 2
 	sticks = FALSE
-	var/mob_chance = 5
+	var/mob_chance = 5 as num
 	var/static/list/mob_list = list(	//Just, all the vore mobs. If some of the paths weren't shitty I would just put like `subtypesof(/mob/living/simple_mob/vore)` here. Maybe I'll fix that later, I am dying right now, I hope I will be remembered fondly when I die
 		/mob/living/simple_mob/vore/aggressive/corrupthound,
 		/mob/living/simple_mob/vore/aggressive/corrupthound/prettyboi,
@@ -668,8 +668,8 @@ CAPABILITIES(/obj/structure/flora/tree/fur/wall)
 			)
 			)
 
-	var/mob_chance = 10
-	var/treasure_chance = 50
+	var/mob_chance = 10 as num
+	var/treasure_chance = 50 as num
 	var/static/list/valid_treasure = list(
 		/obj/item/cell/infinite = 5,
 		/obj/item/cell/device/weapon/recharge/alien = 5,
@@ -698,9 +698,9 @@ CAPABILITIES(/obj/structure/flora/tree/fur/wall)
 	no_comms = TRUE
 	ghostjoin = TRUE
 	sound_env = SOUND_ENVIRONMENT_CAVE
-	var/treasuremax = 3
-	var/spawnstuff = TRUE
-	var/include_enzyme = FALSE
+	var/treasuremax = 3 as num
+	var/spawnstuff = TRUE as num
+	var/include_enzyme = FALSE as num
 
 /area/redgate/stardog/flesh_abyss/EvalValidSpawnTurfs()
 	for(var/turf/simulated/floor/F in area_contents_of_type(src, /turf/simulated/floor))
@@ -1051,14 +1051,14 @@ CAPABILITIES(/obj/effect/dog_nose)
 	invisibility = INVISIBILITY_NONE
 	anchored = TRUE
 	pixel_x = -16
-	var/id = "mouth_a"							//same id will be linked
-	var/reciever = FALSE						//If true, doesn't teleport, only recieves
+	var/id = "mouth_a" as text							//same id will be linked
+	var/reciever = FALSE as num						//If true, doesn't teleport, only recieves
 	var/obj/effect/dog_teleporter/target		//Target for teleporting to, automatically set by id
-	var/throw_through = TRUE					//When moved the mob/obj will be thrown south
-	var/teleport_sound = SFX_VORE_SCHLORP	//The sound that plays when we use the teleporter. Respects vore sound preferences.
-	var/teleport_message = ""
-	var/check_keys = FALSE
-	var/check_prefs = TRUE
+	var/throw_through = TRUE as num					//When moved the mob/obj will be thrown south
+	var/teleport_sound = SFX_VORE_SCHLORP as text	//The sound that plays when we use the teleporter. Respects vore sound preferences.
+	var/teleport_message = "" as text
+	var/check_keys = FALSE as num
+	var/check_prefs = TRUE as num
 
 // Every teleporter, for pairing by id (do_setup() pairs a sender on its first use).
 REGISTRY_MEMBERSHIP(/obj/effect/dog_teleporter, REGISTRY_DOG_TELEPORTERS)
@@ -1103,7 +1103,7 @@ CAPABILITIES(/obj/effect/dog_teleporter)
 	var/mob/living/L = null
 	if(isliving(AM))
 		L = AM
-		if(check_prefs && (!L.vore_prefs.devourable || !L.vore_prefs.allowmobvore))
+		if(check_prefs && (!pref_allowed(L, src, PREF_DEVOUR, PREF_ROLE_PREY) || !pref_allowed(L, src, PREF_MOB_VORE)))
 			return
 		if(check_keys && !L.ckey)
 			return
@@ -1238,10 +1238,10 @@ CAPABILITIES(/obj/effect/dog_teleporter/mouth_return)
 	reagent_type = REAGENT_ID_SACID //why not
 	outdoors = FALSE
 	var/mob/living/simple_mob/vore/overmap/stardog/linked_mob
-	var/mobstuff = TRUE		//if false, we don't care about dogs, and that's terrible
+	var/mobstuff = TRUE as num		//if false, we don't care about dogs, and that's terrible
 
 /// Something on it is still being digested. A field: it digests every 2 s while set.
-/turf/simulated/floor/water/digestive_enzymes/var/we_process = FALSE
+/turf/simulated/floor/water/digestive_enzymes/var/we_process = FALSE as num
 CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 	every(2 SECONDS, then(PROC_REF(digestive_enzymes_step)), when = nameof(we_process))
 	ref_one(nameof(linked_mob))
@@ -1282,7 +1282,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 		return TRUE
 	if(isliving(digest_target))
 		var/mob/living/L = digest_target
-		if(motion_of(L).unacidable || !L.vore_prefs.digestable || L?.buckled_to() || get_hovering(L) || L.throwing || L.is_incorporeal())
+		if(motion_of(L).unacidable || !pref_allowed(L, src, PREF_DIGEST, PREF_ROLE_PREY) || L?.buckled_to() || get_hovering(L) || L.throwing || L.is_incorporeal())
 			return FALSE
 		if(ishuman(L))
 			var/mob/living/carbon/human/H = L
@@ -1327,7 +1327,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 					continue
 				H.drop_from_inventory(W)
 			if(linked_mob)
-				var/how_much = H.mob_size + nutrition_of(H)
+				var/how_much = MOB_EFFECTIVE_CLASS(H) + nutrition_of(H)
 				if(!H.ckey)
 					how_much = how_much / 10	//Braindead mobs are worth less
 				linked_mob.adjust_nutrition(how_much)
@@ -1337,7 +1337,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 			return
 		H.burn_skin(damage)
 		if(linked_mob)
-			var/how_much = (damage * H.size_multiplier) * H.get_digestion_nutrition_modifier() * linked_mob.get_digestion_efficiency_modifier()
+			var/how_much = (damage * H.get_effective_size(FALSE)) * H.get_digestion_nutrition_modifier() * linked_mob.get_digestion_efficiency_modifier()
 			if(!H.ckey)
 				how_much = how_much / 10	//Braindead mobs are worth less
 			linked_mob.adjust_nutrition(how_much)
@@ -1350,7 +1350,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 			L.set_unacidable(TRUE)//Don't touch this one again, we're gonna delete it in a second
 			L.release_vore_contents()
 			if(linked_mob)
-				var/how_much = L.mob_size + nutrition_of(L)
+				var/how_much = MOB_EFFECTIVE_CLASS(L) + nutrition_of(L)
 				if(!L.ckey)
 					how_much = how_much / 10	//Braindead mobs are worth less
 				linked_mob.adjust_nutrition(how_much)
@@ -1358,7 +1358,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 			return
 		L.injure(INJURY_DIGESTION, damage, source = src)
 		if(linked_mob)
-			var/how_much = (damage * L.size_multiplier) * L.get_digestion_nutrition_modifier() * linked_mob.get_digestion_efficiency_modifier()
+			var/how_much = (damage * L.get_effective_size(FALSE)) * L.get_digestion_nutrition_modifier() * linked_mob.get_digestion_efficiency_modifier()
 			if(!L.ckey)
 				how_much = how_much / 10	//Braindead mobs are worth less
 			linked_mob.adjust_nutrition(how_much)
@@ -1374,10 +1374,10 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 	icon = 'icons/turf/stomach_vr.dmi'
 	icon_state = "fleshdoor"
 
-	var/state = 0 //closed, 1 == open
-	var/isSwitchingStates = 0
-	var/countdown = 0
-	var/knock_sound = SFX_EFFECTS_ATTACKBLOB
+	var/state = 0 as num //closed, 1 == open
+	var/isSwitchingStates = 0 as num
+	var/countdown = 0 as num
+	var/knock_sound = SFX_EFFECTS_ATTACKBLOB as text
 	var/static/list/open_sounds = list(
 		'sound/vore/sunesound/prey/squish_01.ogg',
 		'sound/vore/sunesound/prey/squish_02.ogg',
@@ -1385,7 +1385,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 		'sound/vore/sunesound/prey/squish_04.ogg',
 		'sound/vore/sunesound/prey/stomachmove.ogg'
 		)
-	var/faction = FACTION_MACROBACTERIA
+	var/faction = FACTION_MACROBACTERIA as text
 
 CAPABILITIES(/obj/structure/auto_flesh_door)
 	rolls(nameof(countdown), PROC_REF(roll_countdown))
@@ -1414,7 +1414,6 @@ CAPABILITIES(/obj/structure/auto_flesh_door)
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
 /obj/structure/auto_flesh_door/proc/roll_countdown(datum/roller/R)
-	. = islist(countdown) ? list() + countdown : countdown
 	. = R.number(50, 250)
 
 /// Opens and closes (and squeezes whoever is inside) only while a mob is near; otherwise it waits.

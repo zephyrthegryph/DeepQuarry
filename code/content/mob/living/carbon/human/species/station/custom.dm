@@ -94,7 +94,7 @@
 		if(breath_type == GAS_PHORON)
 			tankpath = /obj/item/tank/vox
 		else
-			tankpath = text2path("/obj/item/tank/" + breath_type)
+			tankpath = text2type("/obj/item/tank/" + breath_type)
 
 		if(tankpath)
 			H.equip_to_slot_or_del(new tankpath(H), SLOT_ID_HAND_R)

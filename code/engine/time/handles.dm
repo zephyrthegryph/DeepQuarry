@@ -27,7 +27,7 @@ GLOBAL_ALIST_EMPTY(handle_turf_texts)
 GLOBAL_VAR_INIT(client_handle_gen, 0)
 
 /// This connection's number in its handle, 0 until handle_of() is first called on it: a reconnect is a new /client with a new number.
-/client/var/tmp/handle_gen = 0
+/client/var/tmp/handle_gen = 0 as num
 
 /// A turf's key text: "<scramble>t<x>:<y>:<z>", the scramble first so BYOND's string table spreads the keys of neighbouring turfs.
 /proc/handle_turf_key(turf/T)
@@ -188,7 +188,7 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 /// Captures `call_args`' datums as handles, deeply. Returns list(captured, positions): positions
 /// are the argument indexes holding a handle or a list with handles in it. Null when an argument
 /// is already deleted or can't be captured (a datum assoc key).
-/proc/capture_args(list/call_args, nulls_for_gone = FALSE)
+/proc/capture_args(list/call_args, nulls_for_gone = FALSE as num)
 	var/list/captured = call_args ? call_args.Copy() : null
 	var/list/positions = null
 	for(var/i in 1 to length(captured))
@@ -201,7 +201,7 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 	return list(captured, positions)
 
 /// list(captured value, changed) for one value, or null when it can't be captured.
-/proc/capture_value(value, depth, nulls_for_gone = FALSE)
+/proc/capture_value(value, depth, nulls_for_gone = FALSE as num)
 	if(isdatum(value))
 		var/h = handle_of(value)
 		if(isnull(h))
@@ -240,46 +240,9 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 		return list(copy, TRUE)
 	return list(L, FALSE)
 
-/// A deferred call as data: the callee and every datum argument held as handles (deeply), so a
-/// stored call never keeps what it names alive -- the replacement for CALLBACK / /datum/callback,
-/// whose strong references were invisible to ownership. Returns list(callee handle or null for a
-/// global proc, proc ref, captured args, positions), or null when an argument is already gone.
-/// Store it in any var; run it with deferred_run(). New code takes then =, owner = and with = and calls after(owner, 0, then, with = ...).
-/proc/deferred_call(datum/target, proc_ref, ...)
-	var/list/call_args = length(args) > 2 ? args.Copy(3) : null
-	var/list/capture = call_args ? capture_args(call_args) : list(null, null)
-	if(!capture)
-		return null
-	var/callee_handle = null
-	if(target)
-		callee_handle = handle_of(target)
-		if(isnull(callee_handle))
-			return null
-	return list(callee_handle, proc_ref, capture[1], capture[2])
-
-/// Runs an deferred_call() spec with its stored arguments followed by `...`. Returns what the proc
-/// returned, or null when the target or a captured argument no longer exists (the call is dropped).
-/proc/deferred_run(list/spec, ...)
-	if(!islist(spec) || length(spec) != 4)
-		return null
-	var/datum/target = null
-	if(spec[1])
-		target = handle_get(spec[1])
-		if(!target)
-			return null
-	var/list/stored = spec[3]
-	var/list/call_args = stored ? stored.Copy() : list()
-	if(spec[4] && !resolve_captured(call_args, spec[4]))
-		return null
-	if(length(args) > 1)
-		call_args += args.Copy(2)
-	if(target)
-		return call(target, spec[2])(arglist(call_args))
-	return call(spec[2])(arglist(call_args))
-
 /// Resolves captured handles in place. FALSE if any is gone (or, with `nulls_for_gone`, passes
 /// null for it instead: cleanup that must still run). The record keeps its own copy.
-/proc/resolve_captured(list/captured, list/positions, nulls_for_gone = FALSE)
+/proc/resolve_captured(list/captured, list/positions, nulls_for_gone = FALSE as num)
 	for(var/i in positions)
 		var/list/result = resolve_captured_value(captured[i], nulls_for_gone)
 		if(!result)

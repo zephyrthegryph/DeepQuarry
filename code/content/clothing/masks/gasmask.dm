@@ -4,7 +4,7 @@
 	icon_state = "gas_alt"
 	w_class = ITEMSIZE_NORMAL
 	item_state_slots = list(slot_r_hand_str = "gas_alt", slot_l_hand_str = "gas_alt")
-	var/gas_filter_strength = 1			//For gas mask filters
+	var/gas_filter_strength = 1 as num			//For gas mask filters
 	resistance_flags = FIRE_PROOF
 
 CAPABILITIES(/obj/item/clothing/mask/gas)
@@ -119,7 +119,7 @@ CAPABILITIES(/obj/item/clothing/mask/gas/swat)
 	name = "\improper alien mask"
 	desc = "Clearly not designed for a human face."
 	flags = PHORONGUARD
-	var/mask_open = FALSE	// Controls if the Vox can eat through this mask
+	var/mask_open = FALSE as num	// Controls if the Vox can eat through this mask
 	helmet_handling = TRUE
 	special_handling = TRUE
 

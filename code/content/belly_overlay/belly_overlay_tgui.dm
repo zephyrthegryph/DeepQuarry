@@ -92,7 +92,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 	var/list/layers = list()
 	if(B && B.belly_fullscreen)
 		var/lookup_slug = lowertext(B.belly_fullscreen)
-		var/datum/belly_overlays/lookup_path = text2path("/datum/belly_overlays/[lookup_slug]")
+		var/datum/belly_overlays/lookup_path = text2type("/datum/belly_overlays/[lookup_slug]")
 		var/icon/dmi = lookup_path ? initial(lookup_path.belly_icon) : null
 		if(dmi)
 			var/alpha = B.belly_fullscreen_alpha
@@ -190,8 +190,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 	return window
 
 /// The mob's belly overlay window (LK_BELLY_OVERLAY, gone with the mob), or null.
-/mob/proc/belly_overlay_window()
-	RETURN_TYPE(/datum/belly_overlay_tgui)
+/mob/proc/belly_overlay_window() as /datum/belly_overlay_tgui
 	return link_get(src, LK_BELLY_OVERLAY)
 
 

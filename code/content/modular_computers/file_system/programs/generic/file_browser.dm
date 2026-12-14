@@ -11,7 +11,7 @@
 	undeletable = TRUE
 
 	var/open_file
-	var/error
+	var/error as text|null
 	usage_flags = PROGRAM_ALL
 	category = PROG_UTIL
 
@@ -23,7 +23,7 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 	op("PRG_newtextfile", ui_act("PRG_newtextfile"), asks(/datum/prompt/text, fields = list("title" = "File rename", "question" = "Enter file name or leave blank to cancel:")), then(PROC_REF(ui_act_prg_newtextfile)))
 	op("PRG_closefile", ui_act("PRG_closefile"), then(PROC_REF(ui_act_prg_closefile)))
 	op("PRG_clone", ui_act("PRG_clone", arg("uid", num())), then(PROC_REF(ui_act_prg_clone)))
-	op("PRG_edit", ui_act("PRG_edit"), asks(/datum/prompt/yes_no, fields = list("title" = "Incompatible File", "question" = "WARNING: This file is not compatible with editor. Editing it may result in permanently corrupted formatting or damaged data consistency. Edit anyway?"), step = "sure", when = PROC_REF(edit_file_incompatible)), asks(/datum/prompt/text, fields = list("title" = "Text Editor", "question" = computed(PROC_REF(edit_question)), "default" = computed(PROC_REF(edit_default)), "max_len" = MAX_TEXTFILE_LENGTH, "multiline" = TRUE), step = "text", when = PROC_REF(edit_file_ok)), then(PROC_REF(ui_act_prg_edit)))
+	op("PRG_edit", ui_act("PRG_edit"), asks(/datum/prompt/yes_no, fields = list("title" = "Incompatible File", "question" = "WARNING: This file is not compatible with editor. Editing it may result in permanently corrupted formatting or damaged data consistency. Edit anyway?"), step = "sure", when_proc = PROC_REF(edit_file_incompatible)), asks(/datum/prompt/text, fields = list("title" = "Text Editor", "question" = computed(PROC_REF(edit_question)), "default" = computed(PROC_REF(edit_default)), "max_len" = MAX_TEXTFILE_LENGTH, "multiline" = TRUE), step = "text", when_proc = PROC_REF(edit_file_ok)), then(PROC_REF(ui_act_prg_edit)))
 	op("PRG_printfile", ui_act("PRG_printfile"), then(PROC_REF(ui_act_prg_printfile)))
 	op("PRG_deletefile", ui_act("PRG_deletefile", arg("uid", num())), then(PROC_REF(ui_act_prg_deletefile)))
 	op("PRG_rename", ui_act("PRG_rename", arg("new_name", schema_text(4096)), arg("uid", num())), then(PROC_REF(ui_act_prg_rename)))

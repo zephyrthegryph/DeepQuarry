@@ -81,9 +81,9 @@
 	if(scenario == SMOKE_HEAL)
 		H = allocate(/mob/living/carbon/human/fixture_ai_test_wounded, ai_floor(1))
 		// A synthetic fixture is not a player opting into vore; explicitly grant this scenario's actual consent.
-		set_var(H.vore_prefs, nameof(H.vore_prefs.devourable), TRUE)
-		set_var(H.vore_prefs, nameof(H.vore_prefs.digestable), TRUE)
-		set_var(H.vore_prefs, nameof(H.vore_prefs.permit_healbelly), TRUE)
+		pref_set(H, PREF_DEVOUR, PREF_YES)
+		pref_set(H, PREF_DIGEST, PREF_YES)
+		pref_set(H, PREF_HEAL, PREF_YES)
 		B.admin_standing(H, DISPOSITION_FRIENDLY)
 		var/list/started_heal = drive_port_creature(S, H, 20, FALSE)
 		clean_port_arena()

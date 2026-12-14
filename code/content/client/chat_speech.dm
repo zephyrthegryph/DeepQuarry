@@ -4,12 +4,13 @@
 // speaks. The say popup (tgui-say) is gone.
 
 /// Whether the chat input row has focus: the speaker may show a thinking or typing bubble.
-/client/var/tmp/chat_speech_open = FALSE
+/client/var/tmp/chat_speech_open = FALSE as num
 
 /// The chat input row's messages. TRUE when `type` was one of them.
 /client/proc/chat_speech_message(type, payload, href_list)
 	switch(type)
 		if("open")
+			reset_movement_keys()
 			chat_speech_open = TRUE
 			send_chat_language_rules()
 			chat_send_input_state()
@@ -44,14 +45,13 @@
 			return TRUE
 	return FALSE
 
-/// The data the row's live preview parses with (the preview is always on). Sent when the row opens: the mob, its languages and its
+/// The data the row's language shortcuts parse with. Sent when the row opens: the mob, its languages and its
 /// keys change between messages.
 /client/proc/send_chat_language_rules()
 	if(!mob || !tgui_panel?.is_ready())
 		return
 	chat_window()?.send_message("chat/languageRules", list(
 		"rules" = mob.say_language_rules(),
-		"preview" = TRUE,
 	))
 
 /// Speaks an entry in its channel.

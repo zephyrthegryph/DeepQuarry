@@ -8,7 +8,7 @@
 	anchored = TRUE
 	flags = WALL_ITEM
 	var/id_tag = null
-	var/chime_sound = SFX_MACHINES_DOORBELL
+	var/chime_sound = SFX_MACHINES_DOORBELL as text
 
 /obj/machinery/doorbell_chime/proc/chime()
 	if(!operable())
@@ -86,14 +86,14 @@ CAPABILITIES(/obj/machinery/button/doorbell)
 	extend("button_press", priority(OP_PRIORITY_DEFAULT - 3))
 	op("doorbell_press", hand(), priority(OP_PRIORITY_DEFAULT - 2), label("Press"), then(PROC_REF(interaction_press_impl)))
 	op("doorbell_rename", inputs(item(/obj/item), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Touch"), needs(req(/obj/item, because = MSG(doorbell/needs_item)), req_adjacent(), req_capable()),
-		asks(/datum/prompt/text/doorbell_label, fields = list("question" = computed(PROC_REF(rename_question)), "title" = computed(PROC_REF(rename_title)), "default" = computed(PROC_REF(rename_default)), "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "encode" = FALSE, "timeout" = 0), when = PROC_REF(rename_possible)), then(PROC_REF(rename_fingerprint)), then(PROC_REF(doorbell_named)))
+		asks(/datum/prompt/text/doorbell_label, fields = list("question" = computed(PROC_REF(rename_question)), "title" = computed(PROC_REF(rename_title)), "default" = computed(PROC_REF(rename_default)), "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "encode" = FALSE, "timeout" = 0), when_proc = PROC_REF(rename_possible)), then(PROC_REF(rename_fingerprint)), then(PROC_REF(doorbell_named)))
 	param(nameof(dir), pos = 1, overrides = TRUE)
 	param(nameof(building), pos = 2)
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(multitool_used)))
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), starts(PROC_REF(wrench_used)), wait(1.5 SECONDS), then(PROC_REF(wrench_act_timed_done)))
 
 /// A doorbell built on a wall (its constructor param).
-/obj/machinery/button/doorbell/var/building = FALSE
+/obj/machinery/button/doorbell/var/building = FALSE as num
 
 /obj/machinery/button/doorbell/proc/place_on_wall()
 	if(building)

@@ -11,8 +11,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_good, /datum/gene/trait)
 GLOBAL_LIST_EMPTY_TYPED(dna_genes_neutral, /datum/gene/trait)
 GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 
-/proc/get_gene_from_trait(trait_path) // ALWAYS USE THIS
-	RETURN_TYPE(/datum/gene/trait)
+/proc/get_gene_from_trait(trait_path) as /datum/gene/trait	// ALWAYS USE THIS
 	var/G = GLOB.trait_to_dna_genes[trait_path]
 	#ifndef UNIT_TESTS
 	if(!G) // This SHOULD NOT HAPPEN, be sure any viruses or injectors that give trait paths are actually traitgenes.
@@ -27,13 +26,13 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 	// string form. They are now derived on demand -- see GetUniIdentity() /
 	// GetStrucEnzymes() / SetUniIdentity() / SetStrucEnzymes() further down. Do not
 	// re-add uni_identity/struc_enzymes as stored vars; route through those procs.
-	var/unique_enzymes="" // MD5 of player name
+	var/unique_enzymes="" as text // MD5 of player name
 
 	/// TRUE once SE[]/UI[] hold real data (via ResetSE()/ResetUIFrom()/ready_dna()/
 	/// SetStrucEnzymes()/SetUniIdentity()). Replaces the old check of whether the
 	/// now-removed struc_enzymes/uni_identity cache strings were still their blank
 	/// "" default -- see check_integrity() below.
-	var/dna_ready = FALSE
+	var/dna_ready = FALSE as num
 
 	// Okay to read, but you're an idiot if you do.
 	// BLOCK = VALUE
@@ -41,40 +40,37 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 	var/list/UI[DNA_UI_LENGTH] // ALLOW(instance_list): d: fixed-size DNA block list, always filled
 
 	// From old dna.
-	var/b_type = DEFAULT_BLOOD_TYPE  // Should probably change to an integer => string map but I'm lazy.
+	var/b_type = DEFAULT_BLOOD_TYPE as text  // Should probably change to an integer => string map but I'm lazy.
 	var/real_name          // Stores the real name of the person who originally got this dna datum. Used primarily for changelings,
 
 	var/custom_species
-	var/base_species = SPECIES_HUMAN
+	var/base_species = SPECIES_HUMAN as text //: text
 	var/list/species_traits
-	var/blood_color = "#A10808"
-	var/blood_reagents = "iron"
-	var/scale_appearance = 0
-	var/offset_override = 0
-	var/custom_speech_bubble = "default"
-	var/species_sounds = "None"
-	var/gender_specific_species_sounds = FALSE
-	var/species_sounds_male = "None"
-	var/species_sounds_female = "None"
+	var/blood_color = "#A10808" as text
+	var/blood_reagents = "iron" as text
+	var/scale_appearance = 0 as num
+	var/offset_override = 0 as num
+	var/custom_speech_bubble = "default" as text
+	var/species_sounds = "None" as text
+	var/gender_specific_species_sounds = FALSE as num
+	var/species_sounds_male = "None" as text
+	var/species_sounds_female = "None" as text
 	var/custom_say
 	var/custom_ask
 	var/custom_whisper
 	var/custom_exclaim
-	var/list/custom_heat
-	var/list/custom_cold
-	var/digitigrade = 0 //0, Not FALSE, for future use as indicator for digitigrade types
-	var/custom_footstep = FOOTSTEP_MOB_SHOE
+	var/digitigrade = 0 as num //0, Not FALSE, for future use as indicator for digitigrade types
+	var/custom_footstep = FOOTSTEP_MOB_SHOE as text
 
 	// New stuff
-	var/species = SPECIES_HUMAN
+	var/species = SPECIES_HUMAN as text
 	var/list/body_markings
 
-SCHEMA(/datum/dna, base_species, schema_text())
 
 // Make a copy of this strand.
 // USE THIS WHEN COPYING STUFF OR YOU'LL GET CORRUPTION!
 // Can you imagine, this used to be done manually, var by var?
-/datum/dna/proc/Clone()
+/datum/dna/proc/Clone() as /datum/dna
 	var/datum/dna/new_dna = new()
 	for(var/A in vars)
 		switch(A)
@@ -83,13 +79,13 @@ SCHEMA(/datum/dna, base_species, schema_text())
 			if("body_markings")
 				var/list/body_markings_genetic = LAZYCOPY(body_markings)
 				body_markings_genetic -= GLOB.body_marking_nopersist_list
-				new_dna.vars[A] = body_markings_genetic // ALLOW(api): DNA copy: every var of the record
+				new_dna.set_var_by_name(A, body_markings_genetic)
 				continue
-		if(islist(vars[A]))
-			var/list/L = vars[A]
-			new_dna.vars[A] = L.Copy() // ALLOW(api): DNA copy: every var of the record
+		if(islist(get_var_by_name(A)))
+			var/list/L = get_var_by_name(A)
+			new_dna.set_var_by_name(A, L.Copy())
 			continue
-		new_dna.vars[A] = vars[A] // ALLOW(api): DNA copy: every var of the record
+		new_dna.set_var_by_name(A, get_var_by_name(A))
 	// uni_identity/struc_enzymes are derived from UI[]/SE[] on demand (see
 	// GetUniIdentity()/GetStrucEnzymes() below) and were copied above along with
 	// the rest of vars, so there is nothing further to refresh here.
@@ -175,8 +171,6 @@ SCHEMA(/datum/dna, base_species, schema_text())
 	src.custom_ask = character.bio.custom_ask
 	src.custom_whisper = character.bio.custom_whisper
 	src.custom_exclaim = character.bio.custom_exclaim
-	src.custom_heat = STATE_GET(character, custom_temp, custom_heat)
-	src.custom_cold = STATE_GET(character, custom_temp, custom_cold)
 	src.digitigrade = character.looks.digitigrade
 	src.custom_footstep = footstep_of(character).custom_footstep
 
@@ -360,8 +354,6 @@ SCHEMA(/datum/dna, base_species, schema_text())
 	H.bio.custom_whisper = custom_whisper
 	H.bio.custom_exclaim = custom_exclaim
 	H.bio.custom_speech_bubble = custom_speech_bubble
-	STATE_SET(H, custom_temp, custom_heat, custom_heat)
-	STATE_SET(H, custom_temp, custom_cold, custom_cold)
 	H.set_custom_footstep(custom_footstep)
 	H.looks.set_digitigrade(digitigrade)
 

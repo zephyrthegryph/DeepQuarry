@@ -2,21 +2,19 @@ import { useAtom, useAtomValue } from 'jotai';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   activeAt,
-  buildPreview,
-  LanguagePreview,
   SHORTCUT_MARKERS,
   type TextEdit,
   toggleLanguage,
   toggleMarker,
 } from 'tgui/kit';
 import { focusMap } from 'tgui/focus';
+import { releaseHeldKeys } from 'tgui/hotkeys';
 import { classes } from 'tgui-core/react';
 import {
   availableChannelsAtom,
   chatDraftAtom,
   inputFocusRequestAtom,
   languageRulesAtom,
-  previewEnabledAtom,
   radioOptionsAtom,
 } from './atoms';
 import {
@@ -29,7 +27,6 @@ import {
   nextRadioOption,
   parseCommonPrefix,
   parseRadioPrefix,
-  previewEntry,
   type RadioOption,
   radioColorName,
   settleChannel,
@@ -42,8 +39,8 @@ export const CHAT_INPUT_ATTRIBUTE = 'data-chat-input';
  * The input row under the chat, where every speech hotkey lands: one channel
  * button on the left (a click or Tab cycles Say, Radio, Me, Whis, Subtle, OOC,
  * LOOC; shift goes back), the radio department in Radio, the text and send.
- * Ctrl+B/I/U and Ctrl+1..9 format and switch language; a live preview shows
- * how a message with languages or formatting will read.
+ * Ctrl+B/I/U wrap the selection in the chat's bold, italic and underline markers
+ * and Ctrl+1..9 switch language.
  */
 export function ChatInput() {
   const model = useRef<ChatInputModel | null>(null);
@@ -62,7 +59,6 @@ export function ChatInput() {
   const options = useAtomValue(radioOptionsAtom);
   const rules = useAtomValue(languageRulesAtom);
   const available = useAtomValue(availableChannelsAtom);
-  const previewEnabled = useAtomValue(previewEnabledAtom);
   const [radio, setRadioState] = useState<RadioOption>(input.radio);
 
   useEffect(() => {
@@ -209,18 +205,8 @@ export function ChatInput() {
     [value, caret, rules],
   );
 
-  // Parsed on the client from the server's rule data: no round trip per keystroke.
-  const preview = useMemo(() => {
-    if (!rules || !previewEnabled || !value) {
-      return null;
-    }
-    return buildPreview(previewEntry(channel, radio, value), channel, rules);
-  }, [rules, previewEnabled, value, channel, radio]);
-
   return (
-    <div className="ChatInputBox">
-      {preview && <LanguagePreview preview={preview} />}
-      <div
+    <div
         className={classes([
           'ChatInput',
           channel === 'Radio'
@@ -274,7 +260,12 @@ export function ChatInput() {
           maxLength={MAX_LENGTH}
           placeholder={`${channel}...`}
           value={value}
-          onFocus={() => input.open(channel)}
+          onFocus={() => {
+            // Release browser-held keys before the existing chat open event
+            // clears movement that started on the native map.
+            releaseHeldKeys();
+            input.open(channel);
+          }}
           onBlur={() => input.close()}
           onSelect={(event) =>
             setCaret(event.currentTarget.selectionStart ?? 0)
@@ -316,6 +307,5 @@ export function ChatInput() {
           Send
         </button>
       </div>
-    </div>
   );
 }

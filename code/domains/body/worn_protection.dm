@@ -40,7 +40,7 @@
 	var/alist/cold_limit_by_part
 	/// Surface fraction (0..1, part_thermal_weights()) covered by any
 	/// thermally rated clothing: how much worn layers slow heat exchange.
-	var/worn_insulation = 0
+	var/worn_insulation = 0 as num
 
 /// The body part flags the cache holds: the external limbs' body_part values.
 GLOBAL_LIST_INIT(worn_zone_parts, list(HEAD, UPPER_TORSO, LOWER_TORSO, LEG_LEFT, LEG_RIGHT, FOOT_LEFT, FOOT_RIGHT, ARM_LEFT, ARM_RIGHT, HAND_LEFT, HAND_RIGHT))
@@ -148,8 +148,7 @@ GLOBAL_LIST_INIT(worn_zone_parts, list(HEAD, UPPER_TORSO, LOWER_TORSO, LEG_LEFT,
 /// The combined worn armour (/datum/armor) on body part flag `part`; the
 /// empty armour when nothing armoured covers it. What injure()'s armour stage
 /// soaks with (through /mob/living/proc/injury_armor_set()).
-/datum/body/proc/worn_armor_set(part)
-	RETURN_TYPE(/datum/armor)
+/datum/body/proc/worn_armor_set(part) as /datum/armor
 	if(!part)
 		return armor_none()
 	ensure_worn_protection()
@@ -179,7 +178,7 @@ GLOBAL_LIST_INIT(worn_zone_parts, list(HEAD, UPPER_TORSO, LOWER_TORSO, LEG_LEFT,
 /// Body part flags protected from heat at `temperature`: the old
 /// get_heat_protection_flags() answer, restricted to the parts thermal
 /// protection counts.
-/datum/body/proc/worn_heat_flags(temperature)
+/datum/body/proc/worn_heat_flags(temperature) as num
 	. = 0
 	ensure_worn_protection()
 	for(var/part in heat_limit_by_part)
@@ -226,7 +225,7 @@ GLOBAL_LIST_INIT(worn_zone_parts, list(HEAD, UPPER_TORSO, LOWER_TORSO, LEG_LEFT,
 	return min(., 1)
 
 /// Body part flags protected from cold at `temperature`.
-/datum/body/proc/worn_cold_flags(temperature)
+/datum/body/proc/worn_cold_flags(temperature) as num
 	. = 0
 	ensure_worn_protection()
 	for(var/part in cold_limit_by_part)

@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { useBackend } from 'tgui/backend';
 import { Box, Button, type Floating } from 'tgui-core/components';
+import { useVoreAct } from './voreAct';
 
 export const VorePanelEditSwitch = (
   props: {
@@ -27,7 +27,7 @@ export const VorePanelEditSwitch = (
     customIcon: string;
   }>,
 ) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     action,

@@ -4,8 +4,8 @@
 	icon_state = null
 	screen_loc = "CENTER,CENTER"
 
-	var/show_heading = FALSE
-	var/numeric_directions = FALSE
+	var/show_heading = FALSE as num
+	var/numeric_directions = FALSE as num
 
 	var/image/compass_heading_marker
 	var/list/compass_static_labels

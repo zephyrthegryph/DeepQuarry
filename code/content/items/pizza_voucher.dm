@@ -3,8 +3,8 @@
 	desc = "A pocket-sized plastic slip with a button in the middle. The writing on it seems to have faded."
 	icon = 'icons/obj/items.dmi'
 	icon_state = "pizza_voucher"
-	var/spent = FALSE
-	var/special_delivery = FALSE
+	var/spent = FALSE as num
+	var/special_delivery = FALSE as num
 	w_class = ITEMSIZE_SMALL
 
 /// Rolled before init (rolls()): the slogan on the back.

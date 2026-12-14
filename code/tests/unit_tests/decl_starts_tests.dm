@@ -31,7 +31,7 @@
 		if(!C[3])
 			continue
 		var/datum/D = allocate(path, T)
-		var/datum/child = D.vars[C[2]]
+		var/datum/child = D.get_var_by_name(C[2])
 		TEST_ASSERT(istype(child, C[3]), "[path] starts with [C[2]] = [C[3]] (got [isdatum(child) ? child.type : child])")
 
 /// gas_store(pressure =): a pressure tank fills its declared gas to its own start_pressure (a subtype's map value included).

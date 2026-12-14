@@ -11,8 +11,8 @@
 	dir = SOUTH
 	initialize_directions = SOUTH|NORTH
 
-	var/open = 0
-	var/openDuringInit = 0
+	var/open = 0 as num
+	var/openDuringInit = 0 as num
 
 	var/datum/pipe_network/network_node1
 	var/datum/pipe_network/network_node2
@@ -177,7 +177,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve)
 	icon = 'icons/atmos/digital_valve.dmi'
 	pipe_state = "dvalve"
 
-	var/frequency = ZERO_FREQ
+	var/frequency = ZERO_FREQ as num
 	var/id = null
 	var/datum/radio_frequency/radio_connection
 
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/digital)
 	if(power_lost())
 		look.state("valve[open]nopower")
 
-/obj/machinery/atmospherics/valve/digital/proc/set_frequency(new_frequency)
+/obj/machinery/atmospherics/valve/digital/proc/set_frequency(new_frequency as num)
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)

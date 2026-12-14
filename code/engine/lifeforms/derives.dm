@@ -90,7 +90,7 @@ GLOBAL_LIST_EMPTY(derives_running)
 		derives_compute(holder, C, TRUE)
 
 /// Recomputes one derives() target; publishes it when it state_changed (not during init, when nothing reads it yet).
-/proc/derives_compute(datum/holder, datum/centry/C, init = FALSE)
+/proc/derives_compute(datum/holder, datum/centry/C, init = FALSE as num)
 	var/datum/entry/E = C.item
 	var/target = E.args["target"]
 	if(!(target in holder.vars))
@@ -101,14 +101,15 @@ GLOBAL_LIST_EMPTY(derives_running)
 	LAZYSET(GLOB.derives_running, holder, TRUE)
 	var/value
 	try
-		value = call(holder, E.args["proc"])(target) // x(target): one proc may compute several targets
+		value = call_named(holder, E.args["proc"], target) // x(target): one proc may compute several targets
 	catch(var/exception/e)
 		LAZYREMOVE(GLOB.derives_running, holder) // first, so the guard cannot outlive the call
 		report_caught_exception(e, "derives([target]) on [holder.type]")
 		return
 	LAZYREMOVE(GLOB.derives_running, holder)
-	if(holder.vars[target] == value)
+	if(holder.get_var_by_name(target) == value)
 		return
-	holder.vars[target] = value // ALLOW(api): the engine writes a derives() target and publishes it
+	if(!holder.set_var_by_name(target, value))
+		declare_report("derives.dm: [holder.type].[target] refused the engine's value: it does not fit the var's declared type")
 	if(!init)
 		tracked_changed(holder, target)

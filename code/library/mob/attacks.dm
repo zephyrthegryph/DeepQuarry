@@ -69,7 +69,7 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 	return (istype(SM) && !isnull(SM.projectiletype)) ? null : /datum/msg/mob_attacks/no_shot
 
 /// The swing: the mob's attack in the brain's stance. A target that is gone is a failed op, a miss is still an attack.
-/datum/capability/lib/mob_attacks/proc/melee(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/melee(datum/act/op/A) as num
 	var/mob/living/simple_mob/SM = A.actor
 	var/atom/victim = A.target
 	if(!istype(SM) || !istype(victim) || QDELETED(victim))
@@ -91,7 +91,7 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 	return OP_OK
 
 /// The mob steps one tile to the turf target (or toward the atom).
-/datum/capability/lib/mob_attacks/proc/step_one(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/step_one(datum/act/op/A) as num
 	var/mob/living/L = A.actor
 	var/atom/where = A.target
 	if(!istype(L) || !istype(where) || QDELETED(where))
@@ -100,7 +100,7 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 	return OP_OK
 
 /// The mob's special attack (ISpecialAttack(): in the stance the brain set).
-/datum/capability/lib/mob_attacks/proc/special(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/special(datum/act/op/A) as num
 	var/mob/living/L = A.actor
 	var/atom/victim = A.target
 	if(!istype(L) || !istype(victim) || QDELETED(victim))
@@ -125,7 +125,7 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 	G.Fire(victim, L, null, L.Adjacent(victim), FALSE) // pointblank when adjacent
 	return OP_OK
 
-/datum/capability/lib/mob_attacks/proc/throw_it(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/throw_it(datum/act/op/A) as num
 	var/mob/living/L = A.actor
 	var/obj/item/grenade/G = A.held
 	var/atom/where = A.target
@@ -157,7 +157,7 @@ MSG_DEF_SELF(mob_attacks/no_hands, "You can't pick things up.")
 	act_message(L, null, others = span_warning("%U% sounds an alarm!"))
 	return OP_OK
 
-/datum/capability/lib/mob_attacks/proc/slam(datum/act/op/A)
+/datum/capability/lib/mob_attacks/proc/slam(datum/act/op/A) as num
 	var/mob/living/simple_mob/SM = A.actor
 	var/atom/victim = A.target
 	if(!istype(SM) || !istype(victim) || QDELETED(victim))

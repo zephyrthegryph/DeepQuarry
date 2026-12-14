@@ -79,17 +79,16 @@ CAPABILITIES(/obj/machinery/computer/arcade)
 	desc = "Fight through what space has to offer!"
 	icon_state = "arcade2"
 	icon_screen = "battler"
-	circuit = /obj/item/circuitboard/arcade/battle
-	var/enemy_name = "Space Villian"
-	var/temp = "Winners don't use space drugs" //Temporary message, for attack messages, etc
-	var/enemy_action = ""
-	var/player_hp = 30 //Player health/attack points
-	var/player_mp = 10
-	var/enemy_hp = 45 //Enemy health/attack points
-	var/enemy_mp = 20
-	var/gameover = 0
-	var/blocked = 0 //Player cannot attack/heal while set
-	var/turtle = 0
+	var/enemy_name = "Space Villian" as text
+	var/temp = "Winners don't use space drugs" as text //Temporary message, for attack messages, etc
+	var/enemy_action = "" as text
+	var/player_hp = 30 as num //Player health/attack points
+	var/player_mp = 10 as num
+	var/enemy_hp = 45 as num //Enemy health/attack points
+	var/enemy_mp = 20 as num
+	var/gameover = 0 as num
+	var/blocked = 0 as num //Player cannot attack/heal while set
+	var/turtle = 0 as num
 
 
 
@@ -115,6 +114,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	op(XENO_CHEM_HEAL, ui_act(XENO_CHEM_HEAL), then(PROC_REF(ui_act_heal)))
 	op("charge", ui_act("charge"), then(PROC_REF(ui_act_charge)))
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/arcade/battle))
 
 /obj/machinery/computer/arcade/battle/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -301,14 +301,13 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	desc = "Learn how our ancestors got to Orion, and have fun in the process!"
 	icon_state = "arcade1"
 	icon_screen = "orion"
-	circuit = /obj/item/circuitboard/arcade/orion_trail
-	var/engine = 0
-	var/hull = 0
-	var/electronics = 0
-	var/food = 80
-	var/fuel = 60
-	var/turns = 4
-	var/alive = 4
+	var/engine = 0 as num
+	var/hull = 0 as num
+	var/electronics = 0 as num
+	var/food = 80 as num
+	var/fuel = 60 as num
+	var/turns = 4 as num
+	var/alive = 4 as num
 	/// The current event's story, one line each (the window lists them; its choices are orion_event_actions()).
 	var/list/eventlines
 	var/event = null
@@ -316,12 +315,12 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	var/list/events
 	var/list/stops
 	var/list/stopblurbs
-	var/traitors_aboard = 0
-	var/spaceport_raided = 0
-	var/spaceport_freebie = 0
-	var/last_spaceport_action = ""
-	var/gameStatus = ORION_STATUS_START
-	var/canContinueEvent = 0
+	var/traitors_aboard = 0 as num
+	var/spaceport_raided = 0 as num
+	var/spaceport_freebie = 0 as num
+	var/last_spaceport_action = "" as text
+	var/gameStatus = ORION_STATUS_START as num
+	var/canContinueEvent = 0 as num
 
 TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stops, list("Pluto","Asteroid Belt","Proxima Centauri","Dead Space","Rigel Prime","Tau Ceti Beta","Black Hole","Space Outpost Beta-9","Orion Prime"))
 
@@ -934,7 +933,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 	icon = 'icons/obj/toy.dmi'
 	icon_state = "ship"
 	w_class = ITEMSIZE_SMALL
-	var/active = 0 //if the ship is on
+	var/active = 0 as num //if the ship is on
 
 /obj/item/orion_ship/examine(mob/user)
 	. = ..()
@@ -989,15 +988,14 @@ CAPABILITIES(/obj/item/orion_ship)
 	icon_state = "clawmachine_new"
 	icon_keyboard = null
 	icon_screen = null
-	circuit = /obj/item/circuitboard/arcade/clawmachine
 	prizes = list(/obj/random/plushie)
-	var/wintick = 0
-	var/winprob = 0
-	var/instructions = "Insert 1 thaler or swipe a card to play!"
-	var/gameStatus = "CLAWMACHINE_NEW"
-	var/gamepaid = 0
-	var/gameprice = 1
-	var/winscreen = ""
+	var/wintick = 0 as num
+	var/winprob = 0 as num
+	var/instructions = "Insert 1 thaler or swipe a card to play!" as text
+	var/gameStatus = "CLAWMACHINE_NEW" as text
+	var/gamepaid = 0 as num
+	var/gameprice = 1 as num
+	var/winscreen = "" as text
 
 
 /// Payment follows inherited ticket redemption; the selection gate keeps an already-paid
@@ -1144,6 +1142,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/clawmachine)
 	op("pointless", ui_act("pointless"), then(PROC_REF(ui_act_pointless)))
 	op("clawmachine_pay", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Pay"), when(req(PROC_REF(wants_payment))), then(PROC_REF(interaction_pay)))
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/arcade/clawmachine))
 
 /obj/machinery/computer/arcade/clawmachine/ui_data(datum/act/eval/A)
 	var/list/data = list()

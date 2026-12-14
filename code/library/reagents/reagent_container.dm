@@ -74,35 +74,35 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return list(
 		click_order(BIND_AT_TARGET, "reagent_container.spray", "reagent_container.fill", "reagent_container.pour"),
 		(lid && lid_visible) ? op("lid", inputs(in_hand(), menu()), label("Open or close the lid"), toggles(REAGENT_CONTAINER_LID_OPEN), says(MSG(reagent_container/lid))) : null,
-		settable ? op("set_amount", inputs(menu(), hand()), answers(INTENT_TOGGLE), when(CAP_PROC(range_known)), label("Set transfer amount"),
+		settable ? op("set_amount", inputs(menu(), hand()), answers(INTENT_TOGGLE), when_proc(CAP_PROC(range_known)), label("Set transfer amount"),
 			asks(/datum/prompt/number, fields = list("question" = "Amount per transfer:"), step = "amount"),
 			needs(req_answer(CAP_PROC(amount_refusal), step = "amount")), then(CAP_PROC(apply_amount))) : null,
-		(spray || needle) ? null : op("pour", at_target(), when(CAP_PROC(target_pourable)), priority(OP_PRIORITY_PART), label("Pour"),
+		(spray || needle) ? null : op("pour", at_target(), when_proc(CAP_PROC(target_pourable)), priority(OP_PRIORITY_PART), label("Pour"),
 			needs(req_source_open(), req_source_has_reagents(),
 				req_sink_has_room()),
 			costs(RES_REAGENTS, CAP_PROC(transfer_amount)), says(MSG(reagent_container/pour))),
-		length(taps) ? op("fill", at_target(), when(CAP_PROC(target_is_tap)), priority(OP_PRIORITY_PART), label("Fill"),
+		length(taps) ? op("fill", at_target(), when_proc(CAP_PROC(target_is_tap)), priority(OP_PRIORITY_PART), label("Fill"),
 			needs(req(CAP_PROC(sink_open)), req_source_has_reagents(),
 				req_sink_has_room()),
 			costs(RES_REAGENTS, CAP_PROC(transfer_amount)), says(MSG(reagent_container/fill))) : null,
-		(spray || needle || !splash) ? null : op("splash", at_target(), hostile(), stance(I_HURT), when(CAP_PROC(target_splashable)), label("Splash"),
+		(spray || needle || !splash) ? null : op("splash", at_target(), hostile(), stance(I_HURT), when_proc(CAP_PROC(target_splashable)), label("Splash"),
 			needs(req_source_open(), req_source_has_reagents()),
 			costs(RES_REAGENTS, CAP_PROC(transfer_amount)), says(MSG(reagent_container/splash))),
-		(spray || needle) ? null : op("drink", at_target(/mob/living), when(all_of(CAP_PROC(targets_self), CAP_PROC(blow_free))), stance(ingest_hostile ? list(I_HELP, I_DISARM, I_GRAB, I_HURT) : list(I_HELP, I_DISARM, I_GRAB)), priority(OP_PRIORITY_PART), label("Drink"),
+		(spray || needle) ? null : op("drink", at_target(/mob/living), when(all_of(proc_value(CAP_PROC(targets_self)), proc_value(CAP_PROC(blow_free)))), stance(ingest_hostile ? list(I_HELP, I_DISARM, I_GRAB, I_HURT) : list(I_HELP, I_DISARM, I_GRAB)), priority(OP_PRIORITY_PART), label("Drink"),
 			needs(req_source_open(), req_source_has_reagents(),
 				req(CAP_PROC(can_be_fed)), req_belly_free(),
 				req_mouth_free()),
 			then(CAP_PROC(fed)), costs(RES_REAGENTS, CAP_PROC(transfer_amount)), says(MSG(reagent_container/drink))),
-		(feed && !spray && !needle) ? op("feed", at_target(/mob/living), when(all_of(not(CAP_PROC(targets_self)), CAP_PROC(blow_free))), stance(ingest_hostile ? list(I_HELP, I_DISARM, I_GRAB, I_HURT) : list(I_HELP, I_DISARM, I_GRAB)), priority(OP_PRIORITY_PART + 1), label("Feed"),
+		(feed && !spray && !needle) ? op("feed", at_target(/mob/living), when(all_of(not(proc_value(CAP_PROC(targets_self))), proc_value(CAP_PROC(blow_free)))), stance(ingest_hostile ? list(I_HELP, I_DISARM, I_GRAB, I_HURT) : list(I_HELP, I_DISARM, I_GRAB)), priority(OP_PRIORITY_PART + 1), label("Feed"),
 			begins(MSG(reagent_container/begin_feed)), wait(feed_wait),
 			needs(req_source_open(), req_source_has_reagents(),
 				req(CAP_PROC(can_be_fed)), req_belly_free(),
 				req_mouth_free()),
 			then(CAP_PROC(fed)), costs(RES_REAGENTS, CAP_PROC(transfer_amount)), says(MSG(reagent_container/feed))) : null,
-		injects ? op("inject", at_target(/mob/living), when(not(CAP_PROC(targets_self))), priority(OP_PRIORITY_PART), label("Inject"),
+		injects ? op("inject", at_target(/mob/living), when(not(proc_value(CAP_PROC(targets_self)))), priority(OP_PRIORITY_PART), label("Inject"),
 			needs(req_source_has_reagents(), req_sink_has_room()),
 			costs(RES_REAGENTS, CAP_PROC(transfer_amount)), says(MSG(reagent_container/inject))) : null,
-		spray ? op("spray", at_target(), when(CAP_PROC(target_sprayable)), priority(OP_PRIORITY_PART), label("Spray"),
+		spray ? op("spray", at_target(), when_proc(CAP_PROC(target_sprayable)), priority(OP_PRIORITY_PART), label("Spray"),
 			needs(req_source_open(), req(CAP_PROC(source_has_amount))),
 			then(CAP_PROC(sprayed)), costs(RES_REAGENTS, CAP_PROC(transfer_amount)), says(MSG(reagent_container/spray))) : null,
 		(lid && lid_visible) ? look_layer(LOOK_LID, when = not(REAGENT_CONTAINER_LID_OPEN)) : null,
@@ -131,12 +131,12 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 /// A setting: the value written in the declaration, or what the holder's var of that name says now; `fallback` when neither is a value.
 /datum/capability/lib/reagent_container/proc/setting(atom/holder, value, fallback)
 	if(istext(value))
-		value = holder.vars[value]
+		value = holder.get_var_by_name(value)
 	return isnull(value) ? fallback : value
 
 /// The amount one transfer moves as the user chose it (the type's own default until they choose).
 /datum/capability/lib/reagent_container/proc/chosen_amount(atom/holder)
-	var/datum/activation/act_state = cap_activation(holder, CAP_REAGENT_CONTAINER, null, FALSE) // a read never makes the activation (it may run inside a condition)
+	var/datum/activation/act_state = cap_activation(holder, CAP_REAGENT_CONTAINER, null) // a read never makes the activation (it may run inside a condition)
 	var/datum/cap_data/reagent_container/D = act_state?.data
 	if(D?.transfer_amount)
 		return D.transfer_amount
@@ -148,7 +148,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 /// The holder says how much a person may choose: its max var, if the capability names one, is a number (a golden cup has none: its amount is fixed).
 /datum/capability/lib/reagent_container/proc/range_known(datum/act/op/A)
 	var/atom/holder = A.holder
-	return !istext(transfer_max) || isnum(holder.vars[transfer_max])
+	return !istext(transfer_max) || isnum(holder.get_var_by_name(transfer_max))
 
 /// Whether `value` is an amount a person may choose: one of `transfer`, or (with a range declared) a whole number inside it.
 /datum/capability/lib/reagent_container/proc/amount_allowed(atom/holder, value)
@@ -171,9 +171,9 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return amount_allowed(A.holder, answered_amount(A)) ? null : MSG(reagent_container/bad_amount)
 
 /// What set_amount answered.
-/datum/capability/lib/reagent_container/proc/apply_amount(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/apply_amount(datum/act/op/A) as num
 	var/value = answered_amount(A)
-	var/datum/activation/act_state = cap_activation(A.holder, CAP_REAGENT_CONTAINER, null, TRUE)
+	var/datum/activation/act_state = cap_activation_make(A.holder, CAP_REAGENT_CONTAINER, null)
 	var/datum/cap_data/reagent_container/D = activation_data(act_state)
 	D.transfer_amount = value
 	return OP_OK
@@ -228,7 +228,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return !isnull(target?.reagents) && target.is_open_container() && !rests_on_target(target)
 
 /// The clicked thing is a tap of one of the declared types with its top shut: it is drawn from.
-/datum/capability/lib/reagent_container/proc/target_is_tap(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/target_is_tap(datum/act/op/A) as num
 	var/atom/target = A.target
 	if(isnull(target?.reagents) || target.is_open_container() || rests_on_target(target))
 		return FALSE
@@ -246,7 +246,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return !target_pourable(A) && !target_is_tap(A) && !rests_on_target(A.target)
 
 /// The container is put on or in the clicked thing (a table, a machine that takes it): it is never poured or splashed over it.
-/datum/capability/lib/reagent_container/proc/rests_on_target(atom/target)
+/datum/capability/lib/reagent_container/proc/rests_on_target(atom/target) as num
 	if(isnull(rests_on))
 		return FALSE
 	var/list/types = islist(rests_on) ? rests_on : GLOB.reagent_containers_can_be_placed_into[rests_on]
@@ -303,7 +303,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return (reagents_giveable(flow[1]) >= chosen_amount(A.holder)) ? null : /datum/msg/reagent_container/empty
 
 /// The spray: the click costs time, and the holder's type makes of the amount what it does (a puff of it, a splash over a dense thing).
-/datum/capability/lib/reagent_container/proc/sprayed(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/sprayed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user?.setClickCooldown(spray_cooldown)
 	return OP_OK
@@ -346,7 +346,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 // ---- presentation ----
 
 /// The fill gauge layer: "fill0".."fill4", null while there is no holder or nothing in it.
-/datum/capability/lib/reagent_container/proc/fill_layer(datum/act/eval/A)
+/datum/capability/lib/reagent_container/proc/fill_layer(datum/act/op/A) as text
 	var/atom/holder = A.holder
 	var/datum/reagents/R = holder.reagents
 	if(!R || !R.maximum_volume || !R.total_volume)
@@ -366,7 +366,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 		return null
 	return R.total_volume ? "It contains [R.total_volume] of [R.maximum_volume] units." : "It is empty. It holds [R.maximum_volume] units."
 
-/datum/capability/lib/reagent_container/proc/lid_text(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/lid_text(datum/act/op/A) as text
 	if(reagent_container_lid_open(A.holder) || !near_enough(A))
 		return null
 	return "Its lid is closed."

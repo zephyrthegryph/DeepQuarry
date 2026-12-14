@@ -13,17 +13,17 @@
 
 	var/obj/item/reagent_containers/container = null		// This is the beaker that holds all of the biomass
 
-	var/print_delay = 100
-	var/base_print_delay = 100	// For Adminbus reasons
-	var/printing
+	var/print_delay = 100 as num
+	var/base_print_delay = 100 as num	// For Adminbus reasons
+	var/printing as num|null
 	var/list/loaded_dna //Blood sample for DNA hashing.
-	var/malfunctioning = FALSE	// May cause rejection, or the printing of some alien limb instead!
+	var/malfunctioning = FALSE as num	// May cause rejection, or the printing of some alien limb instead!
 
-	var/complex_organs = FALSE	// Can it print more 'complex' organs?
+	var/complex_organs = FALSE as num	// Can it print more 'complex' organs?
 
-	var/anomalous_organs = FALSE	// Can it print anomalous organs?
+	var/anomalous_organs = FALSE as num	// Can it print anomalous organs?
 
-	var/engineered_organs = FALSE // Can it print advanced engineered organs that any species can use (Abductor gameplay)
+	var/engineered_organs = FALSE as num // Can it print advanced engineered organs that any species can use (Abductor gameplay)
 
 	// These should be subtypes of /obj/item/organ
 	// Costs roughly 20u Phoron (1 sheet) per internal organ, limbs are 60u for limb and extremity
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/machinery/organ_printer)
 	configure(machine_usage(wrench_time = 20))
 	configure(uses_power(idle = 40, active = 300))
 	op("printer_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(organ_printer_interaction_item)))
-	op("printer_menu", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), needs(req(PROC_REF(can_open_menu))), asks(/datum/prompt/choice, fields = list("title" = "Bioprinter Menu", "question" = "What do you want to do?", "choices" = list("Print Limbs", "Cancel"), "buttons" = TRUE, "timeout" = 0), step = "menu", when = PROC_REF(printer_has_reservoir)), asks(/datum/prompt/choice, fields = list("title" = "Print Choice", "question" = "What would you like to print?", "choices" = computed(PROC_REF(printer_product_choices)), "timeout" = 0), step = "product", when = PROC_REF(printer_choosing_product)), then(PROC_REF(print_choice_made)))
+	op("printer_menu", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), needs(req(PROC_REF(can_open_menu))), asks(/datum/prompt/choice, fields = list("title" = "Bioprinter Menu", "question" = "What do you want to do?", "choices" = list("Print Limbs", "Cancel"), "buttons" = TRUE, "timeout" = 0), step = "menu", when_proc = PROC_REF(printer_has_reservoir)), asks(/datum/prompt/choice, fields = list("title" = "Print Choice", "question" = "What would you like to print?", "choices" = computed(PROC_REF(printer_product_choices)), "timeout" = 0), step = "product", when_proc = PROC_REF(printer_choosing_product)), then(PROC_REF(print_choice_made)))
 	op("printer_eject", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Beaker"), needs(req_adjacent(), req_capable()), then(PROC_REF(organ_printer_eject_beaker)))
 	climb()
 	default_parts()
@@ -278,7 +278,6 @@ CAPABILITIES(/obj/machinery/organ_printer)
 	name = "bioprinter"
 	desc = "It's a machine that prints replacement organs."
 	icon_state = "bioprinter"
-	circuit = VARIANT(/obj/item/circuitboard/bioprinter)
 
 CAPABILITIES(/obj/machinery/organ_printer/flesh/full)
 	owns_one(nameof(container), starts = /obj/item/reagent_containers/glass/bottle/biomass, on_destroy = ON_DESTROY_CONTAINED)
@@ -313,6 +312,7 @@ MSG_DEF_SELF(flesh_printer/container_loaded, "the printer already has a containe
 CAPABILITIES(/obj/machinery/organ_printer/flesh)
 	op("load_container", item(/obj/item/reagent_containers/glass), needs(req(PROC_REF(container_available))), wait(1 SECOND), then(PROC_REF(load_container_done)))
 	op("flesh_printer_interaction_item", item(/obj/item), then(PROC_REF(flesh_printer_interaction_item)))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/bioprinter)))
 
 /// Old attackby; anything else falls through to the base printer's.
 /obj/machinery/organ_printer/flesh/proc/flesh_printer_interaction_item(datum/act/op/A)

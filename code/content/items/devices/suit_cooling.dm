@@ -10,11 +10,13 @@ MATERIAL_MIX(/obj/item/suit_cooling_unit, list(MAT_STEEL = 15000, MAT_GLASS = 35
 	//copied from tank.dm
 
 
-	var/cover_open = 0		//is the cover open?
-	var/obj/item/cell/cell = /obj/item/cell/high
-	var/max_cooling = 15				// in degrees per second - probably don't need to mess with heat capacity here
-	var/charge_consumption = 3			// charge per second at max_cooling
-	var/thermostat = T20C
+	var/cover_open = 0 as num		//is the cover open?
+	var/obj/item/cell/cell
+	/// The type cell starts as (owns_one(starts = nameof(cell_type))).
+	var/cell_type = /obj/item/cell/high //: path /obj/item/cell|null
+	var/max_cooling = 15 as num				// in degrees per second - probably don't need to mess with heat capacity here
+	var/charge_consumption = 3 as num			// charge per second at max_cooling
+	var/thermostat = T20C as num
 
 	//TODO: make it heat up the surroundings when not in space
 
@@ -28,7 +30,7 @@ CAPABILITIES(/obj/item/suit_cooling_unit)
 	configure(item_thrown(force = 10.0))
 	configure(item_combat(force = 5.0))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
-	owns_one(nameof(cell), /obj/item/cell, starts = nameof(cell))
+	owns_one(nameof(cell), /obj/item/cell, starts = nameof(cell_type))
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 	op("item", item(/obj/item/cell), label("Insert cell"), then(PROC_REF(interaction_item)))
 	every(2 SECONDS, then(PROC_REF(suit_cooling_unit_step)), when = nameof(on))
@@ -39,7 +41,7 @@ CAPABILITIES(/obj/item/suit_cooling_unit)
 
 
 /// Is it turned on?
-/obj/item/suit_cooling_unit/var/on = 0
+/obj/item/suit_cooling_unit/var/on = 0 as num
 
 /obj/item/suit_cooling_unit/proc/suit_cooling_unit_step(datum/act/timer/A)
 	if (!cell)
@@ -218,7 +220,7 @@ CAPABILITIES(/obj/item/suit_cooling_unit)
 
 /obj/item/suit_cooling_unit/emergency
 	icon_state = "esuitcooler"
-	cell = /obj/item/cell
+	cell_type = /obj/item/cell
 	w_class = ITEMSIZE_NORMAL
 
 /// The look: the mapped sprite, none of what the types above draw.

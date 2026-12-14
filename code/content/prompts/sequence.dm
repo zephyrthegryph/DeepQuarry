@@ -1,9 +1,9 @@
 // Question sequences on native requests: a list of prompts asked one after another (doc/rewrite/final_api.html section 13). Moved off
 // the engine's flows when it was retired; an op asks the same thing with several asks() steps.
 //
-//	start_ask_sequence(/datum/ask_sequence/pin_value, user, null, list(question_step("type_name", /datum/prompt/choice, question = "Type?", choices = types), PROC_REF(value_ask)), PROC_REF(value_entered), pin = src)
+//	start_ask_sequence(/datum/ask_sequence/pin_value, user, null, list(question_step("type_name", /datum/prompt/choice, question = "Type?", choices = types), ask_call(PROC_REF(value_ask))), PROC_REF(value_entered), pin = src)
 //
-// `steps`: each is an question_step() spec, null (skipped), or a proc on the owner called as (sequence) that returns a spec, null to skip, or
+// `steps`: each is an question_step() spec, null (skipped), or ask_call(PROC_REF(x)): a proc on the owner called as (sequence) that returns a spec, null to skip, or
 // ASK_STOP to end there. Each answer (the request's value) lands in the sequence var named by its step's key when the type declares one,
 // else in `answers` under the key (default: the step's index), read with get(key); later steps can depend on earlier answers. A step
 // whose fields name an `answerer` asks that mob instead (consent from the other party). An optional step's cancel stores null and goes
@@ -13,13 +13,14 @@
 
 /datum/ask_sequence
 	var/list/steps
-	var/step_index = 0
+	var/step_index = 0 as num
 	/// The spec of the question open now (a step proc's answer is stored under the key and flags of the spec it returned).
 	var/list/open_step
 	/// key -> answer, for keys the type declares no var for.
 	var/list/answers
 	/// What step procs, on_done and on_stop run on (a plain reference: the sequence lives only while a question is open).
 	var/datum/owner
+	/// Proc-ref slot fields: filled only by ask_sequence_begin() from its slots (the proc_slots lint).
 	var/on_done
 	var/on_stop
 	/// Who answers by default, as its handle (handle_of(): never kept alive by the sequence; a client's handle ends with its connection).
@@ -28,11 +29,11 @@
 	var/subject_w
 	/// Fields every step's request also gets (rights, ask_flags, usable_state: the re-checks of the whole sequence).
 	var/list/common_fields
-	var/done = FALSE
+	var/done = FALSE as num
 	/// TRUE when the step procs are procs of the sequence itself (called without the sequence argument): a self-contained set of questions.
-	var/self_owned = FALSE
+	var/self_owned = FALSE as num
 	/// TRUE when the owner's procs run with the answerer as usr (admin tools whose code still reads usr).
-	var/as_actor = FALSE
+	var/as_actor = FALSE as num
 	/// The sequence waiting for this one (wrapped), and the key this one's `result` is stored under in it.
 	var/parent_w
 	var/result_key
@@ -43,8 +44,7 @@ CAPABILITIES(/datum/ask_sequence)
 	ref_one(nameof(owner))
 
 /// The default answerer, or null when they are gone.
-/datum/ask_sequence/proc/actor()
-	RETURN_TYPE(/mob)
+/datum/ask_sequence/proc/actor() as /mob
 	return handle_get(answerer_h)
 
 /// What the questions are about, or null.
@@ -56,13 +56,13 @@ CAPABILITIES(/datum/ask_sequence)
 	if(answers && (key in answers))
 		return answers[key]
 	if(sequence_var(key))
-		return vars[key]
+		return get_var_by_name(key)
 	return null
 
 /// Stores an answer: in the declared var named `key`, else in `answers`.
 /datum/ask_sequence/proc/put(key, value)
 	if(sequence_var(key))
-		vars[key] = value // ALLOW(api): a sequence's typed state set by the key its step declared
+		set_var_by_name(key, value)
 		return
 	LAZYINITLIST(answers)
 	answers[key] = value
@@ -72,21 +72,41 @@ CAPABILITIES(/datum/ask_sequence)
 	var/static/list/base_vars
 	if(!base_vars)
 		var/datum/ask_sequence/plain = new
-		base_vars = plain.vars.Copy()
+		base_vars = list()
+		for(var/name in plain.vars)
+			base_vars += name
 	return istext(key) && (key in vars) && !(key in base_vars)
 
 /// The steps a sequence type asks when its starter names none (a self-contained set of questions).
 /datum/ask_sequence/proc/initial_steps()
 	return null
 
+/// A step that is a proc (ask_call(PROC_REF(x))): proc_ref is a proc-ref slot field, filled only by New()'s slot.
+/datum/ask_call
+	var/proc_ref
+
+/datum/ask_call/New(step_proc)
+	PROC_SLOT(step_proc)
+	proc_ref = step_proc
+
+/// A step proc of a sequence's steps: ask_call(PROC_REF(x)).
+/proc/ask_call(step_proc)
+	PROC_SLOT(step_proc)
+	return new /datum/ask_call(step_proc)
+
 /datum/ask_sequence/proc/call_owner(proc_ref, ...)
+	PROC_SLOT(proc_ref)
 	return call_on_owner(FALSE, proc_ref, args.Copy(2))
 
 /// Calls a step proc: on the sequence itself when it is self_owned, else like call_owner().
 /datum/ask_sequence/proc/call_step(proc_ref)
+	PROC_SLOT(proc_ref)
 	return call_on_owner(self_owned, proc_ref, list())
 
+/// proc_ref is a proc-ref slot (a step's ask_call(), on_done or on_stop: the proc_slots lint), so the call is planned, not guarded:
+/// with_actor() and run_owner_proc() are modelled at this call by runtime/crates/type-infer.
 /datum/ask_sequence/proc/call_on_owner(on_self, proc_ref, list/rest)
+	PROC_SLOT(proc_ref)
 	var/list/call_args = on_self ? rest : list(src) + rest
 	var/global_proc = copytext("[proc_ref]", 1, 7) == "/proc/"
 	var/datum/target = on_self ? src : owner
@@ -94,10 +114,15 @@ CAPABILITIES(/datum/ask_sequence)
 		return null
 	var/mob/who = as_actor ? actor() : null
 	if(who)
-		return with_actor(arglist(list(who, global_proc ? GLOBAL_PROC : target, proc_ref) + call_args))
-	if(global_proc)
-		return call(proc_ref)(arglist(call_args))
-	return call(target, proc_ref)(arglist(call_args))
+		return with_actor(who, global_proc ? GLOBAL_PROC : target, proc_ref, call_args)
+	return run_owner_proc(global_proc ? GLOBAL_PROC : target, proc_ref, call_args)
+
+/// call_on_owner() without an actor: calls proc_ref on target (GLOBAL_PROC for a global proc) with call_args.
+/datum/ask_sequence/proc/run_owner_proc(target, proc_ref, list/call_args)
+	PROC_SLOT(proc_ref)
+	if(target == GLOBAL_PROC)
+		return PLANNED_CALL_GLOBAL(proc_ref)(arglist(call_args))
+	return PLANNED_CALL(target, proc_ref)(arglist(call_args))
 
 /// Asks the next step, or runs on_done after the last.
 /datum/ask_sequence/proc/next_step()
@@ -111,8 +136,9 @@ CAPABILITIES(/datum/ask_sequence)
 		var/list/step = steps[step_index]
 		if(isnull(step))
 			continue
-		if(!islist(step))
-			var/asked = call_step(step)
+		if(istype(step, /datum/ask_call))
+			var/datum/ask_call/step_call = step
+			var/asked = call_step(step_call.proc_ref)
 			if(asked == ASK_STOP)
 				return stop("stopped")
 			if(asked == ASK_WAIT) // a child sequence answers; it calls resume()
@@ -130,7 +156,8 @@ CAPABILITIES(/datum/ask_sequence)
 			fields["answerer"] = user
 		if(isnull(fields["subject"]) && subject())
 			fields["subject"] = subject()
-		if(!request_open(src, step["type"], TYPE_PROC_REF(/datum/ask_sequence, step_answered), fields))
+		// The fields are a list made at run time: written by name, through the by-name boundary (request_set_by_name(), requests.dm).
+		if(!request_open(request_new(src, step["type"])?.request_set_by_name(fields), TYPE_PROC_REF(/datum/ask_sequence, step_answered)))
 			stop("not asked")
 		return
 	finish()
@@ -208,6 +235,8 @@ CAPABILITIES(/datum/ask_sequence)
 
 /// ask_sequence()'s body. `owner` is the caller's src. Returns the sequence, or a text reason it didn't start.
 /proc/ask_sequence_begin(datum/owner, sequence, mob/answerer, datum/subject, list/steps, on_done, on_stop, list/common_fields, list/params)
+	PROC_SLOT(on_done)
+	PROC_SLOT(on_stop)
 	if(istype(answerer, /client))
 		var/client/C = answerer
 		answerer = C.mob
@@ -219,7 +248,7 @@ CAPABILITIES(/datum/ask_sequence)
 	for(var/key in params)
 		if(!(key in S.vars))
 			CRASH("ask_sequence: [S.type] has no var [key]")
-		S.vars[key] = params[key] // ALLOW(api): ask_sequence() named arguments set the sequence's own state
+		S.set_var_by_name(key, params[key])
 	rel_set(S, nameof(S.owner), owner)
 	S.steps = steps || S.initial_steps()
 	S.on_done = on_done
@@ -236,6 +265,7 @@ CAPABILITIES(/datum/ask_sequence)
 /// Starts the questions of an ADMIN_VERB body (`src` is the verb): the verb's rights are re-checked as each question opens and is answered. `on_done` is a PROC_REF
 /// on the verb called as (sequence); the verb's code after the questions lives there, and reads the answers with sequence.get(key).
 /datum/admin_verb/proc/ask_steps(client/user, sequence, list/steps, on_done, list/params)
+	PROC_SLOT(on_done)
 	if(!user?.mob)
 		return "gone"
 	var/started = ask_sequence_begin(src, sequence, user.mob, null, steps, on_done, null, list("rights" = permissions, "recheck_on_open" = TRUE), params)

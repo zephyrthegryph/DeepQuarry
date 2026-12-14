@@ -1,3 +1,14 @@
+/// A key-up deliberately keeps a brief tap for the next move. Losing
+/// input ownership must also discard those pending taps and releases.
+/client/proc/reset_movement_keys()
+	move_keys_held = NONE
+	mod_keys_held = NONE
+	next_move_dir_add = NONE
+	next_move_dir_sub = NONE
+	#ifdef CARDINAL_INPUT_ONLY
+	last_move_dir_pressed = NONE
+	#endif
+
 // These verbs are called for all movemen key press and release events
 /client/verb/moveKeyDown(movekeyName as text)
 	set instant = TRUE
@@ -19,7 +30,9 @@
 
 	// If we were NOT holding at the start of this move cycle and pressed it, remember that.
 	var/movement = MOVEMENT_KEYS_TO_DIR(movekey)
-	if(movement && !(next_move_dir_sub & movement) && !(mod_keys_held & CTRL_KEY)) // TODO-LESHANA - Possibly not holding Alt either
+	// An earlier release during cooldown must not mask a fresh tap.
+	next_move_dir_sub &= ~movement
+	if(movement && !(mod_keys_held & CTRL_KEY)) // TODO-LESHANA - Possibly not holding Alt either
 		DEBUG_INPUT("Saving [dirs2text(movement)] into next_move_dir_ADD")
 		next_move_dir_add |= movement
 
@@ -50,7 +63,8 @@
 
 	// If we were holding at the start of this move cycle and now relased it, remember that.
 	var/movement = MOVEMENT_KEYS_TO_DIR(movekey)
-	if(movement && !(next_move_dir_add & movement))
+	// The matching arrow and WASD key share one direction.
+	if(movement && !((next_move_dir_add | MOVEMENT_KEYS_TO_DIR(move_keys_held)) & movement))
 		DEBUG_INPUT("Saving [dirs2text(movement)] into next_move_dir_SUB")
 		next_move_dir_sub |= movement
 

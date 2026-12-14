@@ -11,7 +11,7 @@
 	mrate_static = TRUE
 	affects_dead = 1 //so you can pump blood into someone before defibbing them
 	color = "#C80000"
-	var/volume_mod = 1	// So if you add different subtypes of blood, you can affect how much vessel blood each unit of reagent adds
+	var/volume_mod = 1 as num	// So if you add different subtypes of blood, you can affect how much vessel blood each unit of reagent adds
 
 	glass_name = "tomato juice"
 	glass_desc = "Are you sure this is tomato juice?"
@@ -61,8 +61,7 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 
 /datum/reagent/blood/affect_ingest(mob/living/carbon/M, alien, removed)
 
-	var/effective_dose = dose
-	if(issmall(M)) effective_dose *= 2
+	var/effective_dose = felt_dose()
 
 	var/is_vampire = FALSE
 	if(ishuman(M))
@@ -358,7 +357,6 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 	return
 
 /datum/reagent/fuel/affect_blood(mob/living/carbon/M, alien, removed)
-	if(issmall(M)) removed *= 2
 	M.injure(INJURY_TOXIN, 4 * removed, source = src)
 
 /datum/reagent/fuel/touch_mob(mob/living/L, amount)

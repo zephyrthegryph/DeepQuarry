@@ -6,15 +6,14 @@
 	icon_state = "dnaopen"
 	anchored = TRUE
 	density = TRUE
-	circuit = VARIANT(/obj/item/circuitboard/dna_analyzer)
 
 	var/tmp/obj/item/forensics/swab/bloodsamp
-	var/scanner_progress = 0
-	var/scanner_rate = 5
-	var/last_process_worldtime = 0
-	var/report_num = 0
+	var/scanner_progress = 0 as num
+	var/scanner_rate = 5 as num
+	var/last_process_worldtime = 0 as num
+	var/report_num = 0 as num
 
-/obj/machinery/dnaforensics/var/scanning = FALSE
+/obj/machinery/dnaforensics/var/scanning = FALSE as num
 
 /// A used forensic swab must be releasable before the analyzer accepts it.
 /obj/machinery/dnaforensics/proc/can_insert_swab(mob/user, atom/target, obj/item/held)
@@ -41,7 +40,7 @@
 	return OP_OK
 
 CAPABILITIES(/obj/machinery/dnaforensics)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
+	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/dna_analyzer), maintenance_flags = MACHINE_MAINT_STANDARD))
 	silicon_ui()
 	ref_one(nameof(bloodsamp), /obj/item/forensics/swab)
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(scanning), wakes_on = list(nameof(scanning)))

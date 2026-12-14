@@ -14,35 +14,35 @@
 	var/obj/item/radio/borg/pai/radio
 	var/mob/living/silicon/pai/pai
 	/// The tint of the screen's face (the occupant's eye colour).
-	var/face_color = "#00ff0d"
-	var/screen_color = "#00ff0d"
-	var/current_emotion = 1
+	var/face_color = "#00ff0d" as text
+	var/screen_color = "#00ff0d" as text
+	var/current_emotion = 1 as num
 	COOLDOWN_DECLARE(notify_cooldown)
 	var/screen_msg
 
 	// Parts and upgrades
-	var/panel_open = FALSE
-	var/cell = PP_FUNCTIONAL				//critical- power
-	var/processor = PP_FUNCTIONAL			//critical- the thinky part
-	var/board = PP_FUNCTIONAL				//critical- makes everything work
-	var/capacitor = PP_FUNCTIONAL			//critical- power processing
-	var/projector = PP_FUNCTIONAL			//non-critical- affects unfolding
-	var/emitter = PP_FUNCTIONAL				//non-critical- affects unfolding
-	var/speech_synthesizer = PP_FUNCTIONAL	//non-critical- affects speech
+	var/panel_open = FALSE as num
+	var/cell = PP_FUNCTIONAL as num				//critical- power
+	var/processor = PP_FUNCTIONAL as num			//critical- the thinky part
+	var/board = PP_FUNCTIONAL as num				//critical- makes everything work
+	var/capacitor = PP_FUNCTIONAL as num			//critical- power processing
+	var/projector = PP_FUNCTIONAL as num			//non-critical- affects unfolding
+	var/emitter = PP_FUNCTIONAL as num				//non-critical- affects unfolding
+	var/speech_synthesizer = PP_FUNCTIONAL as num	//non-critical- affects speech
 
 	///Var for attack_self chain
-	var/special_handling = FALSE
-	var/selected_pai
+	var/special_handling = FALSE as num
+	var/selected_pai as text|null
 
 	// Special modules
-	var/emagged = FALSE
-	var/has_emag_toolkit = TRUE
+	var/emagged = FALSE as num
+	var/has_emag_toolkit = TRUE as num
 	var/obj/item/multitool/multitool
 	var/obj/item/assembly/signaler/signaler
 
 	//Currently selected SubSystem
 	var/static/list/systems_list = list("pAI","MultiTool","Emag","Signaler")
-	var/selected_system = "pAI"
+	var/selected_system = "pAI" as text
 
 
 CAPABILITIES(/obj/item/paicard)
@@ -84,19 +84,19 @@ CAPABILITIES(/obj/item/paicard)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	// a multitool on an open panel checks the part chosen
 	op("check_part", tool(TOOL_MULTITOOL), wait(0), label("Check part"),
-		asks(/datum/prompt/choice, fields = list("title" = "Check part", "question" = "Which part would you like to check?", "choices" = computed(PROC_REF(removable_parts)), "timeout" = 0), when = PROC_REF(panel_is_open)),
+		asks(/datum/prompt/choice, fields = list("title" = "Check part", "question" = "Which part would you like to check?", "choices" = computed(PROC_REF(removable_parts)), "timeout" = 0), when_proc = PROC_REF(panel_is_open)),
 		then(PROC_REF(check_part)))
 	// an ID adds its access to the pAI's, or clears it (when the pAI accepts changes); otherwise the item goes on to the card's other uses
 	op("id_access", item(/obj/item), label("Use"), priority(OP_PRIORITY_PART + 1),
-		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(id_access_question)), "choices" = list("Add Access", "Remove Access", "Cancel"), "buttons" = TRUE, "timeout" = 0), when = PROC_REF(asks_id_access)),
+		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(id_access_question)), "choices" = list("Add Access", "Remove Access", "Cancel"), "buttons" = TRUE, "timeout" = 0), when_proc = PROC_REF(asks_id_access)),
 		then(PROC_REF(id_access_chosen)))
 	// the old attack_self: the card's window, or (panel open) pick a part to take out
 	op("use", in_hand(), label("Use"),
-		asks(/datum/prompt/choice, fields = list("title" = "Remove part", "question" = "Which part would you like to remove?", "choices" = computed(PROC_REF(removable_parts)), "timeout" = 0), when = PROC_REF(panel_is_open)),
+		asks(/datum/prompt/choice, fields = list("title" = "Remove part", "question" = "Which part would you like to remove?", "choices" = computed(PROC_REF(removable_parts)), "timeout" = 0), when_proc = PROC_REF(panel_is_open)),
 		starts(PROC_REF(remove_started)), wait(PROC_REF(remove_time)), then(PROC_REF(interaction_self)))
 	// the old attack_ghost: a ghost loads itself into an empty card, after a yes (an occupied card falls to the ghost's default)
 	op("inhabit", observer(), label("Inhabit"), needs(req(PROC_REF(can_inhabit))),
-		asks(/datum/prompt/choice/pai_inhabit, fields = list("question" = computed(PROC_REF(inhabit_question))), when = PROC_REF(card_is_empty)),
+		asks(/datum/prompt/choice/pai_inhabit, fields = list("question" = computed(PROC_REF(inhabit_question))), when_proc = PROC_REF(card_is_empty)),
 		then(PROC_REF(paicard_observer_inhabit)))
 
 /obj/item/paicard/relaymove(mob/user, direction)
@@ -172,8 +172,7 @@ CAPABILITIES(/obj/item/paicard)
 	var/obj/item/paicard/card = owner
 	return card.pai ? "already inhabited" : null
 
-/obj/item/paicard/proc/ghost_inhabit(mob/user)
-	RETURN_TYPE(/mob/living/silicon/pai)
+/obj/item/paicard/proc/ghost_inhabit(mob/user) as /mob/living/silicon/pai
 	var/pai_name = user.client?.prefs.read_preference(/datum/preference/text/pai_name)
 	if(!pai_name || pai_name == PAI_UNSET) // Lets avoid "None Set" pais joining
 		to_chat(user, span_danger("You have no pai name set."), type = MESSAGE_TYPE_WARNING)
@@ -968,7 +967,7 @@ CAPABILITIES(/obj/random/paicard)
 	loot(table = list(/obj/item/paicard, /obj/item/paicard/typeb))
 
 /obj/item/paicard/digest_act(atom/movable/item_storage = null)
-	if(pai.vore_prefs.digestable)
+	if(pref_allowed(pai, item_storage, PREF_DIGEST))
 		return ..()
 
 

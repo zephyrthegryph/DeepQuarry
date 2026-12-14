@@ -14,7 +14,7 @@
 //	catalogue_data = list(/datum/category_item/catalogue/information/starfire_news) Commented out until I can figure out why this won't scan.
 
 	var/datum/computer_file/data/news_article/loaded_article_owned //You must specify the variable this far to avoid compilation errors.
-	var/show_archived = null
+	var/show_archived = null as num|null
 
 CAPABILITIES(/obj/item/starcaster_news)
 	owns_one(nameof(loaded_article_owned), /datum/computer_file/data/news_article)

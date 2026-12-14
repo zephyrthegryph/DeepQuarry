@@ -5,7 +5,7 @@
 	icon_state = "blankdurg"
 	pokephrase = "Squeaky!"
 
-	var/fabric_color = "#FFFFFF"
+	var/fabric_color = "#FFFFFF" as text
 	var/list/possible_overlays
 	var/list/added_overlays
 
@@ -174,7 +174,7 @@ CAPABILITIES(/obj/item/toy/plushie/customizable)
 	op("add_overlay", ui_act("add_overlay", arg("new_overlay", schema_text(4096))), then(PROC_REF(ui_act_add_overlay)))
 	op("remove_overlay", ui_act("remove_overlay", arg("removed_overlay", schema_text(4096))), then(PROC_REF(ui_act_remove_overlay)))
 	op("change_overlay_color", ui_act("change_overlay_color", arg("icon_state", schema_text(4096))),
-		asks(/datum/prompt/color/plushie, fields = list("title" = computed(PROC_REF(overlay_color_title)), "default" = computed(PROC_REF(plushie_base_color))), step = "color", when = PROC_REF(overlay_added)),
+		asks(/datum/prompt/color/plushie, fields = list("title" = computed(PROC_REF(overlay_color_title)), "default" = computed(PROC_REF(plushie_base_color))), step = "color", when_proc = PROC_REF(overlay_added)),
 		then(PROC_REF(ui_act_change_overlay_color)))
 	op("move_overlay_up", ui_act("move_overlay_up", arg("icon", schema_text(4096))), then(PROC_REF(ui_act_move_overlay_up)))
 	op("move_overlay_down", ui_act("move_overlay_down", arg("icon", schema_text(4096))), then(PROC_REF(ui_act_move_overlay_down)))

@@ -21,8 +21,8 @@ CAPABILITY_TYPE(powered, CAP_POWERED, /datum/capability/lib/powered, key = NONE,
 	return list(
 		// The stat itself, not a proc that reads it through cap_powered(): the stat layer then knows the input and caches operable (deps.dm).
 		contributes(STAT_OPERABLE, STAT_HAS_POWER, reason = MSG(power/unpowered)),
-		look_layer(LOOK_DARK, when = TYPE_PROC_REF(/obj/machinery, power_unavailable), reads = list("stat")),
-		examine_line(MSG(power/unpowered), when = TYPE_PROC_REF(/obj/machinery, power_unavailable), reads = list("stat")))
+		look_layer(LOOK_DARK, when_proc = TYPE_PROC_REF(/obj/machinery, power_unavailable), reads = list("stat")),
+		examine_line(MSG(power/unpowered), when_proc = TYPE_PROC_REF(/obj/machinery, power_unavailable), reads = list("stat")))
 
 CAPABILITY_TYPE(powered_by, CAP_POWERED_BY, /datum/capability/lib/powered_by, key = of_system, of_system = null, role = null)
 

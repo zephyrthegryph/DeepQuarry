@@ -115,6 +115,14 @@ impl Engine {
                 plan.add(dir, ext);
             }
         }
+        // The model's scope does not depend on which lints run: a model-reading lint reports sites in every file the .dme includes, and
+        // the tree must hold them (a site's line text comes from the tree). Without this a `--lint typed_stores` run dropped the maps/
+        // sites a full run reported.
+        if chosen.iter().any(|l| crate::tree::model_scope_lint(&l.meta().select)) {
+            for (dir, ext) in crate::tree::MODEL_DM.roots {
+                plan.add(dir, ext);
+            }
+        }
         let t_prior = t0.elapsed();
         let (tree, meta) = Tree::load(&opts.root, &plan, &prior, opts.rehash);
         let t_tree = t0.elapsed();
@@ -204,6 +212,15 @@ impl Engine {
             for f in &files {
                 h.update(&f.fkey.to_le_bytes());
             }
+            // A model-reading lint's answer depends on every file the model parses, not only on its own selection: key it on the model's
+            // scope and the .dme (a maps/ edit, or a run whose tree held other files, served a stale or differently scoped result).
+            if crate::tree::model_scope_lint(&meta.select) {
+                h.update(b"\0model-scope");
+                for f in self.tree.select(&crate::tree::MODEL_DM) {
+                    h.update(&f.fkey.to_le_bytes());
+                }
+                h.update(blake3::hash(&std::fs::read(self.tree.root.join("fluffstation.dme")).unwrap_or_default()).as_bytes());
+            }
             for rel in lint.extra_inputs(&self.tree) {
                 h.update(rel.as_bytes());
                 match std::fs::read(self.tree.root.join(&rel)) {
@@ -263,6 +280,9 @@ impl Engine {
         // `--changed-only`: judge only the sites in files that changed. A lint that scans the tree (or both) judges cross-file facts: an edit
         // in one file (a proc moved out of a layer, a type re-declared, a line whose baseline fingerprint changed) puts the site in a file that
         // did not change, so those lints are always judged whole.
+        // A ceiling is a count over the whole tree, so it is always judged on the whole run: the changed files' share of it says nothing
+        // about whether the total rose or fell (a partial count read as "below ceiling" once asked for a wrong ceiling cut).
+        let whole = run;
         let filtered: Run;
         let run = match &self.changed {
             Some(changed) if matches!(meta.scan, ScanKind::File) => {
@@ -272,12 +292,13 @@ impl Engine {
             _ => run,
         };
         let mut by_rule = run.by_rule(meta);
+        let whole_by_rule = whole.by_rule(meta);
         let hints = |rule: &str| meta.rule(rule).map(|r| r.hint.to_string()).unwrap_or_default();
         // Rules with a configured ceiling (`[lint.<name>.ceilings]`) are judged by their count.
         let mut ceiling_failed = false;
         if !raw && matches!(meta.policy, Policy::Sites { .. } | Policy::Hard) && !scope.ceilings.is_empty() {
-            let (with, without): (Vec<_>, Vec<_>) = by_rule.into_iter().partition(|(r, _)| scope.ceilings.contains_key(*r));
-            by_rule = without;
+            by_rule.retain(|(r, _)| !scope.ceilings.contains_key(*r));
+            let with: Vec<_> = whole_by_rule.into_iter().filter(|(r, _)| scope.ceilings.contains_key(*r)).collect();
             for (rule, found) in &with {
                 let ceiling = scope.ceilings[*rule];
                 let count = found.len() as i64;
@@ -320,7 +341,7 @@ impl Engine {
                 failing = None;
                 let path = if raw { PathBuf::from("") } else { self.baseline_path(baseline) };
                 let rules: Vec<&str> = meta.rules.iter().map(|r| r.name).collect();
-                baseline::check_ceilings(meta.label, &run.sites, &rules, &path, &mut text)
+                baseline::check_ceilings(meta.label, &whole.sites, &rules, &path, &mut text)
             }
             Policy::Hard => {
                 let mut failed = false;
@@ -603,6 +624,36 @@ mod changed_only_tests {
         let (is_file, failed) = judged("base_vars", "base_vars");
         assert!(!is_file);
         assert!(failed, "a tree lint must judge the whole tree, not only changed files");
+    }
+
+    /// A configured ceiling counts the whole tree even under `--changed-only`: with nothing changed, the count is the tree's, not 0
+    /// (a partial count once read "below ceiling" and asked for a ceiling cut the tree did not support).
+    #[test]
+    fn changed_only_judges_ceilings_on_the_whole_tree() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        let count_of = |changed: Option<HashSet<String>>| {
+            let opts = Options {
+                root: root.join("breakpoint"),
+                lints: vec!["breakpoint".to_string()],
+                no_cache: true,
+                scopes_from: Some(root.parent().unwrap().parent().unwrap().to_path_buf()),
+                ..Default::default()
+            };
+            let mut engine = Engine::new(registry(), opts).expect("engine");
+            let l = engine.reg.find("breakpoint").expect("lint");
+            let rule = l.meta().rules[0].name;
+            let whole = engine.run_one(l);
+            let total = whole.run.sites.iter().filter(|s| s.rule == rule).count() as i64;
+            assert!(total > 0, "the fixture has {} sites", rule);
+            engine.scopes.set_ceiling_for_test(l.meta().name, rule, total);
+            engine.changed = changed;
+            let l = engine.reg.find("breakpoint").expect("lint");
+            let out = engine.run_one(l);
+            (total, out.failed, out.text)
+        };
+        let (total, failed, text) = count_of(Some(HashSet::new()));
+        assert!(!failed, "{}", text);
+        assert!(text.contains(&format!("{:>6}  (ceiling {})  ok", total, total)), "the ceiling is judged on the whole tree: {}", text);
     }
 }
 

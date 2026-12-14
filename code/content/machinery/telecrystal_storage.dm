@@ -84,10 +84,10 @@ CAPABILITIES(/obj/machinery/smartfridge/tcrystal)
 	desc = "This item spawns stack of 5 telecrystals"
 	icon = 'icons/misc/mark.dmi'
 	icon_state = "x4"
-	var/amount_to_spawn = 5
+	var/amount_to_spawn = 5 as num
 
 CAPABILITIES(/obj/tcspawner)
-	map_resolver(GLOBAL_PROC_REF(resolve_tcspawner), vars = list("amount_to_spawn"))
+	map_resolver(GLOBAL_PROC_REF(resolve_tcspawner), reads = list("amount_to_spawn"))
 
 /// The map resolver of telecrystal spawners: one stack, inside the closet on the tile if there is one.
 /proc/resolve_tcspawner(atom/loc, path, list/varedits)

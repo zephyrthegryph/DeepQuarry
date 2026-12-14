@@ -31,7 +31,7 @@
 			continue
 		var/stop = findtext(text, " (", at + 4)
 		var/path_text = copytext(text, at + 4, stop)
-		var/path = text2path(path_text)
+		var/path = text2type(path_text)
 		if(path)
 			.[copytext(filename, 1, -5)] = path
 

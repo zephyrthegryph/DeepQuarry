@@ -11,16 +11,13 @@
     .typeEffect {
       overflow: hidden;
       white-space: nowrap;
-      width: 0;
-      animation: typing 1s steps(20, end) forwards;
-      animation-delay: 1.3s;
+      animation: lobby-arrive 160ms ease-out;
     }
 
     .buttonEffect {
       overflow: hidden;
       white-space: nowrap;
-      width: 0;
-      animation: typing 1s steps(20, end) forwards;
+      animation: lobby-arrive 120ms ease-out backwards;
     }
 
     .loadEffect {
@@ -30,7 +27,7 @@
     }
 
     .sectionLoad {
-      animation: section-loading 1s forwards;
+      animation: lobby-arrive 120ms ease-out;
       box-shadow: var(--console-glow);
       background-color: console.$console-panel;
     }
@@ -42,8 +39,7 @@
 
     .bgLoad {
       opacity: 0;
-      animation: bg-load 10s forwards;
-      animation-delay: 5s;
+      animation: bg-load 650ms forwards;
     }
 
     @keyframes bg-load {
@@ -73,12 +69,12 @@
       }
     }
 
-    @keyframes section-loading {
+    @keyframes lobby-arrive {
       from {
-        transform: scaleY(0);
+        opacity: 0.8;
       }
       to {
-        transform: scaleY(1);
+        opacity: 1;
       }
     }
   }

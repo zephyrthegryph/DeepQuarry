@@ -18,9 +18,9 @@ handles linking back and forth.
 	///Should we create a local storage if we can't connect to silo
 	var/allow_standalone
 	///Local size of container when silo = null
-	var/local_size = INFINITY
+	var/local_size = INFINITY as num
 	///Flags used for the local material container(exceptions for item insert & intent flags)
-	var/mat_container_flags = NONE
+	var/mat_container_flags = NONE as num
 	///List of event path -> owner proc ref to hook onto the local container
 	var/list/mat_container_events
 	///The machine this connection belongs to (holds us in one of its vars; deletes us with it).

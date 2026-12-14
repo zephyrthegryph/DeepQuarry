@@ -4,9 +4,9 @@
 	icon = 'icons/obj/bureaucracy.dmi'
 	icon_state = "labeler1"
 
-	var/decal =        "remove all decals"
-	var/paint_dir =    "precise"
-	var/paint_colour = "#FFFFFF"
+	var/decal =        "remove all decals" as text
+	var/paint_dir =    "precise" as text
+	var/paint_colour = "#FFFFFF" as text
 
 	var/static/list/decals = list(
 		"quarter-turf" =      list("path" = /obj/effect/floor_decal/corner, "precise" = 1, "coloured" = 1),
@@ -110,9 +110,9 @@ CAPABILITIES(/obj/item/floor_painter)
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	op("configure", in_hand(), label("Configure paint sprayer"), needs(carried(), req_capable()),
 		asks(/datum/prompt/choice, keeps = 0, step = "setting", fields = list("title" = "Modify What?", "question" = "Do you wish to change the decal type, paint direction, or paint colour?", "choices" = list("Decal", "Direction", "Colour", "Cancel"), "buttons" = TRUE, "timeout" = 0)),
-		asks(/datum/prompt/choice/floor_painter_decal, fields = list("timeout" = 0), keeps = 0, step = "decal", when = PROC_REF(changing_decal)),
-		asks(/datum/prompt/choice/floor_painter_direction, fields = list("timeout" = 0), keeps = 0, step = "direction", when = PROC_REF(changing_direction)),
-		asks(/datum/prompt/color/floor_painter, fields = list("timeout" = 0), keeps = 0, step = "colour", when = PROC_REF(changing_colour)), then(PROC_REF(setting_chosen)))
+		asks(/datum/prompt/choice/floor_painter_decal, fields = list("timeout" = 0), keeps = 0, step = "decal", when_proc = PROC_REF(changing_decal)),
+		asks(/datum/prompt/choice/floor_painter_direction, fields = list("timeout" = 0), keeps = 0, step = "direction", when_proc = PROC_REF(changing_direction)),
+		asks(/datum/prompt/color/floor_painter, fields = list("timeout" = 0), keeps = 0, step = "colour", when_proc = PROC_REF(changing_colour)), then(PROC_REF(setting_chosen)))
 	op("decal", menu(button = "Choose Decal"), label("Choose Decal"), needs(carried(), req_capable()), asks(/datum/prompt/choice/floor_painter_decal, fields = list("timeout" = 0), keeps = 0, step = "decal"), then(PROC_REF(decal_chosen)))
 	op("direction", menu(button = "Choose Direction"), label("Choose Direction"), needs(carried(), req_capable()), asks(/datum/prompt/choice/floor_painter_direction, fields = list("timeout" = 0), keeps = 0, step = "direction"), then(PROC_REF(direction_chosen)))
 	op("colour", menu(button = "Choose Colour"), label("Choose Colour"), needs(carried(), req_capable()), asks(/datum/prompt/color/floor_painter, fields = list("timeout" = 0), keeps = 0, step = "colour"), then(PROC_REF(colour_chosen)))

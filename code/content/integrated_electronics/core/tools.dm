@@ -14,7 +14,7 @@
 	item_state = "wirer"
 	w_class = ITEMSIZE_SMALL
 	var/datum/integrated_io/selected_io = null
-	var/mode = WIRE
+	var/mode = WIRE as text
 
 
 /// The look (the draw sweep: from its template).
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/integrated_electronics/wirer)
 	icon_state = "debugger"
 	w_class = ITEMSIZE_SMALL
 	var/data_to_write = null
-	var/accepting_refs = 0
+	var/accepting_refs = 0 as num
 
 CAPABILITIES(/obj/item/integrated_electronics/debugger)
 	op("debugger_self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
@@ -186,9 +186,9 @@ CAPABILITIES(/obj/item/integrated_electronics/debugger)
 
 
 /obj/item/multitool
-	var/accepting_refs
+	var/accepting_refs as num|null
 	var/tmp/datum/integrated_io/selected_io
-	var/mode = 0
+	var/mode = 0 as num
 
 /obj/item/multitool/draw(datum/look/look)
 	..()
@@ -350,7 +350,7 @@ CAPABILITIES(/obj/item/storage/bag/circuits/all)
 	name = "circuit box"
 	desc = "Used to partition categories of circuits, for a neater workspace."
 	w_class = ITEMSIZE_SMALL
-	var/spawn_flags_to_use = IC_SPAWN_DEFAULT
+	var/spawn_flags_to_use = IC_SPAWN_DEFAULT as num
 	/// The circuit types this box stocks, four of each spawnable one (a shared constant list).
 	var/list/circuit_kinds
 
@@ -523,9 +523,9 @@ CAPABILITIES(/obj/item/storage/bag/circuits/mini)
 	var/mob/actor
 	var/obj/item/source_item
 	var/obj/item/original_held
-	var/held_expected = FALSE
+	var/held_expected = FALSE as num
 	var/original_client_ckey
-	var/constant_chip = FALSE
+	var/constant_chip = FALSE as num
 	var/type_name
 
 CAPABILITIES(/datum/circuit_memory_review)
@@ -622,7 +622,8 @@ CAPABILITIES(/datum/circuit_memory_review)
 /datum/circuit_memory_review/proc/start_step()
 	open_request(src, /datum/prompt/choice/circuit_memory_type, PROC_REF(type_entered), answerer = actor, question = "Please choose a type to use.", title = "[source_item] type setting", choices = list("string", "number", "ref", "null"))
 
-/datum/circuit_memory_review/proc/run_step(step, datum/act/request/A)
+/datum/circuit_memory_review/proc/run_review_step(step, datum/act/request/A)
+	PROC_SLOT(step)
 	var/obj/item/refreshed_item = source_item
 	var/refresh = !why_not() && (A.answer || (A.request.outcome == REQ_CANCELLED && !isnull(A.request.value)))
 	if(!A.answer || why_not())
@@ -644,7 +645,7 @@ CAPABILITIES(/datum/circuit_memory_review)
 		SStgui.update_uis(refreshed_item)
 
 /datum/circuit_memory_review/proc/type_entered(datum/act/request/A)
-	run_step(PROC_REF(type_step), A)
+	run_review_step(PROC_REF(type_step), A)
 
 /datum/circuit_memory_review/proc/type_step(datum/act/request/A)
 	type_name = A.answer.value
@@ -662,7 +663,7 @@ CAPABILITIES(/datum/circuit_memory_review)
 		open_request(src, /datum/prompt/number/circuit_memory_number, PROC_REF(value_entered), answerer = actor, question = "Now type in a number.", title = "[source_item] number writing", default = 0, min_value = constant_chip ? 0 : -INFINITY, max_value = INFINITY, step = constant_chip ? 1 : null)
 
 /datum/circuit_memory_review/proc/value_entered(datum/act/request/A)
-	run_step(PROC_REF(value_step), A)
+	run_review_step(PROC_REF(value_step), A)
 
 /datum/circuit_memory_review/proc/value_step(datum/act/request/A)
 	if(istype(source_item, /obj/item/integrated_circuit/memory/constant))

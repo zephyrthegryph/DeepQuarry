@@ -161,14 +161,14 @@ pub struct SemanticTree {
     inventory: Arc<resolver::ResolverInventory>,
     intrinsic_fields: Arc<HashMap<(SymbolId, SymbolId), dm_ir::OpaqueFieldBase>>,
 }
-/// One numeric default edit of a formal var (see `SemanticTree::default_edits`).
+/// One default edit of a formal var (see `SemanticTree::default_edits`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DefaultEdit {
     pub owner: SymbolId,
     pub name: SymbolId,
-    /// f32 bits of the previous and the new numeric literal default.
-    pub old_bits: u32,
-    pub value_bits: u32,
+    /// The previous and the new default.
+    pub old: DefaultLiteral,
+    pub new: DefaultLiteral,
 }
 /// Pure default edits from the tree with identity `from_identity`.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -187,15 +187,24 @@ pub struct AppendedCallables {
 }
 /// A newly declared instance var whose Variables-table record is fully
 /// determined by the row: formal, not static/const/global, no array shape, and
-/// a default that is absent (null) or one numeric literal.
+/// a default that is absent (null), one numeric literal or one plain string literal.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AppendedField {
     pub owner: SymbolId,
     pub name: SymbolId,
     /// Source modifier bits (0, or 4 for tmp).
     pub flags: u32,
-    /// f32 bits of the numeric default; `None` is null.
-    pub default_bits: Option<u32>,
+    /// The default: null, an f32 number or a plain text literal.
+    pub default: DefaultLiteral,
+}
+/// The default of a formal var a change set names: absent, one numeric literal or one plain string literal.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DefaultLiteral {
+    Null,
+    /// f32 bits of a numeric literal.
+    Number(u32),
+    /// The spelling of a plain string literal token, quotes included: no escape, no `[` interpolation, one line.
+    Text(SymbolId),
 }
 impl SemanticTree {
     /// The classified declaration change from the tree this one was derived from, when known.
@@ -853,6 +862,13 @@ pub(crate) fn build_with_intrinsic_members_structural(
     drop(previous_resolution_timer);
     let metadata_inheritance_timer = dm_profile::detail_timer("tree.metadata_inheritance");
     let metadata_inheritance_profile = dm_profile::stage("frontend.tree.metadata_inheritance");
+    // Owner rosters before the selections, which list each owner's members in roster order (as
+    // the splices select).
+    let mut mutable_types = tree.types.to_vec();
+    for (node, ids) in mutable_types.iter_mut().zip(owned) {
+        node.members = ids.into();
+    }
+    tree.types = mutable_types.into();
     let order = metadata_update::resolution_order(members.len(), |id| members.member(id).previous);
     tree.host_selections = Arc::new(
         if let (Some((_, retained)), Some(normalized)) = (normalization, normalized) {
@@ -875,11 +891,6 @@ pub(crate) fn build_with_intrinsic_members_structural(
     drop(metadata_inheritance_profile);
     drop(metadata_inheritance_timer);
     let publish_timer = dm_profile::detail_timer("tree.publish_members_and_inventory");
-    let mut mutable_types = tree.types.to_vec();
-    for (node, ids) in mutable_types.iter_mut().zip(owned) {
-        node.members = ids.into();
-    }
-    tree.types = mutable_types.into();
     tree.members = match normalization {
         Some((_, retained)) => retained.publish_members(&members, member_projection.as_ref()),
         None => members.bind_all(),

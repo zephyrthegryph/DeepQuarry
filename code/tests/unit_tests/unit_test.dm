@@ -375,14 +375,20 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 /// TRUE the moment `condition` is truthy, FALSE if `max_attempts` is
 /// exhausted first. `condition` and `advance` are GLOBAL_PROC_REFs called with their `_with` lists; `advance` may be null to just poll `condition` on a sleep.
 /proc/wait_for_condition(condition, list/condition_with, advance, list/advance_with, max_attempts = 60)
+	PROC_SLOT(condition)
+	PROC_SLOT(advance)
+	if(!condition_with)
+		condition_with = list()
+	if(!advance_with)
+		advance_with = list()
 	for(var/i in 1 to max_attempts)
-		if(call(condition)(arglist(condition_with || list())))
+		if(PLANNED_CALL_GLOBAL(condition)(arglist(condition_with)))
 			return TRUE
 		if(advance)
-			call(advance)(arglist(advance_with || list()))
+			PLANNED_CALL_GLOBAL(advance)(arglist(advance_with))
 		else
 			sleep(world.tick_lag)
-	return call(condition)(arglist(condition_with || list()))
+	return PLANNED_CALL_GLOBAL(condition)(arglist(condition_with))
 
 /// The focused test types: the file named by the test-focus world param
 /// (`dm-test --focus=`, tools/focused_test.sh) when given, otherwise every
@@ -478,7 +484,7 @@ GLOBAL_VAR(test_select_names)
 		line = trim(line)
 		if(!length(line))
 			continue
-		var/path = text2path(line)
+		var/path = text2type(line)
 		if(!path)
 			stack_trace("test_read_name_list: [param_name] file [file] names an unknown type [line]")
 			continue
@@ -500,7 +506,7 @@ GLOBAL_VAR(test_select_names)
 		if(!length(line))
 			continue
 		var/list/parts = splittext(line, "\t")
-		var/path = text2path(parts[1])
+		var/path = text2type(parts[1])
 		var/index = length(parts) > 1 ? text2num(parts[2]) : GLOB.test_shard_index
 		if(!path)
 			log_test("Shard assignment names [parts[1]], which this build doesn't have; skipped.")
@@ -610,7 +616,7 @@ GLOBAL_VAR(test_select_names)
 	/// Original config values set_config() changed, each boxed in a one-element
 	/// list (so a saved null is still a saved value); restored on destroy.
 	var/tmp/list/saved_configs
-	/// Rows list(target, PROC_REF, with) defer_cleanup() queued; run last-first on destroy.
+	/// The /datum/deferred_cleanup rows defer_cleanup() queued; run last-first on destroy.
 	var/tmp/list/deferred_cleanups
 
 /// A stable, deterministic seed for a test's own name: same input, same
@@ -722,8 +728,8 @@ GLOBAL_VAR(test_select_names)
 			already = TRUE
 			break
 	if(!already)
-		LAZYADD(saved_vars, list(list(target, name, target.vars[name])))
-	target.vars[name] = value
+		LAZYADD(saved_vars, list(list(target, name, target.get_var_by_name(name))))
+	target.set_var_by_name(name, value)
 	return value
 
 /// set_var() on GLOB: sets GLOB.<name> for the rest of this test.
@@ -743,11 +749,24 @@ GLOBAL_VAR(test_select_names)
 /// even if a TEST_ASSERT returned from Run() early or Run() runtimed. For cleanup that isn't a
 /// qdel(): releasing a site, unregistering from a global list. A null target calls a global proc.
 /datum/unit_test/proc/defer_cleanup(datum/target, proc_ref, ...)
-	var/list/with = length(args) > 2 ? args.Copy(3) : null
-	if(target)
-		LAZYADD(deferred_cleanups, list(list(target, proc_ref, with)))
-	else
-		LAZYADD(deferred_cleanups, list(list(src, TYPE_PROC_REF(/datum/unit_test, run_global_cleanup), list(proc_ref) + with)))
+	PROC_SLOT(proc_ref)
+	LAZYADD(deferred_cleanups, new /datum/deferred_cleanup(target, proc_ref, length(args) > 2 ? args.Copy(3) : list()))
+
+/// One defer_cleanup() call: target.proc_ref(with...), or the global proc_ref(with...) when there is no target.
+/datum/deferred_cleanup
+	var/datum/target
+	/// New()'s proc-ref slot.
+	var/proc_ref
+	var/list/with
+	var/global_call = FALSE as num
+
+/datum/deferred_cleanup/New(datum/target, proc_ref, list/with)
+	PROC_SLOT(proc_ref)
+	..()
+	src.target = target
+	src.proc_ref = proc_ref
+	src.with = with
+	global_call = isnull(target)
 
 /// Remembers the solid (floor) temperature of every turf within `radius` of `centre` and puts them back when the test ends (a deferred cleanup).
 /// A test that heats a floor with add_heat() leaves it hot for every later test that takes the same floor, and the floor's conduction then warms that
@@ -937,27 +956,25 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			continue
 		var/list/row = before[D]
 		for(var/name in row)
-			if(D.vars[name] == row[name])
+			if(D.get_var_by_name(name) == row[name])
 				continue
 			if(log_label)
-				log_test("[log_label]: [D] ([D.type]) [name] = [D.vars[name]] -> [row[name]]")
-			var/setter = "set_[name]"
-			if(hascall(D, setter))
-				call(D, setter)(row[name])
+				log_test("[log_label]: [D] ([D.type]) [name] = [D.get_var_by_name(name)] -> [row[name]]")
+			if(hascall(D, "set_[name]"))
+				call(D, "set_[name]")(row[name])
 			else
-				D.vars[name] = row[name]
-
-/// A deferred cleanup that is a global proc taking no holder: defer_cleanup(null, GLOBAL_PROC_REF(x), args...).
-/datum/unit_test/proc/run_global_cleanup(proc_ref, ...)
-	call(proc_ref)(arglist(args.Copy(2)))
+				D.set_var_by_name(name, row[name])
 
 /datum/unit_test/proc/run_deferred_cleanups()
 	var/list/pending = deferred_cleanups
 	deferred_cleanups = null
 	for(var/i in length(pending) to 1 step -1)
 		try
-			var/list/row = pending[i]
-			holder_call(row[1], row[2], row[3])
+			var/datum/deferred_cleanup/row = pending[i]
+			if(row.global_call)
+				PLANNED_CALL_GLOBAL(row.proc_ref)(arglist(row.with))
+			else if(!QDELETED(row.target))
+				PLANNED_CALL(row.target, row.proc_ref)(arglist(row.with))
 		catch(var/exception/e)
 			// Teardown runs after the test's result is logged: fail the run, not just the test.
 			log_world("::error::UNIT TEST CLEANUP RUNTIME: [type]: [e.name] at [e.file]:[e.line]")
@@ -969,7 +986,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		var/list/entry = saved_vars[i]
 		var/datum/target = entry[1]
 		if(!QDELETED(target))
-			target.vars[entry[2]] = entry[3]
+			target.set_var_by_name(entry[2], entry[3])
 	for(var/entry_type in saved_configs)
 		var/list/box = saved_configs[entry_type]
 		global.config.Set(entry_type, box[1])
@@ -1244,6 +1261,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	var/list/globals_before = unit_test_globals_snapshot()
 	var/list/gravity_before = unit_test_gravity_snapshot()
 	var/watching_before = length(GLOB.op_watchers)
+	var/refusals_before = length(GLOB.by_name_refusals)
 	var/list/air_before = guard.air
 	var/hotspots_before = REGISTRY_COUNT(REGISTRY_HOTSPOTS)
 	GLOB.atmos_test_declared.Cut()
@@ -1361,6 +1379,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	unit_test_globals_guard(globals_before, test_path, state_leaks)
 	unit_test_gravity_guard(gravity_before, test_path, state_leaks)
 	unit_test_watch_guard(watching_before, test_path, state_leaks)
+	unit_test_refusal_guard(refusals_before, test_path, state_leaks)
 	cost_mark = guard.spend("globals", cost_mark)
 	var/list/touched = test_touched || list() // an area -> TRUE list: where this test's things stood, and where its air and floors changed
 	for(var/turf/declared as anything in GLOB.atmos_test_declared)
@@ -1414,6 +1433,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		"client_glow_last_flush_redrawn" = TRUE, "client_glow_trace_lines" = TRUE, "client_flat_light_makes" = TRUE, "client_flat_light_recolours" = TRUE, "client_flat_light_refreshes" = TRUE,
 		"lighting_smooth_samples_taken" = TRUE, "lighting_smooth_samples_changed" = TRUE, "lighting_smooth_corner_updates" = TRUE, "lighting_smooth_redraws" = TRUE,
 		"lighting_smooth_applied" = TRUE, "lighting_smooth_look_hits" = TRUE, "lighting_smooth_look_made" = TRUE, "lighting_smooth_dark_joined" = TRUE,
+		"static_worst_type" = TRUE, // the static tables' slowest first use so far (static_entries_report()): any test that reads a type's table first may set it
 	)
 	return ignored
 
@@ -1424,7 +1444,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	for(var/name in GLOB.vars)
 		if(ignored[name])
 			continue
-		var/value = GLOB.vars[name]
+		var/value = GLOB.get_var_by_name(name)
 		if(isnull(value) || isnum(value) || istext(value) || ispath(value))
 			.[name] = list(value)
 
@@ -1438,11 +1458,11 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
  */
 /proc/unit_test_globals_guard(list/before, test_path, list/found)
 	var/list/ignored = unit_test_globals_ignored()
-	var/static/regex/counter = regex(@"(built|initialized|ready|done|loaded|roundstat|count|next|total|_id$|^id_|gen$|_gen|serial|tick|time|last|seq|index|builds|cursor|stamp)", "i")
+	var/static/regex/counter = regex(@"(built|initialized|ready|done|loaded|roundstat|count|calls|hits|next|total|_id$|^id_|gen$|_gen|serial|tick|time|last|seq|index|builds|cursor|stamp)", "i")
 	for(var/name in GLOB.vars)
 		if(ignored[name])
 			continue
-		var/value = GLOB.vars[name]
+		var/value = GLOB.get_var_by_name(name)
 		var/list/box = before[name]
 		if(!box)
 			continue
@@ -1471,6 +1491,15 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			holders += "[holder.type]"
 		rows += "[watched?.type || parts[1]]|[parts[2]] x[length(on)] by [jointext(holders, ",")]"
 	return jointext(rows, "; ")
+
+/// Fails the test during which the by-name writer first refused a value (GLOB.by_name_refusals, var_write_refused()): a declared type that does
+/// not tell the truth, or a writer handing the wrong kind, which otherwise shows only as one log line while the write is lost.
+/proc/unit_test_refusal_guard(refusals_before, test_path, list/found)
+	var/list/refusals = GLOB.by_name_refusals
+	for(var/i in refusals_before + 1 to length(refusals))
+		var/text = "BY-NAME REFUSAL: during [test_path]: [refusals[refusals[i]]]"
+		log_test(text)
+		found?.Add(text)
 
 /// Logs "STATE LEAK" when the test left more entries in the watch index than it found: a wait, task or every() hop watch that never ended
 /// poisons the tests that assert the index is empty (p1/wait_rechecks_on_a_published_read), which then fail only in a long run.
@@ -1687,7 +1716,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		var/list/seen = list()
 		for(var/name in unit_test_machine_vars())
 			if(name in M.vars)
-				seen[name] = M.vars[name]
+				seen[name] = M.get_var_by_name(name)
 		.[M] = seen
 
 /// Logs "STATE LEAK" for each watched machine whose guarded settings the test changed.
@@ -1697,8 +1726,8 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			continue
 		var/list/was = before[M]
 		for(var/name in was)
-			if(M.vars[name] != was[name])
-				var/text = "STATE LEAK: [test_path] left [M] ([M.type]) at ([M.x],[M.y],[M.z]) with [name] = [M.vars[name]] (was [was[name]]). Every later test sees the changed machine: set it through set_var() or put it back in the test."
+			if(M.get_var_by_name(name) != was[name])
+				var/text = "STATE LEAK: [test_path] left [M] ([M.type]) at ([M.x],[M.y],[M.z]) with [name] = [M.get_var_by_name(name)] (was [was[name]]). Every later test sees the changed machine: set it through set_var() or put it back in the test."
 				log_test(text)
 				found?.Add(text)
 
@@ -1766,7 +1795,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		var/list/seen = list()
 		for(var/name in names)
 			if(name in A.vars)
-				seen[name] = A.vars[name]
+				seen[name] = A.get_var_by_name(name)
 		.[A] = seen
 
 /// Logs "STATE LEAK" for each area whose power or alarm state the test changed (and adds it to `found`, which fails the test).
@@ -1776,8 +1805,8 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			continue
 		var/list/was = before[A]
 		for(var/name in was)
-			if(A.vars[name] != was[name])
-				var/text = "STATE LEAK: [test_path] left [A] ([A.type]) with [name] = [A.vars[name]] (was [was[name]]). Every machine in it behaves differently in later tests: put it back in the test."
+			if(A.get_var_by_name(name) != was[name])
+				var/text = "STATE LEAK: [test_path] left [A] ([A.type]) with [name] = [A.get_var_by_name(name)] (was [was[name]]). Every machine in it behaves differently in later tests: put it back in the test."
 				log_test(text)
 				found?.Add(text)
 
@@ -1965,8 +1994,9 @@ GLOBAL_VAR(boot_unclean)
 	var/list/leak_lines = list()
 	for(var/type_text in leaks)
 		leak_lines += "[leaks[type_text]] x [type_text]"
-	if(!runtimes && !noise && !length(GLOB.boot_system_failures) && !length(leak_lines) && !globals_init_mismatch)
-		log_test("Boot gate: clean (0 runtimes, 0 warnings, 0 leaked slots before the first test).")
+	var/list/refusals = GLOB.by_name_refusals
+	if(!runtimes && !noise && !length(GLOB.boot_system_failures) && !length(leak_lines) && !globals_init_mismatch && !length(refusals))
+		log_test("Boot gate: clean (0 runtimes, 0 warnings, 0 leaked slots, 0 by-name refusals before the first test).")
 		return
 	GLOB.boot_unclean = "Boot was not clean: [runtimes] runtime(s) and [noise] warning(s) before the first test (data/logs/<run>/boot_report.json, runtime-errors.log)"
 	if(length(leak_lines))
@@ -1975,6 +2005,11 @@ GLOBAL_VAR(boot_unclean)
 		GLOB.boot_unclean += "; the InitGlobal procs do not match the declared globals ([globals_init_mismatch])"
 	if(length(GLOB.boot_system_failures))
 		GLOB.boot_unclean += "; system initialize() threw: [jointext(GLOB.boot_system_failures, " | ")]"
+	if(length(refusals))
+		var/list/lines = list()
+		for(var/key in refusals)
+			lines += refusals[key]
+		GLOB.boot_unclean += "; the by-name writer refused [length(refusals)] value(s) while booting: [jointext(lines, " | ")]"
 	log_test("::error title=Boot gate::[GLOB.boot_unclean]")
 	for(var/line in GLOB.boot_noise_first)
 		log_test("  boot warning: [line]")
@@ -2052,6 +2087,28 @@ GLOBAL_VAR(boot_unclean)
 	test?.Fail(message, "LEAK", 0)
 	GLOB.destroy_collect_depth = 1
 	destroy_collect_end()
+
+/// The initial dock handshake runs on the live kernel. A focused suite can start between the
+/// prepare and finish steps, when the chamber pumps are temporarily on. Observe those cycles
+/// before capturing any baseline. Never command a pump or change the machine guard's coverage.
+/proc/unit_test_settle_docking(list/failures)
+	var/list/pending = list()
+	for(var/obj/machinery/embedded_controller/radio/airlock/C in world)
+		if(C.dock_locked() && !C.done_cycling())
+			pending[C] = C.id_tag
+	if(!length(pending))
+		return
+	log_test("DOCK SETTLE: waiting for [length(pending)] initial airlock cycle(s) before the machine snapshot")
+	var/start = world.time
+	while(length(pending) && world.time - start < 30 SECONDS)
+		sleep(0.25 SECONDS)
+		for(var/obj/machinery/embedded_controller/radio/airlock/C as anything in pending.Copy())
+			if(!QDELETED(C) && C.done_cycling() && !C.pumps_running() && C.docked_port?.docked())
+				log_test("DOCK SETTLE: [pending[C]] docked with pumps stopped after [world.time - start] ds")
+				pending -= C
+	for(var/obj/machinery/embedded_controller/radio/airlock/C as anything in pending)
+		var/report = QDELETED(C) ? "deleted" : "cycle [C.cycle_state] target [C.target_state], pumps running [C.pumps_running()], port [C.docked_port?.get_docking_status()]"
+		failures += "DOCK SETTLE: initial airlock [pending[C]] did not settle before the machine snapshot: [report]"
 
 /proc/RunUnitTests()
 	#ifdef BENCHMARK
@@ -2162,6 +2219,8 @@ GLOBAL_VAR(boot_unclean)
 		WRITE_FILE(file("[GLOB.log_directory]/boot_profile.json"), boot_profile_json)
 		world.Profile(PROFILE_STOP)
 		log_test("Boot profile written to [GLOB.log_directory]/boot_profile.json")
+	var/list/framework_failures = list()
+	unit_test_settle_docking(framework_failures)
 	staleness_suite_begin()
 	unit_test_boot_gate()
 
@@ -2169,7 +2228,6 @@ GLOBAL_VAR(boot_unclean)
 	// definition and start the periodic owner-stamp audit before the first test. A finding is
 	// reported as a runtime, which would otherwise unwind this proc and stop the suite silently
 	// (the world then idles until the DreamDaemon watchdog): fail the run and carry on.
-	var/list/framework_failures = list()
 	try
 		def_freeze_snapshot()
 		own_audit_periodic()

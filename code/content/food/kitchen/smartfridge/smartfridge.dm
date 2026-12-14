@@ -3,26 +3,25 @@
 	desc = "For storing all sorts of things! This one doesn't accept any of them!"
 	icon = 'icons/obj/vending_smartfridge.dmi'
 	icon_state = "smartfridge"
-	var/icon_base = "smartfridge" //Iconstate to base all the broken/deny/etc on
-	var/icon_contents = "food" //Overlay to put on that show contents
+	var/icon_base = "smartfridge" as text //Iconstate to base all the broken/deny/etc on
+	var/icon_contents = "food" as text|null //Overlay to put on that show contents
 	density = TRUE
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	flags = NOREACT
-	var/max_n_of_items = 999 // Sorry but the BYOND infinite loop detector doesn't look things over 1000.
+	var/max_n_of_items = 999 as num // Sorry but the BYOND infinite loop detector doesn't look things over 1000.
 	var/list/item_records = list() // ALLOW(instance_list): d: the fridge's live stock records
 	var/tmp/datum/stored_item/currently_vending	//What we're putting out of the machine.
-	var/stored_datum_type = /datum/stored_item
+	var/stored_datum_type = /datum/stored_item //: path
 	/// Whether inserted items with identical state fold into counts (C9).
-	var/collapse_stock = TRUE
+	var/collapse_stock = TRUE as num
 	locked = 0
-	var/is_secure = 0
-	var/wrenchable = 0
+	var/is_secure = 0 as num
+	var/wrenchable = 0 as num
 	var/persistent = null // Path of persistence datum used to track contents
-	circuit = /obj/item/circuitboard/smartfridge //This one is meant to be uncraftable, however.
 
 	var/datum/looping_sound/fridge/soundloop
-	var/playing_sound = FALSE
+	var/playing_sound = FALSE as num
 
 /// Throws its stock: the throw wire cut, or pulsed (item_throw()).
 STAT(/obj/machinery/smartfridge, shoot_inventory, ANY)
@@ -32,7 +31,7 @@ STAT(/obj/machinery/smartfridge, scan_id, TOP, base = TRUE)
 STAT(/obj/machinery/smartfridge, electrified, TOP, base = 0)
 
 CAPABILITIES(/obj/machinery/smartfridge)
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_FRAME | MACHINE_MAINT_WRENCH))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smartfridge, maintenance_flags = MACHINE_MAINT_FRAME | MACHINE_MAINT_WRENCH))
 	configure(machine_usage(wrench_time = 2 SECONDS))
 	setup(PROC_REF(register_persistent_stock))
 	default_parts()
@@ -45,7 +44,7 @@ CAPABILITIES(/obj/machinery/smartfridge)
 	extend("ui_open", priority(OP_PRIORITY_DEFAULT - 3))
 	// Release takes `amount` out of record `index`; with no amount it asks how many (the old act_ask re-run).
 	op("release", ui_act("Release", arg("amount", num(default = 0)), arg("index", num())),
-		asks(/datum/prompt/number, fields = list("question" = "How many items?", "title" = "How many items would you like to take out?", "default" = 1, "timeout" = 0), step = "amount", when = PROC_REF(release_asks_amount)),
+		asks(/datum/prompt/number, fields = list("question" = "How many items?", "title" = "How many items would you like to take out?", "default" = 1, "timeout" = 0), step = "amount", when_proc = PROC_REF(release_asks_amount)),
 		then(PROC_REF(ui_act_release)))
 	space(SPACE_PANEL, door = nameof(panel_open))
 	wires(name = "Smartfridge", count = 3, tools = FALSE, status_lines = PROC_REF(wire_lights))
@@ -389,7 +388,7 @@ CAPABILITIES(/obj/machinery/smartfridge/secure)
  * Expert Jobs
  */
 /obj/machinery/smartfridge
-	var/expert_job = JOB_CHEF
+	var/expert_job = JOB_CHEF as text
 /obj/machinery/smartfridge/seeds
 	expert_job = JOB_BOTANIST
 /obj/machinery/smartfridge/secure/extract
@@ -432,7 +431,6 @@ CAPABILITIES(/obj/machinery/smartfridge/secure)
 	desc = "A refrigerated storage unit for medicine and chemical storage. Now sporting a fancy system of pulleys to lift bottles up and down."
 	expert_job = JOB_CHEMIST
 	var/tmp/obj/machinery/smartfridge/chemistry/chemvator/attached
-	circuit = /obj/item/circuitboard/smartfridge/chemvator
 
 /obj/machinery/smartfridge/chemistry/chemvator/accept_check(obj/item/O as obj)
 	if(istype(O,/obj/item/storage/pill_bottle) || istype(O,/obj/item/reagent_containers) || istype(O,/obj/item/reagent_containers/glass/))
@@ -456,7 +454,6 @@ CAPABILITIES(/obj/machinery/smartfridge/secure)
 
 /obj/machinery/smartfridge/chemistry/chemvator/down
 	name = "\improper Smart Chemavator - Lower"
-	circuit = /obj/item/circuitboard/smartfridge/chemvator/down
 
 /obj/machinery/smartfridge/chemistry/chemvator/down/proc/bind_upper_chemvator()
 	var/obj/machinery/smartfridge/chemistry/chemvator/above = locate(/obj/machinery/smartfridge/chemistry/chemvator,get_zstep(src,UP))
@@ -481,5 +478,7 @@ CAPABILITIES(/obj/machinery/smartfridge/secure)
 
 CAPABILITIES(/obj/machinery/smartfridge/chemistry/chemvator)
 	ref_one(nameof(attached))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smartfridge/chemvator))
 CAPABILITIES(/obj/machinery/smartfridge/chemistry/chemvator/down)
 	setup(PROC_REF(bind_upper_chemvator))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/smartfridge/chemvator/down))

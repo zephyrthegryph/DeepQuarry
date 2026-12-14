@@ -27,24 +27,24 @@
 	/// The thermal and exposure simulation this assembly runs (owned; made by material_service_event()).
 	var/datum/material_service/service
 	/// Bumped by material_service_changed(); diagnostics restart an observation when it moves.
-	var/configuration_revision = 0
+	var/configuration_revision = 0 as num
 	/// "ME-n": the diagnostics identity, given when the service first starts.
 	var/assembly_id
 	/// TRUE for player-fabricated or deliberately reconfigured assemblies. Map defaults remain inspectable
 	/// without enrolling every machine in exposure.
-	var/custom = FALSE
+	var/custom = FALSE as num
 	/// The event that last admitted or woke the service.
 	var/last_event
 	/// Percent of the wetted liner that is left (0 = perforated).
-	var/liner_integrity = 100
+	var/liner_integrity = 100 as num
 	/// Percent of the exterior surface that is left (0 = eaten through).
-	var/exterior_integrity = 100
+	var/exterior_integrity = 100 as num
 	/// Accumulated differential-pressure fatigue, percent (100 = the assembly yields).
-	var/fatigue = 0
+	var/fatigue = 0 as num
 	/// TRUE while the pressure boundary is breached and gas moves through it.
-	var/leaking = FALSE
+	var/leaking = FALSE as num
 	/// world.time of the last process_material_environment_now() sample.
-	var/last_process = 0
+	var/last_process = 0 as num
 
 CAPABILITIES(/datum/material_assembly)
 	owns_one(nameof(service), /datum/material_service)
@@ -89,13 +89,13 @@ CAPABILITIES(/datum/material_assembly)
 	/// MAT_* name of the material the item was engineered from, and the application profile that did it.
 	var/engineered_id
 	var/profile
-	var/surgery_cleanliness_bonus = 0
-	var/tool_quality_bonus = 0
+	var/surgery_cleanliness_bonus = 0 as num
+	var/tool_quality_bonus = 0 as num
 	/// Effective physical values consumed by integrity, throwing, power and examination.
-	var/effective_density = 0
-	var/effective_electrical_resistance = 0
-	var/accuracy_delta = 0
-	var/recoil_delta = 0
+	var/effective_density = 0 as num
+	var/effective_electrical_resistance = 0 as num
+	var/accuracy_delta = 0 as num
+	var/recoil_delta = 0 as num
 	/// The physical-response state of an item made of an engineered material (owned; hooks its events).
 	var/datum/material_response/response
 
@@ -143,13 +143,11 @@ CAPABILITIES(/datum/material_build)
 	recoil_delta = saved?["recoil"] || 0
 
 /// O's assembly record, or null when it has none.
-/proc/material_assembly_of(obj/O)
-	RETURN_TYPE(/datum/material_assembly)
+/proc/material_assembly_of(obj/O) as /datum/material_assembly
 	return capability_data(O)?[/datum/material_assembly]
 
 /// O's assembly record to read: the shared pristine record when it has none (never write through it).
-/proc/material_assembly_view(obj/O)
-	RETURN_TYPE(/datum/material_assembly)
+/proc/material_assembly_view(obj/O) as /datum/material_assembly
 	var/static/datum/material_assembly/pristine = new
 	return capability_data(O)?[/datum/material_assembly] || pristine
 
@@ -163,26 +161,22 @@ CAPABILITIES(/datum/material_build)
 	return assembly
 
 /// O's material service, or null when it has not been admitted to continuous exposure.
-/proc/material_service_of(obj/O)
-	RETURN_TYPE(/datum/material_service)
+/proc/material_service_of(obj/O) as /datum/material_service
 	var/datum/material_assembly/assembly = capability_data(O)?[/datum/material_assembly]
 	return assembly?.service
 
 /// O's build record, or null when it has none.
-/proc/material_build_of(obj/O)
-	RETURN_TYPE(/datum/material_build)
+/proc/material_build_of(obj/O) as /datum/material_build
 	return capability_data(O)?[/datum/material_build]
 
 /// O's build record to read: the shared pristine record when it has none (never write through it).
-/proc/material_build_view(obj/O)
+/proc/material_build_view(obj/O) as /datum/material_build
 	READS_FROM() // an item's build record is asked when it is used, never cached
-	RETURN_TYPE(/datum/material_build)
 	var/static/datum/material_build/pristine = new
 	return capability_data(O)?[/datum/material_build] || pristine
 
 /// O's build record, made when it has none: the one way to write build state.
-/proc/material_build(obj/O)
-	RETURN_TYPE(/datum/material_build)
+/proc/material_build(obj/O) as /datum/material_build
 	var/datum/material_build/build = capability_data(O)?[/datum/material_build]
 	if(!build)
 		build = new

@@ -1,7 +1,7 @@
 /// Deterministic PRNG used for DM-side content selection after Rust has fixed
 /// the authoritative station geometry.
 /datum/generated_station_prng
-	var/state = 1
+	var/state = 1 as num
 
 /datum/generated_station_prng/New(seed)
 	..()
@@ -56,12 +56,19 @@
 /// DM supplies semantic room and department contracts; Rust exclusively owns
 /// every spatial decision in the returned station specification.
 /datum/generated_station_planner
-	var/error_message
+	var/error_message as text|null
 
 /// The pending plan_async() job's state; plan_poll() polls it every tick while set (every()).
 /datum/generated_station_planner/var/tmp/list/poll_state
+/// plan_async()'s continuation: after(then_owner, 0, then, with = then_with + the spec). `then` is a proc-ref slot field (plan_async()'s slot).
+/datum/generated_station_planner/var/tmp/then
+/datum/generated_station_planner/var/tmp/datum/then_owner
+/datum/generated_station_planner/var/tmp/list/then_with
+/// TRUE when plan_async() was given an owner: a gone owner drops the continuation (as after() on a deleted owner did).
+/datum/generated_station_planner/var/tmp/then_owned = FALSE as num
 
 CAPABILITIES(/datum/generated_station_planner)
+	ref_one(nameof(then_owner))
 	every(PROC_REF(poll_delay), then(PROC_REF(plan_poll)), when = nameof(poll_state))
 
 /datum/generated_station_planner/proc/poll_delay(datum/act/A)
@@ -90,11 +97,17 @@ CAPABILITIES(/datum/generated_station_planner)
 /// work (object_model_core.md §4.11), so nothing sleeps. When it ends, after(owner, 0, then, with = with + the spec, or
 /// null: error_message says why) runs.
 /datum/generated_station_planner/proc/plan_async(seed, width = 160, height = 160, then = null, datum/owner = null, list/with = null)
+	PROC_SLOT(then)
 	error_message = null
+	src.then = then
+	then_owned = !isnull(owner)
+	if(owner)
+		rel_set(src, nameof(then_owner), owner)
+	then_with = with
 	seed = generated_station_plan_seed(seed)
 	var/request_json = plan_request(seed, width, height)
 	var/job_id = native_station_layout_submit(request_json)
-	var/list/state = list("job" = job_id, "request" = request_json, "seed" = seed, "then" = then, "owner" = owner, "with" = with)
+	var/list/state = list("job" = job_id, "request" = request_json, "seed" = seed)
 	if(!job_id)
 		return plan_async_end(state, plan_failed(null, request_json, seed, "Rust planner did not return a job handle"))
 	// The worker owns only immutable Rust data; the game keeps its ticks until the result is ready.
@@ -161,8 +174,11 @@ CAPABILITIES(/datum/generated_station_planner)
 
 /datum/generated_station_planner/proc/plan_async_end(list/state, datum/generated_station_spec/spec)
 	state["spec"] = spec
-	if(state["then"])
-		after(state["owner"], 0, state["then"], with = (state["with"] || list()) + list(spec))
+	if(then && (then_owner || !then_owned))
+		after(then_owner, 0, then, with = (then_with || list()) + list(spec))
+	then = null
+	rel_clear(src, nameof(then_owner))
+	then_with = null
 
 /// The plan's array sections, read a page at a time by plan_fetch_slice().
 GLOBAL_LIST_INIT(generated_station_plan_sections, list("departments", "nodes", "rooms", "doors", "edges", "tile_rows", "content_rooms", "fixtures", "networks"))
@@ -188,7 +204,7 @@ GLOBAL_LIST_INIT(generated_station_plan_sections, list("departments", "nodes", "
 	return null
 
 /// The spec for a finished Rust plan, or null (error_message says why).
-/datum/generated_station_planner/proc/plan_from_response(list/response, request_json, seed)
+/datum/generated_station_planner/proc/plan_from_response(list/response, request_json, seed) as /datum/generated_station_spec
 	var/list/request = json_decode(request_json)
 	var/list/errors = list()
 	var/datum/generated_station_spec/spec = generated_station_spec_from_rust_json(response, request["catalog_hash"], errors)

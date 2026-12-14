@@ -6,7 +6,7 @@
 	icon = 'icons/misc/random_spawners.dmi'
 	icon_state = "generic"
 	/// Spawn on the turf (TRUE) or inside what holds the spawner (a crate, for supply packs).
-	var/drop_get_turf = TRUE
+	var/drop_get_turf = TRUE as num
 
 // Junk: 20% clutter, 56% trash and remains, 24% small useful items.
 CAPABILITIES(/loot/junk/useful)
@@ -51,14 +51,14 @@ GLOBAL_LIST_EMPTY(multi_point_spawns)
 	icon = 'icons/misc/random_spawners.dmi'
 	icon_state = "generic_3"
 	invisibility = INVISIBILITY_MAXIMUM
-	var/id     // Group id
+	var/id as text|null     // Group id
 	var/weight // Probability weight for this spawn point
 
 /obj/random_multi/single_item
 	var/item_path  // Item type to spawn
 
 CAPABILITIES(/obj/random_multi)
-	map_resolver(GLOBAL_PROC_REF(resolve_random_multi), vars = list("id", "item_path", "weight"))
+	map_resolver(GLOBAL_PROC_REF(resolve_random_multi), reads = list("id", "item_path", "weight"))
 
 /// The map resolver of multi-point spawn points: a weighted row in the point's group.
 /proc/resolve_random_multi(atom/loc, path, list/varedits)

@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Dark floor tiles no longer show a flat, hard-edged patch of light instead of the smooth corner gradient"

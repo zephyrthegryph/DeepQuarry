@@ -11,7 +11,7 @@
 /datum/rx_fx_cross_throw/reactions()
 	. = ..()
 	. += on_cross(nameof(level), list(10, 20), PROC_REF(on_level))
-	. += on_change(list(nameof(calm)), PROC_REF(on_calm))
+	. += reaction_on_change(list(nameof(calm)), PROC_REF(on_calm))
 
 /datum/rx_fx_cross_throw/proc/on_level(band, previous)
 	CRASH("rx_fx_cross_throw: expected runtime in an on_cross handler")

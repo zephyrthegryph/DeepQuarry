@@ -20,10 +20,10 @@ REGISTRY_MEMBERSHIP(/turf/simulated/floor/water/digestive_enzymes/nanites, REGIS
 	oxygen		= MOLES_O2STANDARD
 	nitrogen	= MOLES_N2STANDARD
 	initial_temperature = T20C
-	var/digesting = FALSE
-	var/digest_synth = FALSE
-	var/digest_robot = FALSE
-	var/active = FALSE
+	var/digesting = FALSE as num
+	var/digest_synth = FALSE as num
+	var/digest_robot = FALSE as num
+	var/active = FALSE as num
 	/// The mob fed by the nanites: a relation view.
 	var/mob/living/moblink
 	var/obj/machinery/power/smes/linkedsmes //when the nanites digest something, it becomes power in an SMES (a relation view)
@@ -42,11 +42,11 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 	setup(PROC_REF(find_local_smes))
 	ref_one(nameof(moblink), /mob/living)
 	ref_one(nameof(linkedsmes), /obj/machinery/power/smes)
-	op("nanites_hand", hand(), ungated(), label("Interface"), when(req(PROC_REF(hand_interface_ok))), asks(/datum/prompt/choice/nanite_state, fields = list("ask_flags" = ASK_NEAR_SUBJECT | ASK_CAPABLE), step = "state"), asks(/datum/prompt/choice/nanite_targets, fields = list("ask_flags" = ASK_NEAR_SUBJECT | ASK_CAPABLE), step = "targets", when = PROC_REF(state_is_on)), then(PROC_REF(nanites_hand_chosen)))
+	op("nanites_hand", hand(), ungated(), label("Interface"), when(req(PROC_REF(hand_interface_ok))), asks(/datum/prompt/choice/nanite_state, fields = list("ask_flags" = ASK_NEAR_SUBJECT | ASK_CAPABLE), step = "state"), asks(/datum/prompt/choice/nanite_targets, fields = list("ask_flags" = ASK_NEAR_SUBJECT | ASK_CAPABLE), step = "targets", when_proc = PROC_REF(state_is_on)), then(PROC_REF(nanites_hand_chosen)))
 	// Taking the pool over (or letting go of it) is three seconds of the interfacing actor (nanite_interface_chosen).
 	op("nanites_interface_on", ai(), takes("choice"), wait(3 SECONDS), then(PROC_REF(nanites_interface_on_done)))
 	op("nanites_interface_off", ai(), wait(3 SECONDS), then(PROC_REF(nanites_interface_off_done)))
-	op("nanites_ai", remote(), label("Interface"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), when(req(PROC_REF(ai_interface_ok))), asks(/datum/prompt/choice/nanite_state, fields = list("from_ai" = TRUE), step = "state"), asks(/datum/prompt/choice/nanite_targets, fields = list("from_ai" = TRUE), step = "targets", when = PROC_REF(state_is_on)), then(PROC_REF(nanites_ai_chosen)))
+	op("nanites_ai", remote(), label("Interface"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), when(req(PROC_REF(ai_interface_ok))), asks(/datum/prompt/choice/nanite_state, fields = list("from_ai" = TRUE), step = "state"), asks(/datum/prompt/choice/nanite_targets, fields = list("from_ai" = TRUE), step = "targets", when_proc = PROC_REF(state_is_on)), then(PROC_REF(nanites_ai_chosen)))
 
 /// Old attack_hand: a protean (a human with a NIF) may interface with the pool while nobody else holds it.
 /turf/simulated/floor/water/digestive_enzymes/nanites/proc/hand_interface_ok(datum/act/op/A)
@@ -87,7 +87,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 	title = "Desired state"
 	timeout = 0
 	choices = list("On", "Off")
-	var/from_ai = FALSE
+	var/from_ai = FALSE as num
 
 /datum/prompt/choice/nanite_state/prepare(datum/act/A)
 	. = ..()
@@ -97,7 +97,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 	title = "Desired targets"
 	timeout = 0
 	choices = list("None", "All", "Organics and Cyborgs", "Organics and Synthetics", "Only Organics")
-	var/from_ai = FALSE
+	var/from_ai = FALSE as num
 
 /datum/prompt/choice/nanite_targets/prepare(datum/act/A)
 	. = ..()
@@ -226,7 +226,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 		return TRUE
 	if(isliving(AM))
 		var/mob/living/targetmob = AM
-		if(motion_of(targetmob).unacidable || !targetmob.vore_prefs.digestable || targetmob?.buckled_to() || get_hovering(targetmob) || targetmob.throwing || targetmob.is_incorporeal())
+		if(motion_of(targetmob).unacidable || !pref_allowed(targetmob, src, PREF_DIGEST) || targetmob?.buckled_to() || get_hovering(targetmob) || targetmob.throwing || targetmob.is_incorporeal())
 			return FALSE
 		if(isrobot(targetmob))
 			if(!digest_robot)
@@ -296,7 +296,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 				if(istype(targetitem, /obj/item/implant/backup) || istype(targetitem, /obj/item/nif))
 					continue
 				targetcarbon.drop_from_inventory(targetitem)
-			var/how_much = targetcarbon.mob_size + nutrition_of(targetcarbon)
+			var/how_much = targetcarbon.get_effective_size(FALSE) * MOB_MEDIUM + nutrition_of(targetcarbon)
 			if(!targetcarbon.ckey)
 				how_much = how_much / 10	//Braindead mobs are worth less
 			nutrients += how_much
@@ -306,7 +306,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 			dissolved(targetcarbon, src)	//glorp
 			return
 		targetcarbon.injure(INJURY_DIGESTION, damage, null, src)
-		var/how_much = (damage * targetcarbon.size_multiplier) * targetcarbon.get_digestion_nutrition_modifier()
+		var/how_much = (damage * targetcarbon.get_effective_size(FALSE)) * targetcarbon.get_digestion_nutrition_modifier()
 		if(!targetcarbon.ckey)
 			how_much = how_much / 10	//Braindead mobs are worth less
 		nutrients += how_much
@@ -320,14 +320,14 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 		if(targetmob.stat == DEAD)
 			targetmob.set_unacidable(TRUE)//Don't touch this one again, we're gonna delete it in a second
 			targetmob.release_vore_contents()
-			var/how_much = targetmob.mob_size + nutrition_of(targetmob)
+			var/how_much = targetmob.get_effective_size(FALSE) * MOB_MEDIUM + nutrition_of(targetmob)
 			if(!targetmob.ckey)
 				how_much = how_much / 10	//Braindead mobs are worth less
 			nutrients += how_much
 			dissolved(targetmob, src) //gloop
 			return
 		targetmob.injure(INJURY_DIGESTION, damage, null, src)
-		var/how_much = (damage * targetmob.size_multiplier) * targetmob.get_digestion_nutrition_modifier()
+		var/how_much = (damage * targetmob.get_effective_size(FALSE)) * targetmob.get_digestion_nutrition_modifier()
 		if(!targetmob.ckey)
 			how_much = how_much / 10	//Braindead mobs are worth less
 		nutrients += how_much

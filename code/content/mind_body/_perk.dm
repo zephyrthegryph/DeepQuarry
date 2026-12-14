@@ -12,24 +12,24 @@
 /datum/perk
 	abstract_type = /datum/perk
 
-	var/name = "Unnamed Perk"
-	var/desc = "This perk has no description yet."
+	var/name = "Unnamed Perk" as text
+	var/desc = "This perk has no description yet." as text
 
 	/// FontAwesome icon name shown on the perk card. Defaults to a neutral circle so
 	/// unset perks still render something.
-	var/icon_name = "circle-dot"
+	var/icon_name = "circle-dot" as text
 
 	/// PERK_KIND_BODY or PERK_KIND_MIND. Tells the budget code which side draws this perk.
-	var/perk_kind = PERK_KIND_MIND
+	var/perk_kind = PERK_KIND_MIND as text
 
 	/// PERK_CATEGORY_* id of the parent category. Pool draws this on lookup.
-	var/category = null
+	var/category = null as text|null
 
 	/// PERK_TREE_* id of the visual grouping the perk lives in.
-	var/tree = null
+	var/tree = null as text|null
 
 	/// Point cost out of the category's pool. Typical range 1-3.
-	var/cost = 1
+	var/cost = 1 as num
 
 	/// Optional: list of other /datum/perk subpaths that must already be selected.
 	var/list/requires = null
@@ -48,7 +48,7 @@
 	/// tier with equal sort_priority fall back to name-based ordering. Useful for
 	/// putting chain-head perks before standalones or stamping "this perk should
 	/// be the first thing players see in this tree".
-	var/sort_priority = 0
+	var/sort_priority = 0 as num
 
 	/// Explicit column position in the tree layout (in column units). null means
 	/// "auto-layout decides". When set, the React side places the perk at exactly
@@ -78,9 +78,9 @@
 		return
 	for(var/V in var_changes)
 		if(V == "flags") // Bitflag merge, like traits.
-			S.vars[V] |= var_changes[V]
+			S.set_var_by_name(V, S.get_var_by_name(V) | var_changes[V])
 		else
-			S.vars[V] = var_changes[V] // ALLOW(api): perk var_changes table
+			S.set_var_by_name(V, var_changes[V])
 
 /datum/perk/body
 	abstract_type = /datum/perk/body

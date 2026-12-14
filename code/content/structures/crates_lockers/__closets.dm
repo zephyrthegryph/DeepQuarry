@@ -9,7 +9,7 @@ GLOBAL_LIST_EMPTY(closet_fit_log)
 /obj/structure/closet
 	name = "closet"
 	/// Made closed in play (not by the map), it takes in the loose items on its turf (closet_after_init()).
-	var/collects_in_play = TRUE
+	var/collects_in_play = TRUE as num
 	desc = "It's a basic storage unit."
 	icon = 'icons/obj/closets/bases/closet.dmi'
 	icon_state = "base"
@@ -19,41 +19,43 @@ GLOBAL_LIST_EMPTY(closet_fit_log)
 	flags = REMOTEVIEW_ON_ENTER
 
 	/// The door is open. Written through set_opened(); a map says a closet starts open with `opened = 1`.
-	var/opened = 0
+	var/opened = 0 as num
 	/// Whether the closet takes a tool to seal it shut (a welder; a coffin is screwed, a grave has no lid to seal): see `sealable`.
-	var/sealable = TRUE
-	var/wall_mounted = 0 //never solid (You can always pass over it)
+	var/sealable = TRUE as num
+	var/wall_mounted = 0 as num //never solid (You can always pass over it)
 	max_integrity = 100
 	/// Sheet metal and an air gap (containment paths, C2).
 
-	var/breakout_time = 2 //2 minutes by default
-	var/breakout_sound = SFX_EFFECTS_GRILLEHIT	//Sound that plays while breaking out
+	var/breakout_time = 2 as num //2 minutes by default
+	var/breakout_sound = SFX_EFFECTS_GRILLEHIT as text	//Sound that plays while breaking out
 
 	/// Columns of its cell grid (code/library/containers/cell_grid.dm): an item takes its w_class's cells, a mob its size's (/mob/living/grid_footprint()),
 	/// a closet its storage_cost's. 8x5 holds two people side by side; it keeps anyone from packing hundreds of items in a locker.
-	var/grid_w = 8
+	var/grid_w = 8 as num
 	/// Rows of its cell grid.
-	var/grid_h = 5
+	var/grid_h = 5 as num
 	/// The cells this closet takes when stuffed in another closet (8 wide, as many rows as it needs: 40 is a whole locker).
-	var/storage_cost = 40
+	var/storage_cost = 40 as num
 
-	var/open_sound = SFX_EFFECTS_CLOSET_OPEN
-	var/close_sound = SFX_EFFECTS_CLOSET_CLOSE
+	var/open_sound = SFX_EFFECTS_CLOSET_OPEN as text
+	var/close_sound = SFX_EFFECTS_CLOSET_CLOSE as text
 
-	var/store_misc = 1		//Chameleon item check
-	var/store_items = 1		//Will the closet store items?
-	var/store_mobs = 1		//Will the closet store mobs?
-	var/max_closets = 0		//Number of other closets allowed on tile before it won't close.
+	var/store_misc = 1 as num		//Chameleon item check
+	var/store_items = 1 as num		//Will the closet store items?
+	var/store_mobs = 1 as num		//Will the closet store mobs?
+	var/max_closets = 0 as num		//Number of other closets allowed on tile before it won't close.
 
 	var/list/starts_with // List of type = count (or just type for 1)
 
-	var/datum/decl/closet_appearance/closet_appearance = /datum/decl/closet_appearance // The /datum/decl that defines what decals we end up with, that makes our look unique
+	/// The /datum/decl type that defines what decals we end up with, that makes our look unique (closet_looks() finds the decl); null for a
+	/// closet that draws its own icon.
+	var/closet_appearance_type = /datum/decl/closet_appearance //: path /datum/decl/closet_appearance|null
 
 	/// Currently animating the door transform
-	var/is_animating_door = FALSE
+	var/is_animating_door = FALSE as num
 	/// Our visual object for the closet door, if we're animating
 	var/obj/effect/overlay/closet_door/door_obj
-	var/vore_sound = SFX_EFFECTS_METALSCRAPE2
+	var/vore_sound = SFX_EFFECTS_METALSCRAPE2 as text
 
 
 MSG_DEF_SELF(closet/wont_budge, "It won't budge!")
@@ -100,7 +102,7 @@ CAPABILITIES(/obj/structure/closet)
 	op("break_out", ai(), label("Break out"), wait(PROC_REF(breakout_wait), keeps = TARGET_PRESENT | ALIVE),
 		needs(req_capable(), req(PROC_REF(can_break_out))),
 		begins(MSG(closet/break_begin)), then(PROC_REF(broke_out)), logs(LOG_GAME))
-	op("devour", menu(inspect_only = TRUE), label("Devour Occupants"), when(PROC_REF(actor_shut_in)),
+	op("devour", menu(inspect_only = TRUE), label("Devour Occupants"), when_proc(PROC_REF(actor_shut_in)),
 		needs(req(PROC_REF(has_prey))),
 		asks(/datum/prompt/choice/prey),
 		then(PROC_REF(devoured)))
@@ -123,22 +125,40 @@ CAPABILITIES(/obj/structure/closet)
 /obj/structure/closet/proc/closet_collect_loose(mapload)
 	if(!opened && (collects_in_play || mapload))
 		if(isliving(loc)) return
+		var/started = TICK_USAGE_REAL
 		var/list/loose = list()
 		for(var/obj/item/I in turf_contents_of_type(loc, /obj/item))
 			if(I.density || I.anchored) continue
 			loose += I
 		// The grid grows rows until what it starts with and what lies on its turf all have cells.
 		var/datum/capability/lib/cell_grid/G = cell_grid_of(src)
-		ledger_probe(src) // what it starts with is adopted into the interior before the grid counts it
+		var/already = containment_ledger()?.tracked || 0
+		var/lookup_end = TICK_USAGE_REAL
+		var/datum/ledger/interior = ledger_probe(src) // adopt before counting the grid
+		var/ledger_end = TICK_USAGE_REAL
+		var/adopted = (interior?.tracked || 0) - already
 		var/short = G?.rows_short(src, loose)
 		if(length(GLOB.closet_fit_log) < 400 && (short || length(loose)))
 			// The sizing, kept for the refusal line and the locker test: what it took in and what grid it chose.
 			GLOB.closet_fit_log["[type] @[x],[y],[z]"] = "took [length(loose)] loose things ([length(contents)] in all), grid [grid_w]x[grid_h][short ? " grown by [short] row\s" : " kept"]"
 		if(short)
 			set_grid_h(min(CELL_GRID_MAX_H, grid_h + short))
+		// At the height cap, only widen a starting layout that still fails
+		// the same placement pass used below. Normal insertions never resize.
+		if(G && grid_h == CELL_GRID_MAX_H)
+			var/starting_width = grid_w
+			while(grid_w < CELL_GRID_MAX_W && length(G.settle(src, grid_h, loose)))
+				set_grid_w(grid_w + 1)
+			if(grid_w != starting_width)
+				log_world("CELL_GRID: [src] ([type]) widened from [starting_width] to [grid_w] columns at height [grid_h] for starting contents")
+		var/sizing_end = TICK_USAGE_REAL
 		G?.settle(src)
+		var/settle_end = TICK_USAGE_REAL
 		for(var/obj/item/I as anything in loose)
 			move_into(src, null, I)
+		var/end = TICK_USAGE_REAL
+		if(mapload && TICK_DELTA_TO_MS(end - started) >= 5)
+			log_world("CLOSET_SWEEP: [type] adopted=[adopted] existing=[already] floor=[length(loose)] lookup_ms=[round(TICK_DELTA_TO_MS(lookup_end - started), 0.01)] ledger_ms=[round(TICK_DELTA_TO_MS(ledger_end - lookup_end), 0.01)] sizing_ms=[round(TICK_DELTA_TO_MS(sizing_end - ledger_end), 0.01)] settle_ms=[round(TICK_DELTA_TO_MS(settle_end - sizing_end), 0.01)] moves_ms=[round(TICK_DELTA_TO_MS(end - settle_end), 0.01)]")
 
 // ---- Containment (C1): one interior slot. The base Destroy() spills it.
 // C2: the interior is internal (it shares the room's air, so not sealed);
@@ -164,6 +184,12 @@ CAPABILITIES(/obj/structure/closet)
 	if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
 		cell_place_set(thing, null, null)
 	if(inserted)
+		// Final adoption of the queued closet synchronously calls this once
+		// per starting item. Repacking every prefix before resizing repeats
+		// work and reports false overflow. The caller settles the complete
+		// interior before moving any floor items or returning to the job.
+		if(GLOB.ledger_adopting && isnull(starts_with) && length(GLOB.closet_fill.waiting) && GLOB.closet_fill.waiting[1] == src)
+			return .
 		cell_grid_of(src)?.settle(src)
 
 /obj/structure/closet/move_refusal_detail(datum/item)
@@ -397,8 +423,8 @@ CAPABILITIES(/obj/structure/closet)
 
 /// A thing dragged onto the open closet.
 /obj/structure/closet/proc/stuff_dragged(datum/act/op/A)
-	if(stuffable(A.actor, A.held))
-		stuff_in(A.actor, A.held)
+	if(stuffable(A.actor, A.dragged))
+		stuff_in(A.actor, A.dragged)
 	return OP_OK
 
 /// Whether a grab can stuff the one it holds in: closets take anyone (a locker too small, a crate, say otherwise).
@@ -431,10 +457,9 @@ CAPABILITIES(/obj/structure/closet)
 		to_chat(user, span_notice("It won't budge!"))
 
 /// The decl that defines what decals the closet shows (looked up from its mapped path), or null for a closet with its own icon.
-/obj/structure/closet/proc/closet_looks()
-	RETURN_TYPE(/datum/decl/closet_appearance)
-	if(ispath(closet_appearance))
-		return GLOB.closet_appearances[closet_appearance]
+/obj/structure/closet/proc/closet_looks() as /datum/decl/closet_appearance
+	if(ispath(closet_appearance_type))
+		return GLOB.closet_appearances[closet_appearance_type]
 	return null
 
 /obj/structure/closet/draw(datum/look/look)
@@ -584,7 +609,7 @@ CAPABILITIES(/obj/structure/closet)
 /obj/structure/closet/proc/prey_by_name(mob/living/user)
 	var/list/by_name = list()
 	for(var/mob/living/L in contents_of(src, /mob/living))
-		if(L == user || !read_once(L.vore_prefs.devourable)) //no eating yourself. 1984.
+		if(L == user || !pref_allowed(L, user, PREF_DEVOUR, PREF_ROLE_PREY)) //no eating yourself. 1984.
 			continue
 		var/label = "[L]"
 		var/n = 2
@@ -629,7 +654,7 @@ CAPABILITIES(/obj/structure/closet/bluespace)
 	join_bluespace_network()
 
 
-/// The icon is derived from closet_appearance by the look (C5 parity).
+/// The icon is derived from closet_appearance_type by the look (C5 parity).
 /obj/structure/closet/state_exclude()
 	return ..() + list("icon")
 

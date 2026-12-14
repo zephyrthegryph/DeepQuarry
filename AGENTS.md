@@ -126,7 +126,8 @@ Rules that hold under both old and new forms:
   singleton (`GLOBAL_DATUM_INIT`, `SYSTEM_DEF`) needs no annotation: the `instance_list` lint recognises it. `final_api.html` §6, form 5.
   A `TRACKED` list var is mutated through its generated `add_<v>()`, `include_<v>()`, `remove_<v>()`, `set_<v>_at()`, `clear_<v>()`,
   `insert_<v>()`, `swap_<v>()`, `cut_<v>()` (`tracked_lists.dm`); `analyze fix` rewrites `LAZYADD`, `.Add()`, `v[i] = x` and the rest.
-- A var that carries whatever its producer returns (a hook's reply, a config value) is declared `SCHEMA(T, var, schema_any())` on its own line; the `untyped` lint is hard-banned (typed, call, schema), so an untyped var assigned an atom, datum or call result is a relation (`ref_one`/`owns_one`) or a `SCHEMA`.
+- A store into a typed field (a declared type, or an initializer that fixes a kind: `= 0`, `= "text"`, `= /obj/item`) must be provable from declared types: the `typed_stores` lint (shrink-only baseline, no ALLOW) rejects a new refused or unproven store. Type the value's source (an `as` return, a typed parameter, `var/list/T`, a `//: list(...)` annotation on the list); a number or text field declares `= 0 as num` / `= "" as text` on its line; never add a run-time check to pass it (`doc/rewrite/proposals/typed_fields.md`).
+- A var that carries whatever its producer returns (a hook's reply, a config value) is annotated `//: any` on its declaration line (counted; a union such as `//: path|text|null` is better); the `untyped` lint is hard-banned (typed, call, schema), so an untyped var assigned an atom, datum or call result is a relation (`ref_one`/`owns_one`) or a `//:` annotation.
 - Sounds are sets: `play_sfx(atom, SFX_ID)`; sparks are `fx_sparks(atom, amount)`.
 - SQL is parameterized only; ask players with typed prompts, not raw `input()`/`alert()`.
 - Cache appearances, not raw `/icon`. Don't add an `/atom` proc for something only one capability uses.
@@ -232,7 +233,9 @@ Always enter through `build.sh`/`build.bat`: they pin `CHECKOUT_BUILD_ROOT` to t
 `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0` (Bun's shared cache once built a sibling worktree);
 `build.ts` refuses to run if its root differs from the invoking worktree's toplevel.
 
-- **Daemon-less entry points.** `focused_test.sh` and `post_push_check.sh` export `NATIVE_NO_DAEMON=1` and `DMB_DAEMON_AUTOSTART=0`: a focused or post-push compile never starts a dmbc daemon (user order, 2026-10-28); the daemon notes below apply to `build.sh` targets that do not set it.
+- **Everything compiles through the one shared daemon** (user order 2026-12-06, reversing the 2026-10-28 daemon-less order): focused runs,
+  post-push checks, `build.sh` targets and the prewarm. No script sets `NATIVE_NO_DAEMON`; `NATIVE_NO_DAEMON=1` is an opt-out a caller sets on
+  purpose (a benchmark, an equivalence proof). Why and what it costs: `tools/dmb/doc/retained_frontend.md`, "Everything through the daemon".
 - **Native compiler (default).** `build.sh dm`, `dm-test` and `focused_test.sh` compile with
   the in-tree Rust compiler `tools/dmb` through a resident daemon; the targets build `dmbc` first (cargo machine slot, skipped when
   current). `DM_COMPILER=dreammaker` (alias `byond`) is the other compiler. A native compiler failure fails the build: the automatic
@@ -246,7 +249,7 @@ Always enter through `build.sh`/`build.bat`: they pin `CHECKOUT_BUILD_ROOT` to t
   session per project root, evicts the least recently used past its memory budget and shares decoded values across sessions. Never kill a
   daemon process by hand (an evicted session just pays one full compile); only a `DMB_DAEMON_NAMESPACE` you set yourself isolates a caller
   (a benchmark or experiment). Variables: `doc/env_vars.md`; design: `tools/dmb/doc/retained_frontend.md`, `tools/build/lib/dmbc_daemons.ts`.
-  A new compiler is prewarmed (one compile with it, one-shot when the publisher is daemon-less, e.g. a focused run's tool prep) before it
+  A new compiler is prewarmed (a daemon session of it, for the variants compiled in the last six hours, else the unit-test variant) before it
   becomes `current`: every disk memo is keyed by the compiler image, so without it each lane's next compile is cold (about 150 s). Every
   compile, one-shot included, is recorded in `E:/fluff-cache/dmb-daemon/compile-stats.jsonl` (`dmbc --daemon-stats` groups them by origin).
 - **Icon repack** (`dmbc steps icons`, `tools/dmb/crates/dm-buildsteps/src/icons.rs`; reference semantics `tools/icon_repack/`):
@@ -265,7 +268,10 @@ Always enter through `build.sh`/`build.bat`: they pin `CHECKOUT_BUILD_ROOT` to t
 - **Cargo profiles and incremental (lanes).** Lane and test builds use `[profile.lane]` of `verdigris/Cargo.toml` (incremental, no LTO); CI,
   the server, benchmarks and the all-up build use `release` + thin LTO; a rustc incremental panic is retried once after deleting the
   incremental dirs (`lib/cargo_ice.ts`). Never set `CARGO_INCREMENTAL=1` yourself (sccache, the machine's rustc wrapper, refuses it); use
-  `CARGO_INCREMENTAL_MODE`. Details: `doc/testing.md`.
+  `CARGO_INCREMENTAL_MODE`. The compiler (`dmbc`) splits the same way: the published `current` is built with `dev-fast` (no LTO,
+  incremental) from one publish source tree into one shared target, so a one-line compiler edit publishes in minutes; CI builds `release`, and
+  `DMBC_PROFILE=release` builds a private release compiler for compile-speed numbers (the profile never changes the `.dmb`; `tools/dmb/README.md`
+  "Build profiles"). Details: `doc/testing.md`.
 - **Worktrees: shared DLL cache.** VerdigrisTarget keeps a content-addressed cache of built libraries outside the worktrees
   (`VERDIGRIS_CACHE`, keyed by the committed Rust inputs, triple, profile and `RUSTFLAGS`; uncommitted input changes bypass it), so a
   fresh worktree runs no cargo. Do not copy another checkout's `verdigris.dll` by hand (`PREBUILT_VERDIGRIS=1`): it fails the
@@ -433,7 +439,7 @@ Prefixes: `rscadd`, `rscdel`, `bugfix`, `qol`, `balance`, `soundadd`, `sounddel`
   input inbox, simulation sync, native frame, urgent, deadlines, lanes, presentation, garbage). What it hosts
   is `/datum/system`s declared with `SYSTEM_DEF(x)` (the `SSx` global): `needs`, `phase`, `roles`, and
   `every()` items in `reactions()`. A system's periodic handler is `x(dt)`, gated by
-  `when = PROC_REF(work_ready)`; one that walks a list saves its cursor and returns `STEP_YIELD` when
+  `when_proc = PROC_REF(work_ready)`; one that walks a list saves its cursor and returns `STEP_YIELD` when
   `KERNEL_OVER_BUDGET`. There is no `SUBSYSTEM_DEF`, `fire()`, `SS_*` flag, `Recover()` or `PreInit()` (a
   system's `preinit()` runs from `New()`). A new world-level periodic is a system.
 - **Input, requests, jobs.** Every client entry point builds a typed `/datum/input_event` and calls
@@ -483,7 +489,7 @@ Prefixes: `rscadd`, `rscdel`, `bugfix`, `qol`, `balance`, `soundadd`, `sounddel`
   CAPABILITIES block (a pure table is an abstract `/loot/...` type with its own block; a subtype writes
   `configure(loot(...))`), rolled by `loot_spawn()`; a searchable pile names its table with
   `loot_search(table =)` and searches through an op (`code/library/loot/`). A load-time map atom declares
-  `map_resolver(GLOBAL_PROC_REF(x), vars = list(...))`. These are static entries (`STATIC_ENTRY`): read
+  `map_resolver(GLOBAL_PROC_REF(x), reads = list(...))`. These are static entries (`STATIC_ENTRY`): read
   without an instance, compiled once at world setup by the `static_entries` system
   (`code/engine/declare/static_entries.dm`), looked up with `loot_decl_for()` / `map_resolver_proc()`.
   `DECLARE_LOOT`, the `LOOT_*` rows, `MAP_RESOLVER` and `MAP_RESOLVER_VARS` are hard-banned. Don't add

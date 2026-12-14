@@ -3,8 +3,8 @@
 // Two forms. A BEFORE hook is an extend() of an action: needs (refuse), instead (take over), adjusts_with (modify the action in flight). An AFTER hook is
 // on_notice / on_op (react to a past-tense notice) or on_change (react to a state edge, change.dm). Nothing else is a hook.
 //
-//	extend(/datum/act/hit/projectile, instead(when(PROC_REF(mirror_ready)), chance(30), then(PROC_REF(reflect))))
-//	extend(/datum/act/hit/projectile, adjusts_with(PROC_REF(soften), when = PROC_REF(shield_up)))
+//	extend(/datum/act/hit/projectile, instead(when_proc(PROC_REF(mirror_ready)), chance(30), then(PROC_REF(reflect))))
+//	extend(/datum/act/hit/projectile, adjusts_with(PROC_REF(soften), when_proc = PROC_REF(shield_up)))
 //	on_notice(/datum/notice/fell, then(PROC_REF(on_fell)), outcome = ACT_REPLACED)
 //	on_op("cover.open", then(PROC_REF(cover_opened)))
 //
@@ -26,18 +26,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/hook)
 	var/datum/entry/entry
 	/// The entry of the declaration this came from (an extend or an on_notice), for removal.
 	var/datum/entry/source_entry
-	var/order = ORDER_NORMAL
+	var/order = ORDER_NORMAL as num
 	/// Declaration order for static hooks, attach order (past the static ones) for dynamic.
-	var/serial = 0
+	var/serial = 0 as num
 	var/datum/activation/activation
 	/// The key of the capability that brought a static hook, or null.
 	var/cap_key
 	/// ACT_* mask a notice hook asked for.
-	var/outcomes = ACT_COMMITTED
+	var/outcomes = ACT_COMMITTED as num
 	/// on_op: the op key the notice must carry.
 	var/op_key
 	/// An observe(): the handler runs on the listener (the activation's source), with A.target the observed entity.
-	var/on_listener = FALSE
+	var/on_listener = FALSE as num
 	/// when() blocks around a static hook (the declaration sat inside them).
 	var/list/whens
 	var/origin
@@ -54,7 +54,7 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 	var/list/adjusts
 	var/list/notices
 	/// OR of what the notice hooks asked for.
-	var/wanted = 0
+	var/wanted = 0 as num
 
 // ---- constructors ----
 
@@ -69,13 +69,16 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 /// adjusts_with(PROC_REF(x), when =): modifies the action in flight with code, for what a constant by/scale cannot say (a flag a listener ORs in, an amount
 /// a listener splits). x(datum/act/A) runs on the hook's holder (on the listener for an observe()), may write the act's typed fields and does not take the
 /// action over. An accumulator: every adjusts_with of the action runs, in order, so flags from several listeners combine.
-/proc/adjusts_with(handler, when = null)
-	return entry_make(ENTRY_ADJUSTS, null, list("with" = handler, "when" = when))
+/proc/adjusts_with(handler, when = null, when_proc = null)
+	PROC_SLOT(handler)
+	PROC_SLOT(when_proc)
+	return entry_make(ENTRY_ADJUSTS, null, list("with" = handler, "when" = cond_with_proc(when, when_proc)))
 
 /// then(PROC_REF(x), checks = /datum/act/y): calls x(datum/act/A). CAP_PROC(x) names a proc of the capability datum. `checks` is an op effect's declaration of the
 /// world action it starts (the op engine pre-checks it; a hook ignores it).
 /// `early` (an op effect only): the effect runs before the op's other effects, in declaration order among the early ones (a shock a touch takes first).
-/proc/then(handler, checks = null, early = FALSE)
+/proc/then(handler, checks = null, early = FALSE as num)
+	PROC_SLOT(handler)
 	if(isnull(handler))
 		declare_report("then(): no handler: this part would run nothing") // a PROC_REF held in an unset var, say
 		return null
@@ -95,18 +98,19 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 /proc/chance(percent, list/otherwise = null)
 	return entry_make(ENTRY_CHANCE, null, list("percent" = percent), entry_flatten(otherwise))
 
-/// on_notice(/datum/notice/x, parts..., outcome = ACT_COMMITTED): reacts when the notice is delivered. The legacy form takes a handler:
-/// on_notice(/datum/notice/x, PROC_REF(y)).
+/// on_notice(/datum/notice/x, parts..., outcome = ACT_COMMITTED): reacts when the notice is delivered. It takes parts only: a system's
+/// reaction with a handler, handler(notice), is reaction_on_notice(/datum/notice/x, PROC_REF(y)) in its reactions() (reactions.dm).
 /proc/on_notice(type, ENTRY_SLOTS, outcome = ACT_COMMITTED, op = null)
 	if(!ispath(type, /datum/notice))
 		// Nothing is ever delivered under anything else, so the hook would just never run.
 		declare_report("on_notice(): [isnull(type) ? "null" : "[type]"] is not a /datum/notice type")
 		return null
 	if(isnull(p1))
-		declare_report("on_notice([type]): no parts and no handler: it would never do anything")
+		declare_report("on_notice([type]): no parts: it would never do anything")
 		return null
 	if(!istype(p1, /datum/entry) && !islist(p1))
-		return reaction_on_notice(type, p1)
+		declare_report("on_notice([type]): give it parts (then(PROC_REF(x))), got [p1]; a reaction with a handler is reaction_on_notice([type], PROC_REF(x))")
+		return null
 	return entry_make(ENTRY_ON_NOTICE, null, list("notice" = type, "outcome" = outcome, "op" = op), entry_flatten(ENTRY_SLOT_LIST))
 
 /// on_op("cover.open", parts..., outcome =): sugar for on_notice(/datum/notice/op_done, parts..., op = key).
@@ -116,7 +120,7 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 /datum/capability/hook
 	var/list/hook_entries
 	/// observe(): the handlers run on the listener.
-	var/on_listener = FALSE
+	var/on_listener = FALSE as num
 
 /datum/capability/hook/entries()
 	return hook_entries
@@ -128,8 +132,7 @@ GLOBAL_LIST_EMPTY(hook_caps_interned)
 /// hook_capability_of() calls answered from the pool, and the ones that built a definition (the boot log prints both).
 GLOBAL_VAR_INIT(hook_caps_reused, 0)
 
-/proc/hook_capability_of(list/entries, on_listener)
-	RETURN_TYPE(/datum/capability/hook)
+/proc/hook_capability_of(list/entries, on_listener as num) as /datum/capability/hook
 	var/list/sigs = list()
 	for(var/datum/entry/E in entries)
 		sigs += E.sig
@@ -152,17 +155,19 @@ GLOBAL_VAR_INIT(hook_caps_reused, 0)
 
 /// observe(source, /datum/notice/x, listener, parts...): `listener` hears the notice when `source` publishes it. The handlers run on the
 /// listener, with A.holder the listener and A.target the source. An activation of a hook capability on `source` sourced by the listener: either
-/// end dying ends it. The legacy form takes a reaction and a handler.
+/// end dying ends it. A reaction trigger with a handler is observe_reaction() (delivery.dm).
 ///
 /// observe(source, /datum/act/x, listener, parts...) is the runtime counterpart of extend(/datum/act/x, parts...): the listener refuses
 /// (needs), takes over (instead) or modifies in flight (adjusts, adjusts_with) an action done to `source`. The parts run on the listener
 /// (A.holder is the listener for the hook, A.target the source); the activation ends with unobserve(), with the listener or with the source.
 ///
-///	observe(host, /datum/act/injure, src, instead(when(PROC_REF(stasis_holds))))    // refuses: the injury never lands
+///	observe(host, /datum/act/injure, src, instead(when_proc(PROC_REF(stasis_holds))))    // refuses: the injury never lands
 ///	observe(host, /datum/act/pre_emp, src, adjusts_with(PROC_REF(shield_emp)))      // writes A.protection in flight
 /proc/observe(datum/source, trigger, datum/listener, p1, p2, p3, p4, p5, outcome = ACT_COMMITTED, op = null)
 	if(!ispath(trigger))
-		return legacy_observe(source, trigger, listener, p1)
+		// A reaction goes to observe_reaction(); anything else is a mistake (arguments out of order, a trigger that came out null): it would never fire.
+		declare_report("observe(): the trigger must be a notice or act type, got [isnull(trigger) ? "null" : "[trigger]"] (source [source], listener [listener]); a reaction trigger is observe_reaction(source, trigger, listener, handler)")
+		return null
 	if(!source || !listener || QDELETED(source) || QDELETED(listener))
 		return null
 	if(!own_guard(listener, source, "an observe ([trigger])")) // the one teardown guard (code/engine/refs/guard.dm)
@@ -234,7 +239,8 @@ GLOBAL_VAR_INIT(observe_shapes_reused, 0)
 /// Ends what observe(source, notice, listener) made. TRUE when there was one. The legacy form takes a reaction.
 /proc/unobserve(datum/source, trigger, datum/listener)
 	if(!isnull(trigger) && !ispath(trigger))
-		return legacy_unobserve(source, trigger, listener)
+		declare_report("unobserve(): the trigger must be a notice or act type, got [trigger]; a reaction trigger is unobserve_reaction(source, trigger, listener)")
+		return 0
 	. = 0
 	for(var/datum/activation/A as anything in source?.rx?.activations?.Copy())
 		if(A.dead || A.def.cap_id != CAP_HOOK || (listener && A.source != listener))
@@ -340,7 +346,7 @@ GLOBAL_VAR_INIT(observe_shapes_reused, 0)
 		H.op_key = E.args["op"]
 		. += H
 
-/proc/hook_make(kind, target, datum/entry/entry, datum/entry/source_entry, datum/centry/C, datum/activation/A, serial)
+/proc/hook_make(kind, target, datum/entry/entry, datum/entry/source_entry, datum/centry/C, datum/activation/A, serial as num)
 	var/datum/hook/H = new
 	H.kind = kind
 	H.target = target
@@ -437,8 +443,7 @@ GLOBAL_VAR_INIT(observe_shapes_reused, 0)
 
 /// The hooks that apply to `act_type` on holder now: the static plan's and the live activations', each list in order. A hook of a shadowed or
 /// dead activation is left out; a static hook of a capability that has activations on the holder is represented by them.
-/proc/act_plan_for(datum/holder, act_type)
-	RETURN_TYPE(/datum/act_plan)
+/proc/act_plan_for(datum/holder, act_type) as /datum/act_plan
 	var/datum/act_plan/P = new
 	var/datum/type_table/T = table_of(holder)
 	var/static_plan = act_plan_static(T, act_type)
@@ -494,13 +499,15 @@ PROC_SUMMARY(/proc/hook_call) // vars[] / call() dispatcher: the walk cannot ent
 	try
 		// A GLOBAL_PROC_REF is a /proc path, which ispath() does not count as a path: tested as "not text", or it fell through to
 		// call(holder, /proc/x)(A), whose runtime no try above it catches (the fault escaped act_resolve() and left the act checked out).
+		// handler is then()'s or adjusts_with()'s proc-ref slot: a PROC_REF(), GLOBAL_PROC_REF() or CAP_PROC() literal (the proc_slots lint), so
+		// no guard: runtime/crates/type-infer bounds each branch by the callable names on the holder's or the capability's class.
 		if(!istext(handler))
-			. = call(handler)(A)
+			. = PLANNED_CALL_GLOBAL(handler)(A)
 		else if(copytext(handler, 1, 5) == "cap:")
-			. = call(A.cap, copytext(handler, 5))(A)
+			. = PLANNED_CALL(A.cap, copytext(handler, 5))(A)
 		else
 			var/datum/run_on = A.holder
-			. = call(run_on, handler)(A)
+			. = PLANNED_CALL(run_on, handler)(A)
 	catch(var/exception/fault)
 		act_unwind(depth, chain_len, "hook_call [handler]", fault)
 		throw fault
@@ -510,9 +517,8 @@ PROC_SUMMARY(/proc/hook_call) // vars[] / call() dispatcher: the walk cannot ent
 /// condition id or a condition tree. The context is the action's own typed act, so the gate reads its fields.
 PROC_SUMMARY(/proc/hook_gate) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/hook_gate(datum/hook/H, datum/act/A, cond)
-	if(istext(cond) && !(cond in A.holder.vars))
-		var/datum/run_on = A.holder
-		return !!hook_call_plain(run_on, cond, A)
+	if(islist(cond) && length(cond) && cond[1] == COND_PROC) // proc_value() / when_proc =
+		return !!hook_call_plain(A.holder, cond[2], A)
 	return condition_holds(A.holder, cond)
 
 /proc/hook_call_plain(datum/run_on, handler, datum/act/A)
@@ -635,7 +641,7 @@ PROC_SUMMARY(/proc/hook_gate) // vars[] / call() dispatcher: the walk cannot ent
 	if(!length(holder.rx.hooks))
 		holder.rx.hooks = null
 
-/datum/rx_state/proc/set_hooks_generation(value)
+/datum/rx_state/proc/set_hooks_generation(value as num)
 	if(TRACKED_UNCHANGED(hooks_generation, value))
 		return FALSE
 	hooks_generation = value
@@ -663,11 +669,11 @@ SETTER(/datum/rx_state, hooks_generation)
 GLOBAL_VAR_INIT(rx_counter_writes_spared, 0)
 
 /datum/rx_state
-	var/hooks_generation = 0
+	var/hooks_generation = 0 as num
 	/// The /datum/hook records the live activations of this datum brought (the type's own are in its compiled table).
 	var/list/hooks
 
-/// Ends every reaction observation the listener made (observe(source, on_change(...), listener, handler), a notice reaction), on anything.
+/// Ends every reaction observation the listener made (observe_reaction(source, reaction_on_change(...), listener, handler), a notice reaction), on anything.
 /// The count ended. unobserve_all() ends the hook activations of the other form.
 /proc/unobserve_reactions(datum/listener)
 	. = 0

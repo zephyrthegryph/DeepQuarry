@@ -155,35 +155,22 @@ impl ChunkLayout {
     }
 }
 
-/// One chunk of a [`CowStore`].
-#[derive(Debug)]
-enum Slot<T> {
-    /// Every cell holds `T::default()`; nothing is allocated.
-    Default,
-    /// Every cell holds this one value; one allocation however many chunks share it (the usual
-    /// state of vacuum, a settled room, a block of identical geometry). The first write densifies.
-    Uniform(Arc<T>),
-    /// One value per cell.
-    Dense(Arc<Vec<T>>),
-}
+/// Keep the tag beside the allocated payload. The map's large, mostly
+/// empty address space then costs one nullable pointer per chunk per snapshot.
+#[derive(Clone, Debug)]
+struct Slot<T>(Option<Arc<Payload<T>>>);
 
-impl<T> Clone for Slot<T> {
-    fn clone(&self) -> Self {
-        match self {
-            Self::Default => Self::Default,
-            Self::Uniform(v) => Self::Uniform(Arc::clone(v)),
-            Self::Dense(v) => Self::Dense(Arc::clone(v)),
-        }
-    }
+#[derive(Clone, Debug)]
+enum Payload<T> {
+    Uniform(T),
+    Dense(Vec<T>),
 }
 
 impl<T> Slot<T> {
-    /// Same allocation (two default chunks are the same).
     fn same(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Default, Self::Default) => true,
-            (Self::Uniform(a), Self::Uniform(b)) => Arc::ptr_eq(a, b),
-            (Self::Dense(a), Self::Dense(b)) => Arc::ptr_eq(a, b),
+        match (&self.0, &other.0) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -328,7 +315,7 @@ impl<T: Clone + Default> CowStore<T> {
     pub fn new(layout: ChunkLayout) -> Self {
         Self {
             layout,
-            chunks: vec![Slot::Default; layout.chunk_count()],
+            chunks: vec![Slot(None); layout.chunk_count()],
             default: Arc::new(T::default()),
             lineage: NEXT_LINEAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             writes: 0,
@@ -349,10 +336,10 @@ impl<T: Clone + Default> CowStore<T> {
     }
 
     fn cell_ref(&self, chunk: usize, cell: usize) -> &T {
-        match &self.chunks[chunk] {
-            Slot::Default => &self.default,
-            Slot::Uniform(v) => v,
-            Slot::Dense(c) => &c[cell],
+        match self.chunks[chunk].0.as_deref() {
+            None => &self.default,
+            Some(Payload::Uniform(v)) => v,
+            Some(Payload::Dense(c)) => &c[cell],
         }
     }
 
@@ -372,14 +359,16 @@ impl<T: Clone + Default> CowStore<T> {
 
     /// The dense cells of a slot, copying a shared chunk and expanding a default or uniform one.
     fn dense_mut(slot: &mut Slot<T>, len: usize) -> &mut Vec<T> {
-        match slot {
-            Slot::Dense(_) => {}
-            Slot::Default => *slot = Slot::Dense(Arc::new(vec![T::default(); len])),
-            Slot::Uniform(v) => *slot = Slot::Dense(Arc::new(vec![T::clone(v); len])),
+        let data = slot
+            .0
+            .get_or_insert_with(|| Arc::new(Payload::Dense(vec![T::default(); len])));
+        let payload = Arc::make_mut(data);
+        if let Payload::Uniform(value) = payload {
+            *payload = Payload::Dense(vec![value.clone(); len]);
         }
-        match slot {
-            Slot::Dense(c) => Arc::make_mut(c),
-            _ => unreachable!("densified above"),
+        match payload {
+            Payload::Dense(c) => c,
+            Payload::Uniform(_) => unreachable!("densified above"),
         }
     }
 
@@ -413,13 +402,13 @@ impl<T: Clone + Default> CowStore<T> {
     #[must_use]
     pub fn chunk(&self, chunk: usize) -> Option<ChunkView<'_, T>> {
         let len = self.layout.chunk_len();
-        match self.chunks.get(chunk)? {
-            Slot::Default => None,
-            Slot::Uniform(v) => Some(ChunkView {
+        match self.chunks.get(chunk)?.0.as_deref() {
+            None => None,
+            Some(Payload::Uniform(v)) => Some(ChunkView {
                 cells: Cells::Uniform(v),
                 len,
             }),
-            Slot::Dense(c) => Some(ChunkView {
+            Some(Payload::Dense(c)) => Some(ChunkView {
                 cells: Cells::Dense(c),
                 len,
             }),
@@ -429,10 +418,7 @@ impl<T: Clone + Default> CowStore<T> {
     /// Chunks that hold an allocation (uniform or dense).
     #[must_use]
     pub fn allocated_chunks(&self) -> usize {
-        self.chunks
-            .iter()
-            .filter(|c| !matches!(c, Slot::Default))
-            .count()
+        self.chunks.iter().filter(|c| c.0.is_some()).count()
     }
 
     /// Chunks stored as one shared value.
@@ -440,7 +426,7 @@ impl<T: Clone + Default> CowStore<T> {
     pub fn uniform_chunks(&self) -> usize {
         self.chunks
             .iter()
-            .filter(|c| matches!(c, Slot::Uniform(_)))
+            .filter(|c| matches!(c.0.as_deref(), Some(Payload::Uniform(_))))
             .count()
     }
 
@@ -450,7 +436,7 @@ impl<T: Clone + Default> CowStore<T> {
         self.chunks
             .iter()
             .zip(&other.chunks)
-            .filter(|(a, b)| !matches!(a, Slot::Default) && a.same(b))
+            .filter(|(a, b)| a.0.is_some() && a.same(b))
             .count()
     }
 
@@ -478,7 +464,7 @@ impl<T: Clone + Default> CowStore<T> {
         self.writes += 1;
         let len = self.layout.chunk_len();
         for (i, slot) in self.chunks.iter_mut().enumerate() {
-            if !matches!(slot, Slot::Default) {
+            if slot.0.is_some() {
                 f(i, Self::dense_mut(slot, len).as_mut_slice());
             }
         }
@@ -518,40 +504,45 @@ impl<T: Clone + Default> CowStore<T> {
             c.iter().all(|v| v == first).then_some(first)
         }
         // Canonical values: those already stored as uniform, collected on first need.
-        let mut canon: Vec<Arc<T>> = Vec::new();
+        let mut canon: Vec<Arc<Payload<T>>> = Vec::new();
         let mut canon_ready = false;
         let mut released = 0;
         for &i in candidates {
-            let value = match self.chunks.get(i) {
-                Some(Slot::Dense(c)) => match uniform(c) {
+            let value = match self.chunks.get(i).and_then(|s| s.0.as_deref()) {
+                Some(Payload::Dense(c)) => match uniform(c) {
                     Some(v) => v.clone(),
                     None => continue,
                 },
                 _ => continue,
             };
             if value == *self.default {
-                self.chunks[i] = Slot::Default;
+                self.chunks[i] = Slot(None);
                 released += 1;
                 continue;
             }
             if !canon_ready {
                 canon_ready = true;
                 for slot in &self.chunks {
-                    if let Slot::Uniform(v) = slot {
+                    if let Some(v) = &slot.0
+                        && matches!(**v, Payload::Uniform(_))
+                    {
                         if !canon.iter().any(|k| Arc::ptr_eq(k, v)) {
                             canon.push(Arc::clone(v));
                         }
                     }
                 }
             }
-            let shared = if let Some(k) = canon.iter().find(|k| ***k == value) {
+            let shared = if let Some(k) = canon
+                .iter()
+                .find(|k| matches!(&***k, Payload::Uniform(v) if *v == value))
+            {
                 Arc::clone(k)
             } else {
-                let k = Arc::new(value);
+                let k = Arc::new(Payload::Uniform(value));
                 canon.push(Arc::clone(&k));
                 k
             };
-            self.chunks[i] = Slot::Uniform(shared);
+            self.chunks[i] = Slot(Some(shared));
             released += 1;
         }
         released
@@ -569,28 +560,33 @@ impl<T: Clone + Default> CowStore<T> {
             bytes: self.chunks.capacity() * size_of::<Slot<T>>(),
             ..CowMemory::default()
         };
-        let len = self.layout.chunk_len();
-        let header = 2 * size_of::<usize>();
+        let header = std::alloc::Layout::new::<[usize; 2]>()
+            .extend(std::alloc::Layout::new::<Payload<T>>())
+            .expect("chunk allocation fits")
+            .0
+            .pad_to_align()
+            .size();
         for slot in &self.chunks {
-            match slot {
-                Slot::Default => m.default_chunks += 1,
-                Slot::Uniform(v) => {
+            let Some(data) = &slot.0 else {
+                m.default_chunks += 1;
+                continue;
+            };
+            let heap = match &**data {
+                Payload::Uniform(_) => {
                     m.uniform_chunks += 1;
-                    if seen.insert(Arc::as_ptr(v) as usize) {
-                        m.allocations += 1;
-                        m.bytes += size_of::<T>() + header;
-                    }
+                    0
                 }
-                Slot::Dense(c) => {
+                Payload::Dense(c) => {
                     m.dense_chunks += 1;
                     if c.first().is_some_and(|f| c.iter().all(|v| v == f)) {
                         m.dense_but_uniform += 1;
                     }
-                    if seen.insert(Arc::as_ptr(c) as usize) {
-                        m.allocations += 1;
-                        m.bytes += len * size_of::<T>() + size_of::<Vec<T>>() + header;
-                    }
+                    c.capacity() * size_of::<T>()
                 }
+            };
+            if seen.insert(Arc::as_ptr(data)) {
+                m.allocations += 1;
+                m.bytes += header + heap;
             }
         }
         m
@@ -604,10 +600,10 @@ impl<T: Clone + Default> CowStore<T> {
         let chunk_bytes: usize = self
             .chunks
             .iter()
-            .map(|c| match c {
-                Slot::Default => 0,
-                Slot::Uniform(_) => size_of::<T>(),
-                Slot::Dense(_) => len * size_of::<T>(),
+            .map(|c| match c.0.as_deref() {
+                None => 0,
+                Some(Payload::Uniform(_)) => size_of::<T>(),
+                Some(Payload::Dense(_)) => len * size_of::<T>(),
             })
             .sum();
         chunk_bytes + self.chunks.capacity() * size_of::<Slot<T>>()
@@ -646,7 +642,7 @@ impl<T: Clone + Default + Send + Sync> CowStore<T> {
             .par_iter_mut()
             .enumerate()
             .for_each(|(i, slot)| {
-                if !matches!(slot, Slot::Default) {
+                if slot.0.is_some() {
                     f(i, Self::dense_mut(slot, len).as_mut_slice());
                 }
             });
@@ -665,11 +661,17 @@ impl<T: Clone + Default + Send + Sync> CowStore<T> {
         use rayon::prelude::*;
         let len = self.layout.chunk_len();
         let mut listed = vec![false; self.chunks.len()];
+        let mut touched = false;
         for &c in chunks {
             if let Some(flag) = listed.get_mut(c) {
+                touched = true;
                 *flag = true;
             }
         }
+        if !touched {
+            return;
+        }
+        self.writes += 1;
         self.chunks
             .par_iter_mut()
             .enumerate()
@@ -682,6 +684,11 @@ impl<T: Clone + Default + Send + Sync> CowStore<T> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn sparse_chunks_cost_one_pointer_even_for_large_cells() {
+        assert_eq!(size_of::<Slot<[u64; 32]>>(), size_of::<usize>());
+    }
 
     #[test]
     fn unchanged_since_is_true_until_a_write_and_never_across_stores() {
@@ -697,6 +704,23 @@ mod tests {
             !other.unchanged_since(&CowStore::<u32>::new(layout)),
             "two new stores are not one lineage"
         );
+    }
+
+    #[test]
+    fn listed_writes_invalidate_the_snapshot_once_and_leave_shared_cells_alone() {
+        let mut store = CowStore::<u32>::new(ChunkLayout::linear_with_chunk(20, 10));
+        for i in 0..20 {
+            *store.get_mut(i).unwrap() = 7;
+        }
+        store.compact();
+        let base = store.snapshot();
+        store.par_for_listed_chunks_mut(&[9], |_, _| unreachable!());
+        assert!(store.unchanged_since(&base));
+        store.par_for_listed_chunks_mut(&[1, 1, 9], |_, cells| cells[0] += 1);
+        assert!(!store.unchanged_since(&base));
+        assert_eq!(base.get(10), Some(7));
+        assert_eq!(store.get(0), Some(7));
+        assert_eq!(store.get(10), Some(8));
     }
 
     #[test]

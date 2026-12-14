@@ -219,7 +219,7 @@
 	You struggle to stay awake while floating helplessly in the goo."
 	player_msg = "You are Rakshasa. You are not to directly harm crew, only consume. You never speak a language. You have special emotes: 'evillaugh', 'evilno', 'evilbreath', 'evilbreath2', and 'goodripsound'"
 	endurance = 1000000000000
-	eye_state = "BLUE EYES"
+	eye_state = BLUE_EYES
 	eye_icon_state = "e_rakshasa"
 	shadekin_type = /datum/shadekin/full/rakshasa
 

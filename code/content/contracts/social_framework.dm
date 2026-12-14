@@ -5,12 +5,12 @@
 	var/title
 	var/description
 	var/list/eligible_departments
-	var/minimum_approved = 1
-	var/maximum_approved = 0
+	var/minimum_approved = 1 as num
+	var/maximum_approved = 0 as num
 	/// Set when the contract is accepted. Authored slots beyond this remain optional.
-	var/required_minimum = -1
+	var/required_minimum = -1 as num
 	/// An approval is only qualified after this much attributable contract work.
-	var/minimum_contribution = 1
+	var/minimum_contribution = 1 as num
 
 /datum/contract_stakeholder_role/New(_id, _title, _description, list/_eligible_departments, _minimum_approved = 1, _maximum_approved = 0, _minimum_contribution = 1)
 	. = ..()
@@ -28,15 +28,15 @@
 /// A player's IC subcontract proposal. Requested weight is deliberately a
 /// bounded relative share, not an unenforceable exact payment promise.
 /datum/contract_stakeholder_proposal
-	var/account_number
-	var/account_name
+	var/account_number as num|null
+	var/account_name as text|null
 	var/department
 	var/role_id
-	var/requested_weight = 1
-	var/approved_weight = 0
-	var/status = CONTRACT_STAKEHOLDER_PENDING
-	var/contribution = 0
-	var/created_at = 0
+	var/requested_weight = 1 as num
+	var/approved_weight = 0 as num
+	var/status = CONTRACT_STAKEHOLDER_PENDING as text
+	var/contribution = 0 as num
+	var/created_at = 0 as num
 
 /datum/contract_stakeholder_proposal/New(datum/money_account/account, _role_id, _requested_weight)
 	. = ..()
@@ -53,18 +53,18 @@
 /// dimension therefore cannot hide a failed safety, variety, or participation
 /// dimension.
 /datum/contract/social
-	var/outcome_grade = CONTRACT_OUTCOME_UNRATED
-	var/outcome_score = 0
-	var/outcome_finalized = FALSE
-	var/minimum_grade_ratio = CONTRACT_GRADE_MINIMUM_RATIO
-	var/success_grade_ratio = CONTRACT_GRADE_SUCCESS_RATIO
+	var/outcome_grade = CONTRACT_OUTCOME_UNRATED as text
+	var/outcome_score = 0 as num
+	var/outcome_finalized = FALSE as num
+	var/minimum_grade_ratio = CONTRACT_GRADE_MINIMUM_RATIO as num //: num
+	var/success_grade_ratio = CONTRACT_GRADE_SUCCESS_RATIO as num //: num
 	var/list/stakeholder_roles
 	var/list/stakeholder_proposals
 	var/list/personal_side_definitions
-	var/stakeholder_requirements_locked = FALSE
+	var/stakeholder_requirements_locked = FALSE as num
 	/// Highest cumulative grade award paid while the project was underway.
 	/// This survives reversible progress and makes milestones exactly-once.
-	var/settled_project_multiplier = 0
+	var/settled_project_multiplier = 0 as num
 
 CAPABILITIES(/datum/contract/social)
 	owns_many(nameof(stakeholder_proposals))
@@ -650,8 +650,6 @@ CAPABILITIES(/datum/contract/social)
 	if(distinct_category_target <= 0)
 		return value_ratio
 	return min(value_ratio, clamp(portfolio_category_count() / distinct_category_target, 0, 1))
-SCHEMA(/datum/contract/social, minimum_grade_ratio, num())
-SCHEMA(/datum/contract/social, success_grade_ratio, num())
 
 // Contract keys put the part that varies first. A key that is a constant prefix and then a number ("infrastructure-damage:<handle>") stalled
 // the server for about 0.9 s at roughly every 490th new key of one prefix (BYOND's string table: the alloc_stall bench reproduces it with

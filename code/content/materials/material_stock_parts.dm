@@ -18,7 +18,7 @@
 /obj/item/stock_parts
 	// name of the /datum/material this part is made from
 	// (lowertext, e.g. "processed_alloy_a1b2c3"). Null = unmodified baseline.
-	var/material_id
+	var/material_id as text|null
 
 
 /obj/item/stock_parts/proc/material_of_part()

@@ -6,11 +6,11 @@ SYSTEM_DEF(dbcore)
 
 	COOLDOWN_DECLARE(failed_connection_timeout)
 
-	var/failed_connections = 0
+	var/failed_connections = 0 as num
 
 	var/last_error
 
-	var/max_concurrent_queries = 25
+	var/max_concurrent_queries = 25 as num
 
 	var/connection  // Arbitrary handle returned from rust_g.
 
@@ -190,7 +190,7 @@ Arguments:
 mass_insert_io() runs it on the I/O lane; on_done gets the outcome.
 */
 /// Builds a mass insert's statement: list(sql, arguments), or null for no rows.
-/datum/system/dbcore/proc/mass_insert_sql(table, list/rows, duplicate_key = FALSE, ignore_errors = FALSE, special_columns = null)
+/datum/system/dbcore/proc/mass_insert_sql(table, list/rows, duplicate_key = FALSE as num, ignore_errors = FALSE as num, special_columns = null)
 	if (!table || !rows || !istype(rows))
 		return null
 
@@ -245,7 +245,7 @@ mass_insert_io() runs it on the I/O lane; on_done gets the outcome.
 
 /// A mass insert (mass_insert_sql()) on the I/O lane: returns at once. `on_done` (optional) runs on E as
 /// on_done(result, error, context...) like any io_job() callback; without it a failure is logged.
-/datum/system/dbcore/proc/mass_insert_io(datum/E, table, list/rows, duplicate_key = FALSE, ignore_errors = FALSE, special_columns = null, on_done = null, ...)
+/datum/system/dbcore/proc/mass_insert_io(datum/E, table, list/rows, duplicate_key = FALSE as num, ignore_errors = FALSE as num, special_columns = null, on_done = null, ...)
 	var/list/statement = mass_insert_sql(table, rows, duplicate_key, ignore_errors, special_columns)
 	if(!statement)
 		return 0

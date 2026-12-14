@@ -222,8 +222,8 @@
 /datum/unit_test/chem_blocks_kelotane_from_silicate_and_acid
 
 /datum/unit_test/chem_blocks_kelotane_from_silicate_and_acid/Run()
-	TEST_ASSERT_NULL(text2path("/transformation/chem/instant/kelotane"), "the old kelotane recipe is gone")
-	TEST_ASSERT_NULL(text2path("/transformation/chem/instant/dermaline"), "and the old dermaline recipe")
+	TEST_ASSERT_NULL(text2type("/transformation/chem/instant/kelotane"), "the old kelotane recipe is gone")
+	TEST_ASSERT_NULL(text2type("/transformation/chem/instant/dermaline"), "and the old dermaline recipe")
 	var/obj/item/reagent_containers/glass/beaker/B = blk_beaker()
 	B.reagents.add_reagent(REAGENT_ID_SILICATE, 10, safety = 1)
 	B.reagents.add_reagent(REAGENT_ID_SACID, 10)
@@ -584,6 +584,7 @@
 
 /datum/unit_test/chem_routes_index_buckets_sorted/Run()
 	SSchemistry.ready()
+	xform_ensure()
 	TEST_ASSERT(length(GLOB.chem_route_rules) > 0, "the generated routes compiled into rules")
 	var/checked = 0
 	for(var/list/index in list(GLOB.xform_index, GLOB.xform_by_product))

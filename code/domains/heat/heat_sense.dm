@@ -12,12 +12,12 @@
 	/// The atom whose temperature is sensed (it lists its subscribers in heat_subs, to hand them each new body).
 	var/atom/heat_target
 	/// The target keeps a heat body while this subscription lives.
-	var/keep_body = TRUE
+	var/keep_body = TRUE as num
 	/// The levels (and which are strict) sensed: kept here because the subscription waits for a body while its target is at rest.
 	var/list/levels
 	var/list/stricts
 	/// The temperature has been read once (`band` is then what the owner was told, and arming a new body closes any gap).
-	var/read = FALSE
+	var/read = FALSE as num
 
 /// `target` and the atom's heat_subs name each other (setting `heat_target` lists the subscriber there); the subscription goes with the atom.
 CAPABILITIES(/datum/sense_sub/heat)
@@ -55,15 +55,14 @@ CAPABILITIES(/datum/sense_sub/heat)
 
 /// Senses `target`'s temperature against the increasing `levels` (`stricts`: parallel to them, TRUE for a level counted only once the temperature is
 /// past it): `owner`'s `handler` runs as x(band, was) when the band changes. Returns the subscription (null when `keep_body` could not give the target a body).
-/proc/sense_heat(datum/owner, handler, atom/target, list/levels, list/stricts, hysteresis = -1, keep_body = TRUE, sub_type = /datum/sense_sub/heat)
-	RETURN_TYPE(/datum/sense_sub/heat)
+/proc/sense_heat(datum/owner, handler, atom/target, list/levels, list/stricts, hysteresis = -1 as num, keep_body = TRUE as num, sub_type = /datum/sense_sub/heat) as /datum/sense_sub/heat
+	PROC_SLOT(handler)
 	if(!stricts)
 		stricts = list()
 		for(var/level in levels)
 			stricts += FALSE
-	var/datum/sense_sub/heat/sub = new sub_type
+	var/datum/sense_sub/heat/sub = new sub_type(handler)
 	rel_set(sub, nameof(sub.owner), owner)
-	sub.handler = handler
 	sub.hysteresis = hysteresis
 	sub.keep_body = keep_body
 	sub.levels = levels.Copy()

@@ -16,28 +16,30 @@
 
 /obj/machinery/door/airlock
 	name = "Airlock"
+	// Full-tile hatches seal their own faces even while a closed dock has no movement neighbour.
+	can_atmos_pass = ATMOS_PASS_DENSITY
 	icon = 'icons/obj/doors/doorint.dmi'
 	icon_state = "door_closed"
 
 
 
 	/// If 1, will not beep on a failed closing attempt. Resets when the door closes.
-	var/has_beeped = 0
+	var/has_beeped = 0 as num
 	/// The bolt lights show (the bolt-light wire and the AI's button).
-	var/lights = 1
+	var/lights = 1 as num
 	/// The airlocks this one shuts when it opens: every airlock with the same closeOtherId (a symmetric link, joined at init).
 	var/list/close_others
 	var/closeOtherId = null
 	autoclose = 1
 	var/assembly_type = /obj/structure/door_assembly
-	var/mineral = null
+	var/mineral = null as text|null
 	/// A second between shocks from bumping it.
 	COOLDOWN_DECLARE(bump_zap_cooldown)
 	normalspeed = 1
 	var/obj/item/airlock_electronics/electronics = null
 	COOLDOWN_DECLARE(hasShocked) //Prevents multiple shocks from happening
-	var/secured_wires = 0
-	var/security_level = 1 //Acts as a multiplier on the time required to hack an airlock with a hacktool
+	var/secured_wires = 0 as num
+	var/security_level = 1 as num //Acts as a multiplier on the time required to hack an airlock with a hacktool
 
 	var/open_sound_powered = 'sound/machines/door/covert1o.ogg'
 	var/open_sound_unpowered = 'sound/machines/door/airlockforced.ogg'
@@ -46,23 +48,23 @@
 	var/legacy_close_powered = 'sound/machines/door/old_airlockclose.ogg'
 	var/department_open_powered = null
 	var/department_close_powered = null
-	var/denied_sound = SFX_MACHINES_DENIEDBEEP
-	var/bolt_up_sound = SFX_MACHINES_DOOR_BOLTSUP
-	var/bolt_down_sound = SFX_MACHINES_DOOR_BOLTSDOWN
-	var/knock_sound = SFX_MACHINES_2BEEPLOW
-	var/knock_hammer_sound = SFX_WEAPONS_SONIC_JACKHAMMER
-	var/knock_unpowered_sound = SFX_MACHINES_DOOR_KNOCK_GLASS
+	var/denied_sound = SFX_MACHINES_DENIEDBEEP as text
+	var/bolt_up_sound = SFX_MACHINES_DOOR_BOLTSUP as text
+	var/bolt_down_sound = SFX_MACHINES_DOOR_BOLTSDOWN as text
+	var/knock_sound = SFX_MACHINES_2BEEPLOW as text
+	var/knock_hammer_sound = SFX_WEAPONS_SONIC_JACKHAMMER as text
+	var/knock_unpowered_sound = SFX_MACHINES_DOOR_KNOCK_GLASS as text
 	var/mob/hold_open
 	/// A map says an airlock starts bolted or welded shut with these.
-	var/bolted_at_start = FALSE
-	var/welded_at_start = FALSE
+	var/bolted_at_start = FALSE as num
+	var/welded_at_start = FALSE as num
 	rad_insulation = RAD_MEDIUM_INSULATION
 
 	// Frozen airlocks and how to deice them
-	var/frozen = FALSE
+	var/frozen = FALSE as num
 	/// The weather by it could freeze it shut (or thaw it, frozen): an outdoor tile beside it is cold (warm) enough. Its freeze check runs only
 	/// while this is set; otherwise a temperature watch on each outdoor tile beside it waits for the change (freeze_watch_arm()).
-	var/freeze_weather = FALSE
+	var/freeze_weather = FALSE as num
 	/// Those temperature watches.
 	var/list/datum/sense_sub/freeze_watches
 	var/static/list/deicing_tools = list(
@@ -161,7 +163,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	on_wire(WIRE_SAFETY, pulse = PROC_REF(safety_wire_pulsed)) // and an open door shuts
 	on_wire(WIRE_SPEED, cut = PROC_REF(speed_wire_cut), pulse = PROC_REF(speed_wire_pulsed))
 	on_wire(WIRE_BOLT_LIGHT, cut = PROC_REF(bolt_light_wire_cut), pulse = PROC_REF(bolt_light_wire_pulsed))
-	bolts(drop = "drop_bolts", raise = "raise_bolts", starts = nameof(bolted_at_start), wire = WIRE_DOOR_BOLTS)
+	bolts(drop = PROC_REF(drop_bolts), raise = PROC_REF(raise_bolts), starts = nameof(bolted_at_start), wire = WIRE_DOOR_BOLTS)
 	weld_shut(offered = PROC_REF(weld_offered), starts = nameof(welded_at_start))
 	door_emergency()
 	owns_one(nameof(electronics), /obj/item/airlock_electronics)
@@ -180,23 +182,23 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	click_order(TOOL_WELDER, "weld_shut.toggle", "repair")
 	op("pry", tool(TOOL_CROWBAR), stance(I_HELP, I_DISARM, I_GRAB), wait(0),
 		needs(req(PROC_REF(pry_blocked))), then(PROC_REF(pry_forced)))
-	op("remove_electronics", tool(TOOL_CROWBAR), label("Remove electronics"), when(PROC_REF(can_remove_electronics)),
+	op("remove_electronics", tool(TOOL_CROWBAR), label("Remove electronics"), when_proc(PROC_REF(can_remove_electronics)),
 		wait(4 SECONDS), then(PROC_REF(crowbar_act_tool_done)))
 	op("wires_window", hand(), at(SPACE_PANEL), priority(OP_PRIORITY_PART), wait(0),
 		needs(req(PROC_REF(hand_refusal))), then(PROC_REF(show_wires)))
-	op("tear", hand(), label("Tear"), when(PROC_REF(claws_tear)), priority(OP_PRIORITY_TAKE_OUT), wait(PROC_REF(tear_wait)),
+	op("tear", hand(), label("Tear"), when_proc(PROC_REF(claws_tear)), priority(OP_PRIORITY_TAKE_OUT), wait(PROC_REF(tear_wait)),
 		needs(req(PROC_REF(hand_refusal))), then(PROC_REF(tear_done)))
 	op("tape", item(/obj/item/taperoll), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(touched_by_held)))
 	op("signaler", item(/obj/item/assembly/signaler), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(signaler_touch)))
 	op("signaler_robot", item(/obj/item/assembly/signaler), when(req_actor_kind(/mob/living/silicon/robot)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(signaler_robot_touch)))
 	op("pai_cable", item(/obj/item/pai_cable), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(pai_cable_plugin)))
-	op("pry_weapon", item(/obj/item), when(PROC_REF(prying_weapon)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(pry_weapon_forced)))
+	op("pry_weapon", item(/obj/item), when_proc(PROC_REF(prying_weapon)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(pry_weapon_forced)))
 	op("break_in", ai(), wait(10 SECONDS), then(PROC_REF(break_in_done)))
 	op("deice", item(/obj/item), label("Clear the ice"), when(frozen), priority(OP_PRIORITY_SUBVERT), wait(PROC_REF(deice_wait)), then(PROC_REF(deice_done)))
 	op("deice_tool", any_of_tools(TOOL_CROWBAR, TOOL_SCREWDRIVER, TOOL_WIRECUTTER, TOOL_MULTITOOL, TOOL_WELDER), label("Clear the ice"), when(frozen),
 		priority(OP_PRIORITY_SUBVERT), wait(PROC_REF(deice_wait)), then(PROC_REF(deice_done)))
 	extend("panel.open", wait(0), needs(req(PROC_REF(panel_closable))), then(PROC_REF(panel_toggled)))
-	extend("weld_shut.toggle", when(any_of(not(PROC_REF(damaged)), not(req_stance(I_HELP)))))
+	extend("weld_shut.toggle", when(any_of(not(proc_value(PROC_REF(damaged))), not(req_stance(I_HELP)))))
 	extend("doors.open", then(PROC_REF(hold_release_touch), early = TRUE), then(PROC_REF(touched_early), early = TRUE))
 	extend("doors.close", then(PROC_REF(hold_release_touch), early = TRUE), then(PROC_REF(touched_early), early = TRUE))
 	// Touching a live door shocks you instead of doing what you meant. Window buttons and a silicon's link are not touches.
@@ -1354,6 +1356,17 @@ CAPABILITIES(/datum/cap_data/wires/airlock)
 	var/obj/machinery/door/airlock/door = owner
 	door?.set_frequency(null)
 	return OP_OK
+
+/// Status lamps read the door through wire_lights(). A breaker recovery,
+/// remote switch or expiry can change them without touching a wire row.
+/datum/cap_data/wires/airlock/ui_watch_data(datum/tgui/ui)
+	..()
+	var/obj/machinery/door/airlock/door = owner
+	if(istype(door))
+		ui.watch_data(door, list(nameof(door.main_power_out), nameof(door.backup_power_out),
+			nameof(door.bolted), nameof(door.lights), nameof(door.aiControlDisabled),
+			nameof(door.safe), nameof(door.normalspeed), nameof(door.aiDisabledIdScanner),
+			nameof(door.id_tag), nameof(door.frequency), "capkey:[EMAG_EMAGGED]"))
 
 /datum/cap_data/wires/airlock/ui_data(datum/act/eval/A)
 	. = ..()

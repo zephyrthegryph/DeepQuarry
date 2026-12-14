@@ -1,11 +1,11 @@
 /obj/structure/closet/crate/secure/loot
 	name = "abandoned crate"
 	desc = "What could be inside?"
-	closet_appearance = /datum/decl/closet_appearance/crate/secure
+	closet_appearance_type = /datum/decl/closet_appearance/crate/secure
 	var/list/code
 	var/list/lastattempt
-	var/attempts = 10
-	var/codelen = 4
+	var/attempts = 10 as num
+	var/codelen = 4 as num
 	locked = 1
 
 /// Its lock code: codelen distinct digits.

@@ -30,7 +30,7 @@ GLOBAL_VAR_INIT(timed_token_seq, 0)
 		return
 	CRASH("timed_set: [D.type].[var_name] has no registered setter (TRACKED or SETTER): a timed state is a tracked var")
 
-/proc/timed_set(datum/D, var_name, value, for_time, clock = CLOCK_WORLD, keep_longer = FALSE, revert_to)
+/proc/timed_set(datum/D, var_name, value, for_time, clock = CLOCK_WORLD, keep_longer = FALSE as num, revert_to)
 	if(isnull(for_time))
 		CRASH("timed_set: for_time is required ([D?.type].[var_name]); write through the setter for a permanent change")
 	if(for_time <= 0)
@@ -40,7 +40,7 @@ GLOBAL_VAR_INIT(timed_token_seq, 0)
 	var/list/pending = D.timed_until?[var_name]
 	if(keep_longer && pending && time_left(D, var_name) > for_time)
 		return FALSE
-	var/prior = pending ? pending[TIMED_PRIOR] : D.vars[var_name]
+	var/prior = pending ? pending[TIMED_PRIOR] : D.get_var_by_name(var_name)
 	if(!isnull(revert_to))
 		prior = revert_to
 	if(pending)
@@ -49,7 +49,7 @@ GLOBAL_VAR_INIT(timed_token_seq, 0)
 	if(!for_time)
 		return TRUE
 	var/token = ++GLOB.timed_token_seq
-	LAZYSET(D.timed_until, var_name, list(token, prior, clock, D.vars[var_name]))
+	LAZYSET(D.timed_until, var_name, list(token, prior, clock, D.get_var_by_name(var_name)))
 	if(clock == CLOCK_WORLD)
 		// Real time runs on the global owner. It holds a ref text, not D, so the timer never keeps a
 		// deleted holder alive; the token check drops a stale or reused ref.
@@ -71,7 +71,7 @@ GLOBAL_VAR_INIT(timed_token_seq, 0)
 		return
 	LAZYREMOVE(D.timed_until, var_name)
 	// M5: something else wrote the var since (through its setter, the only other writer): keep it.
-	if(D.vars[var_name] != pending[TIMED_SET_VALUE])
+	if(D.get_var_by_name(var_name) != pending[TIMED_SET_VALUE])
 		return
 	timed_write(D, var_name, pending[TIMED_PRIOR])
 
@@ -127,14 +127,14 @@ GLOBAL_VAR_INIT(timed_token_seq, 0)
 	step(src, pick(GLOB.cardinal))
 
 /// Turns through `dirs` in order, `interval` deciseconds apart (a wiggle or a dance).
-/atom/proc/dir_sequence(list/dirs, interval = 1)
+/atom/proc/dir_sequence(list/dirs, interval = 1 as num)
 	var/delay = 0
 	for(var/d in dirs)
 		after(src, delay, TYPE_PROC_REF(/atom, set_dir), with = list(d))
 		delay += interval
 
 /// Cycles the atom's colour through `colors`, `interval` deciseconds apart (a warning flash).
-/atom/proc/color_sequence(list/colors, interval = 1)
+/atom/proc/color_sequence(list/colors, interval = 1 as num)
 	var/delay = 0
 	for(var/c in colors)
 		after(src, delay, TYPE_PROC_REF(/atom, set_base_color), with = list(c))

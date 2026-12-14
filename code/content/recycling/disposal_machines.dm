@@ -23,18 +23,18 @@
 	desc = "A pneumatic waste disposal unit."
 	icon = 'icons/obj/pipes/disposal.dmi'
 	icon_state = "disposal"
-	var/controls_iconstate = "disposal"
+	var/controls_iconstate = "disposal" as text
 	anchored = TRUE
 	density = TRUE
 	var/datum/gas_mixture/air_contents	// internal reservoir
 	/// While a charging bin sleeps: a gas watch on the air of its turf, which it draws from (gas_watch_many()).
 	var/list/datum/native_watch/world/intake_watches
 	mode = DISPOSALMODE_CHARGING
-	var/flush = FALSE	// true if flush handle is pulled
-	var/flushing = FALSE	// true if flushing in progress
-	var/flush_every_ticks = 30 //Every 30 ticks it will look whether it is ready to flush
-	var/flush_count = 0 //this var adds 1 once per tick. When it reaches flush_every_ticks it resets and tries to flush.
-	var/stat_tracking = TRUE
+	var/flush = FALSE as num	// true if flush handle is pulled
+	var/flushing = FALSE as num	// true if flushing in progress
+	var/flush_every_ticks = 30 as num //Every 30 ticks it will look whether it is ready to flush
+	var/flush_count = 0 as num //this var adds 1 once per tick. When it reaches flush_every_ticks it resets and tries to flush.
+	var/stat_tracking = TRUE as num
 	flags = REMOTEVIEW_ON_ENTER
 
 MSG_DEF_SELF(disposal/controls_inside, "You cannot reach the controls from inside.")
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/machinery/disposal)
 	param(nameof(built_from_construct), pos = 1, apply = PROC_REF(take_construct), keep = FALSE, overrides = TRUE)
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), needs(req(PROC_REF(multitool_mode_refusal), silent = TRUE), req(PROC_REF(multitool_empty_refusal))), starts(PROC_REF(multitool_started)),
 		asks(/datum/prompt/choice, fields = list("question" = "What do you want to reconfigure the disposal bin to?", "title" = "Multitool-Disposal interface", "choices" = list( "Standard", "Wall", "Resleeving Deposit", "Wall Resleeving Deposit", "Hazard Bin", "Wall Hazard Bin", "Turn-In Bin", "Wall Turn-In Bin", "Mail Destination", "Wall Mail Destination" ), "timeout" = 0), step = "k266"),
-		asks(/datum/prompt/text, fields = list("question" = "Name this mail destination. This name has no effect on the disposal sorting junction, and is only for crew convenience.", "title" = "Mail Destination", "timeout" = 0), step = "k298", when = PROC_REF(naming_mail_destination)),
+		asks(/datum/prompt/text, fields = list("question" = "Name this mail destination. This name has no effect on the disposal sorting junction, and is only for crew convenience.", "title" = "Mail Destination", "timeout" = 0), step = "k298", when_proc = PROC_REF(naming_mail_destination)),
 		then(PROC_REF(alter_bin_type)))
 	op("use_welder", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT), label("Slice the floorweld"), needs(req(PROC_REF(mode_refusal), silent = TRUE), req(PROC_REF(empty_refusal))), starts(PROC_REF(slice_started)), begins(PROC_REF(slice_begins)), wait(2 SECONDS), then(PROC_REF(welder_act_tool_done)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
@@ -430,7 +430,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 //
 /obj/machinery/disposal/proc/interaction_disposal_drag_insert(datum/act/op/A)
 	var/mob/user = A.actor
-	var/atom/movable/dropping = A.held
+	var/atom/movable/dropping = A.dragged
 	if(!isliving(dropping) && Adjacent(user) && Adjacent(dropping) && isobj(dropping) && isturf(dropping.loc))
 		disposal_insert(user, dropping, drag_dropped = TRUE)
 	return OP_OK
@@ -438,7 +438,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 /// Requirement: the user can put the dragged mob in (animals only put themselves in; nobody buckled, down or out of reach does).
 /obj/machinery/disposal/proc/can_stuff_mob(datum/act/op/A)
 	var/mob/living/user = A.actor
-	var/mob/living/target = A.held
+	var/mob/living/target = A.dragged
 	if(!istype(user) || !istype(target))
 		return /datum/msg/req_silent
 	//animals cannot put mobs other than themselves into disposal
@@ -454,13 +454,13 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	add_fingerprint(A.actor)
 
 /obj/machinery/disposal/proc/stuff_begins(datum/act/op/A)
-	var/mob/living/target = A.held
+	var/mob/living/target = A.dragged
 	if(A.actor == target)
 		return msg_text(null, "%U% starts climbing into %T%")
 	return msg_text(span_userdanger("[A.actor] starts stuffing you into [src]!"), span_danger("[A.actor] starts stuffing [target] into [src]."))
 
 /obj/machinery/disposal/proc/stuff_mob_done(datum/act/op/A)
-	var/mob/living/target = A.held
+	var/mob/living/target = A.dragged
 	var/mob/living/user = A.actor
 	if(!loc)
 		return OP_OK
@@ -611,7 +611,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	sync_occupied()
 
 /// Whether anything is inside, kept for the look.
-/obj/machinery/disposal/var/occupied = FALSE
+/obj/machinery/disposal/var/occupied = FALSE as num
 
 /// Whether anything is inside, as the look reads it: refreshed wherever the contents change.
 /obj/machinery/disposal/proc/sync_occupied()

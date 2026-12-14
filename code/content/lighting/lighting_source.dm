@@ -10,21 +10,21 @@
 	///The turf under the source atom.
 	var/turf/source_turf
 	///Intensity of the emitter light.
-	var/light_power
+	var/light_power as num|null
 	/// The range of the emitted light.
-	var/light_range
+	var/light_range as num|null
 	/// The colour of the light, string, decomposed by parse_light_color()
-	var/light_color
+	var/light_color as text|null
 
 	// The colour, 0..1 a channel (PARSE_LIGHT_COLOR): the gameplay light level weighs the light by it (client_light_level()).
-	var/lum_r
-	var/lum_g
-	var/lum_b
+	var/lum_r as num|null
+	var/lum_g as num|null
+	var/lum_b as num|null
 
 	/// Whether we have applied our light yet or not.
-	var/applied = FALSE
+	var/applied = FALSE as num
 	/// whether we are to be added to SSlighting's sources_queue list for an update
-	var/needs_update = LIGHTING_NO_UPDATE
+	var/needs_update = LIGHTING_NO_UPDATE as num
 
 CAPABILITIES(/datum/light_source)
 	ref_one(nameof(top_atom), /atom)

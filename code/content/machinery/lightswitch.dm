@@ -20,7 +20,7 @@
 	area = get_area(src) // a location: a plain var
 
 	if(otherarea)
-		area = locate(text2path("/area/[otherarea]"))
+		area = locate(text2type("/area/[otherarea]"))
 
 	if(!name)
 		name = "light switch ([area().name])"

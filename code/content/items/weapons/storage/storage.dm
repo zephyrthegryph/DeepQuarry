@@ -31,20 +31,20 @@
 	MATERIAL_BULK(MAT_FIBERS, 50)
 
 	/// Columns of its cell grid (an item takes cell_footprint() cells: tiny and small 1x1, normal 1x2, large 2x2, huge 2x3).
-	var/grid_w = 2
+	var/grid_w = 2 as num
 	/// Rows of its cell grid.
-	var/grid_h = 2
-	var/use_to_pickup	//Set this to make it possible to use this item in an inverse way, so you can have the item in your hand and click items on the floor to pick them up.
-	var/allow_quick_empty	//Set this variable to allow the object to have the 'empty' verb, which dumps all the contents on the floor.
-	var/allow_quick_gather	//Set this variable to allow the object to have the 'toggle mode' verb, which quickly collects all items from a tile.
-	var/collection_mode = 1;  //0 = pick one at a time, 1 = pick all on tile
-	var/use_sound = SFX_RUSTLE	//sound played when used. null for no sound.
+	var/grid_h = 2 as num
+	var/use_to_pickup as num|null	//Set this to make it possible to use this item in an inverse way, so you can have the item in your hand and click items on the floor to pick them up.
+	var/allow_quick_empty as num|null	//Set this variable to allow the object to have the 'empty' verb, which dumps all the contents on the floor.
+	var/allow_quick_gather as num|null	//Set this variable to allow the object to have the 'toggle mode' verb, which quickly collects all items from a tile.
+	var/collection_mode = 1 as num  //0 = pick one at a time, 1 = pick all on tile
+	var/use_sound = SFX_RUSTLE as text|null	//sound played when used. null for no sound.
 	var/list/starts_with //Things to spawn on the box on spawn
-	var/empty //Mapper override to spawn an empty version of a container that usually has stuff
+	var/empty as num|null //Mapper override to spawn an empty version of a container that usually has stuff
 	/// If you can use this storage while in a pocket
-	var/pocketable = FALSE
+	var/pocketable = FALSE as num
 	/// Used for attack_self chain
-	var/special_handling = FALSE
+	var/special_handling = FALSE as num
 
 CAPABILITIES(/obj/item/storage)
 	configure(obj_rules(show_messages = 1))
@@ -55,12 +55,13 @@ CAPABILITIES(/obj/item/storage)
 		special = nameof(/obj/item/storage::special_handling),
 		pocketable = nameof(/obj/item/storage::pocketable),
 		quiet = list(/obj/item/hand_labeler))
-	op("feed_replacer", item(/obj/item/lightreplacer), when(PROC_REF(has_bulbs_for)), label("Refill the light replacer"),
+	op("feed_replacer", item(/obj/item/lightreplacer), when_proc(PROC_REF(has_bulbs_for)), label("Refill the light replacer"),
 		then(PROC_REF(feed_replacer)))
 	cell_grid(w = nameof(/obj/item/storage::grid_w), h = nameof(/obj/item/storage::grid_h), slot = CONTAINER_SLOT_STORAGE, opens = FALSE)
 	drag_onto(PROC_REF(mousedrop_input))
 	// A single click of an empty hand on a carried storage is "hold" (it stays where it is); a right click opens it (toggle_cell_grid()).
-	op("hold", hand(), when(PROC_REF(clicked_carried)), then(PROC_REF(single_click_carried)))
+	// gesture(GESTURE_CLICK): the plain click is declared here, so the own-item alt action (input_resolve_click()) does not replace it.
+	op("hold", hand(), gesture(GESTURE_CLICK), when_proc(PROC_REF(clicked_carried)), then(PROC_REF(single_click_carried)))
 	click_order(BIND_HAND, "hold", "storage.open")
 	setup(PROC_REF(storage_start))
 
@@ -166,6 +167,11 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 		// starts_with values are list(count, variant). See code/datums/variants/spawn_with_variant.dm.
 		BOOT_PHASE_BEGIN(bp_declare)
 		create_spawn_contents(starts_with)
+		// Reconcile the initial batch while the spawn list identifies it.
+		// All entries and insertion notices still go through the ledger.
+		// calibrate_size() below sizes and settles the complete grid.
+		if(cell_grid_of(src))
+			ledger_probe(src)
 		set_starts_with(null)
 		BOOT_PHASE_END(bp_declare, "storage_start: create_spawn_contents", src)
 	else
@@ -338,6 +344,11 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 /// and the open windows follow.
 /obj/item/storage/on_slot_changed(slot_id, atom/movable/thing, inserted)
 	PUBLISH_CHANGE(src, STORAGE_CONTENTS_KEY)
+	// A kit can contain several nested holders. Avoid repacking each
+	// growing prefix before storage_start() has sized this holder. Actual
+	// moves and later adoptions still update an open grid immediately.
+	if(inserted && GLOB.ledger_adopting && LAZYLEN(starts_with))
+		return
 	if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
 		cell_place_set(thing, null, null)
 	var/datum/capability/lib/cell_grid/G = cell_grid_of(src)
@@ -638,7 +649,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	desc = "A box that can hold small trinkets, such as a ring."
 	icon = 'icons/obj/items.dmi'
 	icon_state = "trinketbox"
-	var/open = 0
+	var/open = 0 as num
 	grid_w = 1
 	grid_h = 1
 	var/open_state

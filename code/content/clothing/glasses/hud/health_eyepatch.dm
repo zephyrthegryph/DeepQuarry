@@ -4,7 +4,7 @@
 	icon_state = "eyepatch"
 	item_state_slots = list(slot_r_hand_str = "blindfold", slot_l_hand_str = "blindfold")
 	enables_planes =  list(VIS_CH_STATUS,VIS_CH_HEALTH)
-	var/eye = null
+	var/eye = null as num|null
 
 CAPABILITIES(/obj/item/clothing/glasses/hud/health/eyepatch)
 	configure(item_worn(covers = 0))

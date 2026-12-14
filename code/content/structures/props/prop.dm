@@ -19,10 +19,10 @@
 	icon_state = "safe"
 	density = TRUE
 	anchored = TRUE
-	var/interaction_message = null
+	var/interaction_message = null as text|null
 	var/state
 	/// The service panel of a prop that has one is open (change_state "panel_open" / "panel_closed").
-	var/panel_shown = FALSE
+	var/panel_shown = FALSE as num
 
 
 CAPABILITIES(/obj/structure/prop)

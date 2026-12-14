@@ -12,12 +12,13 @@
 	/// A typecache of all effects we can clear with our item.
 	var/list/effects_we_clear // typecache
 	/// If above 0, how long it takes while standing still to remove the effect.
-	var/time_to_remove = 0 SECONDS
+	var/time_to_remove = 0 SECONDS as num
 
 CAPABILITIES(/datum/effect_remover)
 	ref_one(nameof(owner))
 
 /datum/effect_remover/New(obj/item/new_owner, success_forcesay, success_feedback, on_clear, effects_we_clear, time_to_remove)
+	PROC_SLOT(on_clear)
 	..()
 	if(!isitem(new_owner))
 		log_world("[type] was created for a non-item ([new_owner]); it does nothing.")

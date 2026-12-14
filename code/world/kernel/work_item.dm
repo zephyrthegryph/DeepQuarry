@@ -1,12 +1,12 @@
 /// Work items: the kernel's one unit of scheduled work (doc/rewrite/kernel.md sec 1.2, "The unit of work").
 ///
 /// A work item is "call `handler` on the owner every `interval`, while `run_when` holds, for each member of
-/// `members`". The `every()` / `on_cross()` / `on_notice()` reaction constructors (owner: the state/change
+/// `members`". The `work_every()` / `on_cross()` / `reaction_on_notice()` reaction constructors (owner: the state/change
 /// framework) produce these and hand them to kernel_register_work(); the kernel owns everything after that:
 /// phase, ordering, budget, lane, clock, urgent requests, cost accounting and fault isolation.
 ///
-/// Field names follow every(interval, handler, when=, members=, phase=, after=, budget=): `while` is a
-/// reserved word in DM, so the constructor argument is `when` and the field is `run_when`.
+/// Field names follow work_every(interval, handler, when_proc=, members=, phase=, after=, budget=): the constructor argument
+/// is the proc-ref slot `when_proc` and the field is `run_when` (a work_every() var gate is its reaction's `when`, work.dm).
 ///
 /// Handler convention (procs on the owner, named with PROC_REF):
 ///   no members:  handler(dt)            dt in deciseconds since the item's last run (on its clock)
@@ -17,92 +17,94 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 /datum/work_item
 	/// Display name for the profiler; defaults to the handler.
-	var/name
+	var/name as text|null
 	/// "[owner_type]:[handler]", set by kernel_register_work(). `after` may name it.
 	var/key
 	/// The tick ledger category the item's runs are charged to (measure/ledger.dm), set when it is registered.
-	var/ledger_cat = KM_CAT_SYSTEM
+	/// The tick ledger category a run is charged to is assigned from a table lookup at registration (kernel/measure/ledger.dm).
+	var/ledger_cat = KM_CAT_SYSTEM as num //: int
 	/// The datum type whose handler this is: a /datum/system type (its singleton is the owner), or any type with a
 	/// global singleton the caller resolves through `owner_resolver`.
 	var/owner_type
 	/// Deciseconds between runs (WORK_EVERY_TICK: every tick). Re-armed from the end of the run.
-	var/interval = WORK_EVERY_TICK
-	/// The proc, on the owner, that does the work (PROC_REF).
+	var/interval = WORK_EVERY_TICK as num
+	/// What the item runs: the proc (PROC_REF) its type's perform() calls (a reaction's handler, a test fixture's), or the name of the work its
+	/// type does itself (a sequence's "run_member", a scheduler piece). The item's key and profiler name.
 	var/handler
-	/// Optional proc on the owner: the item runs only while it returns TRUE. A FALSE answer costs one call.
+	/// Optional proc on the owner (New()'s proc-ref slot `when_proc`): the item runs only while it returns TRUE. A FALSE answer costs one call.
 	var/run_when
 	/// A capability or system type: the item runs once per member (membership.dm), not once. Null: runs once.
 	var/members
 	/// KERNEL_PHASE_* the item runs in. U is reserved for urgent requests.
-	var/phase = KERNEL_PHASE_P
+	var/phase = KERNEL_PHASE_P as num
 	/// What runs before this item in its phase: owner types (every item of that owner) or item keys. A target in an
 	/// earlier phase is satisfied already; a target in a later phase is a validation error.
 	var/list/after
 	/// Percent of a tick one run may take before it yields (0: the phase's own limit).
-	var/budget = 0
+	var/budget = 0 as num
 	/// LANE_* whose share pays for the item in phase P, and whose latency class governs shedding.
-	var/lane = LANE_SIMULATION
+	var/lane = LANE_SIMULATION as num
 	/// TRUE when kernel_urgent() may pull one member's run forward.
-	var/urgent = FALSE
+	var/urgent = FALSE as num
 	/// TRUE for an item that runs ahead of the rest of its phase (or lane) list: the scheduler's pieces (sched_items.dm).
-	var/first = FALSE
+	var/first = FALSE as num
 	/// TRUE for an item that belongs to the live graph and to a test's alike (the scheduler's pieces: a test slot runs them on its own scheduler).
-	var/shared_graph = FALSE
+	var/shared_graph = FALSE as num
 	/// TRUE when the item's owner is a /datum/system: each memberless run is reported to it (note_run()).
-	var/system_owned = FALSE
+	var/system_owned = FALSE as num
 	/// TRUE for an item its declarer runs itself (an on_notice handler, a non-urgent crossing): it is registered for
 	/// cost accounting (metrics(), account()) and never enters a phase list.
-	var/event = FALSE
+	var/event = FALSE as num
 	/// TRUE for an item registered while a test owned the kernel clock (kernel_test_begin()): the live loop never runs it
 	/// and a test's injected clock runs only these, so a fixture's every() and the live kernel never meet.
-	var/test_owned = FALSE
+	var/test_owned = FALSE as num
 	/// The clock dt is measured on: CLOCK_WORLD, or CLOCK_BIO on the member (a stasis pause
 	/// pauses it). Each clock is a source: the kernel only asks it how much time has passed.
-	var/clock = CLOCK_WORLD
+	var/clock = CLOCK_WORLD as num
 	/// Declared reads (a list of field/channel names): what makes runnable() worth re-asking. Informational for
 	/// direct items; the stage adapter fills it from the stage.
 	var/list/reads
 
 	// ---- runtime state (kernel-owned)
 	/// world.time the item is next due.
-	var/next_run = 0
+	var/next_run = 0 as num
 	/// A rest asked for by system/postpone() (from inside the run, say): after the run the item is due no earlier than this. 0: none.
-	var/postponed_to = 0
+	var/postponed_to = 0 as num
 	/// Member cursor of a sweep that yielded (or, for a spread item, of the sweep in progress); 0 when no sweep is open.
-	var/cursor = 0
+	var/cursor = 0 as num
 	/// TRUE: a member sweep is spread across the interval (each member keeps its phase: the sweep takes the share of
 	/// members that is due each pass, not all of them at once), so a large member set never lands in one tick.
-	var/spread = FALSE
+	var/spread = FALSE as num
 	/// A spread sweep: when it began (world.time; 0 while none is open).
-	var/sweep_began = 0
+	var/sweep_began = 0 as num
 	/// TRUE when a memberless step returned STEP_YIELD: it resumes next pass ahead of its interval.
-	var/yielded = FALSE
+	var/yielded = FALSE as num
 	/// TRUE while the item is off the schedule: idle (its step returned STEP_PARK or PROCESS_KILL) or fault-parked.
-	var/parked = FALSE
+	var/parked = FALSE as num
 	/// TRUE when the item was parked for KERNEL_FAULT_PARK runtimes in a row: wake() does not revive it; the walk revives it
 	/// (fault_revive()) once `next_run` (the end of its rest) has passed, and reset_fault() revives it at once.
-	var/fault_parked = FALSE
+	var/fault_parked = FALSE as num
 	/// Fault parks in a row (a revived item that faults again parks for twice as long). Cleared by a clean run.
-	var/fault_parks = 0
+	var/fault_parks = 0 as num
 	/// The member's handle (handle_of) -> its runtimes in a row (only members that faulted are listed).
 	var/alist/member_faults
 	/// The member's handle -> the time its quarantine ends: a member that faulted KERNEL_MEMBER_QUARANTINE runs in a row is skipped until then.
 	var/alist/member_quarantine
 	/// Members quarantined over the item's life (telemetry).
-	var/quarantines = 0
+	var/quarantines = 0 as num
 	/// Wakes refused while fault-parked (the first is logged).
-	var/refused_wakes = 0
-	var/runs = 0
+	var/refused_wakes = 0 as num
+	var/runs = 0 as num
 	/// Runs where run_when answered FALSE.
-	var/skips = 0
-	var/faults = 0
-	var/consecutive_faults = 0
+	var/skips = 0 as num
+	var/faults = 0 as num
+	var/consecutive_faults = 0 as num
 	/// Milliseconds spent in the handler since boot, and an EMA of one run (a full sweep counts once).
-	var/total_ms = 0
-	var/cost = 0
-	var/current_ms = 0
+	var/total_ms = 0 as num
+	var/cost = 0 as num
+	var/current_ms = 0 as num
 	/// Member handler calls since boot.
-	var/member_runs = 0
+	var/member_runs = 0 as num
 	/// member (or owner for a memberless item) -> world.time of its last run: the execution token. A cadence pass
 	/// and an urgent run share it, so an elapsed stretch of time is applied once, never twice.
 	var/list/last_at
@@ -117,11 +119,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 CAPABILITIES(/datum/work_item)
 	ref_one(nameof(owner_cache))
 
-/datum/work_item/New(handler, interval = WORK_EVERY_TICK, when = null, members = null, phase = KERNEL_PHASE_P, list/after = null, budget = 0, lane = LANE_SIMULATION, urgent = FALSE, clock = CLOCK_WORLD)
+/datum/work_item/New(handler, interval = WORK_EVERY_TICK as num, when_proc = null, members = null, phase = KERNEL_PHASE_P as num, list/after = null, budget = 0 as num, lane = LANE_SIMULATION as num, urgent = FALSE as num, clock = CLOCK_WORLD as num)
+	PROC_SLOT(when_proc)
 	..()
 	src.handler = handler
 	src.interval = interval
-	src.run_when = when
+	src.run_when = when_proc
 	src.members = members
 	src.phase = phase
 	src.after = after
@@ -135,7 +138,7 @@ CAPABILITIES(/datum/work_item)
 	return "[owner_type]:[handler]"
 
 /// Adds one run's cost to the item (an event item, whose declarer runs the handler itself).
-/datum/work_item/proc/account(ms, faulted = FALSE)
+/datum/work_item/proc/account(ms as num, faulted = FALSE as num)
 	runs++
 	total_ms += ms
 	cost = cost ? KERNEL_AVERAGE_FAST(cost, ms) : ms
@@ -168,7 +171,7 @@ CAPABILITIES(/datum/work_item)
 		member_quarantine = null
 
 /// TRUE while `member` sits out a quarantine at `now`. A member whose rest is over is let back in (logged).
-/datum/work_item/proc/member_held(datum/member, now)
+/datum/work_item/proc/member_held(datum/member, now) as num
 	var/handle = handle_of(member)
 	var/until = ALAZYACCESS(member_quarantine, handle)
 	if(isnull(until))
@@ -232,14 +235,14 @@ CAPABILITIES(/datum/work_item)
 	if(!run_when)
 		return TRUE
 	if(member)
-		return !!call(owner, run_when)(member)
-	return !!call(owner, run_when)()
+		return !!PLANNED_CALL(owner, run_when)(member) // New()'s proc-ref slot `when_proc`
+	return !!PLANNED_CALL(owner, run_when)()
 
-/// Does the work for one invocation (`member` null for a memberless item). Returns the step protocol.
+/// Does the work for one invocation (`member` null for a memberless item). Returns the step protocol. Every item type does its own work: a
+/// reaction calls its handler (work.dm), a sequence runs its frames, a stage its pipeline, a scheduler piece its pass (sweep()); nothing is
+/// called by name here.
 /datum/work_item/proc/perform(datum/owner, datum/member, dt)
-	if(members)
-		return call(owner, handler)(member, dt)
-	return call(owner, handler)(dt)
+	return STEP_DONE
 
 /// Deciseconds since this item last ran for `member` (or on its own), on the item's clock, and stamps now as
 /// the last run. Returns 0 when it already ran at this instant (a urgent run and the cadence in one tick):
@@ -281,7 +284,7 @@ CAPABILITIES(/datum/work_item)
 
 /// The fault park's rest is over (the walk saw `next_run` pass): the item runs again, logged. One more fault parks it
 /// again, for twice as long (fault_parks).
-/datum/work_item/proc/fault_revive(now)
+/datum/work_item/proc/fault_revive(now as num) as num
 	var/msg = "Kernel: work item [key] revived after a fault park ([fault_parks] in a row, [faults] faults in all)."
 	log_world(msg)
 	message_admins(msg)
@@ -319,7 +322,7 @@ CAPABILITIES(/datum/work_item)
 
 // ---- registration
 
-/// Registers `W` for `owner_type` and returns it. Called by the reaction constructors (every() and friends) and by
+/// Registers `W` for `owner_type` and returns it. Called by the reaction constructors (work_every() and friends) and by
 /// adapters. Registering the same key again replaces the earlier item (a type re-declared through a refinement).
 /// A capability type named in `members` is remembered so its holders join the membership store when they
 /// initialize (caps_init); register before atoms initialize, or call kernel_backfill_members().
@@ -375,6 +378,3 @@ CAPABILITIES(/datum/work_item)
 		return STEP_DONE
 	pipeline_stage_run_now(member, stage_type)
 	return STEP_DONE
-
-/// The tick ledger category a run is charged to is assigned from a table lookup at registration (kernel/measure/ledger.dm).
-SCHEMA(/datum/work_item, ledger_cat, int())

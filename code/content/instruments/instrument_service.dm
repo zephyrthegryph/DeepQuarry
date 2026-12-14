@@ -7,9 +7,9 @@ SYSTEM_DEF(instruments)
 	/// List of all instrument data, associative id = datum
 	var/list/datum/instrument/instrument_data = list()
 	/// Maximum instrument channels total instruments are allowed to use. This is so you don't have instruments deadlocking all sound channels.
-	var/max_instrument_channels = MAX_INSTRUMENT_CHANNELS
+	var/max_instrument_channels = MAX_INSTRUMENT_CHANNELS as num
 	/// Current number of channels allocated for instruments
-	var/current_instrument_channels = 0
+	var/current_instrument_channels = 0 as num
 	/// Single cached list for synthesizer instrument ids, so you don't have to have a new list with every synthesizer.
 	var/list/synthesizer_instrument_ids
 	var/list/note_sustain_modes = list(

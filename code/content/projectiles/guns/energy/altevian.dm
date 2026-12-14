@@ -126,11 +126,13 @@ CAPABILITIES(/obj/item/projectile/beam/ratminer)
 		if(ismineralturf(T))
 			var/turf/simulated/mineral/M = T
 			M.GetDrilled(TRUE)
-	if(firer)
-		var/obj/item/ore_bag/orebag = locate_within(firer, /obj/item/ore_bag)
+	var/atom/movable/shooter = firer
+	if(ismob(shooter))
+		var/mob/miner = shooter
+		var/obj/item/ore_bag/orebag = locate_within(miner, /obj/item/ore_bag)
 		if(orebag)
 			for(var/turf/T in RANGE_TURFS(2, target_turf))
-				orebag.gather_all(T, firer, TRUE)
+				orebag.gather_all(T, miner, TRUE)
 
 
 /obj/effect/projectile/muzzle/ratminer

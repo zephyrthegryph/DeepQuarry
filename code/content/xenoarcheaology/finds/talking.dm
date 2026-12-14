@@ -1,10 +1,10 @@
 /datum/talking_atom
 	var/list/heard_words = list() // ALLOW(instance_list): d: speech memory of a talking item, filled as it hears
 	COOLDOWN_DECLARE(talk_cooldown)
-	var/talk_interval = 50
-	var/talk_chance = 10
+	var/talk_interval = 50 as num
+	var/talk_chance = 10 as num
 	/// Has it a holder to talk through? The talk every() below runs while it does.
-	var/talking = FALSE
+	var/talking = FALSE as num
 
 
 CAPABILITIES(/datum/talking_atom)

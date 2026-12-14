@@ -26,8 +26,8 @@ BONUS
 	threat = 0
 	symptom_delay_min = 20 SECONDS
 	symptom_delay_max = 60 SECONDS
-	var/min_size = RESIZE_MINIMUM
-	var/max_size = RESIZE_MAXIMUM
+	var/min_size = RESIZE_MINIMUM as num
+	var/max_size = RESIZE_MAXIMUM as num
 
 /datum/viral_trait/size/Activate(datum/affliction/contagion/engineered/A)
 	if(!..())

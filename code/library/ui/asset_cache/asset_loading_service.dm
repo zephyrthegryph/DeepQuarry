@@ -7,17 +7,17 @@ SYSTEM_DEF(asset_loading)
 	name = "Asset Loading"
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 	var/list/datum/asset/generate_queue = list()
-	var/assets_generating = 0
-	var/max_concurrent_batched_generations = 2
-	var/last_queue_len = 0
+	var/assets_generating = 0 as num
+	var/max_concurrent_batched_generations = 2 as num
+	var/last_queue_len = 0 as num
 	/// The cost of draining the queue, logged when it empties (ASSET_LOADING_COST): the main-thread ms of every step, the longest step, and the steps.
-	var/drain_ms = 0
-	var/drain_max_ms = 0
-	var/drain_steps = 0
+	var/drain_ms = 0 as num
+	var/drain_max_ms = 0 as num
+	var/drain_steps = 0 as num
 
 /datum/system/asset_loading/reactions()
 	. = ..()
-	. += every(2, PROC_REF(generate_step), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(2, PROC_REF(generate_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// Builds queued assets until the tick budget runs out; parks the item when the queue (and its cleanup) is done.
 /datum/system/asset_loading/proc/generate_step(dt)
@@ -33,7 +33,7 @@ SYSTEM_DEF(asset_loading)
 		drain_max_ms = 0
 		drain_steps = 0
 
-/datum/system/asset_loading/proc/generate_queue_step()
+/datum/system/asset_loading/proc/generate_queue_step() as num
 	PRIVATE_PROC(TRUE)
 	while(length(generate_queue))
 		var/datum/asset/to_load = generate_queue[length(generate_queue)]

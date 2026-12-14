@@ -31,6 +31,8 @@
 /// A trusted in-game panel (tgui) running one of this holder's href actions for `user`:
 /// the admin token is supplied, every row's rights and the owner check still apply.
 /datum/admins/proc/topic_internal(mob/user, list/href_list)
+	if(!user?.client || admin_holder_of(user.client) != src || owner() != user.client)
+		return FALSE
 	var/list/trusted = href_list.Copy()
 	trusted["admin_token"] = href_token
 	return topic_dispatch(src, user, trusted)

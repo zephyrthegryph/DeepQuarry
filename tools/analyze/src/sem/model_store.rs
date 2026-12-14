@@ -133,12 +133,26 @@ struct Base {
     objtree: ObjectTree,
 }
 
+/// A file's patch and the parse errors its parse raised in that file (the model's errors are the base's for the files the base reflects
+/// and each patch's for a patched file, so an error fixed in a patched file leaves with its old patch).
+#[derive(Serialize, Deserialize, Clone)]
+struct Patch {
+    tree: FilePatch,
+    errors: Vec<String>,
+}
+
+/// The errors of `errors` raised in `path` (each is prefixed with its file, as `parse_source` writes them).
+fn errors_in(errors: &[String], path: &Path) -> Vec<String> {
+    let prefix = format!("{}:", path.display());
+    errors.iter().filter(|e| e.starts_with(&prefix)).cloned().collect()
+}
+
 /// The files that differ from the base: index into the base's file table, the content key the patch was made from, the patch.
 #[derive(Serialize, Deserialize, Default)]
 struct Delta {
     engine: String,
     base: Hash,
-    patches: Vec<(u32, Hash, FilePatch)>,
+    patches: Vec<(u32, Hash, Patch)>,
     /// The tail state the patches of the tail files from the first index on were made in ([`TailState`]), when the tail's directives
     /// differ from the base's.
     #[serde(default)]
@@ -174,7 +188,7 @@ struct Resident {
     base: Base,
     disk_id: Hash,
     disk_keys: Vec<Hash>,
-    disk_patches: HashMap<u32, (Hash, FilePatch)>,
+    disk_patches: HashMap<u32, (Hash, Patch)>,
     /// The delta's [`TailState`], and the one the model's own tail was parsed in.
     disk_tail: Option<TailState>,
     tail: Option<TailState>,
@@ -195,7 +209,7 @@ struct ResidentMeta {
     generation: u128,
     disk_id: Hash,
     disk_keys: Vec<Hash>,
-    disk_patches: HashMap<u32, (Hash, FilePatch)>,
+    disk_patches: HashMap<u32, (Hash, Patch)>,
     /// The delta's [`TailState`], and the one the model's own tail was parsed in.
     disk_tail: Option<TailState>,
     tail: Option<TailState>,
@@ -229,7 +243,7 @@ fn enabled() -> bool {
 }
 
 fn engine() -> String {
-    format!("{}|model-v4", crate::cache::ENGINE_HASH)
+    format!("{}|model-v5", crate::cache::ENGINE_HASH)
 }
 
 fn h128(bytes: &[u8]) -> Hash {
@@ -636,7 +650,7 @@ fn appeared_include(root: &Path, dme_path: &Path, paths: &[PathBuf]) -> Option<S
 struct Disk {
     id: Hash,
     keys: Vec<Hash>,
-    known: HashMap<u32, (Hash, FilePatch)>,
+    known: HashMap<u32, (Hash, Patch)>,
     /// The delta's [`TailState`].
     tail: Option<TailState>,
 }
@@ -683,7 +697,7 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk, s_
     // Where the tail is parsed again from, if it is: when the tail state this tree needs is not the one `s` reflects, from the first file
     // either state parsed again (the files before it are in the base's macro state in both).
     let mut tail_from: Option<usize> = None;
-    let mut tail_patches: Vec<(u32, Hash, FilePatch)> = Vec::new();
+    let mut tail_patches: Vec<(u32, Hash, Patch)> = Vec::new();
     let mut note_tail = String::new();
     if want != s_tail {
         let from_delta = want.is_some() && want == disk.tail && s_tail.is_none() && (dirty.unwrap()..n).all(|i| known.get(&(i as u32)).is_some_and(|(k, _)| *k == now[i]));
@@ -715,8 +729,8 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk, s_
     let before: std::collections::BTreeSet<(u32, Hash)> = known.iter().map(|(i, (k, _))| (*i, *k)).collect();
     let mut to_parse: Vec<usize> = Vec::new();
     // Patches to splice onto `s`, and the delta's patches of the files that differ from the base but not from `s` (kept as they are).
-    let mut patches: Vec<(u32, Hash, FilePatch)> = Vec::new();
-    let mut kept: Vec<(u32, Hash, FilePatch)> = Vec::new();
+    let mut patches: Vec<(u32, Hash, Patch)> = Vec::new();
+    let mut kept: Vec<(u32, Hash, Patch)> = Vec::new();
     let changed_set: std::collections::HashSet<usize> = changed.iter().copied().collect();
     for &i in &changed {
         match known.remove(&(i as u32)) {
@@ -769,7 +783,7 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk, s_
     if !to_parse.is_empty() {
         let hist = hist.clone().unwrap();
         let jobs: Vec<(usize, Option<dreammaker::FileId>)> = to_parse.iter().map(|&i| (i, files.get_id(&s.paths[i]))).collect();
-        let made: Vec<Result<(u32, Hash, FilePatch), String>> = super::par_map(&jobs, |&(i, fid)| {
+        let made: Vec<Result<(u32, Hash, Patch), String>> = super::par_map(&jobs, |&(i, fid)| {
             let target = &s.paths[i];
             let fid = fid.ok_or("no file id")?;
             // The file alone, from the macro state at its start, then the file after it (the parser places the end of the file's last
@@ -789,7 +803,7 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk, s_
                     eprintln!("analyze: model store:   {}", e);
                 }
             }
-            Ok((i as u32, now[i], partial.objtree.file_patch_with(fid, partial.mentions.as_ref())))
+            Ok((i as u32, now[i], Patch { tree: partial.objtree.file_patch_with(fid, partial.mentions.as_ref()), errors: errors_in(&partial.errors, target) }))
         });
         for m in made {
             patches.push(m?);
@@ -806,7 +820,7 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk, s_
             if partial.files.get_id(&s.paths[i]) != Some(fid) {
                 return Err("the tail parse named a file differently".to_string());
             }
-            tail_patches.push((i as u32, now[i], partial.objtree.file_patch_with(fid, partial.mentions.as_ref())));
+            tail_patches.push((i as u32, now[i], Patch { tree: partial.objtree.file_patch_with(fid, partial.mentions.as_ref()), errors: errors_in(&partial.errors, &s.paths[i]) }));
         }
         let why = match (dirty, s_tail) {
             (Some(d), _) if d == from => format!("the directives of {} differ from the stored model's", name_files(root, &s.paths, &[d])),
@@ -819,11 +833,26 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk, s_
         }
     }
     let patched = patches.len() + tail_patches.len();
+    // The errors: `s`'s, less those of each file a patch now replaces, plus that patch's own (a fixed file's old errors leave with it).
+    {
+        let mut touched: Vec<&Patch> = Vec::new();
+        let mut prefixes: Vec<String> = Vec::new();
+        for (i, _, p) in patches.iter().chain(tail_patches.iter()) {
+            prefixes.push(format!("{}:", s.paths[*i as usize].display()));
+            touched.push(p);
+        }
+        if !touched.is_empty() {
+            s.errors.retain(|e| !prefixes.iter().any(|pre| e.starts_with(pre.as_str())));
+            for p in touched {
+                s.errors.extend(p.errors.iter().cloned());
+            }
+        }
+    }
     let mut structural = false;
     for (i, _, p) in patches.iter().chain(tail_patches.iter()) {
         let target = &s.paths[*i as usize];
         let fid = files.get_id(target).ok_or("no file id")?;
-        let done = s.objtree.splice_patch_ex(fid, p).map_err(|e| format!("{}: {}", crate::util::rel_slash(&abs_in(root, target), root), e))?;
+        let done = s.objtree.splice_patch_ex(fid, &p.tree).map_err(|e| format!("{}: {}", crate::util::rel_slash(&abs_in(root, target), root), e))?;
         structural |= done.structural;
     }
     let note = {
@@ -846,7 +875,7 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk, s_
     // The delta relative to the base: what this run spliced for files that differ from the base, what it kept, and the tail's patches
     // (all of them while the tail differs from the base's: a file with the base's content still parses differently after it).
     let tail_keep = |i: u32, k: Hash| -> bool { dirty.is_some_and(|d| i as usize >= d) || disk.keys[i as usize] != k };
-    let mut patches: Vec<(u32, Hash, FilePatch)> = patches.into_iter().filter(|(i, k, _)| disk.keys[*i as usize] != *k).collect();
+    let mut patches: Vec<(u32, Hash, Patch)> = patches.into_iter().filter(|(i, k, _)| disk.keys[*i as usize] != *k).collect();
     patches.extend(tail_patches.into_iter().filter(|(i, k, _)| tail_keep(*i, *k)));
     patches.extend(kept);
     // The delta's other tail patches still in `known` (a tail state the delta holds and this tree is in already, kept as they are).
@@ -887,11 +916,11 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk, s_
     };
     // Fold into a new base past REBASE_AT files or REBASE_BYTES of patches (a big file's patch is most of a delta's read time). Not while
     // the tail differs from the base's: the new base would keep the old macro history for it.
-    let delta_bytes: usize = patches.iter().map(|(_, _, p)| p.types.iter().map(|t| t.procs.len() * 2048 + t.vals.len() * 256).sum::<usize>()).sum();
+    let delta_bytes: usize = patches.iter().map(|(_, _, p)| p.tree.types.iter().map(|t| t.procs.len() * 2048 + t.vals.len() * 256).sum::<usize>()).sum();
     let rebase = want.is_none() && (patches.len() > REBASE_AT || delta_bytes > REBASE_BYTES);
     let delta_changed = before != patches.iter().map(|(i, k, _)| (*i, *k)).collect::<std::collections::BTreeSet<_>>() || disk.tail != want;
     if !rebase && crate::incr::hosted() {
-        let disk_patches: HashMap<u32, (Hash, FilePatch)> = patches.iter().map(|(i, k, p)| (*i, (*k, p.clone()))).collect();
+        let disk_patches: HashMap<u32, (Hash, Patch)> = patches.iter().map(|(i, k, p)| (*i, (*k, p.clone()))).collect();
         *PENDING_RESIDENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(ResidentMeta {
             store: crate::incr::dir().map(|d| d.join(FILE)).unwrap_or_default(),
             engine: s.engine.clone(),

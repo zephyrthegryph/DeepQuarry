@@ -13,8 +13,8 @@
 	metabolism = REM
 	scannable = SCANNABLE_SECRETIVE
 
-	var/modifier_to_add = /datum/body_effect/berserk
-	var/modifier_duration = 3 SECONDS	// How long, per unit dose, will this last?
+	var/modifier_to_add = /datum/body_effect/berserk //: path
+	var/modifier_duration = 3 SECONDS as num	// How long, per unit dose, will this last?
 										// 2 SECONDS is the resolution of life code, and the modifier will expire before chemical processing tries to re-add it
 
 	supply_conversion_value = REFINERYEXPORT_VALUE_MASSINDUSTRY

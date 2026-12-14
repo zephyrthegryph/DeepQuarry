@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - balance: "Blood volume now scales with your character's size: a half-size human holds 280 units instead of 560, and blood-loss thresholds, scanners, the sleeper and defibrillators read it as a share of that."
+  - balance: "Resizing keeps the share of blood you had (80% stays 80%)."
+  - balance: "Chemical strength now follows blood capacity instead of a size curve: less blood makes a dose stronger, more makes it weaker (x0.5 to x1.5). Species blood differences count: a Teshari feels doses x1.4, an Unathi x0.67. Bleeding does not make medicine stronger."

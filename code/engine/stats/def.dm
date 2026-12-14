@@ -9,36 +9,36 @@
 // A stat's effective value lives in a plain var that only the engine writes. The var is the type's own var of the stat's name; a stat whose
 // type has no such var is virtual, and its value is read with stat_value(E, STAT_X).
 
-/// Registration rows of STAT: list(type, the proc that returns list(name, rule, options)).
+/// Registration rows of STAT: list(type, list(name, rule, options)).
 /datum/stat_decl/proc/spec()
 	return null
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_def)
 /// One declared stat. Immutable once built.
 /datum/stat_def
-	var/id
+	var/id as num|null
 	/// "[id]": the text key of every per-stat list (built once; a text of a number costs an allocation each time it is written).
-	var/skey
+	var/skey as text|null
 	/// "stat:[id]": the key this stat publishes under and other stats read it by.
-	var/stat_key
+	var/stat_key as text|null
 	var/name
 	var/rule
 	/// TRUE for the SUM_PER_KEY rule: the value is a key -> sum list and every hold names a key.
-	var/keyed = FALSE
+	var/keyed = FALSE as num
 	/// TRUE for a boolean (ALL, ANY) stat.
-	var/boolean = FALSE
+	var/boolean = FALSE as num
 	/// TRUE for a FORMULA stat.
-	var/is_formula = FALSE
+	var/is_formula = FALSE as num
 	/// TRUE for the rules stat_compute_fast() folds without a row list (ALL, ANY, SUM, PRODUCT, MAX, MIN, MASK_OR).
-	var/fast = FALSE
+	var/fast = FALSE as num
 	/// bounds = list(lo, hi): the composed value of a numeric stat is clamped to them (before an override replaces it). A bound the declaration leaves
 	/// infinite stays null, so an unbounded side costs nothing. `clamps` is TRUE when either side is set.
 	var/bound_lo
 	var/bound_hi
-	var/clamps = FALSE
+	var/clamps = FALSE as num
 	/// What the stat is with nothing contributing: the rule's own, or base =.
 	var/base
-	var/reapply = REAPPLY_MAX
+	var/reapply = REAPPLY_MAX as num
 	/// Deciseconds one unit of a status lasts (units =), or null for a plain stat.
 	var/units
 	/// FORMULA: the holder proc (a name) the stat is the result of.
@@ -52,7 +52,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_def)
 	/// A status's companion immunity stat (STAT_<NAME>_IMMUNE) points at its status.
 	var/datum/stat_def/immune_of
 	/// Ranks come from the reads graph: one above the highest rank of any stat it reads on the same entity.
-	var/rank = 0
+	var/rank = 0 as num
 
 CAPABILITIES(/datum/stat_def)
 	ref_one(nameof(immune_of)) // a definition lives for the round; the link names the status an immunity stat belongs to
@@ -94,7 +94,7 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 		var/list/row = D.spec()
 		if(!length(row))
 			continue
-		var/list/made = call(row[2])()
+		var/list/made = row[2]
 		stat_def_register(row[1], made[1], made[2], made[3])
 
 /// One STAT line.
@@ -170,8 +170,7 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 		GLOB.stat_defs_by_name[immune.name] = immune
 
 /// The declared stat with this id, or null.
-/proc/stat_def_of(id)
-	RETURN_TYPE(/datum/stat_def)
+/proc/stat_def_of(id) as /datum/stat_def
 	if(!islist(GLOB?.stat_defs))
 		return null
 	if(!GLOB.stat_defs_built)
@@ -179,8 +178,7 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 	return GLOB.stat_defs["[id]"]
 
 /// The declared stat of this name, or null.
-/proc/stat_def_named(name)
-	RETURN_TYPE(/datum/stat_def)
+/proc/stat_def_named(name) as /datum/stat_def
 	if(!islist(GLOB?.stat_defs))
 		return null
 	if(!GLOB.stat_defs_built)

@@ -2,7 +2,7 @@
 	var/base = 'icons/mob/vore_fullscreens/ui_lists/screen_full_vore_list_base.dmi'
 
 /datum/belly_overlays
-	var/belly_icon
+	var/belly_icon as text|null
 // vbo_belly1 through vbo_belly7 datums removed. Their DMI
 // files (VBO_belly1.dmi .. VBO_belly7.dmi) do not exist on disk in
 // this fork; the upstream commented-out block was correct. Keeping the

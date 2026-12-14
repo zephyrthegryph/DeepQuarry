@@ -6,7 +6,7 @@
 	icon = 'icons/obj/furniture.dmi'
 	icon_state = "stool_preview" //set for the map
 	w_class = ITEMSIZE_HUGE
-	var/base_icon = "stool_base"
+	var/base_icon = "stool_base" as text
 	var/datum/material/material
 	var/datum/material/padding_material
 
@@ -41,8 +41,8 @@
 	return padding_material?.use_name
 
 /// The stool's material and padding (its constructor params).
-/obj/item/stool/var/material_key = MAT_STEEL
-/obj/item/stool/var/padding_key
+/obj/item/stool/var/material_key = MAT_STEEL as text
+/obj/item/stool/var/padding_key as text|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
 /obj/item/stool/proc/make_of(padding)

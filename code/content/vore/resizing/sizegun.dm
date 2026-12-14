@@ -6,15 +6,15 @@
 	desc = "A highly advanced ray gun with a knob on the side to adjust the size you desire. Warning: Do not insert into mouth."
 	icon_state = "sizegun-shrink100"
 	item_state = "sizegun"
-	var/initial_icon_state = "sizegun"
+	var/initial_icon_state = "sizegun" as text
 	item_icons = list(slot_l_hand_str = 'icons/mob/items/lefthand_guns_vr.dmi', slot_r_hand_str = 'icons/mob/items/righthand_guns_vr.dmi')
 	fire_sound = SFX_WEAPONS_WAVE
 	charge_cost = 240
 	projectile_type = /obj/item/projectile/beam/sizelaser
 	modifystate = "sizegun-shrink"
 	battery_lock = 1
-	var/backfire = 0
-	var/size_set_to = 1
+	var/backfire = 0 as num
+	var/size_set_to = 1 as num
 	firemodes = list(
 		list(mode_name		= "select size",
 			projectile_type	= /obj/item/projectile/beam/sizelaser,
@@ -210,7 +210,7 @@ CAPABILITIES(/obj/item/gun/energy/sizegun/admin/abductor)
 	icon_state = "xray"
 	nodamage = 1
 	damage = 0
-	var/set_size = 1 //Let's default to 100%
+	var/set_size = 1 as num //Let's default to 100%
 	can_miss = FALSE
 
 	muzzle_type = /obj/effect/projectile/muzzle/xray

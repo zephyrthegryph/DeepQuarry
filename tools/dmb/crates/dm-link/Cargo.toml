@@ -7,5 +7,7 @@ description = "Deterministic semantic table assignment and immutable procedure l
 
 [dependencies]
 dm-ir = { path = "../dm-ir" }
+dm-profile = { path = "../dm-profile" }
 dm-session = { path = "../dm-session" }
 serde = { version = "1", features = ["derive"] }
+xxhash-rust = { version = "0.8", features = ["xxh3"] }

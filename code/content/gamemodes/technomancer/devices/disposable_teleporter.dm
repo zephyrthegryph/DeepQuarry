@@ -10,7 +10,7 @@
 	desc = "A very compact personal teleportation device.  It's very precise and safe, however it can only be used a few times."
 	icon = 'icons/obj/device.dmi'
 	icon_state = "hand_tele" //temporary
-	var/uses = 3.0
+	var/uses = 3.0 as num
 	w_class = ITEMSIZE_TINY
 	item_state = "paper"
 
@@ -27,7 +27,7 @@
 
 CAPABILITIES(/obj/item/disposable_teleporter)
 	op("self", in_hand(),
-		asks(/datum/prompt/choice/technomancer_carried, fields = list("title" = "Teleportation", "question" = "Area to teleport to", "choices" = computed(PROC_REF(teleport_area_choices))), step = "area", when = PROC_REF(has_uses)),
+		asks(/datum/prompt/choice/technomancer_carried, fields = list("title" = "Teleportation", "question" = "Area to teleport to", "choices" = computed(PROC_REF(teleport_area_choices))), step = "area", when_proc = PROC_REF(has_uses)),
 		then(PROC_REF(interaction_self)))
 
 /obj/item/disposable_teleporter/proc/has_uses(datum/act/op/A)

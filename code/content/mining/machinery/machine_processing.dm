@@ -16,7 +16,7 @@
 	var/obj/item/card/id/inserted_id	// Inserted ID card, for points
 
 	var/tmp/obj/machinery/mineral/processing_unit/machine
-	var/show_all_ores = FALSE
+	var/show_all_ores = FALSE as num
 
 /// Settings changed from the console (ore modes, power): the processing unit re-evaluates.
 /obj/machinery/mineral/processing_unit_console/interaction_ran(mob/actor)
@@ -40,7 +40,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 	ui_shape(showAllOres = bool(), unclaimedPoints = num(), has_id = bool(), id = nullable(row(name = schema_text(), points = num())), ores = list_of(row(ore = schema_text(), name = schema_text(), amount = num(), processing = int(0, 3))), power = bool(), speed = bool())
 	without("ui_open")
 	op("toggleSmelting", ui_act("toggleSmelting", arg("ore", schema_text(4096)), arg("set", int(0, 3))),
-		asks(/datum/prompt/choice/ore_processing_setting, fields = list("question" = computed(PROC_REF(ore_setting_question)), "title" = "Process Setting", "choices" = list("Smelting", "Compressing", "Alloying", "Nothing")), step = "setting", when = PROC_REF(ore_setting_unnamed)),
+		asks(/datum/prompt/choice/ore_processing_setting, fields = list("question" = computed(PROC_REF(ore_setting_question)), "title" = "Process Setting", "choices" = list("Smelting", "Compressing", "Alloying", "Nothing")), step = "setting", when_proc = PROC_REF(ore_setting_unnamed)),
 		then(PROC_REF(ui_act_togglesmelting)))
 	op("logoff", ui_act("logoff"), then(PROC_REF(ui_act_logoff)))
 	op("claim", ui_act("claim"), then(PROC_REF(ui_act_claim)))
@@ -206,15 +206,15 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 	var/tmp/obj/machinery/mineral/input
 	var/tmp/obj/machinery/mineral/output
 	var/tmp/obj/machinery/mineral/console
-	var/sheets_per_tick = 10
+	var/sheets_per_tick = 10 as num
 	var/list/ores_processing
 	/// Ore kind -> the lot of the last loose ore of it taken in (what the sheets smelted from it are rolled as); ore that came in a box or a chunk has no lot of its own.
 	var/list/ore_lots
 	var/list/ores_stored = list() // ALLOW(instance_list): d: filled in New() with an entry per ore
 	active = FALSE
 
-	var/points = 0
-	var/points_mult = 1 //- multiplier for points generated when ore hits the processors
+	var/points = 0 as num
+	var/points_mult = 1 as num //- multiplier for points generated when ore hits the processors
 	var/static/list/ore_values = list(
 		ORE_SAND = 1,
 		ORE_HEMATITE = 1,

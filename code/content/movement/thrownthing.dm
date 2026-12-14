@@ -18,6 +18,7 @@
 	var/target_zone
 	///The initial direction of the thrower of the thrownthing for building the trajectory of the throw.
 	var/init_dir
+	var/cross_frame = FALSE as num
 	///The maximum number of turfs that the thrownthing will travel to reach its target.
 	var/maxrange
 	///Turfs to travel per tick
@@ -27,9 +28,9 @@
 	///A variable that helps in describing objects thrown at an angle, if it should be moved diagonally first or last.
 	var/diagonals_first
 	///Set to TRUE if the throw is exclusively diagonal (45 Degree angle throws for example)
-	var/pure_diagonal
+	var/pure_diagonal as num|null
 	///Tracks how far a thrownthing has traveled mid-throw for the purposes of maxrange
-	var/dist_travelled = 0
+	var/dist_travelled = 0 as num
 	///The start_time obtained via world.time for the purposes of tiles moved/tick.
 	var/start_time
 	///Distance to travel in the X axis/direction.
@@ -41,9 +42,9 @@
 	///The VERTICAL direction we're traveling (NORTH or SOUTH)
 	var/dy
 	///The movement force provided to a given object in transit. More info on these in move_force.dm
-	var/force = 1
+	var/force = 1 as num
 	///If the throw is gentle, then the thrownthing is harmless on impact.
-	var/gentle = FALSE
+	var/gentle = FALSE as num
 	///How many tiles that need to be moved in order to travel to the target.
 	var/diagonal_error
 	///When the throw lands, then_owner.then(then_with...) runs: a PROC_REF on then_owner. Nothing runs when then_owner is gone.
@@ -51,13 +52,13 @@
 	var/datum/then_owner
 	var/list/then_with
 	///Mainly exists for things that would freeze a thrown object in place, like a timestop'd tile. Or a Tractor Beam.
-	var/paused = FALSE
+	var/paused = FALSE as num
 	///How long an object has been paused for, to be added to the travel time.
-	var/delayed_time = 0
+	var/delayed_time = 0 as num
 	///The last world.time value stored when the thrownthing was moving.
-	var/last_move = 0
+	var/last_move = 0 as num
 	/// If our thrownthing has been blocked
-	var/blocked = FALSE
+	var/blocked = FALSE as num
 
 CAPABILITIES(/datum/thrownthing)
 	ref_one(nameof(initial_target))
@@ -72,6 +73,7 @@ CAPABILITIES(/datum/thrownthing)
 	return subject
 
 /datum/thrownthing/New(atom/movable/thrownthing, atom/target, init_dir, maxrange, speed, mob/thrower, diagonals_first, force, gentle, then, datum/then_owner, list/then_with, target_zone)
+	PROC_SLOT(then)
 	. = ..()
 	rel_set(src, nameof(subject), thrownthing)
 	rel_set(src, nameof(starting_turf), get_turf(thrownthing))
@@ -95,10 +97,20 @@ CAPABILITIES(/datum/thrownthing)
 	if(!QDELETED(thrower) && ismob(thrower))
 		src.target_zone = hud_of(thrower)?.zone_sel ? hud_of(thrower)?.zone_sel?.selecting : null
 
-	dist_x = abs(target.x - thrownthing.x)
-	dist_y = abs(target.y - thrownthing.y)
-	dx = (target.x > thrownthing.x) ? EAST : WEST
-	dy = (target.y > thrownthing.y) ? NORTH : SOUTH//same up to here
+	var/delta_x = target.x - thrownthing.x
+	var/delta_y = target.y - thrownthing.y
+	if(world.params[MERCHANT_GRID_PARAMETER] == "1" && starting_turf && target_turf)
+		var/list/displacement = flight_throw_delta(departure = starting_turf, target = target_turf)
+		if(length(displacement))
+			cross_frame = TRUE
+			delta_x = displacement[1]
+			delta_y = displacement[2]
+	dist_x = abs(delta_x)
+	dist_y = abs(delta_y)
+	dx = delta_x > 0 ? EAST : WEST
+	dy = delta_y > 0 ? NORTH : SOUTH
+	if(cross_frame)
+		src.init_dir = (dist_x ? dx : 0) | (dist_y ? dy : 0)
 
 	if (dist_x == dist_y)
 		pure_diagonal = TRUE
@@ -151,6 +163,7 @@ CAPABILITIES(/datum/thrownthing)
 
 	var/area/A = get_area(AM.loc)
 	var/atom/step
+	var/flight = world.params[MERCHANT_GRID_PARAMETER] == "1"
 
 	//calculate how many tiles to move, making up for any missed ticks.
 	var/turf/target_turf = src.target_turf
@@ -160,7 +173,7 @@ CAPABILITIES(/datum/thrownthing)
 			finalize()
 			return
 
-		if (dist_travelled <= max(dist_x, dist_y)) //if we haven't reached the target yet we home in on it, otherwise we use the initial direction
+		if (!cross_frame && dist_travelled <= max(dist_x, dist_y)) //if we haven't reached the target yet we home in on it, otherwise we use the initial direction
 			step = get_step(AM, get_dir(AM, target_turf))
 		else
 			step = get_step(AM, init_dir)
@@ -170,6 +183,15 @@ CAPABILITIES(/datum/thrownthing)
 				step = get_step(AM, dx)
 			diagonal_error += (diagonal_error < 0) ? dist_x/2 : -dist_y
 
+		// Once the throw is coasting, preserve fractional motion independently
+		// of the thrower's frame. Hit and arrival policy still belong here.
+		var/atom/previous = AM.loc
+		if(flight && (cross_frame || dist_travelled >= max(dist_x, dist_y)))
+			var/list/stride = flight_drift_stride(body = AM, departure = previous, direction = init_dir, tiles_per_second = speed * (1 SECOND))
+			if(length(stride))
+				init_dir = stride[1]
+				step = init_dir ? get_step(AM, init_dir) : null
+
 		if (!step) // going off the edge of the map makes get_step return null, don't let things go off the edge
 			finalize()
 			return
@@ -178,6 +200,8 @@ CAPABILITIES(/datum/thrownthing)
 			finalize()
 			return
 
+		if(flight && (cross_frame || isspace(previous) || dist_travelled >= max(dist_x, dist_y)))
+			flight_drift_commit(body = AM, arrival = step)
 		AM.Move(step, get_dir(AM, step))
 
 		if (!AM)		// Us moving somehow destroyed us?
@@ -187,6 +211,11 @@ CAPABILITIES(/datum/thrownthing)
 			finalize(hit = TRUE)
 			return
 
+		if(AM.loc != step)
+			finalize(hit = TRUE)
+			return
+		if(flight && isspace(AM.loc) && !isspace(previous))
+			flight_drift_launch(body = AM, departure = previous, direction = init_dir, tiles_per_second = speed * (1 SECOND))
 		dist_travelled++
 
 		if (dist_travelled > MAX_THROWING_DIST)
@@ -200,6 +229,8 @@ CAPABILITIES(/datum/thrownthing)
 	var/atom/movable/thrownthing = throw_subject()
 	if(QDELETED(thrownthing))
 		return
+	if(world.params[MERCHANT_GRID_PARAMETER] == "1")
+		flight_drift_finish(release_motion = !hit && dist_travelled > MAX_THROWING_DIST && isitem(thrownthing), body = thrownthing)
 	rel_clear(thrownthing, nameof(thrownthing.throwing))
 	if (!hit)
 		var/atom/movable/actual_target = initial_target

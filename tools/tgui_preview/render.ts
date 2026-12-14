@@ -482,6 +482,91 @@ const PROBE = `(() => {
   };
 })()`;
 
+/**
+ * A preset's `__check` steps, run with real input over the drawn window (CDP mouse events at an element's centre, as a player's
+ * click lands), each failure a problem `check:<step>:<why>`:
+ *   {"click": "<exact button text>"}  the element under the button's centre must be the button (or inside it), then a real click
+ *   {"update": true}                  the window's own data delivered again through the real update handler (a server push)
+ *   {"sent": N}                       exactly N actions were sent to the server since the checks began
+ *   {"expect": "<selector>"}          the selector matches something
+ */
+async function runChecks(
+  page: { sessionId: string },
+  job: Job,
+): Promise<string[]> {
+  const evaluate = async (expression: string) =>
+    (
+      await send(
+        'Runtime.evaluate',
+        { expression, returnByValue: true, awaitPromise: true },
+        page.sessionId,
+      )
+    ).result?.value;
+  const steps: Record<string, unknown>[] =
+    (await evaluate('window.__previewCheck ?? []')) ?? [];
+  if (!steps.length) return [];
+  const problems: string[] = [];
+  const sentBase: number = await evaluate(
+    '(globalThis.__previewSent ?? []).filter(([t]) => String(t).startsWith("act/")).length',
+  );
+  for (const [i, step] of steps.entries()) {
+    const at = `check:${i}`;
+    if (typeof step.click === 'string') {
+      const hit = await evaluate(`(() => {
+        const label = ${JSON.stringify(step.click)};
+        const button = [...document.querySelectorAll('.Button')].find((el) => el.textContent?.trim() === label);
+        if (!button) return { missing: true };
+        button.scrollIntoView({ block: 'center' });
+        const r = button.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const top = document.elementFromPoint(x, y);
+        return { x, y, ok: !!top && (top === button || button.contains(top)), top: top ? String(top.className || top.tagName) : null };
+      })()`);
+      if (!hit || hit.missing) {
+        problems.push(`${at}:no-button(${step.click})`);
+        continue;
+      }
+      if (!hit.ok)
+        problems.push(`${at}:covered(${step.click} under ${hit.top})`);
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+        await send(
+          'Input.dispatchMouseEvent',
+          {
+            type,
+            x: hit.x,
+            y: hit.y,
+            button: 'left',
+            buttons: type === 'mousePressed' ? 1 : 0,
+            clickCount: 1,
+          },
+          page.sessionId,
+        );
+      await Bun.sleep(150);
+    } else if (step.update) {
+      await evaluate(
+        'window.__previewUpdate(JSON.parse(JSON.stringify(window.__previewData)))',
+      );
+      await Bun.sleep(300);
+    } else if (typeof step.sent === 'number') {
+      const sent: number = await evaluate(
+        '(globalThis.__previewSent ?? []).filter(([t]) => String(t).startsWith("act/")).length',
+      );
+      if (sent - sentBase !== step.sent)
+        problems.push(`${at}:sent(${sent - sentBase}!=${step.sent})`);
+    } else if (typeof step.expect === 'string') {
+      if (
+        !(await evaluate(
+          `!!document.querySelector(${JSON.stringify(step.expect)})`,
+        ))
+      )
+        problems.push(`${at}:missing(${step.expect})`);
+    } else problems.push(`${at}:unknown-step`);
+  }
+  if (process.env.PREVIEW_DEBUG)
+    console.log(job.tag, 'checks', steps.length, problems);
+  return problems;
+}
+
 async function runJob(page: { sessionId: string }, job: Job): Promise<Result> {
   const t0 = Date.now();
   const errors: string[] = [];
@@ -590,6 +675,7 @@ async function runJob(page: { sessionId: string }, job: Job): Promise<Result> {
     );
     await Bun.sleep(250);
   }
+  const checkProblems = await runChecks(page, job);
   const probed = await send(
     'Runtime.evaluate',
     { expression: PROBE, returnByValue: true },
@@ -623,7 +709,7 @@ async function runJob(page: { sessionId: string }, job: Job): Promise<Result> {
       )
     : undefined;
   writeFileSync(path.join(out, job.file), png);
-  const problems: string[] = [];
+  const problems: string[] = [...checkProblems];
   if (!settle.result.value) problems.push('never ready');
   if (probe.missing) problems.push('no export');
   if (errors.some((e) => e.startsWith('exception')))
@@ -675,8 +761,7 @@ async function runJob(page: { sessionId: string }, job: Job): Promise<Result> {
     if (slack > FIT_SLACK) problems.push(`slack:${slack}px`);
     else if (slack < -FIT_SLACK) problems.push(`overfull:${-slack}px`);
   }
-  if (probe.doubleRule > 0)
-    problems.push(`double-rule:${probe.doubleRule}px`);
+  if (probe.doubleRule > 0) problems.push(`double-rule:${probe.doubleRule}px`);
   // The window opens as wide as it wants and still scrolls: fine when the screen has no more room, a failure when another column
   // of at least the narrowest width (COLUMN_MIN_WIDTH, 140 px) fits.
   if (

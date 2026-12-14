@@ -24,7 +24,7 @@
 //! modified instances), and none may be the first root procedure (its literals register strings
 //! with the declarations). New string literals are appended to the retained string table.
 //!
-//! Two declaration edits are admitted although the text outside bodies changed: a pure numeric default edit
+//! Two declaration edits are admitted although the text outside bodies changed: a pure default edit (between none, a number and a plain string)
 //! (its Variables records are rewritten) and an edit that only appended procs, verbs or plain vars
 //! (`retained_output_append.rs`: new procedures and records take the next free table indexes).
 use crate::initializer_policy::warnings::InitializerWarning;
@@ -37,9 +37,24 @@ use xxhash_rust::xxh3::Xxh3;
 mod wire;
 #[path = "retained_output_append.rs"]
 mod append;
+#[path = "retained_output_defaults.rs"]
+mod defaults;
+use defaults::default_edit_records;
+#[path = "retained_output_statics.rs"]
+pub(crate) mod statics;
 #[path = "retained_output_resources.rs"]
 mod resources;
 pub(crate) use wire::BaseParts;
+
+/// The value word of an edited default's Variables record: a number's bits, or a text that the model path interns.
+#[derive(Clone, Debug)]
+pub(crate) enum VariableValue {
+    /// A number of the kind the record already holds: the image's fixed-width record is patched in place.
+    Raw(u32),
+    /// A value of another kind than the record holds (none to number): the model path rewrites the record.
+    Retyped(u32),
+    Text(Vec<u8>),
+}
 
 /// At most this many relowered bodies are spliced; more compose the whole program.
 const SPLICE_LIMIT: usize = 4096;
@@ -51,8 +66,6 @@ pub(crate) struct BodyShape {
     pub(crate) digest: u128,
     /// Expanded text only: a body whose text is unchanged merely moved.
     pub(crate) text: u128,
-    /// Declares a proc-static or global var: startup facts depend on it.
-    pub(crate) guarded: bool,
     pub(crate) path: Arc<str>,
     /// The file the body's source lives in.
     pub(crate) file: Arc<std::path::PathBuf>,
@@ -175,31 +188,6 @@ pub(crate) fn word_at(text: &[u8], at: usize, word: &[u8]) -> bool {
     before && after
 }
 
-/// Conservative: any `static` word, or a `global` word not used as `global.x`.
-fn declares_static(text: &[u8]) -> bool {
-    let mut at = 0;
-    while at < text.len() {
-        let byte = text[at];
-        if byte == b's' || byte == b'g' {
-            let (word, member_access_ok): (&[u8], bool) = if byte == b's' {
-                (b"static", false)
-            } else {
-                (b"global", true)
-            };
-            if text[at..].starts_with(word) && word_at(text, at, word) {
-                let next = text[at + word.len()..]
-                    .iter()
-                    .find(|byte| !byte.is_ascii_whitespace());
-                if !(member_access_ok && next == Some(&b'.')) {
-                    return true;
-                }
-            }
-        }
-        at += 1;
-    }
-    false
-}
-
 fn body_span(body: &dm_tree::frontend::BodyOccurrence, text: &[u8]) -> std::ops::Range<usize> {
     let span = body.expanded_span.range();
     let start = span.start.min(text.len());
@@ -247,7 +235,6 @@ fn body_shape(body: &dm_tree::frontend::BodyOccurrence, text: &[u8], project: Op
     BodyShape {
         digest: hash.digest128(),
         text: xxhash_rust::xxh3::xxh3_128(body_text),
-        guarded: declares_static(body_text),
         path: Arc::clone(&source.semantic_path),
         file: Arc::clone(&source.path),
         line: source.line,
@@ -724,7 +711,7 @@ pub(crate) struct Admitted {
     pub changed: Vec<usize>,
     pub lines: LineMap,
     /// Variables-table records `(record, kind, value)` whose numeric default this request edited.
-    pub variable_values: Vec<(u32, u8, u32)>,
+    pub variable_values: Vec<(u32, u8, VariableValue)>,
     /// An edit that only appended callables or plain vars (`retained_output_append.rs`); `changed` then
     /// lists the aligned bodies to relower followed by the appended ones.
     appended: Option<append::AppendAdmission>,
@@ -770,6 +757,14 @@ pub(crate) struct AnswerProof<'a> {
     pub db: &'a crate::query_db::QueryDb,
     pub request: &'a crate::query_db::RequestAnswers<'a>,
     pub workers: usize,
+}
+
+/// Whether the patchers run: `DMB_INCREMENTAL_OUTPUT=0` turns them off, so every edit takes the general path (the
+/// patch-against-general A/B and the link/composition verify runs, doc/incremental_core.md). With them off nothing reads a
+/// stored patch base, so none is written (`variant_spill::enabled`).
+pub fn patchers_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("DMB_INCREMENTAL_OUTPUT").is_none_or(|value| value != "0"))
 }
 
 /// Admit the request to be built on the retained output.
@@ -943,7 +938,7 @@ pub(crate) fn admit(
         // text can read one (`reads_initial` found no `initial()` naming it), so no answer a
         // retained unit read has moved.
         crate::daemon_eprintln!(
-            "native incremental output: {} numeric defaults edited, answers not compared",
+            "native incremental output: {} defaults edited, answers not compared",
             variable_values.len()
         );
     } else if base.answers != Some(answers)
@@ -1014,104 +1009,6 @@ pub(crate) fn admit(
     })
 }
 
-/// The Variables records of a pure numeric default edit, after proving the program text outside
-/// bodies differs from the retained build's only in those defaults' own rows and that no text
-/// reads one at compile time.
-fn default_edit_records(
-    retained: &RetainedOutput<'_>,
-    frontend: &dm_tree::frontend::ColdFrontend,
-    image: &crate::composition::PatchImage,
-    edits: &dm_tree::DefaultEdits,
-    old: &SourceShape,
-    new: &SourceShape,
-) -> Result<Vec<(u32, u8, u32)>, String> {
-    let text = frontend.expanded.text.as_str().as_bytes();
-    let symbols = frontend.snapshot.tree.symbols();
-    let mut names: Vec<Vec<u8>> = Vec::with_capacity(edits.edits.len());
-    let mut values = Vec::with_capacity(edits.edits.len());
-    for edit in &edits.edits {
-        let name = symbols.text(edit.name).ok_or("edited var has no spelling")?;
-        if reads_initial(text, name.as_bytes()) {
-            return Err(format!("initial({name}) is read at compile time"));
-        }
-        let record = retained
-            .generation
-            .field_record(edit.owner, edit.name)
-            .ok_or("edited var has no retained field record")?;
-        let (kind, value, _) = image
-            .rows
-            .variable_record(record)
-            .map_err(|error| format!("variable record: {error}"))?;
-        if kind != 42 || value != edit.old_bits {
-            return Err("retained record does not hold the old numeric default".into());
-        }
-        names.push(name.as_bytes().to_vec());
-        values.push((record, 42u8, edit.value_bits));
-    }
-    let (Layout::Full(old_layout), Layout::Full(new_layout)) = (&old.layout, &new.layout) else {
-        return Err("the retained output kept no program text to compare defaults against".into());
-    };
-    let (old_hashes, _) = skeleton_rows(old_layout, None);
-    let (new_hashes, _) = skeleton_rows(new_layout, None);
-    if old_hashes.len() != new_hashes.len() {
-        return Err("declaration line count changed with the defaults".into());
-    }
-    let differing: std::collections::HashSet<usize> = old_hashes
-        .iter()
-        .zip(&new_hashes)
-        .enumerate()
-        .filter(|(_, (a, b))| a != b)
-        .map(|(index, _)| index)
-        .collect();
-    if differing.len() > edits.edits.len() {
-        return Err(format!(
-            "{} declaration lines changed for {} default edits",
-            differing.len(),
-            edits.edits.len()
-        ));
-    }
-    let (_, old_text) = skeleton_rows(old_layout, Some(&differing));
-    let (_, new_text) = skeleton_rows(new_layout, Some(&differing));
-    for index in &differing {
-        let (Some(before), Some(after)) = (old_text.get(index), new_text.get(index)) else {
-            return Err("changed declaration line is not retained".into());
-        };
-        if !is_default_row_edit(before, after, &names) {
-            return Err("a declaration line changed other than a numeric default".into());
-        }
-    }
-    Ok(values)
-}
-
-/// `var/name = <number>` rows that differ only in the number, naming an edited var.
-fn is_default_row_edit(before: &[u8], after: &[u8], names: &[Vec<u8>]) -> bool {
-    let split = |row: &[u8]| -> Option<(Vec<u8>, Vec<u8>)> {
-        let at = row.iter().position(|&byte| byte == b'=')?;
-        Some((row[..at].trim_ascii().to_vec(), row[at + 1..].trim_ascii().to_vec()))
-    };
-    let (Some((head, old_value)), Some((new_head, new_value))) = (split(before), split(after)) else {
-        return false;
-    };
-    let numeric = |value: &[u8]| {
-        !value.is_empty()
-            && value
-                .iter()
-                .all(|byte| byte.is_ascii_hexdigit() || matches!(byte, b'x' | b'X' | b'.' | b'+' | b'-'))
-    };
-    if head != new_head || !numeric(&old_value) || !numeric(&new_value) {
-        return false;
-    }
-    if head.iter().any(|byte| matches!(byte, b'(' | b')' | b',' | b'=' | b'"')) {
-        return false;
-    }
-    names.iter().any(|name| {
-        head.ends_with(name)
-            && head.len().checked_sub(name.len()).is_some_and(|start| {
-                start == 0 || !(head[start - 1].is_ascii_alphanumeric() || head[start - 1] == b'_')
-            })
-    })
-}
-
 /// The hash of every row with text outside bodies (trailing blanks aside), in order, and the text
 /// of the rows whose ordinal is in `wanted`.
 fn skeleton_rows(
@@ -1156,6 +1053,7 @@ pub(crate) fn splice(
         Arc<crate::driver_facts::PreparedAbiUnits>,
         Arc<crate::startup::StartupFacts>,
     ),
+    statics: statics::StaticPlan,
     executor: &dm_exec::BuildExecutor,
 ) -> Result<Patched, String> {
     let Admitted {
@@ -1180,10 +1078,12 @@ pub(crate) fn splice(
             frontend,
             contributions,
             query,
+            statics,
             executor,
         );
     }
-    let contributions = contributions.as_slice();
+    let owned_contributions = contributions;
+    let contributions = owned_contributions.as_slice();
     let shape = retained.shape;
     let projection = retained.resources;
     // A resource rename links against the renamed tables; its retained rows are renumbered in the model, so every relinked
@@ -1202,6 +1102,8 @@ pub(crate) fn splice(
     // appended to the string table, the old ones stay unreferenced (stable numbering).
     let mut string_units: Vec<(UnitIdentity, crate::symbolic::PreparedPatchRecord)> = Vec::new();
     let mut new_entries: Vec<(dm_link::Key, dm_link::EntryContent)> = Vec::new();
+    // Units whose frame (locals or arguments) changed too: their frame is appended and their record repointed.
+    let mut reframed: std::collections::BTreeSet<UnitIdentity> = std::collections::BTreeSet::new();
     for contribution in contributions {
         let record = contribution.patch_record();
         let identity = record.record.identity();
@@ -1223,11 +1125,12 @@ pub(crate) fn splice(
             .filter(|((_, new), (_, old))| new != old)
             .map(|((name, _), _)| *name);
         if let Some(first) = differing.next() {
-            let strings_only = std::iter::once(first)
-                .chain(differing)
-                .all(|name| matches!(name, "strings" | "value_strings"));
-            if !strings_only {
-                return Err(format!("unit {identity:?} link footprint changed: {first}"));
+            let names: Vec<&str> = std::iter::once(first).chain(differing).collect();
+            if !names.iter().all(|name| matches!(*name, "strings" | "value_strings" | "frame")) {
+                return Err(format!("unit {identity:?} link footprint changed: {}", names.join(", ")));
+            }
+            if names.contains(&"frame") {
+                reframed.insert(identity);
             }
             new_entries.extend(record.record.string_entries());
             string_units.push((identity, record));
@@ -1237,7 +1140,8 @@ pub(crate) fn splice(
     // assignment stays, so the other units' words are unchanged.
     let mut extended = None;
     let mut new_strings = Vec::new();
-    if !string_units.is_empty() {
+    new_entries.extend(statics.entries());
+    if !string_units.is_empty() || statics.has_fresh() {
         let starts = retained
             .generation
             .model_table_starts(base.dmb_hash)
@@ -1251,6 +1155,7 @@ pub(crate) fn splice(
                     index,
                     tables.content(key).ok_or("appended string content")?.to_vec(),
                 )),
+                dm_link::Key::ProcedureStatic(_) => {}
                 other => return Err(format!("string append would add {other:?}")),
             }
         }
@@ -1268,6 +1173,7 @@ pub(crate) fn splice(
         }
         Ok::<_, String>(())
     };
+    let mut reframe_words: BTreeMap<UnitIdentity, Arc<Vec<u32>>> = BTreeMap::new();
     for contribution in contributions {
         let record = contribution.patch_record();
         let identity = record.record.identity();
@@ -1275,7 +1181,12 @@ pub(crate) fn splice(
             .record
             .link_words(tables, &link.mobs)
             .map_err(|error| format!("unit {identity:?} link: {error:?}"))?;
-        push_row(&mut rows, crate::symbolic::unit_key(identity), words)?;
+        if reframed.contains(&identity) {
+            // Its code list is appended with the new frame (below), not rewritten in place.
+            reframe_words.insert(identity, words);
+        } else {
+            push_row(&mut rows, crate::symbolic::unit_key(identity), words)?;
+        }
         for (key, words) in record
             .record
             .helper_words(tables, &link.mobs)
@@ -1370,15 +1281,37 @@ pub(crate) fn splice(
         restored: answered.restored,
         dmb_hash: 0,
     };
-    let dmb = if extended.is_some() || resources.is_some() {
+    let mut frozen_frames = Vec::new();
+    if !reframed.is_empty() {
+        for contribution in owned_contributions {
+            let identity = contribution.patch_record().record.identity();
+            if !reframed.contains(&identity) {
+                continue;
+            }
+            let unit = crate::symbolic::freeze_existing(contribution, symbols)?;
+            let index = link_tables
+                .index(crate::symbolic::unit_key(identity))
+                .ok_or_else(|| format!("unit {identity:?} has no procedure index"))?;
+            let words = reframe_words
+                .remove(&identity)
+                .ok_or_else(|| format!("unit {identity:?} has no linked words"))?;
+            frozen_frames.push((unit, index, words));
+        }
+        crate::daemon_eprintln!("native incremental output: {} procedure frames appended", frozen_frames.len());
+    }
+    let texts = variable_values.iter().any(|(_, _, value)| !matches!(value, VariableValue::Raw(_)));
+    let dmb = if extended.is_some() || resources.is_some() || !statics.is_empty() || texts {
         // The model path re-encodes with list-row reuse and installs the extended (or renamed) tables;
-        // `patch_rows` would leave the new strings and the renumbered resources out of the image.
+        // `patch_rows` would leave the new strings, the static records and the renumbered resources out of the image.
         let tables = extended.unwrap_or_else(|| link_tables.clone());
+        let static_tables = tables.clone();
         let initializers = next_initializers.unwrap_or_else(|| link.initializers.clone());
         retained.generation.patch_model(
             base.dmb_hash,
             |model| crate::composition::append::append_table_strings(model, &new_strings),
-            |model, _strings| {
+            |model, strings| {
+                // Static records first: the link tables number them from the model's record count.
+                statics.apply(model, strings, &static_tables)?;
                 // Renumber first: the relinked rows below already hold the new indexes.
                 if let Some(rename) = &resources {
                     resources::apply(model, rename, projection)?;
@@ -1388,14 +1321,26 @@ pub(crate) fn splice(
                         crate::composition::CompositionError::NonContiguous("code row".into())
                     })? = words.as_ref().clone();
                 }
-                for &(record, _, value) in &variable_values {
-                    model
-                        .variables
-                        .get_mut(record as usize)
-                        .ok_or_else(|| {
-                            crate::composition::CompositionError::NonContiguous("variable record".into())
-                        })?
-                        .value = value;
+                for (unit, index, words) in frozen_frames {
+                    crate::composition::append::reframe_procedure(
+                        model,
+                        strings,
+                        symbols,
+                        &unit,
+                        index,
+                        words,
+                    )?;
+                }
+                for (record, kind, value) in &variable_values {
+                    let value = match value {
+                        VariableValue::Raw(bits) | VariableValue::Retyped(bits) => *bits,
+                        VariableValue::Text(bytes) => strings.intern(model, bytes)?,
+                    };
+                    let slot = model.variables.get_mut(*record as usize).ok_or_else(|| {
+                        crate::composition::CompositionError::NonContiguous("variable record".into())
+                    })?;
+                    slot.kind = *kind;
+                    slot.value = value;
                 }
                 Ok(())
             },
@@ -1409,9 +1354,16 @@ pub(crate) fn splice(
         )?
     } else {
         // `patch_rows` stamps the new output hash before installing the base.
+        let raw: Vec<(u32, u8, u32)> = variable_values
+            .iter()
+            .filter_map(|(record, kind, value)| match value {
+                VariableValue::Raw(bits) => Some((*record, *kind, *bits)),
+                VariableValue::Retyped(_) | VariableValue::Text(_) => None,
+            })
+            .collect();
         retained
             .generation
-            .patch_rows(&image, &rows, &variable_values, next, next_initializers)?
+            .patch_rows(&image, &rows, &raw, next, next_initializers)?
     };
     if appended_strings > 0 {
         crate::daemon_eprintln!("native incremental output: {appended_strings} strings appended");
@@ -1444,16 +1396,4 @@ pub(crate) fn applied(project: &std::path::Path) -> u64 {
         .get(project)
         .copied()
         .unwrap_or(0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn static_and_global_declarations_are_guarded_but_global_access_is_not() {
-        assert!(declares_static(b"var/static/x = 1"));
-        assert!(declares_static(b"var/global/list/x"));
-        assert!(!declares_static(b"return global.x"));
-        assert!(!declares_static(b"var/globalish = 1; staticky()"));
-    }
 }

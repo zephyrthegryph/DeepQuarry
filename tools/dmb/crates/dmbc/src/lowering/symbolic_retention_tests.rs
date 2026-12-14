@@ -71,7 +71,7 @@ fn symbolic_census_deduplicates_shared_records_and_counts_pruned_members() {
     let contribution = crate::symbolic::prepare_contribution(
         lowered.units.remove(0),
         frontend.snapshot.tree.symbols(),
-        &Default::default(),
+        &std::collections::BTreeSet::<dm_ir::SymRef>::new(),
         &crate::symbolic::ReferenceBindings::default(),
         false,
     )
@@ -86,6 +86,7 @@ fn symbolic_census_deduplicates_shared_records_and_counts_pruned_members() {
         relative_debug: vec![crate::debug_sources::RelativeDebugAnchor::AtBodyOffset(0)].into(),
         required_types: Arc::clone(contribution.required_types_owner()),
         modified_recipes: Arc::clone(contribution.modified_recipes_owner().unwrap()),
+        disk_id: None,
     });
     assert!(Arc::ptr_eq(
         &record.required_types,

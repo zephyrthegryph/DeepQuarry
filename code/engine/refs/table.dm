@@ -15,9 +15,9 @@
 	/// The table entry list(kind, arg, partner, extra, is_list, watch, other_deleted, on_unlink), or
 	/// null for an annotation-only entry.
 	var/list/entry
-	var/keep_after_destroy = FALSE
-	var/pool_reset = FALSE
-	var/forward = FALSE
+	var/keep_after_destroy = FALSE as num
+	var/pool_reset = FALSE as num
+	var/forward = FALSE as num
 	/// rel_key(): instances are keyed targets found through this var.
 	var/keyed_key
 	/// The starting occupant (owns()/rel_one()/rel_many(starts =)): a type path, a list of paths (or
@@ -72,7 +72,7 @@
  *   is made instead, an instance in it makes nothing. A PROC_REF decides everything: it is called with the var's current value and
  *   returns what the var starts with (a type, a list of types, instances it made, or key = instance for an associative owns_many).
  */
-/proc/owns(var_name, policy = OWN_DELETE, policy_proc = null, if_var = null, else_policy = OWN_DELETE, keep_after_destroy = FALSE, pool_reset = FALSE, forward = FALSE, type = null, starts = null, is_list = FALSE, successor = null, successor_var = null)
+/proc/owns(var_name, policy = OWN_DELETE, policy_proc = null, if_var = null, else_policy = OWN_DELETE, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num, type = null, starts = null, is_list = FALSE as num, successor = null, successor_var = null)
 	if(policy == OWN_PRIVATE_COPY)
 		if(!isnull(starts))
 			CRASH("owns([var_name]): OWN_PRIVATE_COPY holds a prototype or a private copy of one; it has no starting occupant")
@@ -104,7 +104,7 @@
 /// The OWN_PRIVATE_COPY entry (rel_one/owns(policy = OWN_PRIVATE_COPY)): var_name holds a registered prototype or a
 /// private copy the holder owns (proto_private / proto_set). Teardown deletes private copies only. Internal: write
 /// `rel_one(nameof(v), kind = RELK_OWNED, policy = OWN_PRIVATE_COPY)`.
-/proc/proto(var_name, keep_after_destroy = FALSE, pool_reset = FALSE, forward = FALSE)
+/proc/proto(var_name, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num)
 	return _own_entry(var_name, list(OWNK_PROTO, null, null, null, FALSE, null, CLEAR, null, null), keep_after_destroy, pool_reset, forward)
 
 /**
@@ -123,13 +123,13 @@
  *   (draw, should_run, hidden_verbs, tgui_data, needs procs) read. While linked, a state_changed() of the
  *   target (every TRACKED setter raises one) marks the holder changed too.
  */
-/proc/rel_one(var_name, type = null, kind = null, back = null, other_deleted = CLEAR, on_unlink = null, keyed = null, keyed_target = null, list/watch = null, keep_after_destroy = FALSE, pool_reset = FALSE, forward = FALSE, policy = OWN_DELETE, starts = null)
+/proc/rel_one(var_name, type = null, kind = null, back = null, other_deleted = CLEAR, on_unlink = null, keyed = null, keyed_target = null, list/watch = null, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num, policy = OWN_DELETE, starts = null)
 	return _rel_kind_decl(var_name, FALSE, type, kind, back, other_deleted, on_unlink, keyed, keyed_target, watch, keep_after_destroy, pool_reset, forward, policy, starts)
 
 /// A list relation view: var_name lists any number of entities, each dropped when it dies. The
 /// options are rel_one()'s; with `back` naming this same var the membership is symmetric (linking
 /// A to B lists each in the other's var).
-/proc/rel_many(var_name, type = null, kind = null, back = null, other_deleted = CLEAR, on_unlink = null, keyed = null, keyed_target = null, list/watch = null, keep_after_destroy = FALSE, pool_reset = FALSE, forward = FALSE, policy = OWN_DELETE, starts = null)
+/proc/rel_many(var_name, type = null, kind = null, back = null, other_deleted = CLEAR, on_unlink = null, keyed = null, keyed_target = null, list/watch = null, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num, policy = OWN_DELETE, starts = null)
 	return _rel_kind_decl(var_name, TRUE, type, kind, back, other_deleted, on_unlink, keyed, keyed_target, watch, keep_after_destroy, pool_reset, forward, policy, starts)
 
 /**
@@ -169,7 +169,7 @@
 	E.keyed_key = key_var
 	return E
 
-/proc/_rel_decl(var_name, is_list, type, back, other_deleted, on_unlink, keyed, keyed_target, list/watch, keep_after_destroy, pool_reset, forward, unindexed = FALSE)
+/proc/_rel_decl(var_name, is_list, type, back, other_deleted, on_unlink, keyed, keyed_target, list/watch, keep_after_destroy, pool_reset, forward, unindexed = FALSE as num)
 	var/shape = RELS_PLAIN
 	if(back)
 		shape = (is_list && back == var_name) ? RELS_SYMMETRIC : RELS_PAIR
@@ -254,9 +254,9 @@
 	/// keep_after_destroy names.
 	var/list/keep_vars
 	/// TRUE when the type declares nothing to tear down (the fast path).
-	var/empty = TRUE
+	var/empty = TRUE as num
 	/// TRUE when materialize/dematerialize has keyed-link work (keyed views, or a keyed target).
-	var/materialize_work = FALSE
+	var/materialize_work = FALSE as num
 	/// forward-annotated var names (rel_forward_state()), or null.
 	var/list/forward_vars
 	/// The key var when instances are keyed targets (rel_key()), or null.
@@ -272,11 +272,10 @@
 	/// var name -> TRUE for the starting occupants built before the Initialize() chain runs (owns_*(early = TRUE)), or null.
 	var/list/early_vars
 	/// ENGINE_HOOK_*: the engine work the type's compiled declarations (code/engine/declare) ask for at init, or 0.
-	var/engine_hooks = 0
+	var/engine_hooks = 0 as num
 
 /// D's ownership table (never null).
-/proc/own_table_of(datum/D)
-	RETURN_TYPE(/datum/own_table)
+/proc/own_table_of(datum/D) as /datum/own_table
 	// The release fast path in every build: this runs several times per atom at boot (~850k calls
 	// on Southern Cross), and the test-build guard only verifies list values (a table is a datum)
 	// and keys that are not type paths (this one always is).
@@ -376,7 +375,7 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 		if(!(var_name in D.vars))
 			continue
 		var/list/entry = T.entries[var_name]
-		var/value = D.vars[var_name]
+		var/value = D.get_var_by_name(var_name)
 		switch(entry[OWNE_KIND])
 			if(OWNK_OWN)
 				var/policy = entry[OWNE_ARG]
@@ -502,8 +501,7 @@ GLOBAL_VAR_INIT(own_field_full_paths, 0)
 
 /// type -> var name -> OFW_* bits: which parts of own_field_changed() a static reader of the type gives work. A static, not a GLOB list: relation
 /// writes run while the globals are still being made.
-/proc/own_field_memo()
-	RETURN_TYPE(/list)
+/proc/own_field_memo() as /list
 	var/static/list/memo = list() // ALLOW(sys_static_getter): relation writes run while the globals are being made; the memo is a per-type fact table
 	return memo
 
@@ -579,7 +577,7 @@ GLOBAL_VAR_INIT(own_field_full_paths, 0)
 /// (owns_one / owns_many with `starts =` for a starting occupant, ref_one / ref_many, a links() end) in the type's CAPABILITIES block, and
 /// the `rel_write_undeclared` lint holds the line statically (doc/rewrite/proposals/relations.md D1). Nothing is learned from a write.
 /// A var of another kind is reported and null is returned.
-/proc/own_entry_of_kind(datum/holder, var_name, kind, is_list = FALSE)
+/proc/own_entry_of_kind(datum/holder, var_name, kind, is_list = FALSE as num)
 	var/datum/own_table/T = own_table_of(holder)
 	var/list/entry = T.entries[var_name]
 	if(!entry)
@@ -600,30 +598,6 @@ GLOBAL_VAR_INIT(own_field_full_paths, 0)
 		OWN_REPORT("[holder.type].[var_name] is [own_kind_name(entry[OWNE_KIND])], not [own_kind_name(kind)]")
 		return null
 	return entry
-
-/// Boot validation (doc/rewrite/ownership.md sec 8): builds the ownership table of every atom type
-/// present in the world after map load, and of every registered datum's type, so a declaration
-/// conflict (two kinds for one var across the hierarchy, a missing var, a bad policy) is reported
-/// at boot rather than on first use. The static half is tools/ci/ownership_lint.py. Returns the
-/// number of types checked.
-/proc/own_validate_boot()
-	var/list/seen = list()
-	for(var/atom/A in world)
-		if(seen[A.type])
-			continue
-		seen[A.type] = TRUE
-		own_table_of(A)
-		CHECK_TICK
-	for(var/enum_proc in GLOB.registry_enum_procs)
-		var/list/instances = call(enum_proc)()
-		for(var/key in instances)
-			var/datum/D = isdatum(key) ? key : instances[key]
-			if(isdatum(D) && !seen[D.type])
-				seen[D.type] = TRUE
-				own_table_of(D)
-	log_world("OWNERSHIP: validated the tables of [length(seen)] types at boot")
-	return length(seen)
-
 
 /// Review 2 M8: an accessor write marks the holder state_changed (refresh.dm). Writes made while the
 /// globals are still being built (a global datum's New()) come before the refresh queue exists and

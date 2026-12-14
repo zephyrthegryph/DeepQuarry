@@ -48,17 +48,16 @@
 /// What a gauge reads from a mixture in one call: its pressure (kPa), temperature (K), volume (L), heat capacity (J/K), total moles and each gas's
 /// moles. A fresh one per read; it does not follow the mixture.
 /datum/gas_sample
-	var/pressure = 0
-	var/temperature = 0
-	var/volume = 0
-	var/heat_capacity = 0
-	var/total_moles = 0
+	var/pressure = 0 as num
+	var/temperature = 0 as num
+	var/volume = 0 as num
+	var/heat_capacity = 0 as num
+	var/total_moles = 0 as num
 	/// The raw read_gas_mixtures() row (GAS_READ_* layout), for the moles of each gas.
 	var/list/row
 
 /// One read of `air` (null reads as an empty, zero-volume mixture).
-/proc/gas_sample(datum/gas_mixture/air)
-	RETURN_TYPE(/datum/gas_sample)
+/proc/gas_sample(datum/gas_mixture/air) as /datum/gas_sample
 	var/datum/gas_sample/S = new
 	if(!air)
 		return S

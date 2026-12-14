@@ -88,16 +88,16 @@ GLOBAL_VAR_INIT(asset_known_hashes_dirty, FALSE)
 	return loaded_asset.ensure_ready()
 
 /datum/asset
-	var/_abstract = /datum/asset
+	var/_abstract = /datum/asset //: path
 
 	/// Whether or not this asset should be loaded in the "early assets" SS
-	var/early = FALSE
+	var/early = FALSE as num
 
 	/// Whether or not this asset can be cached across rounds of the same commit under the `CACHE_ASSETS` config.
 	/// This is not a *guarantee* the asset will be cached. Not all asset subtypes respect this field, and the
 	/// config can, of course, be disabled.
 	/// Disable this if your asset can change between rounds on the same exact version of the code.
-	var/cross_round_cachable = FALSE
+	var/cross_round_cachable = FALSE as num
 
 /datum/asset/New()
 	GLOB.asset_datums[type] = src // ALLOW(registry): GLOB.asset_datums is the REGISTRY_TYPE store for /datum/asset (registry_types.dm): one registered instance per type
@@ -161,15 +161,13 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	/// list of assets for this datum in the form of:
 	/// asset_filename = asset_file. At runtime the asset_file will be
 	/// converted into a asset_cache datum.
-	var/assets
+	/// name => the file the subtype lists, replaced by its /datum/asset_cache_item when the asset registers.
+	var/assets //: any
 	/// Set to true to have this asset also be sent via the legacy browse_rsc
 	/// system when cdn transports are enabled?
-	var/legacy = FALSE
+	var/legacy = FALSE as num
 	/// TRUE for keeping local asset names when browse_rsc backend is used
-	var/keep_local_name = FALSE
-
-// name => the file the subtype lists, replaced by its /datum/asset_cache_item when the asset registers.
-SCHEMA(/datum/asset/simple, assets, schema_any())
+	var/keep_local_name = FALSE as num
 
 /datum/asset/simple/register()
 	for(var/asset_name in assets)
@@ -232,25 +230,25 @@ SCHEMA(/datum/asset/simple, assets, schema_any())
 /datum/asset/spritesheet
 	_abstract = /datum/asset/spritesheet
 	cross_round_cachable = TRUE
-	var/name
+	var/name as text|null
 	/// List of arguments to pass into queuedInsert
 	/// Exists so we can queue icon insertion, mostly for stuff like preferences
 	var/list/to_generate
 	var/list/sizes    // "32x32" -> list(10, icon/normal, icon/stripped)
 	var/list/sprites  // "foo_bar" -> list("32x32", 5)
 	var/list/spritesheets_needed
-	var/generating_cache = FALSE
-	var/fully_generated = FALSE
+	var/generating_cache = FALSE as num
+	var/fully_generated = FALSE as num
 	/// If this asset should be fully loaded on new
 	/// Defaults to false so we can process this stuff nicely
-	var/load_immediately = FALSE
+	var/load_immediately = FALSE as num
 	/// Allows resizing all icons it comes across by a multiplier (32x32 * 2 = 64x64)
-	var/resize = 1
+	var/resize = 1 as num
 	/// If this asset should CRASH or ignore when duplicate sprite keys are added
-	var/duplicates_allowed = FALSE
+	var/duplicates_allowed = FALSE as num
 	/// Whether this sheet must be generated rather than read from the
 	/// cross-round cache (null until should_refresh() first decides).
-	var/cache_refresh_needed
+	var/cache_refresh_needed as num|null
 
 /datum/asset/spritesheet/proc/should_load_immediately()
 #ifdef DO_NOT_DEFER_ASSETS
@@ -442,10 +440,10 @@ SCHEMA(/datum/asset/simple, assets, schema_any())
 
 	return out.Join("\n")
 
-/datum/asset/spritesheet/proc/css_cache_filename()
+/datum/asset/spritesheet/proc/css_cache_filename() as text
 	return "[ASSET_CROSS_ROUND_CACHE_DIRECTORY]/spritesheet.[name].css"
 
-/datum/asset/spritesheet/proc/data_cache_filename()
+/datum/asset/spritesheet/proc/data_cache_filename() as text
 	return "[ASSET_CROSS_ROUND_CACHE_DIRECTORY]/spritesheet.[name].json"
 
 /datum/asset/spritesheet/proc/read_from_cache()
@@ -514,13 +512,13 @@ SCHEMA(/datum/asset/simple, assets, schema_any())
 	SHOULD_CALL_PARENT(FALSE)
 	CRASH("create_spritesheets() not implemented for [type]!")
 
-/datum/asset/spritesheet/proc/Insert(sprite_name, icon/I, icon_state="", dir=SOUTH, frame=1, moving=FALSE)
+/datum/asset/spritesheet/proc/Insert(sprite_name, icon/I, icon_state="" as text, dir=SOUTH, frame=1 as num, moving=FALSE as num)
 	if(should_load_immediately())
 		queuedInsert(sprite_name, I, icon_state, dir, frame, moving)
 	else
 		LAZYADD(to_generate, list(args.Copy()))
 
-/datum/asset/spritesheet/proc/queuedInsert(sprite_name, icon/I, icon_state="", dir=SOUTH, frame=1, moving=FALSE)
+/datum/asset/spritesheet/proc/queuedInsert(sprite_name, icon/I, icon_state="" as text, dir=SOUTH, frame=1 as num, moving=FALSE as num)
 	I = icon(I, icon_state=icon_state, dir=dir, frame=frame, moving=moving)
 	if(!I || !length(icon_states_fast(I)))  // that direction or state doesn't exist
 		return
@@ -635,11 +633,11 @@ SCHEMA(/datum/asset/simple, assets, schema_any())
 	_abstract = /datum/asset/simple/icon_states
 	var/icon
 	var/list/directions
-	var/frame = 1
-	var/movement_states = FALSE
+	var/frame = 1 as num
+	var/movement_states = FALSE as num
 
-	var/prefix = "default" //asset_name = "[prefix].[icon_state_name].png"
-	var/generic_icon_names = FALSE //generate icon filenames using generate_asset_name() instead the above format
+	var/prefix = "default" as text //asset_name = "[prefix].[icon_state_name].png"
+	var/generic_icon_names = FALSE as num //generate icon filenames using generate_asset_name() instead the above format
 
 /datum/asset/simple/icon_states/register(_icon = icon)
 	for(var/icon_state_name in icon_states_fast(_icon))
@@ -721,7 +719,7 @@ SCHEMA(/datum/asset/simple, assets, schema_any())
 /datum/asset/json
 	_abstract = /datum/asset/json
 	/// The filename, will be suffixed with ".json"
-	var/name
+	var/name as text|null
 
 /datum/asset/json/send(client)
 	return SSassets.send_assets(client, "[name].json")

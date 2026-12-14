@@ -29,67 +29,67 @@
 /datum/system/native
 	name = "native"
 	/// Frames run, and the outbox of the last one, for the profiler.
-	var/frames = 0
-	var/last_records = 0
-	var/last_changed = 0
-	var/last_notices = 0
-	var/last_crossed = 0
-	var/last_frame_ms = 0
+	var/frames = 0 as num
+	var/last_records = 0 as num
+	var/last_changed = 0 as num
+	var/last_notices = 0 as num
+	var/last_crossed = 0 as num
+	var/last_frame_ms = 0 as num
 	/// The part of the last frame spent in Rust (vg_frame), the rest being delivery.
-	var/last_vg_ms = 0
+	var/last_vg_ms = 0 as num
 	/// The `frame.us.*` counters at the last slow-frame report, so the next report names the phases that grew (NATIVE_SLOW_FRAME_MS).
 	var/list/slow_frame_prev
-	var/slow_frames = 0
+	var/slow_frames = 0 as num
 	/// The slow-frame log's rate limit: when this minute began (REALTIMEOFDAY), the lines it has logged, and the reports it held back since the last line.
-	var/slow_log_minute_start = 0
-	var/slow_log_lines = 0
-	var/slow_log_held_back = 0
+	var/slow_log_minute_start = 0 as num
+	var/slow_log_lines = 0 as num
+	var/slow_log_held_back = 0 as num
 	/// The last delivery's time per record kind, ms (changed, notices, crossed), and its slowest single record: how long it took and what it was.
-	var/delivery_changed_ms = 0
-	var/delivery_notices_ms = 0
-	var/delivery_crossed_ms = 0
-	var/last_slowest_ms = 0
-	var/last_slowest = ""
+	var/delivery_changed_ms = 0 as num
+	var/delivery_notices_ms = 0 as num
+	var/delivery_crossed_ms = 0 as num
+	var/last_slowest_ms = 0 as num
+	var/last_slowest = "" as text
 	/// What native_step spent after the frame was timed, ms: the APC charge drain, the slow-notice and deferral log lines, the slow-frame report (a log
 	/// write can block the whole tick on a busy disk, and it sat in native_step's "not itemised" share until it was named here).
-	var/last_post_apc_ms = 0
-	var/last_post_notice_log_ms = 0
-	var/last_post_deferral_log_ms = 0
-	var/last_post_report_ms = 0
+	var/last_post_apc_ms = 0 as num
+	var/last_post_notice_log_ms = 0 as num
+	var/last_post_deferral_log_ms = 0 as num
+	var/last_post_report_ms = 0 as num
 	/// The Rust phases (ms, frame.slow_us.*) the last slow-frame report named, and the frame of that report: the slow-tick trace shows them beside vg_frame.
 	var/list/last_rust_phases
-	var/last_rust_phases_frame = -1
+	var/last_rust_phases_frame = -1 as num
 	/// NOTICE records delivered since boot, "[header]" -> count: which notices flood the delivery (a notice per APC per tick showed here as 65538).
 	var/list/notice_counts
 	/// NATIVE_NOTICE_SLOW lines waiting for the end of the frame: written inside the record they describe, the write was charged to that record.
 	var/list/slow_notice_lines
 	/// world.tick_lag as last sent to Rust.
-	var/tick_lag_sent = 0
+	var/tick_lag_sent = 0 as num
 	/// The wheel tick of the last frame (elapsed ticks are measured from it).
-	var/last_tick = 0
+	var/last_tick = 0 as num
 	/// "[entity]" -> ("[key]:[index]" -> value) read once this frame; cleared every frame and per entity by CHANGED.
 	var/list/read_cache
 	/// Reads answered from the cache and reads that crossed the FFI, since boot.
-	var/cache_hits = 0
-	var/cache_misses = 0
+	var/cache_hits = 0 as num
+	var/cache_misses = 0 as num
 	/// Pipe devices stepped in the last frame.
-	var/pipe_devices_last = 0
+	var/pipe_devices_last = 0 as num
 	/// How long a paced frame delivers records (ms) before leaving the rest for the next frame; a test sets it to 0.
-	var/delivery_budget_ms = NATIVE_DELIVERY_BUDGET_MS
+	var/delivery_budget_ms = NATIVE_DELIVERY_BUDGET_MS as num
 	/// The records of earlier frames that deliver() ran out of budget for, in emission order (the next frame delivers them before its own).
 	var/list/deferred_box
 	/// The deferral streak being traced (NATIVE_DELIVERY_DEFERRED): frames that left records, records delivered late, the most waiting at once.
-	var/deferred_frames = 0
-	var/deferred_late = 0
-	var/deferred_peak = 0
+	var/deferred_frames = 0 as num
+	var/deferred_late = 0 as num
+	var/deferred_peak = 0 as num
 	/// Closed deferral streaks not yet logged: streaks, frames, records delivered late and the most entries waiting at once. One line per
 	/// NATIVE_DELIVERY_SUMMARY_INTERVAL covers them (a streak per line wrote 185 lines a round, and a slow log write stalled the frame it was in).
-	var/summary_streaks = 0
-	var/summary_frames = 0
-	var/summary_late = 0
-	var/summary_peak = 0
+	var/summary_streaks = 0 as num
+	var/summary_frames = 0 as num
+	var/summary_late = 0 as num
+	var/summary_peak = 0 as num
 	/// REALTIMEOFDAY of the last NATIVE_DELIVERY_DEFERRED line.
-	var/summary_logged_at = 0
+	var/summary_logged_at = 0 as num
 
 /datum/system/native/initialize()
 	. = ..()
@@ -101,8 +101,7 @@
 	vg_frame_set_tick_lag(world.tick_lag)
 
 /// The singleton, cached.
-/proc/native_system()
-	RETURN_TYPE(/datum/system/native)
+/proc/native_system() as /datum/system/native
 	var/static/datum/system/native/native
 	if(!native)
 		native = system(/datum/system/native)
@@ -159,7 +158,7 @@
 
 /// Logs a frame that took NATIVE_SLOW_FRAME_MS or more with the Rust phases (`frame.us.<phase>`, microseconds) that grew since the
 /// previous slow frame: a multi-second frame names its phase here instead of showing as an anonymous native_step overrun.
-/datum/system/native/proc/report_slow_frame(vg_ms = 0)
+/datum/system/native/proc/report_slow_frame(vg_ms = 0 as num)
 	slow_frames++
 	if(abs(REALTIMEOFDAY - slow_log_minute_start) >= 1 MINUTES)
 		slow_log_minute_start = REALTIMEOFDAY
@@ -204,7 +203,7 @@
 
 /// Hands every record of `box` to its consumer, in emission order. A `budgeted` (paced) frame stops after NATIVE_DELIVERY_BUDGET_MS and keeps the
 /// rest for the next frame, which delivers it first; a hand-stepped frame (tests, drain()) delivers all of it.
-/datum/system/native/proc/deliver(list/box, budgeted = FALSE)
+/datum/system/native/proc/deliver(list/box, budgeted = FALSE as num)
 	var/started = TICK_USAGE_REAL
 	var/had_deferred = !!deferred_box
 	if(had_deferred)
@@ -291,7 +290,7 @@
 
 /// Logs the closed deferral streaks as one NATIVE_DELIVERY_DEFERRED line, at most once per NATIVE_DELIVERY_SUMMARY_INTERVAL (`force`: now).
 /// Called after the frame's time is taken, so the log write is never counted in, or stalls, the delivery it describes.
-/datum/system/native/proc/flush_deferral_summary(force = FALSE)
+/datum/system/native/proc/flush_deferral_summary(force = FALSE as num) as num
 	if(!summary_streaks)
 		return FALSE
 	if(!force && summary_logged_at && abs(REALTIMEOFDAY - summary_logged_at) < NATIVE_DELIVERY_SUMMARY_INTERVAL)
@@ -442,7 +441,7 @@ ACTION(native, kind, record, FIXED, notice = /datum/notice/native)
 /// entity number); `index` selects an element of an array field. Returns the stored value (Rust clamps or
 /// rejects). This is the one write door: a DM var that mirrors a field is TRACKED with a rust_push read,
 /// and its push_to_rust() calls this; a Rust-only field has one hand-written setter that calls it.
-/proc/native_write(E, key, value, index = -1)
+/proc/native_write(E, key, value, index = -1 as num)
 	var/entity = isnum(E) ? E : native_entity_of(E)
 	if(!entity)
 		return null
@@ -461,7 +460,7 @@ ACTION(native, kind, record, FIXED, notice = /datum/notice/native)
 
 /// The Rust-owned value of `key` (NATIVE_KEY) on `E` (a bound atom or an entity number), read through the
 /// frame's cache. `index` selects an element of an array field.
-/proc/native_read(E, key, index = 0)
+/proc/native_read(E, key, index = 0 as num)
 	var/entity = isnum(E) ? E : native_entity_of(E)
 	if(!entity)
 		return null
@@ -500,7 +499,7 @@ ACTION(native, kind, record, FIXED, notice = /datum/notice/native)
 // ---- the step length (cadence holds reach Rust here; the grant holder is code/engine/cadence.dm) ----
 
 /// The step length last handed to Rust (vg_world_set_dt), seconds.
-/datum/system/native/var/current_dt = CADENCE_BASE_DT
+/datum/system/native/var/current_dt = CADENCE_BASE_DT as num
 /// Holds the cadence holds for the gas step, created on first use.
 /datum/system/native/var/datum/step_cadence/native/step_cadence
 
@@ -508,8 +507,7 @@ CAPABILITIES(/datum/system/native)
 	owns_one(nameof(step_cadence), /datum/step_cadence/native)
 
 /// The cadence datum to hold cadence holds on.
-/datum/system/native/proc/get_step_cadence()
-	RETURN_TYPE(/datum/step_cadence)
+/datum/system/native/proc/get_step_cadence() as /datum/step_cadence
 	if(!step_cadence)
 		rel_set(src, nameof(step_cadence), new /datum/step_cadence/native)
 	return step_cadence

@@ -19,16 +19,16 @@
 	icon = 'icons/mob/screen1.dmi'
 	icon_state = "reinforce"
 	var/atom/movable/screen/grab/hud = null
-	var/state = GRAB_PASSIVE
+	var/state = GRAB_PASSIVE as num
 
-	var/allow_upgrade = 1
+	var/allow_upgrade = 1 as num
 	/// Blocks grab upgrades until UPGRADE_COOLDOWN after the last grab action.
 	COOLDOWN_DECLARE(upgrade_cooldown)
 	/// Blocks special grab moves until 2 seconds after the last grab action.
 	COOLDOWN_DECLARE(action_cooldown)
-	var/last_hit_zone = 0
-	var/force_down //determines if the affecting mob will be pinned to the ground
-	var/dancing //determines if assailant and affecting keep looking at each other. Basically a wrestling position
+	var/last_hit_zone = 0 as num
+	var/force_down as num|null //determines if the affecting mob will be pinned to the ground
+	var/dancing as num|null //determines if assailant and affecting keep looking at each other. Basically a wrestling position
 
 	item_state = "nothing"
 	w_class = ITEMSIZE_HUGE
@@ -74,7 +74,7 @@
 	adjust_position()
 
 //Used by throw code to hand over the mob, instead of throwing the grab. The grab is then deleted by the throw code.
-/obj/item/grab/proc/throw_held()
+/obj/item/grab/proc/throw_held() as /mob/living
 	var/mob/living/affecting = src?.grab_target()
 	if(affecting)
 		if(affecting?.buckled_to())
@@ -431,7 +431,7 @@ CAPABILITIES(/obj/item/grab)
 
 //returns the number of size categories between affecting and assailant, rounded. Positive means A is larger than B
 /obj/item/grab/proc/size_difference(mob/A, mob/B)
-	return mob_size_difference(A.mob_size, B.mob_size)
+	return mob_size_difference(A.get_effective_size(FALSE), B.get_effective_size(TRUE))
 
 #undef UPGRADE_KILL_TIMER
 

@@ -89,7 +89,7 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 	// Every glowing light dirties the turfs in its reach: the corner layer is built from the lights as they are now.
 	for(var/datum/light_source/L as anything in lighting_smooth_lights())
 		lighting_smooth_dirty(L)
-	log_world("lighting smoothing: corner layer starting, [length(GLOB.lighting_smooth_dirty)] turfs to sample")
+	log_world("lighting smoothing: corner layer starting, [length(GLOB.lighting_smooth_dirty)] turfs to sample, gradient state \"[LIGHTING_SMOOTH_GRADIENT_STATE]\" (named, so a turf whose icon_state is one of the lighting icon's states cannot swap it)")
 	log_world("client lighting: wall faces are lit from [client_glow_wall_light_source()] (the corner gradient floor, cut to each viewer's sight, bloomed onto opaque tiles)")
 	log_world("client lighting: wall spread is [client_glow_spread_describe()] (expected face brightness as a fraction of the floor beside it: about 1 at the near edge and the middle, falling to about 0.1 at the far edge; reasoned, not measured)")
 
@@ -125,6 +125,24 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 			continue
 		if(reach && !reach["[T.x - cx],[T.y - cy]"])
 			continue
+		GLOB.lighting_smooth_dirty[T] = TRUE
+
+/// ChangeTurf keeps the cell reference but clears its underlays. The
+/// corner layer only sends changed colours, so an equally lit floor
+/// needs its current gradient put back even if the sample stays equal.
+/proc/lighting_smooth_replaced(turf/T, resample)
+	var/mutable_appearance/current = GLOB.lighting_smooth_underlays[T]
+	var/dynamic = T.has_dynamic_lighting()
+	if(!dynamic)
+		T.client_glow_white()
+	if(current)
+		if(IS_OPAQUE_TURF(T) || !dynamic)
+			// Keep the corner layer's last applied colour until its
+			// sample retires it. This cell may be repaired this tick.
+			T.underlays -= current
+		else if(!(current in T.underlays))
+			T.underlays += current
+	if(resample || current)
 		GLOB.lighting_smooth_dirty[T] = TRUE
 
 /// `T` changed what it blocks (a wall built, a door opened or closed): it is sampled again, and the nine tiles around it are drawn again when that changes its sample.

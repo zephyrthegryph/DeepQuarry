@@ -8,9 +8,9 @@
 	anchored = TRUE
 	req_access = list(ACCESS_KITCHEN,ACCESS_MORGUE)
 
-	var/operating = 0 //Is it on?
-	var/dirty = 0 // Does it need cleaning?
-	var/gib_time = 40        // Time from starting until meat appears
+	var/operating = 0 as num //Is it on?
+	var/dirty = 0 as num // Does it need cleaning?
+	var/gib_time = 40 as num        // Time from starting until meat appears
 	var/gib_throw_dir = WEST // Direction to spit meat and gibs in.
 
 	use_power = USE_POWER_IDLE
@@ -144,7 +144,7 @@ CAPABILITIES(/obj/machinery/gibber)
 /// Old MouseDrop_T.
 /obj/machinery/gibber/proc/gibber_interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor
-	var/mob/target = A.held
+	var/mob/target = A.dragged
 	if(user.stat || user.restrained())
 		return TRUE
 	move_into_gibber(user,target)
@@ -181,7 +181,7 @@ CAPABILITIES(/obj/machinery/gibber)
 	return victim && !stuffing_refusal(victim) ? 3 SECONDS : 0
 
 /obj/machinery/gibber/proc/drag_stuff_time(datum/act/op/A)
-	var/mob/living/victim = A.held
+	var/mob/living/victim = A.dragged
 	if(A.actor.stat || A.actor.restrained() || !istype(victim) || stuffing_refusal(victim))
 		return 0
 	return 3 SECONDS
@@ -190,7 +190,7 @@ CAPABILITIES(/obj/machinery/gibber)
 	return msg_text(null, span_danger("%U% starts to put [grab_victim(A)] into the gibber!"))
 
 /obj/machinery/gibber/proc/drag_stuff_begins(datum/act/op/A)
-	return msg_text(null, span_danger("%U% starts to put [A.held] into the gibber!"))
+	return msg_text(null, span_danger("%U% starts to put [A.dragged] into the gibber!"))
 
 /obj/machinery/gibber/proc/stuff_started(datum/act/op/A)
 	add_fingerprint(A.actor)

@@ -1,18 +1,11 @@
-/// The chat input row's live preview parses on the client with no round trip per keystroke, from this data: the rules live here and in
-/// parse_languages, the client holds none of its own. Sent when the row opens (code/content/client/chat_speech.dm).
-
-/// An autohiss map for the preview, or null for a mob with none.
-/mob/proc/say_hiss_rules()
-	return null
+/// The chat input row's language shortcuts (Ctrl+number, the active language) work on the client with no round trip per keystroke, from
+/// this data: the rules live here and in parse_languages, the client holds none of its own. Sent when the row opens (code/content/client/chat_speech.dm).
 
 /mob/proc/say_language_info(datum/language/L)
 	return list(
-		"verbs" = list(L.speech_verb, L.ask_verb, L.exclaim_verb),
-		"whisperVerb" = L.whisper_verb || "",
 		"spoken" = can_speak(L) ? TRUE : FALSE,
 		"whole" = (L.flags & (HIVEMIND | SIGNLANG | INAUDIBLE)) ? TRUE : FALSE,
 		"innate" = (L.flags & INNATE) ? TRUE : FALSE,
-		"noHiss" = (L.flags & NO_STUTTER) ? TRUE : FALSE,
 	)
 
 /mob/proc/say_language_rules()
@@ -40,17 +33,12 @@
 		if(can_speak(L) && !(L.flags & INNATE) && (L.name in key_names_values(key_names)))
 			order += L.name
 
-	var/list/custom_verbs = list("say" = "", "ask" = "", "exclaim" = "", "whisper" = "")
-	if(bio)
-		custom_verbs = list("say" = bio.custom_say || "", "ask" = bio.custom_ask || "", "exclaim" = bio.custom_exclaim || "", "whisper" = bio.custom_whisper || "")
-
 	var/list/radio_keys = list()
 	for(var/radio_key in GLOB.department_radio_keys)
 		radio_keys += radio_key
 
 	return list(
 		"mode" = MULTILINGUAL_DEFAULT,
-		"name" = name,
 		"defaultLanguage" = preferred?.name || "",
 		"gibberish" = gibberish.name,
 		"noise" = noise.name,
@@ -59,9 +47,6 @@
 		"order" = order,
 		"markers" = GLOB.speech_toppings,
 		"radioKeys" = radio_keys,
-		"autopunctuation" = FALSE,
-		"customVerbs" = custom_verbs,
-		"hiss" = say_hiss_rules(),
 	)
 
 /proc/key_names_values(list/key_names)

@@ -137,9 +137,6 @@
 	var/list/runs
 	var/last_dt = 0
 
-/datum/life_test_step/proc/life_steps()
-	return list()
-
 /datum/life_test_step/proc/count(mob/living/L, datum/seq_frame/life/F)
 	LAZYSET(runs, "[REF(L)]", (LAZYACCESS(runs, "[REF(L)]") || 0) + 1)
 	last_dt = F?.dt
@@ -151,30 +148,42 @@
 	return FALSE
 
 /// Always awake: runs every frame.
-/datum/life_test_step/counter/life_steps()
+/datum/life_test_step/counter/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(count), after = list(LIFE_TAIL, "life_test_deleter"), key = "life_test_counter"))
 
 /// Sleeps after every run, with a rewake.
-/datum/life_test_step/timer/life_steps()
-	return list(seq_step(PROC_REF(count), after = LIFE_TAIL, key = "life_test_timer", should_run = PROC_REF(no_work), rewake = 3 SECONDS))
+/datum/life_test_step/timer/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
+	return list(seq_step(PROC_REF(count), after = LIFE_TAIL, key = "life_test_timer", should_run = PROC_REF(no_work), rewake_in = 3 SECONDS))
 
 /// Raises a health change on its mob during the frame.
-/datum/life_test_step/raiser/life_steps()
+/datum/life_test_step/raiser/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(raise), after = LIFE_INPUT, key = "life_test_raiser", should_run = PROC_REF(no_work)))
 
 /datum/life_test_step/raiser/proc/raise(mob/living/L, datum/seq_frame/life/F)
 	PUBLISH_CHANGE(L, MOB_KEY_HEALTH)
 
 /// Runs once per wake; health changes wake it.
-/datum/life_test_step/sleeper/life_steps()
+/datum/life_test_step/sleeper/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(count), after = LIFE_TAIL, key = "life_test_sleeper", reads = list(MOB_KEY_HEALTH), once = TRUE))
 
 /// Runs once per wake; status changes wake it.
-/datum/life_test_step/status_sleeper/life_steps()
+/datum/life_test_step/status_sleeper/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(count), after = LIFE_TAIL, key = "life_test_status_sleeper", reads = list(MOB_KEY_STATUS), once = TRUE))
 
 /// Deletes its mob during the frame.
-/datum/life_test_step/deleter/life_steps()
+/datum/life_test_step/deleter/seq_steps(datum/sequence/seq)
+	if(!istype(seq, /datum/sequence/life))
+		return null
 	return list(seq_step(PROC_REF(delete_mob), after = LIFE_TAIL, key = "life_test_deleter"))
 
 /datum/life_test_step/deleter/proc/delete_mob(mob/living/L, datum/seq_frame/life/F)
@@ -427,6 +436,46 @@
 	TEST_ASSERT(life_test_in_order(keys, list("life_type_pre", "life_trait_photosynth", "life_upkeep")), "trait steps run where the old Life signal fired: [jointext(keys, ", ")]")
 	qdel(P)
 	TEST_ASSERT(!("life_trait_photosynth" in life_test_steps(H)), "removing the state should remove its step")
+
+/// Every live Life contributor gives its steps through seq_steps(seq): built into a Life table as the entity's own
+/// contributor, each type contributes exactly its one step (key and proc), and nothing to a sequence it does not serve.
+/datum/unit_test/life_contributors_give_their_steps
+
+/datum/unit_test/life_contributors_give_their_steps/Run()
+	var/datum/sequence/life = sequence_def(/datum/sequence/life)
+	var/datum/sequence/other = sequence_def(/datum/sequence/test)
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human)
+	// contributor type = list(step key, step proc)
+	var/list/expected = list(
+		/datum/trait_state/promethean_biology = list("life_trait_promethean_biology", "life_tick"),
+		/datum/trait_state/burninlight = list("life_trait_burninlight", "life_tick"),
+		/datum/trait_state/crowd_detection = list("life_trait_crowd_detection", "life_tick"),
+		/datum/trait_state/drippy = list("life_trait_drippy", "life_tick"),
+		/datum/trait_state/gargoyle = list("life_trait_gargoyle", "life_tick"),
+		/datum/trait_state/schizophrenia = list("life_trait_schizophrenia", "life_tick"),
+		/datum/trait_state/diabetic = list("life_trait_diabetic", "life_tick"),
+		/datum/trait_state/nutrition_size_change = list("life_trait_nutrition_size_change", "life_tick"),
+		/datum/trait_state/photosynth = list("life_trait_photosynth", "life_tick"),
+		/datum/trait_state/radiation_effects = list("life_trait_radiation_glow", "life_tick"),
+		/datum/trait_state/weaver = list("life_trait_weaver", "life_tick"),
+		/datum/using_machine_shim = list("life_trait_using_machine_shim", "life_trait_using_machine_shim"),
+		/datum/shadekin = list("life_trait_shadekin", "life_trait_shadekin"),
+		/datum/forms = list("life_trait_forms", "life_trait_forms"),
+	)
+	for(var/path in expected)
+		var/datum/X
+		if(path == /datum/using_machine_shim)
+			X = allocate(path, H, allocate(/obj/item/paper))
+		else
+			X = allocate(path, H)
+		var/list/want = expected[path]
+		TEST_ASSERT_NULL(X.seq_steps(other), "[path] contributes nothing to a sequence it does not serve")
+		var/datum/seq_table/T = life.build_table(H, list(X), "life_contributors_give_their_steps:[path]")
+		var/list/got = list()
+		for(var/datum/seq_step/S as anything in T.steps)
+			if(S.target_kind == SEQ_TARGET_EXTRA)
+				got += "[S.key]=[S.handler]"
+		TEST_ASSERT_EQUAL(jointext(got, ", "), "[want[1]]=[want[2]]", "[path]'s steps in a Life table")
 
 /// Loose organs never join Life (Codex bug: they rotted).
 /datum/unit_test/life_loose_organs_have_no_life
@@ -731,12 +780,18 @@
 /mob/living/carbon/human/fixture_test_hud_probe
 	var/pretend_client = FALSE
 	var/hud_runs = 0
+	/// The place part of the HUD (a move's own reaction, life_hud_place_changed()).
+	var/place_runs = 0
 
 /mob/living/carbon/human/fixture_test_hud_probe/life_hud_wanted(datum/act/A)
 	return pretend_client
 
 /mob/living/carbon/human/fixture_test_hud_probe/life_hud()
 	hud_runs++
+	return ..()
+
+/mob/living/carbon/human/fixture_test_hud_probe/life_hud_place()
+	place_runs++
 	return ..()
 
 /// The HUD reaction's `when` is the has_client gate: without one a HUD key runs nothing; with one the next drain draws it.
@@ -768,21 +823,21 @@
 	life_test_drain()
 	life_test_advance(LIFE_PRESENT_MIN_INTERVAL / 10 + 0.1)
 	life_test_drain()
-	H.hud_runs = 0
+	H.place_runs = 0
 	life_test_raise(H, MOB_KEY_LOC)
 	life_test_drain()
-	TEST_ASSERT_EQUAL(H.hud_runs, 1, "the first change draws at the drain")
+	TEST_ASSERT_EQUAL(H.place_runs, 1, "the first change draws at the drain")
 	for(var/i in 1 to 4)
 		life_test_raise(H, MOB_KEY_LOC)
 		life_test_raise(H, MOB_KEY_HEALTH)
 		life_test_drain()
-	TEST_ASSERT_EQUAL(H.hud_runs, 1, "changes inside the window are held")
+	TEST_ASSERT_EQUAL(H.place_runs, 1, "changes inside the window are held")
 	life_test_advance(LIFE_PRESENT_MIN_INTERVAL / 10 + 0.1)
 	life_test_drain()
-	TEST_ASSERT_EQUAL(H.hud_runs, 2, "and drawn once when it ends")
+	TEST_ASSERT_EQUAL(H.place_runs, 2, "and drawn once when it ends")
 	life_test_advance(LIFE_PRESENT_MIN_INTERVAL / 10 + 0.1)
 	life_test_drain()
-	TEST_ASSERT_EQUAL(H.hud_runs, 2, "nothing more was held")
+	TEST_ASSERT_EQUAL(H.place_runs, 2, "nothing more was held")
 
 /// The step profiler samples by a sequence-wide frame counter, so every mob is sampled at the same rate (Codex bug:
 /// sampling bias from a run list that restarted each cycle), and a sampled frame records the steps it ran.

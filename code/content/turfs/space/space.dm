@@ -18,14 +18,14 @@
 	can_build_into_floor = TRUE
 	initial_gas_mix = AIRLESS_ATMOS
 	immutable_atmos = TRUE
-	var/keep_sprite = FALSE
-	var/edge = FALSE //If we're an edge
-	var/forced_dirs = 0 //Force this one to pretend it's an overedge turf
+	var/keep_sprite = FALSE as num
+	var/edge = FALSE as num //If we're an edge
+	var/forced_dirs = 0 as num //Force this one to pretend it's an overedge turf
 
 /// Starlight and the edge/dust sprite, picked from the turf's position.
 /turf/space/proc/space_appearance()
 	PRIVATE_PROC(TRUE)
-	if(CONFIG_GET(number/starlight))
+	if(SSskybox.starlight_value()) // the config value, read once per load by the skybox system, not once per turf
 		update_starlight()
 
 	//Sprite stuff only beyond here
@@ -77,6 +77,11 @@
 		var/transit_state = ((direction & WEST ? world.maxx - src.x : src.x) + y_shift)%15
 		appearance = sky.speedspace_cache["EW_[transit_state]"]
 
+	// Replacing the entire appearance drops the per-turf white mask
+	// inside dynamic areas, both entering transit and returning to dust.
+	if(SSlighting.is_initialized())
+		client_glow_white()
+
 	for(var/atom/movable/AM in turf_contents_of_type(src, /atom/movable))
 		if (!atom_rules_of(AM).simulated)
 			continue
@@ -106,9 +111,9 @@
 CAPABILITIES(/turf/space)
 	setup(PROC_REF(space_appearance), early = TRUE) // assigning appearance replaces the whole appearance: before the chain applies the mapper colour
 	// Rods build a lattice (or upgrade the one here to a catwalk), floor tiles plate a lattice, roofing patches the ceiling above.
-	op("space_build_lattice", stack(/obj/item/stack/rods, 1), when(not(PROC_REF(has_lattice))), priority(OP_PRIORITY_DEFAULT - 2), label("Build lattice"),
+	op("space_build_lattice", stack(/obj/item/stack/rods, 1), when(not(proc_value(PROC_REF(has_lattice)))), priority(OP_PRIORITY_DEFAULT - 2), label("Build lattice"),
 		then(PROC_REF(build_lattice)))
-	op("space_upgrade_lattice", item(/obj/item/stack/rods), when(PROC_REF(has_lattice)), priority(OP_PRIORITY_DEFAULT - 2), label("Build catwalk"),
+	op("space_upgrade_lattice", item(/obj/item/stack/rods), when_proc(PROC_REF(has_lattice)), priority(OP_PRIORITY_DEFAULT - 2), label("Build catwalk"),
 		then(PROC_REF(upgrade_lattice))) // item(), not stack(): the lattice's upgrade() spends the rod itself
 	op("space_plate", stack(/obj/item/stack/tile/floor, 1), priority(OP_PRIORITY_DEFAULT - 2), label("Lay plating"),
 		needs(req(PROC_REF(lattice_support), because = MSG(space/needs_support))), then(PROC_REF(plate)))

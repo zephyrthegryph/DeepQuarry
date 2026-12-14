@@ -53,20 +53,20 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 	/// This piece's entity in the Rust power domain (a cable is not a
 	/// `#[vg::component]` -- pure topology data -- so it has no `vg_entity`
 	/// of its own; `vg_power_bind_cable` mints and returns one).
-	var/power_entity = 0
+	var/power_entity = 0 as num
 	name = "power cable"
 	desc = "A flexible superconducting cable for heavy-duty power transfer."
 	icon = 'icons/obj/power_cond_white.dmi'
 	icon_state = "0-1"
-	var/d1 = 0
-	var/d2 = 1
+	var/d1 = 0 as num
+	var/d2 = 1 as num
 	plane = PLATING_PLANE
 	layer = WIRES_LAYER
 	color = COLOR_RED
 	var/tmp/obj/machinery/power/breakerbox/breaker_box
 	/// Optional registered composite. Ordinary mapped cable retains baseline behavior.
 	var/engineered_material_id
-	var/material_current = 0
+	var/material_current = 0 as num
 
 /obj/structure/cable/proc/engineered_material() as /datum/material
 	return material_for_role(MATERIAL_ROLE_CONDUCTOR) || (engineered_material_id ? get_material_by_name(engineered_material_id) : null)
@@ -96,7 +96,7 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 		var/datum/material_power_overlay/overlay = machines_power_material_overlays()[get_power_region()]
 		overlay?.invalidate_material_cache()
 
-/obj/structure/cable/proc/recover_coil(turf/location, length)
+/obj/structure/cable/proc/recover_coil(turf/location, length) as /obj/item/stack/cable_coil
 	var/obj/item/stack/cable_coil/coil = new(location, length, color, engineered_material_id)
 	coil.copy_material_construction_from(src)
 	return coil
@@ -369,7 +369,7 @@ CAPABILITIES(/obj/structure/cable)
 	return OP_OK
 
 // shock the user with probability prb
-/obj/structure/cable/proc/shock(mob/user, prb, siemens_coeff = 1.0)
+/obj/structure/cable/proc/shock(mob/user, prb, siemens_coeff = 1.0 as num)
 	if(!prob(prb))
 		return 0
 	if (electrocute_mob(user, src, src, siemens_coeff))
@@ -396,7 +396,7 @@ CAPABILITIES(/obj/structure/cable)
 //////////////////////////////////////////////
 
 //if powernetless_only = 1, will only get connections without powernet
-/obj/structure/cable/proc/get_connections(powernetless_only = 0)
+/obj/structure/cable/proc/get_connections(powernetless_only = 0 as num)
 	. = list()	// this will be a list of all connected power objects
 	var/turf/T
 
@@ -668,7 +668,7 @@ CAPABILITIES(/obj/item/stack/cable_coil)
 		put_cable(GetBelow(F), user, UP, 0)
 		to_chat(user, "You slide some cable downward.")
 
-/obj/item/stack/cable_coil/proc/put_cable(turf/simulated/F, mob/user, d1, d2)
+/obj/item/stack/cable_coil/proc/put_cable(turf/simulated/F, mob/user, d1 as num, d2 as num)
 	if(!istype(F))
 		return
 
@@ -940,7 +940,7 @@ CAPABILITIES(/obj/item/stack/cable_coil/alien)
 /obj/item/stack/cable_coil/alien/proc/alien_coil_inactive(datum/act/op/A)
 	return (A.actor?.get_inactive_hand() == src) ? null : MSG(req_failed)
 
-/obj/item/stack/cable_coil/alien/proc/alien_wire_question(datum/act/op/A)
+/obj/item/stack/cable_coil/alien/proc/alien_wire_question(datum/act/op/A) as text
 	return "How many units of wire do you want to take from [src]? You can only take up to [amount] at a time."
 
 /obj/item/stack/cable_coil/alien/proc/alien_wire_maximum(datum/act/op/A)

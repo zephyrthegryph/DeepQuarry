@@ -42,7 +42,7 @@ CAPABILITIES(/obj/effect/fixture_batch_probe)
 /// Drops the test hooks; the probes are own()ed and go with the test. The probe log is read
 /// after this, so it is cleared when the test goes (on_destroy), not here.
 /datum/unit_test/materialize_batch/proc/reset_hooks()
-	SSatoms.batch_yield_probe = null
+	SSatoms.set_batch_yield_probe(null, null)
 	SSatoms.batch_trace = null
 
 /datum/unit_test/materialize_batch/on_destroy(force)
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/effect/fixture_batch_probe)
 	var/total = MATERIALIZE_CHUNK_SIZE * 2 + 10
 	main_batch = uninitialized_probes(total)
 	SSatoms.batch_trace = list()
-	SSatoms.batch_yield_probe = list(src, PROC_REF(on_yield))
+	SSatoms.set_batch_yield_probe(src, PROC_REF(on_yield))
 	SSatoms.InitializeAtoms(main_batch.Copy())
 	var/datum/materialize_batch/batch = SSatoms.batch_trace[1]
 	reset_hooks()

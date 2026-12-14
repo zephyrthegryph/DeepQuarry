@@ -7,7 +7,7 @@
 // x(datum/act/A, raising), run as a move starts (its animation and sound). What the raised cover means (armour, aim) the holder reads through
 // popup_cover_raised(holder) and popup_cover_moving(holder).
 //
-//   popup_cover(raised_while = PROC_REF(engaging), on_move = PROC_REF(cover_moves))      a turret's cover: up while it engages
+//   popup_cover(raised_while = proc_value(PROC_REF(engaging)), on_move = PROC_REF(cover_moves))      a turret's cover: up while it engages
 
 MSG_DEF_SELF(popup_cover/lowered, "Its cover is down.")
 MSG_DEF_SELF(popup_cover/still, "Its cover is still.")
@@ -38,7 +38,7 @@ cap_keys(CAP_POPUP_COVER, RAISED = MSG(popup_cover/lowered), MOVING = MSG(popup_
 		var/datum/act/eval/E = take(/datum/act/eval)
 		E.holder = holder // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 		E.cap = src
-		call(holder, on_move)(E, wanted)
+		call_named(holder, on_move, E, wanted)
 		E.release()
 	after(holder, transition, GLOBAL_PROC_REF(popup_cover_settled), key = "popup_cover", with = list(holder, wanted))
 

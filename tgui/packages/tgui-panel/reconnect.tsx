@@ -4,6 +4,7 @@ import { createLogger } from 'tgui/logging';
 import { Button } from 'tgui-core/components';
 import { store } from './events/store';
 import { Reconnector, type ReconnectState } from './reconnect-model';
+import { sessionGate } from './sessionGate';
 
 let url: string | null = null;
 
@@ -33,10 +34,13 @@ const reconnector = new Reconnector({
   now: () => Date.now(),
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
+  canReconnect: sessionGate(),
   reconnect: () => Byond.command('.reconnect'),
   log: (message) => logger.log(message),
   onChange: (state) => store.set(reconnectStateAtom, state),
 });
+
+window.addEventListener('pagehide', () => reconnector.setDown(false));
 
 export const reconnectStateAtom = atom<ReconnectState>(reconnector.getState());
 

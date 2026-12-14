@@ -8,15 +8,15 @@
 	var/obj/item/tank/tank
 	var/obj/item/clothing/mask/breath/contained
 
-	var/spawn_type = null
-	var/mask_type = /obj/item/clothing/mask/breath/medical
+	var/spawn_type = null //: path|null
+	var/mask_type = /obj/item/clothing/mask/breath/medical //: path
 
-	var/is_loosen = TRUE
+	var/is_loosen = TRUE as num
 	//blood stuff
-	var/mode = 1 // 1 is injecting, 0 is taking blood.
+	var/mode = 1 as num // 1 is injecting, 0 is taking blood.
 	var/obj/item/reagent_containers/beaker
 	var/static/list/transfer_amounts = list(REM, 1, 2)
-	var/transfer_amount = 1
+	var/transfer_amount = 1 as num
 
 CAPABILITIES(/obj/structure/medical_stand)
 	silicon_hand(adjacent = TRUE)
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/structure/medical_stand)
 		asks(/datum/prompt/choice, fields = list("title" = computed(PROC_REF(stand_title)), "question" = "Amount per transfer from this:", "choices" = computed(PROC_REF(transfer_amount_choices)), "ask_flags" = ASK_NEAR_SUBJECT | ASK_CAPABLE, "timeout" = 0), step = "amount"),
 		then(PROC_REF(set_APTFT_effect)))
 	op("medical_stand_interaction_hand", hand(), ungated(),
-		asks(/datum/prompt/choice, fields = list("title" = "Stand Choice", "question" = "What do you want to do?", "choices" = computed(PROC_REF(hand_options)), "ask_flags" = ASK_NEAR_SUBJECT | ASK_CAPABLE, "timeout" = 0), step = "action", when = PROC_REF(hand_options_many)),
+		asks(/datum/prompt/choice, fields = list("title" = "Stand Choice", "question" = "What do you want to do?", "choices" = computed(PROC_REF(hand_options)), "ask_flags" = ASK_NEAR_SUBJECT | ASK_CAPABLE, "timeout" = 0), step = "action", when_proc = PROC_REF(hand_options_many)),
 		then(PROC_REF(medical_stand_interaction_hand)))
 	op("medical_stand_interaction_item", item(/obj/item), then(PROC_REF(medical_stand_interaction_item)))
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), then(PROC_REF(wrench_used)))
@@ -49,7 +49,7 @@ MSG_DEF_SELF(medical_stand/cannot, "You can't do that.")
 	return (isliving(A.actor)) ? null : MSG(medical_stand/cannot)
 
 /obj/structure/medical_stand/var/mob/living/carbon/human/breather
-/obj/structure/medical_stand/var/valve_opened = FALSE
+/obj/structure/medical_stand/var/valve_opened = FALSE as num
 /obj/structure/medical_stand/var/mob/living/carbon/attached
 
 /// The tank and the beaker on the stand, drawn from what they are: a change of either (the beaker's level or colour) redraws the stand.
@@ -476,7 +476,7 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 				return
 
 			// If the human is losing too much blood, beep.
-			if(H.vessel.get_reagent_amount(REAGENT_ID_BLOOD) < H.species.blood_volume*H.species.blood_level_safe)
+			if(H.vessel.get_reagent_amount(REAGENT_ID_BLOOD) < H.blood_capacity()*H.species.blood_level_safe)
 				visible_message("\The [src] beeps loudly.")
 
 			var/datum/reagent/B = H.take_blood(beaker,amount)

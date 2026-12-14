@@ -71,6 +71,8 @@ fn encode_entity(entity: Entity) -> u32 {
 /// §4.5). See the module docs.
 pub struct NetworkHost<K: NetworkKind> {
     net: Network<K>,
+    /// Reused between binds. Only confirmed peers survive the occupancy scan.
+    peers: Vec<NodeId<K>>,
     nodes: HashMap<Entity, NodeId<K>>,
     /// Cell -> entities with a node bound there, for [`bind_node`]'s edge
     /// search (same cell and [`NetworkKind::reach`]'s targets, not every
@@ -124,6 +126,7 @@ impl<K: NetworkKind> NetworkHost<K> {
     pub fn new() -> Self {
         Self {
             net: Network::default(),
+            peers: Vec::new(),
             nodes: HashMap::new(),
             occupants: HashMap::new(),
             groups: HashMap::new(),
@@ -245,45 +248,41 @@ impl<K: NetworkKind> NetworkHost<K> {
         Ok(node)
     }
 
-    /// Every other bound entity that might connect to a node at `cell`:
-    /// [`NetworkKind::reach`]'s target cells (plus `cell` itself) and, if
-    /// `data` names one, [`NetworkKind::link_group`]'s members -- not every
-    /// node, and never `exclude` itself.
-    fn candidate_entities(&self, exclude: Entity, data: &K::Node, cell: CellId) -> Vec<Entity> {
-        let mut candidates: Vec<Entity> = Vec::new();
-        let mut cells = K::reach(data, cell);
-        if !cells.contains(&cell) {
-            cells.push(cell);
-        }
-        for c in cells {
-            if let Some(occ) = self.occupants.get(&c) {
-                candidates.extend(occ.iter().copied());
+    fn connect_new_node(&mut self, entity: Entity, node: NodeId<K>, cell: CellId) {
+        let data = &self.net.node(node).expect("just added").data;
+        let mut scan = |members: &[Entity]| {
+            for &candidate in members {
+                if candidate == entity {
+                    continue;
+                }
+                let Some(&peer) = self.nodes.get(&candidate) else {
+                    continue;
+                };
+                if let Ok(other) = self.net.node(peer)
+                    && K::connects((data, cell), (&other.data, other.pos))
+                {
+                    self.peers.push(peer);
+                }
             }
+        };
+        // Preserve reach, implicit self-cell and group order: merge ties and
+        // the order of payload additions must match sequential binding.
+        let mut saw_cell = false;
+        K::visit_reach(data, cell, |c| {
+            saw_cell |= c == cell;
+            if let Some(occ) = self.occupants.get(&c) {
+                scan(occ);
+            }
+        });
+        if !saw_cell && let Some(occ) = self.occupants.get(&cell) {
+            scan(occ);
         }
         if let Some(g) = K::link_group(data)
             && let Some(members) = self.groups.get(&g)
         {
-            candidates.extend(members.iter().copied());
+            scan(members);
         }
-        candidates.retain(|&e| e != exclude);
-        candidates
-    }
-
-    fn connect_new_node(&mut self, entity: Entity, node: NodeId<K>, cell: CellId) {
-        let my_data = self.net.node(node).expect("just added").data.clone();
-        let mut peers: Vec<NodeId<K>> = Vec::new();
-        for other_entity in self.candidate_entities(entity, &my_data, cell) {
-            let Some(&other_node) = self.nodes.get(&other_entity) else {
-                continue;
-            };
-            let Ok(other) = self.net.node(other_node) else {
-                continue;
-            };
-            if K::connects((&my_data, cell), (&other.data, other.pos)) {
-                peers.push(other_node);
-            }
-        }
-        for peer in peers {
+        for peer in self.peers.drain(..) {
             let _ = self.net.connect(node, peer);
         }
     }

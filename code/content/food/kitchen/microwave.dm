@@ -22,26 +22,25 @@
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	flags = MICROWAVE_FLAGS
-	circuit = /obj/item/circuitboard/microwave
-	var/operating = FALSE
-	var/dirty = 0 // = {0..100} Does it need cleaning?
-	var/broken = NOT_BROKEN // ={0,1,2} How broken is it???
-	var/advanced_microwave = FALSE // is this an advanced microwave?
-	var/always_advanced = FALSE // is this advanced no matter what?
-	var/efficiency = 0
+	var/operating = FALSE as num
+	var/dirty = 0 as num // = {0..100} Does it need cleaning?
+	var/broken = NOT_BROKEN as num // ={0,1,2} How broken is it???
+	var/advanced_microwave = FALSE as num // is this an advanced microwave?
+	var/always_advanced = FALSE as num // is this advanced no matter what?
+	var/efficiency = 0 as num
 	/// The running cook loop (begin_cook_loop()): MICROWAVE_NORMAL/PRE/MUCK, cycles left, delay.
-	var/loop_type = MICROWAVE_NORMAL
-	var/loop_cycles = 0
-	var/loop_wait = 1 SECOND
+	var/loop_type = MICROWAVE_NORMAL as num
+	var/loop_cycles = 0 as num
+	var/loop_wait = 1 SECOND as num
 
 	/// Columns and rows of its ingredient grid (RefreshParts() sizes them from its matter bins).
-	var/grid_w = 10
-	var/grid_h = 2
-	var/appliancetype = MICROWAVE
+	var/grid_w = 10 as num
+	var/grid_h = 2 as num
+	var/appliancetype = MICROWAVE as num
 	var/datum/looping_sound/microwave/soundloop
 
-	var/visible_action = "turns on"
-	var/audible_action = null
+	var/visible_action = "turns on" as text
+	var/audible_action = null as text|null
 
 MSG_DEF_SELF(microwave/running, "it is running")
 MSG_DEF(microwave/ejecting, span_notice("You try to open %T% and remove its contents."), span_notice("%U% tries to open %T% and remove its contents."))
@@ -49,7 +48,7 @@ MSG_DEF(microwave/ejecting, span_notice("You try to open %T% and remove its cont
 CAPABILITIES(/obj/machinery/microwave)
 	cell_grid(w = nameof(/obj/machinery/microwave::grid_w), h = nameof(/obj/machinery/microwave::grid_h), slot = CONTAINER_SLOT_MICROWAVE)
 	slot(CONTAINER_SLOT_MICROWAVE, fits = part_make(/datum/entry/part/req/storage/cells))
-	configure(machine_rules(maintenance_flags = MACHINE_MAINT_PANEL | MACHINE_MAINT_FRAME))
+	configure(machine_rules(circuit_type = /obj/item/circuitboard/microwave, maintenance_flags = MACHINE_MAINT_PANEL | MACHINE_MAINT_FRAME))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_BUTTON, click_volume = 30))
 	default_parts()
@@ -64,8 +63,8 @@ CAPABILITIES(/obj/machinery/microwave)
 	op("dispose", ui_act("dispose"), needs(req_is(nameof(operating), FALSE, because = MSG(microwave/running))), then(PROC_REF(ui_act_dispose)))
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), when(not(nameof(panel_open))), begins(PROC_REF(secure_begins)), wait(PROC_REF(secure_time)), on_interrupt(PROC_REF(secure_interrupted)), then(PROC_REF(secure_done)))
 	op("clean", item(/obj/item), priority(OP_PRIORITY_DEFAULT), label("Clean"), when(req(PROC_REF(can_clean))), begins(MSG(microwave/clean_begins)), wait(2 SECONDS), then(PROC_REF(clean_done)))
-	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), label("Fix"), when(PROC_REF(kinda_broken)), starts(PROC_REF(repair_started)), begins(PROC_REF(repair_begins)), wait(2 SECONDS), then(PROC_REF(fully_repaired)))
-	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), label("Fix"), when(PROC_REF(really_broken)), starts(PROC_REF(repair_started)), begins(PROC_REF(repair_begins)), wait(2 SECONDS), then(PROC_REF(partly_repaired)))
+	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), label("Fix"), when_proc(PROC_REF(kinda_broken)), starts(PROC_REF(repair_started)), begins(PROC_REF(repair_begins)), wait(2 SECONDS), then(PROC_REF(fully_repaired)))
+	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), label("Fix"), when_proc(PROC_REF(really_broken)), starts(PROC_REF(repair_started)), begins(PROC_REF(repair_begins)), wait(2 SECONDS), then(PROC_REF(partly_repaired)))
 	op("microwave_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(microwave_interaction_item)))
 	op("microwave_interaction_eject_pai", hand(), ungated(), stance(I_GRAB), priority(OP_PRIORITY_DEFAULT - 1), label("Eject pAI"), then(PROC_REF(microwave_interaction_eject_pai)))
 	op("microwave_interaction_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 2), label("Use"), then(PROC_REF(microwave_interaction_hand)))
@@ -437,7 +436,7 @@ MSG_DEF(microwave/clean_begins, span_notice("You start to clean %T%."), span_inf
 	start()
 
 /// A cook loop is running: cook_loop() every loop_wait until its cycles run out.
-/obj/machinery/microwave/var/loop_running = FALSE
+/obj/machinery/microwave/var/loop_running = FALSE as num
 
 /// The cook loop's cadence.
 /obj/machinery/microwave/proc/loop_delay(datum/act/A)

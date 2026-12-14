@@ -2,9 +2,9 @@
 	icon = 'icons/obj/structures.dmi'
 	w_class = ITEMSIZE_NO_CONTAINER
 
-	var/breakable
+	var/breakable as num|null
 	var/parts
-	var/block_turf_edges = FALSE // If true, turf edge icons will not be made on the turf this occupies.
+	var/block_turf_edges = FALSE as num // If true, turf edge icons will not be made on the turf this occupies.
 
 	var/list/connections
 	var/list/other_connections
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/structure)
 	return istype(S, src)
 
 /// The neighbours a smoothing structure joins (its adjacency() mask, code/engine/lifeforms/adjacency.dm): faces and corners.
-/obj/structure/var/smooth_mask = 0 // ALLOW(base_vars): the smoothing structures' join mask, written by the adjacency index through smooth_changed()
+/obj/structure/var/smooth_mask = 0 as num // ALLOW(base_vars): the smoothing structures' join mask, written by the adjacency index through smooth_changed()
 
 /// The smoothing entry every structure that joins its neighbours' look declares: one shared kind with walls, each deciding what it joins.
 /proc/smoothing()
@@ -75,11 +75,11 @@ CAPABILITIES(/obj/structure)
 	return istype(S) && can_visually_connect_to(S) && S.can_visually_connect()
 
 /// adjacency() changed: the neighbours around it changed; it redraws against them.
-/obj/structure/proc/smooth_changed(mask)
+/obj/structure/proc/smooth_changed(mask as num)
 	smooth_mask = mask
 	update_connections()
 
-/obj/structure/proc/update_connections(propagate = 0)
+/obj/structure/proc/update_connections(propagate = 0 as num)
 	if(propagate)
 		adjacency_refresh(src, TRUE) // a change the index cannot see (a flip, a material): this structure and its neighbours look again
 	var/list/dirs = adjacency_mask_dirs(smooth_mask)

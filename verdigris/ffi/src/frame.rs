@@ -35,7 +35,7 @@
 use std::cell::RefCell;
 use vg_core::metrics::MetricsRegistry;
 
-use byondapi::prelude::*;
+use vg_host::prelude::*;
 use eyre::{Result, bail};
 use vg_core::timer::Tick;
 
@@ -96,20 +96,20 @@ thread_local! {
 /// Tells the frame how long a wheel tick is: `tick_lag` in deciseconds
 /// (`world.tick_lag`). Call at boot and whenever it changes.
 #[auxmacros::bind("/proc/frame_set_tick_lag")]
-fn frame_set_tick_lag(tick_lag: ByondValue) -> Result<ByondValue> {
+fn frame_set_tick_lag(tick_lag: HostValue) -> Result<HostValue> {
     let lag = f64::from(num(&tick_lag)?);
     if lag.is_nan() || lag <= 0.0 {
         bail!("bad tick lag {lag}");
     }
     CLOCK.with_borrow_mut(|c| c.tick_seconds = lag / 10.0);
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// The frames run since boot (tests, the profiler).
 #[auxmacros::bind("/proc/frame_count")]
-fn frame_count() -> Result<ByondValue> {
+fn frame_count() -> Result<HostValue> {
     #[allow(clippy::cast_precision_loss)]
-    Ok(ByondValue::from(CLOCK.with_borrow(|c| c.frames) as f32))
+    Ok(HostValue::from(CLOCK.with_borrow(|c| c.frames) as f32))
 }
 
 /// Counts `n` world steps run outside the frame (tests and admin tools step the world directly): `vg_world_steps_run()` reads the total, so a harness can tell that
@@ -120,18 +120,18 @@ pub(crate) fn note_steps(n: u64) {
 
 /// The world steps run by hand since boot (tests: whether native world time passed during one).
 #[auxmacros::bind("/proc/world_steps_run")]
-fn world_steps_run() -> Result<ByondValue> {
+fn world_steps_run() -> Result<HostValue> {
     #[allow(clippy::cast_precision_loss)]
-    Ok(ByondValue::from(CLOCK.with_borrow(|c| c.steps) as f32))
+    Ok(HostValue::from(CLOCK.with_borrow(|c| c.steps) as f32))
 }
 
 /// Test hook: makes the next frame step the world once, so the pipe devices' law
 /// runs for a full [`PIPE_DEVICE_PERIOD`] (a deterministic step for a DM test that
 /// built a device by hand).
 #[auxmacros::bind("/proc/frame_force_devices")]
-fn frame_force_devices() -> Result<ByondValue> {
+fn frame_force_devices() -> Result<HostValue> {
     CLOCK.with_borrow_mut(|c| c.force_step = true);
-    Ok(ByondValue::null())
+    Ok(HostValue::null())
 }
 
 /// One frame: see the module docs. `elapsed` is the wheel ticks since the
@@ -139,7 +139,7 @@ fn frame_force_devices() -> Result<ByondValue> {
 /// `budget` how many normal/background wakes to take (urgent ones are never
 /// limited). Returns the outbox page.
 #[auxmacros::bind("/proc/frame")]
-fn frame(elapsed: ByondValue, budget: ByondValue) -> Result<ByondValue> {
+fn frame(elapsed: HostValue, budget: HostValue) -> Result<HostValue> {
     let elapsed = whole(&elapsed, "elapsed")?;
     let budget = whole(&budget, "budget")? as usize;
     list(run(elapsed, budget)?)
@@ -421,6 +421,36 @@ fn publish_address_space() {
     }
 }
 
+/// A fragmented 64-bit host can spend hundreds of milliseconds walking regions.
+/// Keep process counters independent of the slower address walk. Never wait for
+/// fragmentation telemetry. The worker lives only in the executable host.
+#[cfg(all(windows, feature = "inproc"))]
+fn request_address_space_sample() {
+    use std::sync::{OnceLock, mpsc};
+    static WORKER: OnceLock<Option<mpsc::SyncSender<()>>> = OnceLock::new();
+    let worker = WORKER.get_or_init(|| {
+        let (tx, rx) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("vg-memory-sample".into())
+            .spawn(move || {
+                while rx.recv().is_ok() {
+                    let start = std::time::Instant::now();
+                    publish_address_space();
+                    crate::metrics::registry()
+                        .gauge("process.virtual_scan_ms")
+                        .set(start.elapsed().as_secs_f64() * 1000.0);
+                    std::thread::sleep(OS_READING_PERIOD.saturating_sub(start.elapsed()));
+                }
+            })
+            .map_err(|err| eprintln!("cannot start address space sampler: {err}"))
+            .ok()
+            .map(|_| tx)
+    });
+    if let Some(tx) = worker {
+        let _ = tx.try_send(());
+    }
+}
+
 /// [`OsReading`] now (Windows `GetProcessTimes`, `GetSystemTimes`, `K32GetProcessMemoryInfo`, `GetProcessIoCounters`; zeros elsewhere or when a call fails).
 #[cfg(windows)]
 fn os_reading() -> OsReading {
@@ -495,7 +525,10 @@ fn os_reading() -> OsReading {
                     .set(memory.sizes[6] as f64);
             }
         }
+        #[cfg(not(feature = "inproc"))]
         publish_address_space();
+        #[cfg(feature = "inproc")]
+        request_address_space_sample();
         let mut io = IoCounters::default();
         if GetProcessIoCounters(process, &mut io) != 0 {
             reading.io_ops = io.read_ops + io.write_ops + io.other_ops;
@@ -579,6 +612,41 @@ thread_local! {
     static OS_LAST: std::cell::Cell<Option<(std::time::Instant, OsReading)>> = const { std::cell::Cell::new(None) };
 }
 
+// A machine-wide OS query can itself block for hundreds of milliseconds
+// after the frame timer stopped. The executable host consumes completed
+// readings only. Demand is coalesced and a pending read never blocks play.
+// A dynamically unloaded library must not leave a sampler thread behind.
+#[cfg(all(windows, feature = "inproc"))]
+fn latest_machine_reading() -> Option<OsReading> {
+    use std::sync::{Mutex, OnceLock, mpsc};
+    static LATEST: Mutex<Option<OsReading>> = Mutex::new(None);
+    static SAMPLER: OnceLock<Option<mpsc::SyncSender<()>>> = OnceLock::new();
+    let tx = SAMPLER.get_or_init(|| {
+        let (tx, rx) = mpsc::sync_channel(1);
+        std::thread::Builder::new().name("vg-machine-sample".into()).spawn(move || {
+            while rx.recv().is_ok() {
+                let at = std::time::Instant::now();
+                let reading = os_reading();
+                if let Ok(mut slot) = LATEST.lock() {
+                    *slot = Some(reading);
+                }
+                crate::metrics::registry().gauge("process.machine_sample_ms")
+                    .set(at.elapsed().as_secs_f64() * 1000.);
+                std::thread::sleep(std::time::Duration::from_millis(250).saturating_sub(at.elapsed()));
+            }
+        }).map_err(|err| eprintln!("cannot start OS sampler: {err}")).ok().map(|_| tx)
+    }).as_ref()?;
+    let _ = tx.try_send(());
+    LATEST.try_lock().ok().and_then(|slot| *slot)
+}
+
+fn frame_os_reading() -> Option<OsReading> {
+    #[cfg(all(windows, feature = "inproc"))]
+    { latest_machine_reading() }
+    #[cfg(not(all(windows, feature = "inproc")))]
+    { Some(os_reading()) }
+}
+
 /// The latest [`OsReading`], taken again only when it is older than [`OS_READING_PERIOD`].
 fn os_reading_recent(now: std::time::Instant) -> OsReading {
     if let Some((at, reading)) = OS_LAST.get() {
@@ -586,7 +654,7 @@ fn os_reading_recent(now: std::time::Instant) -> OsReading {
             return reading;
         }
     }
-    let reading = os_reading();
+    let Some(reading) = frame_os_reading() else { return OsReading::default() };
     OS_LAST.set(Some((now, reading)));
     reading
 }
@@ -646,10 +714,13 @@ impl PhaseTimer {
         // The machine is read only for a frame that turned out slow (the start reading is the cheap half).
         let os = if self.total_us < SLOW_FRAME_US {
             OsReading::default()
-        } else {
-            let reading = os_reading();
+        } else if let Some(reading) = frame_os_reading() {
             OS_LAST.set(Some((std::time::Instant::now(), reading)));
-            reading.since(self.os_start)
+            // Never charge the machine's entire uptime to the first sample.
+            if self.os_start == OsReading::default() { OsReading::default() }
+            else { reading.since(self.os_start) }
+        } else {
+            OsReading::default()
         };
         self.file_slow(crate::metrics::registry(), cpu_us, os);
     }

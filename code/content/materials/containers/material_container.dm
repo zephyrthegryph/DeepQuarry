@@ -22,7 +22,7 @@
 	/// The typecache of things that this material container can accept
 	var/list/allowed_item_typecache
 	/// Whether or not this material container allows specific amounts from sheets to be inserted
-	var/precise_insertion = FALSE
+	var/precise_insertion = FALSE as num
 	/// The material container flags. See __DEFINES/construction/materials.dm.
 	var/mat_container_flags
 	/// The atom this container belongs to (holds it in one of its vars; deleted with it).
@@ -34,7 +34,7 @@ CAPABILITIES(/datum/material_container)
 
 /**
  * Sets up the event hooks and fills the list of materials with the appropriate references.
- * container_events: list(event path = proc ref on new_owner), hooked on this container
+ * container_events: list(event path = then(PROC_REF(x)) on new_owner), hooked on this container
  * (/datum/notice/matcontainer_item_consumed, /datum/notice/matcontainer_stack_retrieved).
  */
 /datum/material_container/New(
@@ -74,7 +74,7 @@ CAPABILITIES(/datum/material_container)
 
 	if(length(container_events))
 		for(var/event_path in container_events)
-			observe(src, event_path, owner, then(container_events[event_path]))
+			observe(src, event_path, owner, container_events[event_path])
 
 	// can we insert into this container
 	if(!(mat_container_flags & MATCONTAINER_NO_INSERT))
@@ -604,7 +604,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
  * - coefficient: scaling applied to 1 unit of material in the mats list
  * - multiplier: how many units(after scaling) do we require
  */
-/datum/material_container/proc/has_materials(list/mats, coefficient = 1, multiplier = 1)
+/datum/material_container/proc/has_materials(list/mats, coefficient = 1, multiplier = 1) as num
 	if(!length(mats))
 		return FALSE
 

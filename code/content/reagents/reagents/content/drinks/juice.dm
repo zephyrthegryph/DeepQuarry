@@ -42,7 +42,7 @@
 	description = "It's grrrrrape!"
 	taste_description = "grapes"
 	color = "#863333"
-	var/sugary = TRUE ///So non-sugary juices don't make Unathi snooze.
+	var/sugary = TRUE as num ///So non-sugary juices don't make Unathi snooze.
 
 	glass_name = "grape juice"
 	glass_desc = "It's grrrrrape!"
@@ -52,9 +52,7 @@
 /datum/reagent/drink/juice/affect_ingest(mob/living/carbon/M, alien, removed)
 	..()
 
-	var/effective_dose = dose/2
-	if(issmall(M))
-		effective_dose *= 2
+	var/effective_dose = felt_dose()/2
 
 	if(sugary == TRUE)
 		sugar_sedation(M, effective_dose)

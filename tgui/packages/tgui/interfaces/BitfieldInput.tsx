@@ -46,6 +46,7 @@ export const BitfieldInput = () => {
   }, [flags]);
   return (
     <Window
+      fitPerOpen
       width={plan.cols > 1 ? plan.width : SINGLE_COLUMN_WIDTH}
       height={520}
       title={title}

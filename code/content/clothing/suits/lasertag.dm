@@ -12,17 +12,17 @@
 	item_state_slots = list(slot_r_hand_str = "tdomni", slot_l_hand_str = "tdomni")
 	blood_overlay_type = "armor"
 
-	var/lasertag_max_health = 3
-	var/lasertag_health = 3
+	var/lasertag_max_health = 3 as num
+	var/lasertag_health = 3 as num
 
 	///How long it takes for us to heal one point of health
-	var/time_to_heal = 10 SECONDS
+	var/time_to_heal = 10 SECONDS as num
 
 	///When we were last hit!
 	COOLDOWN_DECLARE(heal_cooldown)
 
 	///If we're emagged or not.
-	var/emagged
+	var/emagged as num|null
 
 
 /obj/item/clothing/suit/lasertag/proc/on_emag(datum/act/op/A)
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 	SStgui.update_uis(src)
 
 /// TRUE from equipped() until dropped(): it heals over time while worn.
-/obj/item/clothing/suit/lasertag/var/tag_worn = FALSE
+/obj/item/clothing/suit/lasertag/var/tag_worn = FALSE as num
 
 /obj/item/clothing/suit/lasertag/dropped(mob/user, equipping, slot)
 	..()

@@ -171,12 +171,12 @@ impl dm_codegen_byond::DebugSourceProvider for MemoDebugProvider<'_> {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Namespace {
     Proc,
     Verb,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UnitIdentity {
     pub owner: SymbolId,
     pub name: SymbolId,
@@ -397,7 +397,15 @@ pub struct LoweringExecution<'a, 'frontend> {
     pub disk_replay_bindings: Option<DiskReplayBindings<'a>>,
     pub(crate) prepared_roster: Option<&'a PreparedBodyRoster<'frontend>>,
     pub(crate) progress_enabled: bool,
+    /// The caller hands the completed units back after use (`SessionSymbolicMemo::return_units`), so the session may keep
+    /// them and the next request complete only the positions that changed (`lowering/symbolic_carry.rs`).
+    pub(crate) keeps_units: bool,
+    /// Sets a kept unit's origin to `body`'s place in the expanded text (the unit is otherwise the one `body` completes
+    /// to); false when the unit holds other absolute positions and must be completed again.
+    pub(crate) rebase_kept: Option<&'a RebaseKept>,
 }
+/// `LoweringExecution::rebase_kept`: the unit's value (the completion's own type) and the body it now stands for.
+pub(crate) type RebaseKept = dyn Fn(&mut dyn std::any::Any, &BodyOccurrence) -> bool + Sync;
 impl<'a, 'frontend> LoweringExecution<'a, 'frontend> {
     pub fn new(
         executor: &'a dm_exec::BuildExecutor,
@@ -412,7 +420,17 @@ impl<'a, 'frontend> LoweringExecution<'a, 'frontend> {
             disk_replay_bindings: None,
             prepared_roster: None,
             progress_enabled: false,
+            keeps_units: false,
+            rebase_kept: None,
         }
+    }
+    pub(crate) fn keeping_units(mut self) -> Self {
+        self.keeps_units = true;
+        self
+    }
+    pub(crate) fn rebasing_kept(mut self, rebase: &'a RebaseKept) -> Self {
+        self.rebase_kept = Some(rebase);
+        self
     }
     pub fn with_disk_replay_bindings(mut self, bindings: DiskReplayBindings<'a>) -> Self {
         self.disk_replay_bindings = Some(bindings);

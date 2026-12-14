@@ -8,8 +8,8 @@
 	desc = "A vicious alien projectile weapon. Parts of it quiver gelatinously, as though the thing is insectile and alive."
 
 	COOLDOWN_DECLARE(regen_cooldown)
-	var/spike_gen_time = 150
-	var/max_spikes = 5
+	var/spike_gen_time = 150 as num
+	var/max_spikes = 5 as num
 	release_force = 30
 	icon = 'icons/obj/gun.dmi'
 	icon_state = "spikethrower3"
@@ -17,11 +17,11 @@
 	fire_sound = SFX_WEAPONS_BLADESLICE
 	fire_sound_text = "a strange noise"
 
-/obj/item/gun/launcher/spikethrower/var/spikes = 5
+/obj/item/gun/launcher/spikethrower/var/spikes = 5 as num
 /// Regrows spikes every 2 s while short of them; full, the gate keeps it idle.
 CAPABILITIES(/obj/item/gun/launcher/spikethrower)
 	setup(PROC_REF(start_regeneration_cooldown))
-	every(2 SECONDS, then(PROC_REF(spikethrower_step)), when = PROC_REF(spikes_short))
+	every(2 SECONDS, then(PROC_REF(spikethrower_step)), when_proc = PROC_REF(spikes_short))
 
 /// Short of spikes.
 /obj/item/gun/launcher/spikethrower/proc/spikes_short(datum/act/A)

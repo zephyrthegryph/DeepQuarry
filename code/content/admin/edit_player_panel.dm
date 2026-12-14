@@ -189,8 +189,6 @@ GLOBAL_TABLE(edit_player_gene_lookup, GLOBAL_PROC_REF(build_edit_player_gene_loo
 
 GLOBAL_TABLE(non_innate_language_keys, GLOBAL_PROC_REF(build_non_innate_language_keys))
 
-/datum/edit_player_panel/proc/forward_topic(qs, list/extra_params = null)
-	forward_holder_topic(holder(), qs, extra_params)
 
 /// The answer to a question a button asked still counts (its window is still open and interactive for the one who answers).
 /datum/edit_player_panel/proc/request_usable(datum/request/R)
@@ -198,16 +196,16 @@ GLOBAL_TABLE(non_innate_language_keys, GLOBAL_PROC_REF(build_non_innate_language
 
 /// A panel whose admin or player is gone answers nothing (silently).
 /datum/edit_player_panel/proc/ui_gate(datum/act/op/A)
-	return (holder() && target()) ? null : /datum/msg/req_silent
+	return (A.actor?.client && holder() && holder() == admin_holder_of(A.actor.client) && target()) ? null : /datum/msg/req_silent
 
 /datum/edit_player_panel/proc/ui_act_editrights(datum/act/op/A, mode_arg)
 	var/mode = "[mode_arg]"
-	forward_topic("editrights=[mode];key=[target().key]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "[mode]", "key" = "[target().key]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_revive(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("revive=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "revive" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_vv(datum/act/op/A)
@@ -218,76 +216,76 @@ GLOBAL_TABLE(non_innate_language_keys, GLOBAL_PROC_REF(build_non_innate_language
 
 /datum/edit_player_panel/proc/ui_act_traitor(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("traitor=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "traitor" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_priv_msg(datum/act/op/A)
-	var/tref = "[REF(target())]"
-	forward_topic("priv_msg=[tref]")
+	var/mob/user = A.actor
+	user.client.cmd_admin_pm(target())
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_subtlemessage(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("subtlemessage=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "subtlemessage" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_jumpto(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("jumpto=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "jumpto" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_getmob(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("getmob=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "getmob" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_sendmob(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("sendmob=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "sendmob" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_narrateto(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("narrateto=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "narrateto" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_boot2(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("boot2=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "boot2" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_warn(datum/act/op/A)
-	forward_topic("warn=[target().ckey]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "warn" = "[target().ckey]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_newban(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("newban=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "newban" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_jobban2(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("jobban2=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "jobban2" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_notes(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("notes=show;mob=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "notes" = "show", "mob" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_sendtoprison(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("sendtoprison=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "sendtoprison" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_sendbacktolobby(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("sendbacktolobby=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "sendbacktolobby" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_forcespeech(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("forcespeech=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "forcespeech" = "[tref]"))
 	return TRUE
 
 // Mute toggles
@@ -295,44 +293,44 @@ GLOBAL_TABLE(non_innate_language_keys, GLOBAL_PROC_REF(build_non_innate_language
 /datum/edit_player_panel/proc/ui_act_mute(datum/act/op/A, mute_type_arg)
 	var/tref = "[REF(target())]"
 	var/mute_type = "[mute_type_arg]"
-	forward_topic("mute=[tref];mute_type=[mute_type]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "mute" = "[tref]", "mute_type" = "[mute_type]"))
 	return TRUE
 // Transformation
 
 /datum/edit_player_panel/proc/ui_act_turn_monkey(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("turn_monkey=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", VV_HK_TURN_MONKEY = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_corgione(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("corgione=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "corgione" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_turn_ai(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("turn_ai=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", VK_HK_TURN_AI = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_turn_robot(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("turn_robot=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", VK_HK_TURN_ROBOT = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_turn_alien(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("turn_alien=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", VV_HK_TURN_ALIEN = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_makeanimal(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("makeanimal=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "makeanimal" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_respawn(datum/act/op/A)
 	var/cref = target().client ? "[REF(target().client)]" : null
 	if(cref)
-		forward_topic("respawn=[cref]")
+		holder()?.topic_internal(A.actor, list("_src_" = "holder", "respawn" = "[cref]"))
 	return TRUE
 
 // DNA gene toggle
@@ -340,7 +338,7 @@ GLOBAL_TABLE(non_innate_language_keys, GLOBAL_PROC_REF(build_non_innate_language
 /datum/edit_player_panel/proc/ui_act_togmutate(datum/act/op/A, block_arg)
 	var/tref = "[REF(target())]"
 	var/block = "[block_arg]"
-	forward_topic("togmutate=[tref];block=[block]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "togmutate" = "[tref]", "block" = "[block]"))
 	return TRUE
 // simplemake
 
@@ -348,31 +346,31 @@ GLOBAL_TABLE(non_innate_language_keys, GLOBAL_PROC_REF(build_non_innate_language
 	var/tref = "[REF(target())]"
 	var/kind = "[kind_arg]"
 	var/species = "[species_arg]"
-	var/qs = "simplemake=[kind];mob=[tref]"
+	var/list/params = list("_src_" = "holder", "simplemake" = kind, "mob" = tref)
 	if(length(species))
-		qs += ";species=[species]"
-	forward_topic(qs)
+		params["species"] = species
+	holder()?.topic_internal(A.actor, params)
 	return TRUE
 // Thunderdome
 
 /datum/edit_player_panel/proc/ui_act_tdome1(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("tdome1=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "tdome1" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_tdome2(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("tdome2=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "tdome2" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_tdomeadmin(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("tdomeadmin=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "tdomeadmin" = "[tref]"))
 	return TRUE
 
 /datum/edit_player_panel/proc/ui_act_tdomeobserve(datum/act/op/A)
 	var/tref = "[REF(target())]"
-	forward_topic("tdomeobserve=[tref]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "tdomeobserve" = "[tref]"))
 	return TRUE
 
 // Language
@@ -380,7 +378,7 @@ GLOBAL_TABLE(non_innate_language_keys, GLOBAL_PROC_REF(build_non_innate_language
 /datum/edit_player_panel/proc/ui_act_toglang(datum/act/op/A, lang_arg)
 	var/tref = "[REF(target())]"
 	var/lang = "[lang_arg]"
-	forward_topic("toglang=[tref];lang=[lang]")
+	holder()?.topic_internal(A.actor, list("_src_" = "holder", "toglang" = "[tref]", "lang" = "[lang]"))
 	return TRUE
 
 /// The holder this refers to (a relation view: null once that is deleted).

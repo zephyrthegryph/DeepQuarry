@@ -25,10 +25,10 @@
 	var/mob/owner
 	var/list/categories
 
-	var/cur_category = CAT_NONE
-	var/cur_subcategory = CAT_NONE
-	var/display_craftable_only = FALSE
-	var/display_compact = TRUE
+	var/cur_category = CAT_NONE as text
+	var/cur_subcategory = CAT_NONE as text
+	var/display_craftable_only = FALSE as num
+	var/display_compact = TRUE as num
 	var/tgui_category_hint
 
 /* This is what procs do:
@@ -515,7 +515,7 @@ CAPABILITIES(/datum/personal_crafting)
 	. = TRUE
 
 /// The recipe the window sent, or null when it is not one of the known recipes.
-/datum/personal_crafting/proc/make_recipe(datum/act/op/A)
+/datum/personal_crafting/proc/make_recipe(datum/act/op/A) as /datum/xform
 	var/datum/xform/R = A.arg("recipe")
 	if(isnull(R) || !(R in crafting_recipes()))
 		return null

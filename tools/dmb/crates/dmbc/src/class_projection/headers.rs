@@ -45,6 +45,7 @@ pub(crate) fn finalize_headers_with_roster(
     pool: &mut crate::composition::StringIndex,
     roster: Option<&MaterializedClassRoster>,
 ) -> Result<(), ProjectionError> {
+    let mut lists = super::class_lists::ClassLists::default();
     finalize_headers_retained(
         dmb,
         engine_bytes,
@@ -54,7 +55,9 @@ pub(crate) fn finalize_headers_with_roster(
         pool,
         roster,
         None,
-    )
+        &mut lists,
+    )?;
+    lists.flush(dmb, Some(tables)).map(|_| ())
 }
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn finalize_headers_retained(
@@ -66,15 +69,17 @@ pub(crate) fn finalize_headers_retained(
     pool: &mut crate::composition::StringIndex,
     roster: Option<&MaterializedClassRoster>,
     recipes: Option<&HeaderRecipes>,
-) -> Result<(), ProjectionError> {
+    lists: &mut super::class_lists::ClassLists,
+) -> Result<ClassRecipes, ProjectionError> {
     let engine = Dmb::from_bytes(engine_bytes)
         .map_err(|error| ProjectionError::Unsupported(format!("header engine {error}")))?;
-    finalize_headers_with_engine(
-        dmb, &engine, projection, tables, symbols, pool, roster, recipes,
-    )
+    finalize_headers_scoped(dmb, &engine, projection, tables, symbols, pool, roster, recipes, lists, None)
 }
-/// The supplied model must be the authenticated pinned engine owner used by composition.
+/// Each class's effective header recipe by class slot, as the header writer left it (`ComposeState` keeps it: a
+/// composition over a class set takes an unchanged parent's recipe from it).
+pub(crate) type ClassRecipes = Arc<HashMap<u32, Arc<header_recipes::HeaderRecipe>>>;
 #[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 pub(crate) fn finalize_headers_with_engine(
     dmb: &mut Dmb,
     engine: &Dmb,
@@ -84,7 +89,29 @@ pub(crate) fn finalize_headers_with_engine(
     pool: &mut crate::composition::StringIndex,
     roster: Option<&MaterializedClassRoster>,
     recipes: Option<&HeaderRecipes>,
+    lists: &mut super::class_lists::ClassLists,
 ) -> Result<(), ProjectionError> {
+    finalize_headers_scoped(dmb, engine, projection, tables, symbols, pool, roster, recipes, lists, None).map(|_| ())
+}
+/// The supplied model must be the authenticated pinned engine owner used by composition. With a `scope` (composition
+/// from the delta) only the set's classes are finalized, in parent order, each unchanged parent's recipe taken from the
+/// scope's retained recipes; the recipe store keeps every other class's recipes.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn finalize_headers_scoped(
+    dmb: &mut Dmb,
+    engine: &Dmb,
+    projection: &ClassProjection,
+    tables: &dm_link::LinkTables,
+    symbols: &SymbolTable,
+    pool: &mut crate::composition::StringIndex,
+    roster: Option<&MaterializedClassRoster>,
+    recipes: Option<&HeaderRecipes>,
+    lists: &mut super::class_lists::ClassLists,
+    scope: Option<&ClassScope<'_>>,
+) -> Result<ClassRecipes, ProjectionError> {
+    if scope.is_some() && recipes.is_none() {
+        return Err(ProjectionError::Unsupported("a class set needs the retained header recipes".into()));
+    }
     let engine_classes = engine
         .classes
         .iter()
@@ -168,6 +195,7 @@ pub(crate) fn finalize_headers_with_engine(
         .types
         .iter()
         .filter(|ty| !routing::separate_type_record(ty.path))
+        .filter(|ty| scope.is_none_or(|scope| scope.owners.contains(&ty.path)))
         .map(|ty| projected_class_index(ty.path, tables, class_ids, symbols))
         .collect::<Result<BTreeSet<_>, _>>()?;
     let order = parent_order(dmb, &ids)?;
@@ -180,10 +208,24 @@ pub(crate) fn finalize_headers_with_engine(
     let mut authored_text = HashSet::new();
     let mut effective_recipes = HashMap::new();
     let mut retained_request = super::header_recipes::HeaderRequest {
-        store: recipes,
+        // Over a class set the store keeps every recipe: this request names only the set's.
+        store: recipes.filter(|_| scope.is_none()),
         recipes: Vec::new(),
         defaults: Vec::new(),
     };
+    if let Some(scope) = scope {
+        for (&id, recipe) in scope.recipes.iter() {
+            if !ids.contains(&id) {
+                if recipe.authored_name {
+                    authored_name.insert(id);
+                }
+                if recipe.authored_text {
+                    authored_text.insert(id);
+                }
+                effective_recipes.insert(id, Arc::clone(recipe));
+            }
+        }
+    }
 
     for id in order {
         let authored = own.get(&id).cloned().unwrap_or_default();
@@ -301,6 +343,7 @@ pub(crate) fn finalize_headers_with_engine(
                 .unwrap_or_default();
             inherit_overrides_retained(
                 dmb,
+                lists,
                 id,
                 parent_id,
                 override_own.get(&id).unwrap_or(&HashSet::new()),
@@ -371,7 +414,7 @@ pub(crate) fn finalize_headers_with_engine(
             };
         }
     }
-    Ok(())
+    Ok(Arc::new(effective_recipes))
 }
 
 fn extend_provenance<'a>(
@@ -542,19 +585,23 @@ fn inherit_overrides(
     authored: &HashSet<&str>,
     native_names: &HashSet<Vec<u8>>,
 ) -> Result<(), ProjectionError> {
+    let mut lists = super::class_lists::ClassLists::default();
     inherit_overrides_retained(
         dmb,
+        &mut lists,
         child,
         parent,
         authored,
         native_names,
         None,
         &mut Vec::new(),
-    )
+    )?;
+    lists.flush(dmb, None).map(|_| ())
 }
 #[allow(clippy::too_many_arguments)]
 fn inherit_overrides_retained(
     dmb: &mut Dmb,
+    lists: &mut super::class_lists::ClassLists,
     child: u32,
     parent: u32,
     authored: &HashSet<&str>,
@@ -562,19 +609,26 @@ fn inherit_overrides_retained(
     retention: Option<(&HeaderRecipes, &[u8])>,
     current_keys: &mut Vec<Vec<u8>>,
 ) -> Result<(), ProjectionError> {
-    let decode = |id: u32| {
-        if dmb.classes[id as usize].overrides == NONE {
-            Ok(Vec::new())
-        } else {
-            dmb.class_builtin_overrides(id as usize)
-                .ok_or_else(|| ProjectionError::Unsupported("malformed builtin defaults".into()))
-        }
+    // The overrides as staged so far (the member writer's, or a parent's inherited list), else the class's engine row
+    // (lane 12: one writer per list row; `ClassLists` writes the final list once).
+    let owner_of = |id: u32| {
+        dmb.classes
+            .get(id as usize)
+            .and_then(|record| dmb.string(record.path_string_id()))
+            .map(|path| crate::symbolic::ClassListOwner::Class(SymbolId::of_bytes(path)))
+            .ok_or(ProjectionError::MissingMember)
     };
-    let parent_values = decode(parent)?;
+    let decode = |id: u32, owner: crate::symbolic::ClassListOwner| {
+        let words = lists.current(dmb, owner, Some(id), crate::symbolic::OVERRIDES_LIST)?;
+        Dmb::builtin_overrides_of(words)
+            .ok_or_else(|| ProjectionError::Unsupported("malformed builtin defaults".into()))
+    };
+    let child_owner = owner_of(child)?;
+    let parent_values = decode(parent, owner_of(parent)?)?;
     if parent_values.is_empty() {
         return Ok(());
     }
-    let own_values = decode(child)?
+    let own_values = decode(child, child_owner)?
         .into_iter()
         .filter(|value| {
             dmb.string(value.name_string_id).is_some_and(|name| {
@@ -630,10 +684,7 @@ fn inherit_overrides_retained(
     } else {
         append_override_rows(dmb, &parent_values, &own_values, &own_names, &mut words);
     }
-    dmb.classes[child as usize].overrides =
-        crate::composition::append_list(dmb, words).map_err(|error| {
-            ProjectionError::Unsupported(format!("inherited builtin defaults {error:?}"))
-        })?;
+    lists.set(child_owner, Some(child), crate::symbolic::OVERRIDES_LIST, words)?;
     Ok(())
 }
 

@@ -12,21 +12,21 @@
 	/// Energy cost per full stack of materials spent. Material insertion is 40% of this.
 
 	/// The efficiency coefficient. Material costs and print times are multiplied by this number;
-	var/efficiency_coeff = 1
+	var/efficiency_coeff = 1 as num
 	/// The material storage used by this fabricator.
 	var/datum/remote_materials/materials
 	/// Which departments are allowed to process this design
-	var/allowed_department_flags = ALL
+	var/allowed_department_flags = ALL as num
 	/// Icon state when production has started
-	var/production_animation
+	var/production_animation as text|null
 	/// The types of designs this fabricator can print.
-	var/allowed_buildtypes = NONE
+	var/allowed_buildtypes = NONE as num
 	/// All designs in the techweb that can be fabricated by this machine, since the last update.
 	var/list/datum/design_techweb/available_designs
 	/// What color is this machine's stripe? Leave null to not have a stripe.
-	var/stripe_color = null
+	var/stripe_color = null as text|null
 	///direction we output onto (if 0, on top of us)
-	var/drop_direction = 0
+	var/drop_direction = 0 as num
 	///looping sound for printing items
 	var/datum/looping_sound/lathe_print/print_sound
 	/// The print run under way (fabricator()), owned while it runs.
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/machinery/rnd/production)
 
 /// Its link to the ore silo (owns_one(starts =)): only a machine the map places links to the silo.
 /obj/machinery/rnd/production/proc/make_remote_materials(current, mapload)
-	return new /datum/remote_materials(src, mapload, mat_container_events = list((/datum/notice/matcontainer_item_consumed) = TYPE_PROC_REF(/obj/machinery/rnd/production, local_material_insert)))
+	return new /datum/remote_materials(src, mapload, mat_container_events = list((/datum/notice/matcontainer_item_consumed) = then(TYPE_PROC_REF(/obj/machinery/rnd/production, local_material_insert))))
 
 /obj/machinery/rnd/production/proc/configure_initial_parts()
 	default_apply_parts()
@@ -133,7 +133,7 @@ CAPABILITIES(/obj/machinery/rnd/production)
 	return hacked || !(RND_CATEGORY_HACKED in D.category)
 
 /// One item of `D` takes this long: faster with better manipulators.
-/obj/machinery/rnd/production/proc/design_build_time(datum/design_techweb/D)
+/obj/machinery/rnd/production/proc/design_build_time(datum/design_techweb/D) as num
 	return (D.construction_time * D.lathe_time_factor * efficiency_coeff) ** 0.8
 
 // ---- the store ----

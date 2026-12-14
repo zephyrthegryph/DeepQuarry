@@ -12,10 +12,10 @@
 	volume = 30
 	max_transfer_amount = null
 	/// Poured into until it is spent (an autoinjector shuts when it is used).
-	var/open_at_start = TRUE
-	var/filled = 0
+	var/open_at_start = TRUE as num
+	var/filled = 0 as num
 	var/list/filled_reagents
-	var/hyposound	// What sound do we play on use?
+	var/hyposound as text|null	// What sound do we play on use?
 
 /// A filled hypospray starts with its filled_reagents.
 /obj/item/reagent_containers/hypospray/proc/filled_contents()
@@ -29,7 +29,7 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray)
 	configure(item_handling(preserve = 1))
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_GUN, pickup = SFX_ITEMS_PICKUP_GUN))
-	configure(reagents(contents_from = PROC_REF(filled_contents)))
+	configure(reagents(contents_proc = PROC_REF(filled_contents)))
 	reagent_container(
 		volume = nameof(volume),
 		needle = TRUE,
@@ -403,7 +403,7 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray/autoinjector)
 	)
 
 /obj/item/reagent_containers/hypospray
-	var/prototype = 0
+	var/prototype = 0 as num
 
 /obj/item/reagent_containers/hypospray/science
 	name = "prototype hypospray"

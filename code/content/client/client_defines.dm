@@ -40,12 +40,12 @@
 	show_verb_panel = FALSE
 	///Contains admin info. Null if client is not an admin.
 	var/datum/admins/holder = null
-	var/buildmode		= 0
+	var/buildmode		= 0 as num
 
 	///Contains the last message sent by this client - used to protect against copy-paste spamming.
-	var/last_message	= ""
+	var/last_message	= "" as text
 	///contins a number of how many times a message identical to last_message was sent.
-	var/last_message_count = 0
+	var/last_message_count = 0 as num
 	var/datum/entity_narrate/entity_narrate_holder //Holds /datum/entity_narrate when using the relevant admin verbs.
 	var/datum/eventkit/fake_pdaconvos/fakeConversations //Holds fake PDA conversations for event set-up
 
@@ -55,12 +55,12 @@
 	///Player preferences datum for the client
 	var/datum/preferences/prefs = null
 	var/moving			= null
-	var/adminobs		= null
+	var/adminobs		= null as num|null
 	var/area			= null
-	var/time_died_as_mouse = 0 //when the client last died as a mouse
+	var/time_died_as_mouse = 0 as num //when the client last died as a mouse
 	var/datum/tooltip/tooltips 	= null
 	var/datum/volume_panel/volume_panel = null // Initialized by /client/verb/volume_panel()
-	var/seen_news = 0
+	var/seen_news = 0 as num
 
 		///////////////
 		//SOUND STUFF//
@@ -72,18 +72,18 @@
 		////////////
 	// comment out the line below when debugging locally to enable the options & messages menu
 	//control_freak = 1
-	var/ip_reputation = 0 //Do we think they're using a proxy/vpn? Only if IP Reputation checking is enabled in config.
+	var/ip_reputation = 0 as num //Do we think they're using a proxy/vpn? Only if IP Reputation checking is enabled in config.
 
 	///Used for limiting the rate of topic sends by the client to avoid abuse
 	var/list/topiclimiter
 	/// The rate limiter of the stat panel window's own messages (topic_rate_class()); same layout as topiclimiter.
 	var/list/stat_topiclimiter
 	/// tgui messages the server dropped before a window saw them on this connection (tgui_topic_dropped()), and the end of the minute's one log line.
-	var/tgui_topics_dropped = 0
+	var/tgui_topics_dropped = 0 as num
 	COOLDOWN_DECLARE(tgui_drop_log)
 	/// Ends the one-second budget of payloadChunk topics across all this client's tgui windows (accept_payload_chunk()).
 	COOLDOWN_DECLARE(payload_chunk_cooldown)
-	var/payload_chunks_this_second = 0
+	var/payload_chunks_this_second = 0 as num
 	///Used for limiting the rate of clicks sends by the client to avoid abuse
 	var/list/clicklimiter
 
@@ -93,11 +93,12 @@
 		////////////////////////////////////
 		//things that require the database//
 		////////////////////////////////////
-	var/player_age = "(Requires database)"	//So admins know why it isn't working - Used to determine how old the account is - in days.
-	var/related_accounts_ip = "(Requires database)"	//So admins know why it isn't working - Used to determine what other accounts previously logged in from this ip
-	var/related_accounts_cid = "(Requires database)"	//So admins know why it isn't working - Used to determine what other accounts previously logged in from this computer id
-	var/account_join_date = "(Requires database)"
-	var/account_age = "(Requires database)"
+	/// How old the account is, in days; a note while there is no database, so admins know why it isn't working.
+	var/player_age = "(Requires database)" //: num|text
+	var/related_accounts_ip = "(Requires database)" as text	//So admins know why it isn't working - Used to determine what other accounts previously logged in from this ip
+	var/related_accounts_cid = "(Requires database)" as text	//So admins know why it isn't working - Used to determine what other accounts previously logged in from this computer id
+	var/account_join_date = "(Requires database)" as text
+	var/account_age = "(Requires database)" //: num|text
 	// ALLOW(instance_list): d: one per connected client; loaded from the database on login
 	var/list/department_hours = list() // Track hours of leave accured for each department.
 	// ALLOW(instance_list): d: one per connected client; loaded from the database on login
@@ -110,12 +111,12 @@
 	var/list/sent_assets = list() // ALLOW(instance_list): d: one per connected client; every client is sent assets on login
 
 	///Last ping of the client
-	var/lastping = 0
+	var/lastping = 0 as num
 	///Average ping of the client
-	var/avgping = 0
+	var/avgping = 0 as num
 
 	///world.time they connected
-	var/connection_time = 0
+	var/connection_time = 0 as num
 	///world.realtime they connected
 	var/connection_realtime
 
@@ -137,16 +138,16 @@
 	var/tmp/examine_icon	//Cached examine icon source (icon2html text), useful for statpanel
 
 	//Hide status bar
-	var/show_status_bar = TRUE
+	var/show_status_bar = TRUE as num
 
 		///////////
 		// INPUT //
 		///////////
 
 	/// Bitfield of modifier keys (Shift, Ctrl, Alt) held currently.
-	var/mod_keys_held = 0
+	var/mod_keys_held = 0 as num
 	/// Bitfield of movement keys (WASD/Cursor Keys) held currently.
-	var/move_keys_held = 0
+	var/move_keys_held = 0 as num
 
 	/// These next two vars are to apply movement for keypresses and releases made while move delayed.
 	/// Because discarding that input makes the game less responsive.
@@ -169,13 +170,13 @@
 	#endif
 
 	/// If this client has been fully initialized or not
-	var/fully_created = FALSE
+	var/fully_created = FALSE as num
 
 	/// Token used for the external chatlog api. Only valid for the current round.
 	var/chatlog_token
 
 	/// The DPI scale of the client. 1 is equivalent to 100% window scaling, 2 will be 200% window scaling
-	var/window_scaling
+	var/window_scaling as num|null
 
 	/// Loot panel for the client
 	var/datum/lootpanel/loot_panel

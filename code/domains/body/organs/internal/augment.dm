@@ -16,16 +16,16 @@
 
 	var/obj/item/integrated_object	// Objects held by the organ, used for re-usable, deployable things.
 	var/integrated_object_type	// Object type the organ will spawn.
-	var/target_slot = null
+	var/target_slot = null as text|null
 
-	var/silent_deploy = FALSE
+	var/silent_deploy = FALSE as num
 
 	var/image/my_radial_icon = null
 	var/radial_icon = null	// DMI for the augment's radial icon.
 	var/radial_name = null	// The augment's name in the Radial Menu.
 	var/radial_state = null	// Icon state for the augment's radial icon.
 
-	var/aug_cooldown = 1 SECONDS // no reason for it to be 30 seconds, the powerful implants already have their own values
+	var/aug_cooldown = 1 SECONDS as num // no reason for it to be 30 seconds, the powerful implants already have their own values
 	var/cooldown = null
 
 
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/item/organ/internal/augment)
 			return null
 	return MSG(req_silent)
 
-/mob/living/carbon/human/proc/augment_menu_chosen(datum/act/op/A)
+/mob/living/carbon/human/proc/augment_menu_chosen(datum/act/op/A) as num
 	enable_augments(src)
 	return OP_OK
 
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/item/organ/internal/augment)
  * cling_to_organ is a reference to the organ object itself, so they can easily return to their organ when removed by any means.
  */
 
-/mob/living/carbon/human/proc/equip_augment_item(slot, obj/item/equipping = null, make_sound = TRUE, obj/item/organ/cling_to_organ = null)
+/mob/living/carbon/human/proc/equip_augment_item(slot, obj/item/equipping = null, make_sound = TRUE as num, obj/item/organ/cling_to_organ = null) as num
 	if(!ishuman(src))
 		return 0
 

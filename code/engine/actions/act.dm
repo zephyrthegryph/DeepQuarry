@@ -20,7 +20,7 @@ GLOBAL_VAR_INIT(act_backstops, 0)
 /// Counters (metrics, and what a test reads): contexts taken, notices taken, notices queued past the depth cap, actions refused for depth.
 GLOBAL_COUNTER(act_taken)
 GLOBAL_VAR_INIT(notice_taken, 0)
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// "notice type on holder type" -> asks while a test traces them (the step-cost test); null: off.
 GLOBAL_LIST(notice_wanted_trace)
 #endif
@@ -105,19 +105,18 @@ GLOBAL_VAR(act_next_authority)
 /// Why an ACT_ATTEMPT did not go ahead: the outcome (ACT_REFUSED or ACT_REPLACED), the refusal reason and the taker's reply. Made only for a caller
 /// that asked (act_answer); ACT_ATTEMPT answers it.
 /datum/act_refusal
-	var/outcome = ACT_REFUSED
+	var/outcome = ACT_REFUSED as num
 	var/reason
 	var/reply
 
-/proc/act_refusal_of(outcome, reason = null, reply = null)
-	RETURN_TYPE(/datum/act_refusal)
+/proc/act_refusal_of(outcome as num, reason = null, reply = null) as /datum/act_refusal
 	var/datum/act_refusal/R = new
 	R.outcome = outcome
 	R.reason = reason
 	R.reply = reply
 	return R
 
-/proc/act_resolve(datum/act/action/A, answer = FALSE)
+/proc/act_resolve(datum/act/action/A, answer = FALSE as num)
 	var/datum/act_plan/P = act_plan_for(A.holder, A.type)
 	var/forced = isnum(A.authority) && (A.authority & AUTH_ADMIN)
 	for(var/datum/hook/H as anything in P.needs)

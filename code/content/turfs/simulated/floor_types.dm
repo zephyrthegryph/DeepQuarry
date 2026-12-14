@@ -17,7 +17,7 @@
 	if(held)
 		rel_set(src, nameof(my_turf), held)
 
-/datum/landed_holder/proc/land_on(turf/T)
+/datum/landed_holder/proc/land_on(turf/T) as /turf/simulated/shuttle
 	//Gather destination information
 	var/datum/landed_holder/new_holder = new()
 	new_holder.turf_type = T.type
@@ -82,13 +82,13 @@
 	/// What this shuttle floor landed on (a nullspace holder). Owned: the var
 	/// is the holder's only reference, so a handle let BYOND free it at once.
 	var/datum/landed_holder/landed_holder_ref
-	var/interior_corner = 0
-	var/takes_underlays = 0
+	var/interior_corner = 0 as num
+	var/takes_underlays = 0 as num
 	var/under_turf //Underlay override turf path.
-	var/join_flags = 0 //Bitstring to represent adjacency of joining walls
-	var/join_group = "shuttle" //A tag for what other walls to join with. Null if you don't want them to.
+	var/join_flags = 0 as num //Bitstring to represent adjacency of joining walls
+	var/join_group = "shuttle" as text|null //A tag for what other walls to join with. Null if you don't want them to.
 	/// Whether this joined corner cancels the lighting overlay of the dynamic lighting beside it (update_breaklights()).
-	var/breaks_light = FALSE
+	var/breaks_light = FALSE as num
 	rad_insulation = RAD_MEDIUM_INSULATION
 
 CAPABILITIES(/turf/simulated/shuttle)
@@ -193,7 +193,23 @@ CAPABILITIES(/turf/simulated/shuttle)
 
 	return under
 
+/// Only native collision packets can breach these tiles. The same art is
+/// used by protected areas and ordinary non-flight shuttles.
+/turf/simulated/shuttle/damage_sink(datum/damage_packet/packet)
+	if(!(packet.flags & DAMAGE_PACKET_HULL_IMPACT))
+		return 0
+	return ..()
+
+/turf/simulated/shuttle/atom_destruction(damage_flag)
+	. = ..()
+	// Keep the resident deck cell. A destroyed wall leaves a walkable breach.
+	ChangeTurf(/turf/simulated/floor/plating)
+
+CAPABILITIES(/turf/simulated/shuttle/floor)
+	configure(atom_rules(uses_integrity = TRUE))
+
 /turf/simulated/shuttle/floor
+	max_integrity = FLOOR_INTEGRITY
 	name = "floor"
 	icon = 'icons/turf/flooring/shuttle.dmi'
 	icon_state = "floor_blue"
@@ -315,7 +331,7 @@ CAPABILITIES(/turf/simulated/shuttle/floor/alien)
 	initial_flooring = /datum/decl/flooring/tiling/material/uranium
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null as num|null
 
 CAPABILITIES(/turf/simulated/floor/tiled/material/uranium)
 	on_notice(/datum/notice/atom_propagate_rad_pulse, then(PROC_REF(radiate)))

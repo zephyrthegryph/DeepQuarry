@@ -17,7 +17,15 @@ mod candidates;
 mod partial_admission;
 #[path = "symbolic_publication.rs"]
 mod symbolic_publication;
+#[path = "symbolic_debug_carry.rs"]
+mod debug_carry;
+#[path = "symbolic_carry.rs"]
+mod carry;
+#[cfg(test)]
+#[path = "symbolic_debug_carry_tests.rs"]
+mod debug_carry_tests;
 pub(super) use candidates::RequestCandidates;
+pub(in crate::lowering) use carry::{CertVerdict, UnitCert, UnitsBasis};
 
 #[derive(Default)]
 pub(crate) struct SessionSymbolicMemo {
@@ -33,6 +41,8 @@ pub(crate) struct SessionSymbolicMemo {
     receipt_groups: Arc<receipt_groups::ProcedureGroups>,
     /// The session's query database: proves stored units unchanged by their recorded answers.
     query_db: Option<Arc<crate::query_db::QueryDb>>,
+    /// This request's use of the published carry (`symbolic_carry.rs`), from the lowering stage's start.
+    carry: Mutex<Option<Arc<carry::RequestCarry>>>,
 }
 #[derive(Default)]
 struct DeclineCounters {
@@ -72,6 +82,9 @@ struct Record {
     relative_debug: Arc<[crate::debug_sources::RelativeDebugAnchor]>,
     required_types: Arc<[dm_ir::SymbolId]>,
     modified_recipes: Arc<[crate::modified_initializers::SourceRecipe]>,
+    /// The dependency-index id of this record's stored form (`dep_index::record_id`): set when it was written or admitted
+    /// from disk, so the session can note it under a new answer world (`note_carry_in_index`) without hashing it again.
+    disk_id: Option<u128>,
 }
 enum RecordValue {
     Executable(Arc<crate::symbolic::ReusableProcedureArtifact>),
@@ -91,6 +104,8 @@ pub(crate) struct Admission {
     relative_debug: Arc<[crate::debug_sources::RelativeDebugAnchor]>,
     /// The dependency-index world the reads were computed under (a freshly lowered unit only).
     world: Option<u128>,
+    /// The id of the stored record the unit was admitted from (`Record::disk_id`).
+    disk_id: Option<u128>,
 }
 impl Admission {
     pub(super) fn with_local(mut self, local: Option<local::Certificate>) -> Self {
@@ -273,15 +288,18 @@ impl CompletedInput {
             }
         }
         if let Some(admission) = self.admission {
-            if let Some(writer) = &admission.disk {
+            let written = admission.disk.as_ref().and_then(|writer| {
                 writer.queue_compact(
                     &admission.key,
                     &admission.reads,
                     &value,
                     &admission.relative_debug,
                     admission.world,
-                );
-            }
+                )
+            });
+            // The stored record this artifact is (just written, or the one it was admitted from): its link source states a
+            // digest from it, so a restored link session takes the unit as clean (`UnitLinkSource::stored_digest`).
+            value.set_record_id(written.or(admission.disk_id));
             if let Some(store) = admission.store {
                 if value.is_reusable() {
                     let record = Record {
@@ -302,6 +320,7 @@ impl CompletedInput {
                                 .modified_recipes_owner()
                                 .expect("reusable contribution has source recipes"),
                         ),
+                        disk_id: written.or(admission.disk_id),
                     };
                     if store.insert_record_rebinding(
                         value.identity(),
@@ -454,7 +473,8 @@ impl SessionSymbolicMemo {
                             )
                         })
                         .flatten();
-                    if accepted.is_some() {
+                    if let Some(accepted) = &accepted {
+                        self.note_admitted(identity, accepted);
                         let mut input = completed.take()?;
                         if let Input::Reused(value) = &mut input.inner {
                             self.share_current_code(value);
@@ -507,6 +527,9 @@ impl SessionSymbolicMemo {
                         .0
                 })
                 .flatten();
+            if let Some(accepted) = &accepted {
+                self.note_admitted(identity, &accepted.value);
+            }
             let mut completed = accepted.and(completed)?;
             if let Input::Reused(value) = &mut completed.inner {
                 self.share_current_code(value);
@@ -596,6 +619,7 @@ impl SessionSymbolicMemo {
             current,
         )?;
         if !selections_only {
+            let mut same_reads = false;
             // Exact key/ABI/reads and current source reissue have all succeeded.
             // Publish only through completion's existing pending lease; the old
             // immutable payload remains claimed by its previous publication.
@@ -611,6 +635,7 @@ impl SessionSymbolicMemo {
                     // identical tree) keeps the predecessor's receipt, not a regrouped copy per session.
                     let current = observer.reads();
                     if record.reads.len() == current.len() && record.reads.iter().eq(current.iter()) {
+                        same_reads = true;
                         record.reads.clone()
                     } else {
                         receipt_groups::grouped(&self.receipt_groups, current)
@@ -618,7 +643,14 @@ impl SessionSymbolicMemo {
                 },
                 relative_debug: Arc::clone(&record.relative_debug),
                 world: None,
+                // The predecessor's stored record is this one's when the key and every read are the same.
+                disk_id: None,
             });
+            if same_reads {
+                if let Some(admission) = input.admission.as_mut() {
+                    admission.disk_id = record.disk_id;
+                }
+            }
         }
         Some(input)
     }
@@ -654,14 +686,38 @@ impl SessionSymbolicMemo {
             RecordValue::Executable(artifact) if !selections_only => artifact,
             RecordValue::Executable(_) => return None,
         };
-        let debug = crate::lowering_memo::rebase_debug(frontend, body, &record.relative_debug)
-            .or_else(|| {
-                self.declines.debug_rebase.fetch_add(1, Ordering::Relaxed);
-                None
-            })?;
+        static REBASE: dm_profile::Accumulator = dm_profile::Accumulator::new("local.rebind.debug");
+        static CONTRIB: dm_profile::Accumulator = dm_profile::Accumulator::new("local.rebind.contribution");
+        let rebase_timer = REBASE.time();
+        // A unit with no modified-instance recipe needs only its frozen origins: the carry answers them from the request
+        // that bound this unit last (`debug_carry`). Recipes are reissued against the owned origins, as before.
+        let carried = if record.modified_recipes.is_empty() {
+            self.publication.as_ref().and_then(|owner| {
+                owner.debug_carries.bind(
+                    frontend,
+                    current.source().identity,
+                    body,
+                    current.code_identity(),
+                    &record.relative_debug,
+                )
+            })
+        } else {
+            None
+        };
+        let debug: crate::debug_sources::FrozenDebugOrigins = match carried {
+            Some(frozen) => frozen,
+            None => crate::lowering_memo::rebase_debug(frontend, body, &record.relative_debug)
+                .or_else(|| {
+                    self.declines.debug_rebase.fetch_add(1, Ordering::Relaxed);
+                    None
+                })?
+                .into(),
+        };
+        drop(rebase_timer);
         let modified_seeds = if record.modified_recipes.is_empty() {
             Vec::new()
         } else {
+            let owned = debug.to_owned_origins();
             bodies
                 .with_parsed(body, |parsed| {
                     record
@@ -673,7 +729,7 @@ impl SessionSymbolicMemo {
                                 frontend,
                                 host,
                                 frontend.snapshot.tree.symbols(),
-                                &debug,
+                                &owned,
                             )
                         })
                         .collect::<Option<Vec<_>>>()
@@ -687,6 +743,7 @@ impl SessionSymbolicMemo {
                     None
                 })?
         };
+        let _contrib_timer = CONTRIB.time();
         let contribution = crate::symbolic::PreparedContribution::rebind_with_modified_current(
             artifact,
             frontend,
@@ -769,6 +826,7 @@ pub(super) fn admission(
         reads,
         relative_debug: relative_debug.into(),
         world,
+        disk_id: None,
     })
 }
 pub(super) fn disk_admission<R: Resolver>(
@@ -790,6 +848,7 @@ pub(super) fn disk_admission<R: Resolver>(
         reads,
         relative_debug: promotion.relative_debug.as_slice().into(),
         world: None,
+        disk_id: promotion.record_id,
     })
 }
 pub(super) fn remember_selections<R: Resolver>(
@@ -822,6 +881,7 @@ pub(super) fn remember_selections<R: Resolver>(
         relative_debug: Arc::from([]),
         required_types: Arc::from([]),
         modified_recipes: Arc::from([]),
+        disk_id: None,
     };
     if store.insert_record(identity, record) {
         store.admitted.fetch_add(1, Ordering::Relaxed);
@@ -845,6 +905,7 @@ pub(super) fn accepted_admission<R: Resolver>(
         reads,
         relative_debug: accepted.value.relative_debug.as_slice().into(),
         world: None,
+        disk_id: None,
     })
 }
 

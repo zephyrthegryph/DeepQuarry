@@ -11,23 +11,23 @@ GLOBAL_LIST_INIT(all_perks, init_perks())
 /datum/perk_tree
 	abstract_type = /datum/perk_tree
 
-	var/id = null
+	var/id = null as text|null
 
 	/// Sub-role name shown on the sub-tab (e.g. "Atmos Tech").
-	var/display_name = "Unnamed Tree"
+	var/display_name = "Unnamed Tree" as text
 
 	/// Optional short blurb beneath the tab title.
-	var/description = ""
+	var/description = "" as text
 
 	/// Override accent — usually inherited from the parent category. Set on the tree
 	/// only when a sub-role wants its own tint.
 	var/color = null
 
 	/// FontAwesome icon on the sub-tab.
-	var/icon_name = null
+	var/icon_name = null as text|null
 
 	/// PERK_CATEGORY_* id of the parent category.
-	var/category = null
+	var/category = null as text|null
 
 	/// Path → /datum/perk singleton. Populated at init.
 	var/list/perks

@@ -73,7 +73,7 @@ GLOBAL_LIST_INIT(mecha_stage_ids, list(STAGE_MECHA_SHELL, STAGE_MECHA_STEP_1, ST
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 /// What a chassis becomes, as data: one type per chassis.
 /datum/mecha_blueprint
-	var/id
+	var/id as text|null
 	/// The item types needed in the parts phase, any order.
 	var/list/mecha_parts
 	/// The ladder, last step first: list(list("key", "backkey", "desc", "fwd_self", "fwd_others", "fwd_icon", "fwd_span",
@@ -81,17 +81,16 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 	///           kept for the record; the graph's ledger refunds what each step took in.
 	var/list/ladder
 	/// The finished mecha spawned when the ladder reaches its last step.
-	var/result
+	var/result //: path|null
 	/// Icon file set on the chassis once the parts phase finishes.
 	var/icon_finished
 	/// Icon state prefix: "ripley" -> "ripley0" .. "ripley<n>".
-	var/icon_prefix
+	var/icon_prefix as text|null
 	/// feedback_inc() key logged once the mecha finishes, or null.
-	var/feedback_key
+	var/feedback_key as text|null
 
 /// The one blueprint of a type.
-/proc/mecha_blueprint_of(blueprint_type)
-	RETURN_TYPE(/datum/mecha_blueprint)
+/proc/mecha_blueprint_of(blueprint_type) as /datum/mecha_blueprint
 	var/static/list/known = list()
 	var/datum/mecha_blueprint/found = known[blueprint_type]
 	if(!found && ispath(blueprint_type, /datum/mecha_blueprint))
@@ -109,7 +108,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 	var/list/bindings = list()
 	for(var/part_type in blueprint.mecha_parts)
 		bindings += item(part_type)
-	return op("attach", inputs(bindings), label("Attach part"), when(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_part_wanted)), consumes(), then(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_part_attached)))
+	return op("attach", inputs(bindings), label("Attach part"), when_proc(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_part_wanted)), consumes(), then(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_part_attached)))
 
 /// The ladder: each row of the blueprint is a stage, built by its key and undone by its backkey. The steps run no wait of their own (the old
 /// steps took none); the sound of a step and its lines are the handlers'.
@@ -138,7 +137,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 		parts += wait(0)
 		parts += then(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_step_built))
 		if(step == 1)
-			parts += when(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_parts_done))
+			parts += when_proc(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_parts_done))
 		else
 			// The tool that undoes the step before also builds this one: building goes first (the old ladder's forward edge outranked the way back).
 			var/list/before = rows[steps - step + 2]

@@ -5,7 +5,7 @@
 /datum/artifact_effect/feelings
 	name = "Feelings"
 	effect_type = EFFECT_FEELINGS
-	var/feeling_type = 1 //If we're good, bad, or cannibalistic feelings. Defaults to good. Changed in init.
+	var/feeling_type = 1 as num //If we're good, bad, or cannibalistic feelings. Defaults to good. Changed in init.
 	var/list/messages = list() // ALLOW(instance_list): d: every feelings effect defines its messages
 
 	var/list/drastic_messages

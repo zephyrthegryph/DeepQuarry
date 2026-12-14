@@ -13,9 +13,9 @@
 // so the most common cases stay typed even when there's some chrome HTML.
 
 /datum/admin_report
-	var/title = ""
+	var/title = "" as text
 	/// Optional intro/header HTML rendered above lines/table.
-	var/intro_html = ""
+	var/intro_html = "" as text
 	/// Line-oriented body — one entry per row.
 	var/list/lines
 	/// Table header strings (column names).
@@ -23,7 +23,7 @@
 	/// Per-row cell arrays; each inner list aligns with `columns`.
 	var/list/rows
 	/// Optional fully-formatted HTML body (rendered after lines/table).
-	var/body_html = ""
+	var/body_html = "" as text
 	/// Optional datum receiving forwarded byond:// link clicks. May be null.
 	var/tmp/datum/forward_host
 

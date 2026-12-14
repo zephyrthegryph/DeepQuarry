@@ -13,8 +13,8 @@
 CAPABILITIES(/datum/stat_panel_ui)
 	ref_one(nameof(owner))
 	interface("StatPanel", title = "Status", state = nameof(GLOB.tgui_always_state), pinned = TRUE)
-	// The panel carries its data in its own messages (update_verbs, update_stat, ...); its ui_data only names whose it is.
-	ui_shape(ckey = schema_text())
+	// Include the initial Status lines in the opening payload. Later updates use the panel protocol.
+	ui_shape(ckey = schema_text(), initial_status = list_of(schema_text()))
 
 /// The client using the panel.
 /datum/stat_panel_ui/proc/owner() as /client
@@ -26,12 +26,21 @@ CAPABILITIES(/datum/stat_panel_ui)
 /datum/stat_panel_ui/ui_data(datum/act/eval/A)
 	return list("ckey" = owner()?.ckey)
 
+/// A first render never waits for the periodic simulation pass, a ping, or a tab request.
+/datum/stat_panel_ui/ui_static_data(datum/act/eval/A)
+	return list("initial_status" = SSstatpanels.station_status_lines())
+
 /// Its window, docked or floating, is where the stat panel's messages go.
 /datum/stat_panel_ui/ui_opened(mob/user, datum/tgui/ui)
 	var/client/player = owner()
 	if(!player || !ui?.window())
 		return
 	rel_set(player, nameof(/client::stat_panel), ui.window())
+	// A new store always opens on Status, even when its predecessor was on another tab.
+	// Subscribe to periodic pushes even if the browser's first Set-Tab was lost during login.
+	player.stat_tab = "Status"
+	player.stat_panel.forget_sent("update_stat")
+	SSstatpanels.immediate_send_stat_data(player)
 	log_tgui(player, "Stat panel opened in [ui.window().id] ([ui.docked ? "docked" : "floating"]).", context = "stat_panel")
 
 /// The page's stat panel messages (Set-Tab, Update-Verbs, Inspect-Act, ...).

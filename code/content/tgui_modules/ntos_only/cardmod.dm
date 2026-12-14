@@ -3,8 +3,8 @@
 /datum/tgui_module/cardmod
 	name = "ID card modification program"
 	ntos = TRUE
-	var/mod_mode = 1
-	var/is_centcom = 0
+	var/mod_mode = 1 as num
+	var/is_centcom = 0 as num
 
 /datum/tgui_module/cardmod/ui_static_data(datum/act/eval/A)
 	var/list/data =  ..()
@@ -23,7 +23,7 @@ CAPABILITIES(/datum/tgui_module/cardmod)
 	op("terminate", ui_act("terminate"), then(PROC_REF(ui_act_terminate)))
 	op("reg", ui_act("reg", arg("reg", schema_text(4096))), then(PROC_REF(ui_act_reg)))
 	op("account", ui_act("account", arg("account", num())), then(PROC_REF(ui_act_account)))
-	op("assign", ui_act("assign", arg("assign_target", schema_text(4096))), asks(/datum/prompt/text, fields = list("title" = "Assignment", "question" = "Enter a custom job assignment.", "default" = computed(PROC_REF(assign_default)), "max_len" = 45), when = PROC_REF(assign_is_custom)), then(PROC_REF(ui_act_assign)))
+	op("assign", ui_act("assign", arg("assign_target", schema_text(4096))), asks(/datum/prompt/text, fields = list("title" = "Assignment", "question" = "Enter a custom job assignment.", "default" = computed(PROC_REF(assign_default)), "max_len" = 45), when_proc = PROC_REF(assign_is_custom)), then(PROC_REF(ui_act_assign)))
 	op("access", ui_act("access", arg("access_target", num()), arg("allowed", num())), then(PROC_REF(ui_act_access)))
 
 /datum/tgui_module/cardmod/ui_data(datum/act/eval/A)

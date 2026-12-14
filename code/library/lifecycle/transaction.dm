@@ -55,7 +55,7 @@ GLOBAL_VAR_INIT(lifecycle_trace_depth, 0)
 /// any other datum needs lifecycle_release_records()), handles released, and
 /// a movable's contents released by their slots' policies (spilled, kept or deleted as declared), and only what no slot accounts for deleted (as
 /// /atom/movable/Destroy() would have).
-/proc/lifecycle_finish_aborted(datum/D, force = FALSE)
+/proc/lifecycle_finish_aborted(datum/D, force = FALSE as num)
 	// A fault before the contents phase never ran the slots' policies: run them now, or a crate with a runtime in its unbind would delete what it
 	// holds instead of spilling it.
 	if(ismovable(D) && D.destroy_phase < LIFECYCLE_PHASE_CONTENTS)
@@ -297,7 +297,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 /// (QDEL_HINT_IWILLGC for handle-like datums, QDEL_HINT_HARDDEL_NOW, ...). Set it
 /// on the type instead of overriding Destroy() to return a hint. A type default:
 /// no per-instance cost.
-/datum/var/destroy_hint = QDEL_HINT_QUEUE
+/datum/var/destroy_hint = QDEL_HINT_QUEUE as num
 
 /// TRUE to refuse this qdel(): the object is left whole (checked before phase 0)
 /// and qdel() returns it to life. Singletons and pooled objects that only a forced

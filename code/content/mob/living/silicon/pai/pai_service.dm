@@ -15,7 +15,7 @@ SYSTEM_DEF(pai)
 	VAR_PRIVATE/list/pai_ghosts
 	VAR_PRIVATE/alist/asked = alist()
 	/// TRUE while a candidate refresh that ran out of budget waits to resume.
-	VAR_PRIVATE/refresh_resuming = FALSE
+	VAR_PRIVATE/refresh_resuming = FALSE as num
 
 CAPABILITIES(/datum/system/pai)
 	ref_many(nameof(pai_ghosts))
@@ -45,7 +45,7 @@ CAPABILITIES(/datum/system/pai)
 
 /datum/system/pai/reactions()
 	. = ..()
-	. += every(4 SECONDS, PROC_REF(refresh_candidates), when = PROC_REF(work_ready), lane = LANE_SIMULATION)
+	. += work_every(4 SECONDS, PROC_REF(refresh_candidates), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /datum/system/pai/proc/refresh_candidates(dt)
 	if(!refresh_resuming)

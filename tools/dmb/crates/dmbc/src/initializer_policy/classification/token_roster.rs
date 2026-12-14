@@ -12,7 +12,8 @@ pub(super) struct CurrentRoster {
     // Published layouts are immutable. Request forks share their owner instead
     // of cloning every accepted identity, token row and runtime group.
     value: Mutex<Option<Arc<Roster>>>,
-    preparation: Mutex<Option<Arc<preparation::Preparation>>>,
+    /// The classification rows by key of the request that built this roster (`keyed_rows`).
+    rows: Mutex<Option<Arc<super::keyed_rows::KeyedRows>>>,
     pub(super) hits: AtomicU64,
     pub(super) recomputed: AtomicU64,
 }
@@ -66,8 +67,8 @@ impl CurrentRoster {
                     .unwrap_or_else(|error| error.into_inner())
                     .clone(),
             ),
-            preparation: Mutex::new(
-                self.preparation
+            rows: Mutex::new(
+                self.rows
                     .lock()
                     .unwrap_or_else(|error| error.into_inner())
                     .clone(),
@@ -101,31 +102,21 @@ impl CurrentRoster {
     }
     pub(super) fn clear(&self) {
         *self.value.lock().unwrap_or_else(|error| error.into_inner()) = None;
-        self.clear_preparation();
+        self.clear_rows();
     }
-    pub(super) fn clear_preparation(&self) {
-        *self
-            .preparation
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = None;
+    pub(super) fn clear_rows(&self) {
+        *self.rows.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
-    pub(super) fn preparation(&self, writes: &[InitializerWrite]) -> Arc<preparation::Preparation> {
-        let previous = self
-            .preparation
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        if let Some(previous) = previous.filter(|previous| previous.matches(writes)) {
-            return previous;
-        }
-        let current = preparation::Preparation::new(writes);
-        *self.preparation.lock().unwrap_or_else(|e| e.into_inner()) = Some(current.clone());
-        current
+    pub(super) fn rows(&self) -> Option<Arc<super::keyed_rows::KeyedRows>> {
+        self.rows.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
-    pub(super) fn visit_preparation(&self, visit: impl FnOnce(&Arc<preparation::Preparation>)) {
-        let guard = self.preparation.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(preparation) = guard.as_ref() {
-            visit(preparation);
+    pub(super) fn set_rows(&self, rows: Arc<super::keyed_rows::KeyedRows>) {
+        *self.rows.lock().unwrap_or_else(|e| e.into_inner()) = Some(rows);
+    }
+    pub(super) fn visit_rows(&self, visit: impl FnOnce(&Arc<super::keyed_rows::KeyedRows>)) {
+        let guard = self.rows.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(rows) = guard.as_ref() {
+            visit(rows);
         }
     }
     #[allow(clippy::type_complexity)]

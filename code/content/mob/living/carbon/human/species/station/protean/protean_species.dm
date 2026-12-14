@@ -237,8 +237,8 @@
 	icon = 'icons/mob/species/protean/protean.dmi'
 	icon_state = "permit_pan"
 
-	var/validstring = "VALID THROUGH END OF: "
-	var/registring = "REGISTRANT: "
+	var/validstring = "VALID THROUGH END OF: " as text
+	var/registring = "REGISTRANT: " as text
 
 /obj/item/clothing/accessory/permit/nanotech/set_name(new_name)
 	set_owner(TRUE)

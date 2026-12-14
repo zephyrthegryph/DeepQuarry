@@ -5,16 +5,16 @@
 	icon_state = "liquid_dispenser"
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	var/uses = 20
-	var/disabled = 1
-	var/lethal = 0
+	var/uses = 20 as num
+	var/disabled = 1 as num
+	var/lethal = 0 as num
 	locked = 1
-	var/cooldown_time = 0
-	var/cooldown_timeleft = 0
+	var/cooldown_time = 0 as num
+	var/cooldown_timeleft = 0 as num
 	req_access = list(ACCESS_AI_UPLOAD)
 
-/obj/machinery/ai_slipper/var/cooldown_on = FALSE
-/obj/machinery/ai_slipper/var/cooldown_stopped = FALSE
+/obj/machinery/ai_slipper/var/cooldown_on = FALSE as num
+/obj/machinery/ai_slipper/var/cooldown_stopped = FALSE as num
 
 /obj/machinery/ai_slipper/proc/appearance_on()
 	return (!power_lost() && !broken_now() && !disabled) ? 1 : 0
@@ -67,7 +67,7 @@
 
 CAPABILITIES(/obj/machinery/ai_slipper)
 	configure(uses_power(idle = 10))
-	on_change(PROC_REF(emagged), ANY, then(PROC_REF(reset_cooldown_repeat)))
+	on_change(proc_value(PROC_REF(emagged)), ANY, then(PROC_REF(reset_cooldown_repeat)))
 	on_change(nameof(density), ANY, then(PROC_REF(reset_cooldown_repeat)))
 	on_change(nameof(use_power), ANY, then(PROC_REF(reset_cooldown_repeat)))
 	every(0.5 SECONDS, then(PROC_REF(slip_process)), when = all_of(nameof(cooldown_on), not(nameof(cooldown_stopped))))

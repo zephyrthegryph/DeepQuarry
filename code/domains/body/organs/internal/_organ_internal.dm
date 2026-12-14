@@ -2,9 +2,9 @@
 				INTERNAL ORGANS DEFINES
 ****************************************************/
 /obj/item/organ/internal
-	var/dead_icon // Icon to use when the organ has died.
+	var/dead_icon as text|null // Icon to use when the organ has died.
 
-	var/supply_conversion_value = 0
+	var/supply_conversion_value = 0 as num
 
 
 /obj/item/organ/internal/proc/prepare_organ_sale()

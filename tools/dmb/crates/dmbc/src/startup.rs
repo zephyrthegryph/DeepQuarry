@@ -196,6 +196,7 @@ fn capture_impl_with_bodies_and_artifacts(
         ),
     };
     let roster = frontend.callable_roster()?;
+    dm_profile::request_mark("startup.members_issued");
     let mut keys = std::collections::HashMap::new();
     if let Some(artifacts) = artifacts {
         // One independent key per body (a hash of its source): computed on the workers, then
@@ -215,12 +216,17 @@ fn capture_impl_with_bodies_and_artifacts(
                 .map(|row| row.input())
                 .or(owned.as_ref())
                 .expect("current or ordinary input");
-            let source = input.source();
             if !prefilter || input.may_contain_stored_declarations() {
                 let identity = roster
                     .identity_for_member(body.member)
                     .ok_or("startup procedure identity missing")?;
-                Ok(Some(artifacts::key(identity, source)))
+                // The body's digest is held on its code identity (`body_digest`): a carried body is not hashed again.
+                let digest = match shared {
+                    Some(row) => crate::body_digest::held(row.code_identity())
+                        .unwrap_or_else(|| crate::body_digest::of_code(row.code_identity(), input.source())),
+                    None => xxhash_rust::xxh3::xxh3_128(input.source().as_bytes()),
+                };
+                Ok(Some(artifacts::key(identity, input.source().len(), digest)))
             } else {
                 Ok(None)
             }
@@ -235,6 +241,7 @@ fn capture_impl_with_bodies_and_artifacts(
                 .collect()
         });
         keys.extend(computed);
+        dm_profile::request_mark("startup.keys_computed");
         artifacts.retain_keys(
             keys.values()
                 .filter_map(|result| result.as_ref().ok()?.as_deref()),
@@ -333,7 +340,13 @@ fn capture_impl_with_bodies_and_artifacts(
         procedures.extend(result?);
     }
     dm_profile::request_mark("startup.procs_collected");
-    let symbols = std::sync::Arc::new(capture_symbols(frontend, &procedures)?);
+    let symbols = capture_symbols(frontend, &procedures)?;
+    // The same table as the last request's (same parent, same spellings) is that request's `Arc`, so the link spellings
+    // overlay built over it can be kept too (`startup_receipts.rs`).
+    let symbols = match artifacts {
+        Some(artifacts) => artifacts.receipts().captured_symbols(symbols),
+        None => std::sync::Arc::new(symbols),
+    };
     let plan = std::sync::OnceLock::new();
     if mode == PlanMode::Eager {
         let _ = plan.set(build_plan(frontend, &procedures, &symbols)?);
@@ -408,12 +421,13 @@ fn build_plan(
         .map_err(|e| format!("startup declarations: {e:?}"))?;
     drop(draft_timer);
     let _finish_timer = dm_profile::detail_timer("startup.finish_draft");
-    let mut plan = dm_tree::initializers::finish_declaration_draft(
+    // The capture's table already holds every capture's spellings (`capture_symbols`): the plan shares it instead of
+    // interning them a second time into a table it would drop.
+    dm_tree::initializers::finish_declaration_draft(
         base,
         procedures.iter().map(|(occurrence, plan)| (*occurrence, &**plan)),
-    )?;
-    plan.symbols = std::sync::Arc::clone(symbols);
-    Ok(plan)
+        Some(std::sync::Arc::clone(symbols)),
+    )
 }
 /// Extend only the compilation spelling dictionary. Captured declarations,
 /// source provenance and semantic identity remain the original source model.
@@ -578,23 +592,43 @@ fn capture_facts_with_executor_and_bodies_and_artifacts(
         frontend, executor, bodies, true, artifacts, prepared, mode,
     )?;
     dm_profile::request_mark("startup.impl_done");
-    let mut symbols = dm_ir::SymbolTable::overlay(startup.symbols.clone());
-    for (expected, bytes) in spellings {
-        let text =
-            std::str::from_utf8(bytes).map_err(|_| "captured symbol spelling is not UTF-8")?;
-        let actual = symbols
-            .intern(text)
-            .map_err(|error| format!("captured symbol collision: {error:?}"))?;
-        if actual != *expected {
-            return Err("captured spelling does not match symbolic identity".into());
-        }
-    }
-    startup.symbols = std::sync::Arc::new(symbols);
+    // The link spellings over the captured table: kept from the last request when both are the same
+    // (`startup_receipts.rs`), else interned afresh.
+    startup.symbols = match artifacts {
+        Some(artifacts) => artifacts.receipts().spelling_overlay(&startup.symbols, spellings)?,
+        None => std::sync::Arc::new(intern_spellings(&startup.symbols, spellings)?),
+    };
     if let Some(plan) = startup.plan.get_mut() {
         plan.symbols = std::sync::Arc::clone(&startup.symbols);
     }
     dm_profile::request_mark("startup.spellings_done");
     Ok(std::sync::Arc::new(startup))
+}
+/// The link inventory's spellings interned into an overlay of `parent`: each must be valid UTF-8, must not collide and must
+/// name the symbol it is listed under.
+pub(crate) fn intern_spellings(
+    parent: &std::sync::Arc<dm_ir::SymbolTable>,
+    spellings: &[(dm_ir::SymbolId, std::sync::Arc<[u8]>)],
+) -> Result<dm_ir::SymbolTable, String> {
+    let mut symbols = dm_ir::SymbolTable::overlay(std::sync::Arc::clone(parent));
+    for (expected, bytes) in spellings {
+        intern_spelling(&mut symbols, *expected, bytes)?;
+    }
+    Ok(symbols)
+}
+pub(crate) fn intern_spelling(
+    symbols: &mut dm_ir::SymbolTable,
+    expected: dm_ir::SymbolId,
+    bytes: &[u8],
+) -> Result<(), String> {
+    let text = std::str::from_utf8(bytes).map_err(|_| "captured symbol spelling is not UTF-8")?;
+    let actual = symbols
+        .intern(text)
+        .map_err(|error| format!("captured symbol collision: {error:?}"))?;
+    if actual != expected {
+        return Err("captured spelling does not match symbolic identity".into());
+    }
+    Ok(())
 }
 /// Re-capture all current body facts before accepting an escaping generic plan.
 /// This rejects stale same-tree plans after an executable static declaration edit.
