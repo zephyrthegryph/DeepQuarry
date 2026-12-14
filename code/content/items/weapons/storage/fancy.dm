@@ -147,6 +147,8 @@ CAPABILITIES(/obj/item/storage/fancy/blackcandle_box)
 
 /obj/item/storage/fancy/crayons
 	name = "box of crayons"
+	grid_w = 3
+	grid_h = 2
 	desc = "A box of crayons for all your rune drawing needs."
 	icon = 'icons/obj/crayons.dmi'
 	icon_state = "crayonbox"
@@ -188,6 +190,8 @@ CAPABILITIES(/obj/item/storage/fancy/crayons)
 
 /obj/item/storage/fancy/markers
 	name = "box of markers"
+	grid_w = 4
+	grid_h = 2
 	desc = "A very professional looking box of permanent markers."
 	icon = 'icons/obj/crayons.dmi'
 	icon_state = "markerbox"

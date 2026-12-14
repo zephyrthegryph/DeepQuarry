@@ -297,16 +297,17 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 
 /// The first free placement for `thing`, row by row from the top left, as it lies and then turned; null when there is none. Only where nobody chose a
 /// cell (quick insert, a thing settled into a holder, a drop onto another holder's piece) may a thing be turned to find room.
-/datum/capability/lib/cell_grid/proc/first_free(atom/holder, atom/movable/thing, list/occ)
+/datum/capability/lib/cell_grid/proc/first_free(atom/holder, atom/movable/thing, list/occ, trial_height = 0 as num)
 	var/gw = width(holder)
-	var/gh = height(holder)
+	var/gh = trial_height || height(holder)
 	var/list/fp = cell_footprint(thing)
 	for(var/rot in 0 to (fp[1] == fp[2] ? 0 : 1))
+		var/fw = rot ? fp[2] : fp[1]
+		var/fh = rot ? fp[1] : fp[2]
 		for(var/row in 1 to gh)
 			for(var/col in 1 to gw)
-				var/cell = CELL_MAKE(col, row, rot)
-				if(fits_at(holder, thing, cell, occ))
-					return cell
+				if(cells_free(occ, gw, gh, col, row, fw, fh))
+					return CELL_MAKE(col, row, rot)
 	return null
 
 /// Where `thing` lands when put at column `x`, row `y` lying `rot` (cell_grid_place(), a drop, the placement preview): the placement there lying
@@ -339,9 +340,10 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 
 /// Gives every thing the holder holds a valid placement: one that has a valid placement keeps it, one that has none (just put in, loaded from a save
 /// without cells, or pushed off a grid that shrank) gets the first free cell. Returns the things that did not fit anywhere (left unplaced).
-/datum/capability/lib/cell_grid/proc/settle(atom/holder)
+/// During sizing a trial packs the same cells without publishing any change or reporting a temporary failure.
+/datum/capability/lib/cell_grid/proc/settle(atom/holder, trial_height = 0 as num, list/extra = null)
 	var/gw = width(holder)
-	var/gh = height(holder)
+	var/gh = trial_height || height(holder)
 	var/list/occ = new /list(gw * gh)
 	var/list/pending = list()
 	var/changed = FALSE
@@ -350,18 +352,22 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 		if(!cell && !STATE_REF(AM, movable_misc, grid_holder))
 			// A placement saved with the thing outlives the weak reference to its holder: a reloaded bag keeps its layout.
 			cell = STATE_PEEK(AM, movable_misc, grid_cell)
-		if(cell && fits_at(holder, AM, cell, occ))
-			if(cell_placement(AM, holder) != cell)
+		var/list/saved = cell ? cell_extent(AM, cell) : null
+		if(saved && cells_free(occ, gw, gh, CELL_X(cell), CELL_Y(cell), saved[1], saved[2]))
+			if(!trial_height && cell_placement(AM, holder) != cell)
 				cell_place_set(AM, holder, cell)
 				changed = TRUE
-			var/list/ext = cell_extent(AM, cell)
-			cells_take(occ, gw, CELL_X(cell), CELL_Y(cell), ext[1], ext[2], AM)
+			cells_take(occ, gw, CELL_X(cell), CELL_Y(cell), saved[1], saved[2], AM)
 			continue
 		pending += AM
+	if(trial_height && length(extra))
+		pending += extra
 	. = list()
 	for(var/atom/movable/AM as anything in pending)
-		var/cell = first_free(holder, AM, occ)
+		var/cell = first_free(holder, AM, occ, trial_height)
 		if(!cell)
+			if(trial_height)
+				return list(AM)
 			cell_place_set(AM, null, null)
 			. += AM
 			// Expected while a holder is being made fuller than its grid (calibrate_size() grows it next); worth a line once it is in the world.
@@ -369,11 +375,12 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 				var/list/fp = cell_footprint(AM)
 				log_world("CELL_GRID: [holder] ([holder.type]) has no free cell for [AM] ([AM.type], [fp[1]]x[fp[2]]) on its [gw]x[gh] grid: left unplaced")
 			continue
-		cell_place_set(AM, holder, cell)
-		changed = TRUE
+		if(!trial_height)
+			cell_place_set(AM, holder, cell)
+			changed = TRUE
 		var/list/ext = cell_extent(AM, cell)
 		cells_take(occ, gw, CELL_X(cell), CELL_Y(cell), ext[1], ext[2], AM)
-		if(GLOB.cell_grid_trace)
+		if(!trial_height && GLOB.cell_grid_trace)
 			log_world("CELL_GRID: [holder] ([holder.type]) placed [AM] ([AM.type]) at [CELL_X(cell)],[CELL_Y(cell)][CELL_ROT(cell) ? " turned" : ""] (first free)")
 	if(changed)
 		cell_grid_changed(holder)
@@ -381,22 +388,13 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 /// How many more rows the grid would need for every thing it holds (and `extra`, things about to go in) to have a place (a mapped or spawned bag
 /// that starts fuller than its grid, a closet taking in the loose things on its turf).
 /datum/capability/lib/cell_grid/proc/rows_short(atom/holder, list/extra = null) as num
-	var/list/occ = new /list(width(holder) * height(holder))
-	var/list/left = list()
-	for(var/atom/movable/AM as anything in things_in(holder) + (extra || list()))
-		var/cell = first_free(holder, AM, occ)
-		if(!cell)
-			left += AM
-			continue
-		var/list/ext = cell_extent(AM, cell)
-		cells_take(occ, width(holder), CELL_X(cell), CELL_Y(cell), ext[1], ext[2], AM)
-	if(!length(left))
-		return 0
-	var/cells = 0
-	for(var/atom/movable/AM as anything in left)
-		var/list/fp = cell_footprint(AM)
-		cells += fp[1] * fp[2]
-	return max(1, CEILING(cells / width(holder), 1))
+	// A free area is not necessarily a free rectangle. Try the actual placement
+	// order, including retained positions, and commit only the final height.
+	var/current = height(holder)
+	for(var/candidate in current to CELL_GRID_MAX_H)
+		if(!length(settle(holder, candidate, extra)))
+			return candidate - current
+	return CELL_GRID_MAX_H - current
 
 // ---- moves ----
 

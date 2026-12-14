@@ -482,6 +482,8 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 
 //Some spare PDAs in a box
 /obj/item/storage/box/PDAs
+	// Reserve the grid before the eight PDAs and four cartridges enter.
+	grid_h = 3
 
 /// Two department cartridges, each rolled on its own.
 /obj/item/storage/box/PDAs/proc/roll_department_cartridges(datum/roller/R)
