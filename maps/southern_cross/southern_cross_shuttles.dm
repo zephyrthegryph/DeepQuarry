@@ -163,8 +163,7 @@
 
 /// Depart west, cross the deck boundary and enter the second west lane under one reservation.
 /datum/shuttle/autodock/ferry/merchant/short_jump_transfer(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
-	var/resident = world.params[MERCHANT_GRID_PARAMETER] == "1"
-	if(!resident && world.params[MERCHANT_FLIGHT_PARAMETER] != "1")
+	if(!grid_enabled())
 		return ..()
 	if(!start_location || !destination || current_location() != start_location || destination != next_location())
 		abort_approach()
@@ -174,34 +173,27 @@
 	for(var/area/A in shuttle_area)
 		for(var/turf/T in contents_of(A))
 			hull += T
-			if(resident && T.icon && !istype(T, /turf/space))
+			if(T.icon && !istype(T, /turf/space))
 				sections += T
 	var/turf/anchor = interior_origin()
 	// Give each automatic leg a full approach interval for acceleration and braking.
-	var/duration = resident && !manual_flight ? 2 * MERCHANT_APPROACH_TIME : MERCHANT_APPROACH_TIME
+	var/duration = !manual_flight ? 2 * MERCHANT_APPROACH_TIME : MERCHANT_APPROACH_TIME
 	var/dx = -MERCHANT_APPROACH_DISTANCE // East of Dock 1-E is the Administration berth.
-	if(resident)
-		// Only the two outer hatch cells touch the berth. The two inner doors are wholly onboard.
-		var/turf/west = get_step(anchor, NORTH)
-		var/turf/east = get_step(west, EAST)
-		if(!west || !east || !check_undocked() || !destination.is_valid(src) || !destination.docking_controller() || !shuttle_docking_controller)
-			log_world("Merchant departure refused at [start_location] undocked=[check_undocked()] destination_valid=[destination.is_valid(src)] hatches=[!!west && !!east]")
-			abort_approach()
-			return
-		if(!flight_grid_ports(manual = manual_flight, ship = src, anchor = anchor, hull = hull, destination = get_turf(destination), approach_x = dx, approach_y = 0, duration_ds = duration, west_hatch = west, east_hatch = east, sections = sections, departure_x = dx, departure_y = 0))
-			abort_approach()
-			return
-		shore_power(null)
-		COOLDOWN_RESET(src, assist_arrival)
-	else if(!flight_approach(ship = src, anchor = anchor, hull = hull, destination = get_turf(destination), approach_x = dx, approach_y = 0, duration_ds = MERCHANT_APPROACH_TIME))
+	// Only the two outer hatch cells touch the berth. The two inner doors are wholly onboard.
+	var/turf/west = get_step(anchor, NORTH)
+	var/turf/east = get_step(west, EAST)
+	if(!west || !east || !check_undocked() || !destination.is_valid(src) || !destination.docking_controller() || !shuttle_docking_controller)
+		log_world("Merchant departure refused at [start_location] undocked=[check_undocked()] destination_valid=[destination.is_valid(src)] hatches=[!!west && !!east]")
 		abort_approach()
 		return
-	// A resident flight projects the backing turfs directly. Only the old
-	// nonresident route creates temporary objects that need deletion.
-	var/list/proxies = resident ? list() : project_sections(anchor, hull, FALSE)
+	if(!flight_grid_ports(manual = manual_flight, ship = src, anchor = anchor, hull = hull, destination = get_turf(destination), approach_x = dx, approach_y = 0, duration_ds = duration, west_hatch = west, east_hatch = east, sections = sections, departure_x = dx, departure_y = 0))
+		abort_approach()
+		return
+	shore_power(null)
+	COOLDOWN_RESET(src, assist_arrival)
 	create_warning_effect(destination)
-	log_world("Merchant flight approaching [destination.name] with [length(hull)] turfs, [resident ? length(sections) : length(proxies)] exterior sections")
-	after(src, manual_flight ? (1 SECOND) : duration, PROC_REF(complete_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, proxies), keeps_dead = TRUE)
+	log_world("Merchant flight approaching [destination.name] with [length(hull)] turfs, [length(sections)] exterior sections")
+	after(src, manual_flight ? (1 SECOND) : duration, PROC_REF(complete_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
 
 /// Return through the original airlock without consuming the far reservation.
 /datum/shuttle/autodock/ferry/merchant/engage_local_dock()
@@ -222,13 +214,13 @@
 	recover_departure()
 	make_sounds(HYPERSPACE_END)
 
-/datum/shuttle/autodock/ferry/merchant/proc/complete_approach(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, list/proxies)
+/datum/shuttle/autodock/ferry/merchant/proc/complete_approach(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
 	if(moving_status != SHUTTLE_INTRANSIT)
 		return
 	if(grid_enabled() && !QDELETED(destination) && !QDELETED(start_location))
 		var/remaining = helm_wait()
 		if(remaining)
-			after(src, remaining, PROC_REF(complete_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, proxies), keeps_dead = TRUE)
+			after(src, remaining, PROC_REF(complete_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
 			return
 	release_helm()
 	if(grid_enabled() && !QDELETED(start_location) && current_location() == start_location && flight_grid_redock(ship = src, source = get_turf(start_location)))
@@ -238,27 +230,20 @@
 		return
 	var/aligned = !QDELETED(destination) && flight_aligned(ship = src, destination = get_turf(destination), direction = NORTH)
 	var/valid = aligned && !QDELETED(start_location) && current_location() == start_location && destination == next_location()
-	var/committed = FALSE
-	if(world.params[MERCHANT_GRID_PARAMETER] == "1")
-		committed = valid && attempt_move(destination)
-		if(!committed)
-			// A blocked free flight stays at the collision pose. Never snap
-			// its occupants back to a potentially distant departure berth.
-			if(flight_grid_free_active(ship = src))
-				// A failed approach must leave a usable helm for the next pilot.
-				manual_flight = TRUE
-				after(src, 1 SECOND, PROC_REF(complete_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, proxies), keeps_dead = TRUE)
-				return
-			if(!flight_grid_abort(ship = src))
-				log_world("Merchant grid could not restore its reserved berth, keeping the hull isolated")
-				after(src, 1 SECOND, PROC_REF(complete_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, proxies), keeps_dead = TRUE)
-				return
-			shore_power(start_location)
-	else
-		flight_unregister(ship = src)
-		committed = valid && attempt_move(destination)
-	for(var/obj/effect/shuttle_section/section_sprite as anything in proxies)
-		qdel(section_sprite)
+	var/committed = valid && attempt_move(destination)
+	if(!committed)
+		// A blocked free flight stays at the collision pose. Never snap
+		// its occupants back to a potentially distant departure berth.
+		if(flight_grid_free_active(ship = src))
+			// A failed approach must leave a usable helm for the next pilot.
+			manual_flight = TRUE
+			after(src, 1 SECOND, PROC_REF(complete_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
+			return
+		if((!QDELETED(destination) && resume_grid_flight()) || !flight_grid_abort(ship = src))
+			log_world("Merchant grid could not restore its reserved berth, keeping the hull isolated")
+			after(src, 1 SECOND, PROC_REF(complete_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
+			return
+		shore_power(start_location)
 	if(!committed)
 		abort_approach()
 		return

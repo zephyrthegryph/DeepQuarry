@@ -213,13 +213,78 @@ SETTER(/datum/shuttle, process_state)
 	on_shuttle_departure(start_location, destination)
 	short_jump_transfer(start_location, destination)
 
+/// Use one registration and reservation path for every leg, including
+/// non-interactive freight and emergency flights with their own deadlines.
+/datum/shuttle/proc/start_grid_flight(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, outbound, dx, dy, duration, through = FALSE, manual = FALSE)
+	if(QDELETED(start_location) || QDELETED(destination) || current_location() != start_location || !destination.is_valid(src) || start_location.cannot_depart(src))
+		return FALSE
+	var/turf/anchor = interior_origin()
+	var/list/hull = list()
+	var/list/sections = list()
+	for(var/area/A in shuttle_area)
+		for(var/turf/T in contents_of(A))
+			hull += T
+			if(T.icon && !istype(T, /turf/space))
+				sections += T
+	var/command = outbound ? "grid_leave" : "grid_depart"
+	if(through || start_location.z == destination.z)
+		command = manual ? "grid_free" : "grid_route"
+		if(!flight_grid_corridor(manual = manual, ship = src, anchor = anchor, hull = hull, destination = get_turf(destination), approach_x = dx, approach_y = dy, duration_ds = duration, source = get_turf(start_location), sections = sections, departure_x = -dx, departure_y = -dy))
+			return FALSE
+	else if(!flight_grid_leg(outbound = outbound, ship = src, anchor = anchor, hull = hull, destination = get_turf(destination), approach_x = dx, approach_y = dy, duration_ds = duration, source = get_turf(start_location), sections = sections))
+		return FALSE
+	if(through || outbound || dx || start_location.z == destination.z)
+		log_world("SHUTTLE_GRID: [src] [command] to [destination] via ([dx], [dy]) with [length(hull)] turfs and [length(sections)] exterior sections")
+	else
+		log_world("SHUTTLE_GRID: [src] approaching [destination] from [dy] tiles on Y with [length(hull)] turfs and [length(sections)] exterior sections")
+	return TRUE
+
+/// An impact interrupts the current burn. Replan from the physical pose,
+/// keeping the original claim and the cabin isolated until the lane clears.
+/datum/shuttle/proc/resume_grid_flight()
+	var/duration = SHUTTLE_APPROACH_TIME
+	while(duration <= 10 MINUTES)
+		if(flight_grid_assist(ship = src, duration_ds = duration))
+			log_world("SHUTTLE_GRID: [src] resuming interrupted approach from current pose")
+			return TRUE
+		duration *= 2
+	return FALSE
+
 /// A ferry may defer the physical transfer while its exterior approaches the berth.
 /datum/shuttle/proc/short_jump_transfer(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
-	attempt_move(destination)
-
+	if(world.params[SHUTTLE_GRID_PARAMETER] == "1")
+		if(!start_grid_flight(start_location, destination, FALSE, 0, -1, SHUTTLE_APPROACH_TIME, TRUE))
+			recover_departure()
+			return
+		after(src, SHUTTLE_APPROACH_TIME, PROC_REF(finish_grid_leg), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
+		return
+	if(!attempt_move(destination))
+		recover_departure()
+		return
 	set_moving_status(SHUTTLE_IDLE)
 	on_shuttle_arrival(start_location, destination)
+	make_sounds(HYPERSPACE_END)
 
+/// Web shuttles use the same reserved flight for direct and interim legs.
+/datum/shuttle/proc/finish_grid_leg(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim)
+	if(moving_status != SHUTTLE_INTRANSIT)
+		return
+	if(QDELETED(destination) || current_location() != start_location || (interim && QDELETED(interim)))
+		if(flight_grid_abort(ship = src))
+			recover_departure()
+		return
+	if(flight_grid_flying(ship = src) || (!attempt_move(interim ? interim : destination, !!interim, TRUE) && resume_grid_flight()))
+		after(src, 0.2 SECONDS, PROC_REF(finish_grid_leg), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, interim), keeps_dead = TRUE)
+		return
+	if(current_location() == start_location)
+		if(flight_grid_abort(ship = src))
+			recover_departure()
+		return
+	if(interim)
+		continue_long_transit(start_location, destination, interim)
+		return
+	set_moving_status(SHUTTLE_IDLE)
+	on_shuttle_arrival(start_location, destination)
 	make_sounds(HYPERSPACE_END)
 
 // TODO - Far Future - Would be great if this was driven by process too.
@@ -271,13 +336,22 @@ SETTER(/datum/shuttle, process_state)
 	begin_long_transit(start_location, destination, interim)
 
 /datum/shuttle/proc/begin_long_transit(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim)
+	if(world.params[SHUTTLE_GRID_PARAMETER] == "1")
+		if(!start_grid_flight(start_location, interim, FALSE, 0, -1, SHUTTLE_APPROACH_TIME, TRUE))
+			recover_departure()
+			return
+		after(src, SHUTTLE_APPROACH_TIME, PROC_REF(finish_grid_leg), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, interim), keeps_dead = TRUE)
+		return
 	if(!attempt_move(interim, TRUE))
 		long_jump_arrived(start_location, destination)
 		return
 	continue_long_transit(start_location, destination, interim)
 
 /datum/shuttle/proc/reserve_long_arrival(obj/effect/shuttle_landmark/destination)
-	return FALSE
+	if(world.params[SHUTTLE_GRID_PARAMETER] != "1")
+		return FALSE
+	var/duration = max(SHUTTLE_APPROACH_TIME, round(COOLDOWN_TIMELEFT(src, arrive_time)))
+	return start_grid_flight(current_location(), destination, FALSE, 0, -1, duration, TRUE) ? TRUE : -1
 
 /datum/shuttle/proc/continue_long_transit(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim)
 	interim.shuttle_arrived()
@@ -299,7 +373,16 @@ SETTER(/datum/shuttle, process_state)
 	var/obj/effect/shuttle_landmark/start_location = transit_start
 	var/obj/effect/shuttle_landmark/destination = transit_dest
 	if(COOLDOWN_LAPSED(src, arrive_time))
-		if(transit_reserved < 0 || !attempt_move(destination, FALSE, transit_reserved))
+		if(transit_reserved && world.params[SHUTTLE_GRID_PARAMETER] == "1")
+			if(transit_reserved < 0)
+				transit_reserved = reserve_long_arrival(destination)
+				return
+			if(flight_grid_flying(ship = src))
+				return
+			if(!attempt_move(destination, FALSE, TRUE))
+				resume_grid_flight()
+				return
+		else if(transit_reserved < 0 || !attempt_move(destination, FALSE, transit_reserved))
 			if(transit_reserved > 0)
 				if(!flight_grid_abort(ship = src))
 					return
@@ -379,31 +462,6 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 			return origin
 	return get_turf(current_location())
 
-/// Only projected by RustyDream. Nullspace avoids a second physical hull.
-/obj/effect/shuttle_section
-	name = "shuttle"
-	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
-	anchored = TRUE
-	density = FALSE
-	plane = OBJ_PLANE
-	layer = OBJ_LAYER
-
-/// Only turf art needs a section. The map stream publishes the live fixtures
-/// and passengers using their original object IDs during resident flight.
-/datum/shuttle/proc/project_sections(turf/anchor, list/hull, rotate_sections)
-	var/list/proxies = list()
-	for(var/turf/T as anything in hull)
-		if(!T.icon || istype(T, /turf/space))
-			continue
-		var/obj/effect/shuttle_section/section_sprite = make(/obj/effect/shuttle_section, at = null)
-		proxies += section_sprite
-		section_sprite.set_icon(T.icon)
-		section_sprite.set_icon_state(T.icon_state)
-		flight_proxy(ship = src, proxy = section_sprite, local_x = T.x - anchor.x, local_y = T.y - anchor.y, local_z = T.z - anchor.z)
-		if(rotate_sections)
-			flight_rotate(proxy = section_sprite, enabled = TRUE)
-	return proxies
-
 // Move the shuttle to destination if possible.
 // Returns TRUE if we actually moved, otherwise FALSE.
 /datum/shuttle/proc/attempt_move(obj/effect/shuttle_landmark/destination, interim = FALSE, scheduled = FALSE) as num
@@ -429,18 +487,10 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 	var/obj/effect/shuttle_landmark/old_location = current_location()
 	var/resident = world.params[SHUTTLE_GRID_PARAMETER] == "1"
 	if(resident)
-		var/turf/anchor = flight_grid_origin(ship = src)
-		var/list/hull = list()
-		if(!anchor)
-			anchor = get_turf(old_location)
-			for(var/area/A in shuttle_area)
-				for(var/turf/T in contents_of(A))
-					hull += T
-		var/committed = scheduled ? flight_grid_dock(ship = src, destination = get_turf(destination), direction = NORTH) : flight_grid_transfer(ship = src, anchor = anchor, source = get_turf(old_location), destination = get_turf(destination), hull = hull)
-		if(!committed)
-			log_shuttle("Resident shuttle [src] could not reserve [destination] from [old_location].")
+		if(!scheduled || !flight_grid_dock(ship = src, destination = get_turf(destination), direction = NORTH))
+			log_shuttle("Resident shuttle [src] refused unplanned or unfinished docking at [destination].")
 			return FALSE
-		log_world("SHUTTLE_GRID: [src] docked at [destination] with origin [REF(anchor)], registered [length(hull)] turfs")
+		log_world("SHUTTLE_GRID: [src] docked at [destination] with origin [REF(flight_grid_origin(ship = src))]")
 
 	// Observer pattern pre-move
 	PUBLISH(src, observer_shuttle_pre_move, old_location = old_location, destination = destination)

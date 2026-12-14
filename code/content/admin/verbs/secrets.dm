@@ -392,7 +392,14 @@ CAPABILITIES(/datum/secrets_menu)
 	var/destination_location = SSshuttles.get_landmark(destination_tag)
 	if (!destination_location) return
 
-	S.attempt_move(destination_location)
+	if(world.params[SHUTTLE_GRID_PARAMETER] == "1")
+		if(S.moving_status != SHUTTLE_IDLE)
+			return
+		S.short_jump(destination_location)
+		log_and_message_admins("requested [shuttle_tag] flight to [destination_location]", holder())
+		return
+	if(!S.attempt_move(destination_location))
+		return
 	log_and_message_admins("moved the [shuttle_tag] shuttle", holder())
 
 	// fun! buttons.

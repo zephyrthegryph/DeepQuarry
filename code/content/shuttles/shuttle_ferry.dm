@@ -152,6 +152,8 @@
 				rel_clear(src, nameof(helm_pilot))
 				log_world("[name] holding position in manual flight: [reason]")
 		return 1 SECOND
+	if(flight_grid_flying(ship = src))
+		return 0.2 SECONDS
 	if(COOLDOWN_RUNNING(src, assist_arrival))
 		return COOLDOWN_TIMELEFT(src, assist_arrival)
 	return 0
@@ -168,39 +170,13 @@
 	var/sign = (outbound || destination == landmark_station()) ? 1 : -1
 	var/dx = sign * approach_x
 	var/dy = sign * approach_y
-	if(!start_grid_coast(start_location, destination, outbound, dx, dy, SHUTTLE_APPROACH_TIME))
+	if(!start_grid_flight(start_location, destination, outbound, dx, dy, SHUTTLE_APPROACH_TIME, through_corridor, manual_flight))
 		abort_scheduled_approach()
 		return
 	COOLDOWN_RESET(src, assist_arrival)
 	if(manual_flight)
 		flight_brake(ship = src)
 	after(src, manual_flight ? (1 SECOND) : SHUTTLE_APPROACH_TIME, PROC_REF(finish_scheduled_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
-
-/// Use one registration and reservation path for every leg, including
-/// non-interactive freight and emergency flights with their own deadlines.
-/datum/shuttle/autodock/ferry/proc/start_grid_coast(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, outbound, dx, dy, duration)
-	if(QDELETED(start_location) || QDELETED(destination) || current_location() != start_location || !destination.is_valid(src) || start_location.cannot_depart(src))
-		return FALSE
-	var/turf/anchor = interior_origin()
-	var/list/hull = list()
-	var/list/sections = list()
-	for(var/area/A in shuttle_area)
-		for(var/turf/T in contents_of(A))
-			hull += T
-			if(T.icon && !istype(T, /turf/space))
-				sections += T
-	var/command = outbound ? "grid_leave" : "grid_depart"
-	if(through_corridor)
-		command = manual_flight ? "grid_free" : "grid_route"
-		if(!flight_grid_corridor(manual = manual_flight, ship = src, anchor = anchor, hull = hull, destination = get_turf(destination), approach_x = dx, approach_y = dy, duration_ds = duration, source = get_turf(start_location), sections = sections, departure_x = -dx, departure_y = -dy))
-			return FALSE
-	else if(!flight_grid_leg(outbound = outbound, ship = src, anchor = anchor, hull = hull, destination = get_turf(destination), approach_x = dx, approach_y = dy, duration_ds = duration, source = get_turf(start_location), sections = sections))
-		return FALSE
-	if(through_corridor || station_corridor || outbound || dx || destination == landmark_transition())
-		log_world("SHUTTLE_GRID: [src] [command] to [destination] via ([dx], [dy]) with [length(hull)] turfs and [length(sections)] exterior sections")
-	else
-		log_world("SHUTTLE_GRID: [src] approaching [destination] from [dy] tiles on Y with [length(hull)] turfs and [length(sections)] exterior sections")
-	return TRUE
 
 /// Do not let the autodock state machine connect a rejected destination.
 /datum/shuttle/autodock/ferry/long_jump_arrived(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
@@ -215,7 +191,7 @@
 	if((!transit_x && !transit_y) || world.params[SHUTTLE_GRID_PARAMETER] != "1")
 		return ..()
 	var/outbound = approach_x || approach_y
-	if(!start_grid_coast(start_location, interim, outbound, outbound ? approach_x : -transit_x, outbound ? approach_y : -transit_y, SHUTTLE_APPROACH_TIME))
+	if(!start_grid_flight(start_location, interim, outbound, outbound ? approach_x : -transit_x, outbound ? approach_y : -transit_y, SHUTTLE_APPROACH_TIME))
 		abort_scheduled_approach()
 		return
 	after(src, SHUTTLE_APPROACH_TIME, PROC_REF(enter_grid_transit), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, interim), keeps_dead = TRUE)
@@ -223,8 +199,11 @@
 /datum/shuttle/autodock/ferry/proc/enter_grid_transit(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/interim)
 	if(moving_status != SHUTTLE_INTRANSIT)
 		return
+	if(flight_grid_flying(ship = src))
+		after(src, 0.2 SECONDS, PROC_REF(enter_grid_transit), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, interim), keeps_dead = TRUE)
+		return
 	if(QDELETED(destination) || destination != next_location() || QDELETED(interim) || !attempt_move(interim, TRUE, TRUE))
-		if(!flight_grid_abort(ship = src))
+		if((!QDELETED(interim) && resume_grid_flight()) || !flight_grid_abort(ship = src))
 			after(src, 1 SECOND, PROC_REF(enter_grid_transit), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, interim), keeps_dead = TRUE)
 			return
 		abort_scheduled_approach()
@@ -236,13 +215,13 @@
 		return ..()
 	var/outbound = destination != landmark_station()
 	var/duration = max(1, round(COOLDOWN_TIMELEFT(src, arrive_time)))
-	return start_grid_coast(current_location(), destination, outbound, outbound ? transit_x : approach_x, outbound ? transit_y : approach_y, duration) ? TRUE : -1
+	return start_grid_flight(current_location(), destination, outbound, outbound ? transit_x : approach_x, outbound ? transit_y : approach_y, duration) ? TRUE : -1
 
 /datum/shuttle/autodock/ferry/proc/finish_scheduled_approach(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
 	if(moving_status != SHUTTLE_INTRANSIT)
 		return
 	var/valid = !QDELETED(start_location) && !QDELETED(destination) && current_location() == start_location && destination == next_location()
-	if(valid && grid_enabled())
+	if(valid)
 		var/remaining = helm_wait()
 		if(remaining)
 			after(src, remaining, PROC_REF(finish_scheduled_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
@@ -255,7 +234,7 @@
 			manual_flight = TRUE
 			after(src, 1 SECOND, PROC_REF(finish_scheduled_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
 			return
-		if(!flight_grid_abort(ship = src))
+		if((valid && resume_grid_flight()) || !flight_grid_abort(ship = src))
 			log_world("SHUTTLE_GRID: [src] could not restore [start_location], keeping cabin isolated")
 			after(src, 1 SECOND, PROC_REF(finish_scheduled_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
 			return

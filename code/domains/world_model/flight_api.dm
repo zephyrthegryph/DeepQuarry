@@ -5,10 +5,6 @@
 	var/handle = load_ext("rustydream", "flight")
 	return RUSTG_CALL(handle)("aligned", ship, destination, direction)
 
-/proc/flight_approach(datum/shuttle/ship, turf/anchor, list/hull, turf/destination, approach_x as num, approach_y as num, duration_ds as num) as num
-	var/handle = load_ext("rustydream", "flight")
-	return RUSTG_CALL(handle)("approach", ship, anchor, hull, destination, approach_x, approach_y, duration_ds)
-
 /proc/flight_brake(datum/shuttle/ship) as num
 	var/handle = load_ext("rustydream", "flight")
 	return RUSTG_CALL(handle)("brake", ship)
@@ -69,6 +65,10 @@
 	var/handle = load_ext("rustydream", "flight")
 	return RUSTG_CALL(handle)("grid_dock", ship, destination, direction)
 
+/proc/flight_grid_flying(datum/shuttle/ship) as num
+	var/handle = load_ext("rustydream", "flight")
+	return RUSTG_CALL(handle)("grid_flying", ship)
+
 /proc/flight_grid_free_active(datum/shuttle/ship) as num
 	var/handle = load_ext("rustydream", "flight")
 	return RUSTG_CALL(handle)("grid_free_active", ship)
@@ -93,10 +93,6 @@
 	var/handle = load_ext("rustydream", "flight")
 	return RUSTG_CALL(handle)("grid_return", ship, duration_ds)
 
-/proc/flight_grid_transfer(datum/shuttle/ship, turf/anchor, turf/source, turf/destination, list/hull) as num
-	var/handle = load_ext("rustydream", "flight")
-	return RUSTG_CALL(handle)("grid_transfer", ship, anchor, source, destination, hull)
-
 /proc/flight_pilot(datum/shuttle/ship, right as num, forward as num, turn as num) as num
 	var/handle = load_ext("rustydream", "flight")
 	return RUSTG_CALL(handle)("pilot", ship, right, forward, turn)
@@ -105,14 +101,6 @@
 	var/handle = load_ext("rustydream", "flight")
 	return RUSTG_CALL(handle)("pixel_step", departure, end_x, end_y, delta_x, delta_y)
 
-/proc/flight_proxy(datum/shuttle/ship, atom/movable/proxy, local_x as num, local_y as num, local_z as num) as num
-	var/handle = load_ext("rustydream", "flight")
-	return RUSTG_CALL(handle)("proxy", ship, proxy, local_x, local_y, local_z)
-
-/proc/flight_rotate(atom/movable/proxy, enabled as num) as num
-	var/handle = load_ext("rustydream", "flight")
-	return RUSTG_CALL(handle)("rotate", proxy, enabled)
-
 /proc/flight_state(datum/shuttle/ship) as /list
 	var/handle = load_ext("rustydream", "flight")
 	return RUSTG_CALL(handle)("state", ship)
@@ -120,10 +108,6 @@
 /proc/flight_throw_delta(turf/departure, turf/target) as /list
 	var/handle = load_ext("rustydream", "flight")
 	return RUSTG_CALL(handle)("throw_delta", departure, target)
-
-/proc/flight_unregister(datum/shuttle/ship) as num
-	var/handle = load_ext("rustydream", "flight")
-	return RUSTG_CALL(handle)("unregister", ship)
 
 /proc/flight_walk_edge(turf/tile, direction as num) as /turf
 	var/handle = load_ext("rustydream", "flight")

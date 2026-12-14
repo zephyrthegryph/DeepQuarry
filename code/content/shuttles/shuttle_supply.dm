@@ -58,7 +58,7 @@
 	if((approach_x || approach_y) && world.params[SHUTTLE_GRID_PARAMETER] == "1")
 		wait = max(round(wait), SHUTTLE_APPROACH_TIME)
 		COOLDOWN_START(src, arrive_time, wait)
-		if(destination != next_location() || !start_grid_coast(current_location(), destination, destination == away_waypoint, approach_x, approach_y, wait))
+		if(destination != next_location() || !start_grid_flight(current_location(), destination, destination == away_waypoint, approach_x, approach_y, wait))
 			abort_scheduled_approach()
 			return
 		after(src, wait, PROC_REF(supply_grid_arrive), with = list(destination, away_waypoint), keeps_dead = TRUE)
@@ -70,8 +70,11 @@
 /datum/shuttle/autodock/ferry/supply/proc/supply_grid_arrive(obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/away_waypoint)
 	if(moving_status != SHUTTLE_INTRANSIT)
 		return
+	if(flight_grid_flying(ship = src))
+		after(src, 0.2 SECONDS, PROC_REF(supply_grid_arrive), with = list(destination, away_waypoint), keeps_dead = TRUE)
+		return
 	if(QDELETED(destination) || destination != next_location() || !attempt_move(destination, FALSE, TRUE))
-		if(!flight_grid_abort(ship = src))
+		if((!QDELETED(destination) && resume_grid_flight()) || !flight_grid_abort(ship = src))
 			after(src, 1 SECOND, PROC_REF(supply_grid_arrive), with = list(destination, away_waypoint), keeps_dead = TRUE)
 			return
 		abort_scheduled_approach()

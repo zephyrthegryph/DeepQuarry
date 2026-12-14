@@ -109,7 +109,7 @@
 /datum/unit_test/docking_end_to_end/proc/await_docked(datum/shuttle/autodock/S, obj/effect/shuttle_landmark/destination)
 	var/waited = 0
 	var/resident = world.params[MERCHANT_GRID_PARAMETER] == "1"
-	var/verify_approach = (resident || world.params[MERCHANT_FLIGHT_PARAMETER] == "1") && S.name == "Merchant" && S.current_location() != destination
+	var/verify_approach = resident && S.name == "Merchant" && S.current_location() != destination
 	var/datum/shuttle/autodock/ferry/ferry = S
 	var/scheduled = istype(ferry) && (ferry.approach_x || ferry.approach_y) && world.params[SHUTTLE_GRID_PARAMETER] == "1" && S.current_location() != destination
 	var/through_route = (resident && verify_approach) || (scheduled && ferry.through_corridor)
