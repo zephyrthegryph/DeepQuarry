@@ -1,4 +1,4 @@
-// The look builder (doc/rewrite/dx_conventions.md Â§3). draw(look) describes the whole presentation;
+// The look builder (doc/rewrite/dx_conventions.md §3). draw(look) describes the whole presentation;
 // the builder produces a change key, so an identical result costs a string compare and churns no
 // overlays. One builder is reused for every draw (draws never sleep). Everything an atom shows goes
 // through it: raw add_overlay()/overlays += outside it is banned (dx_raw_overlays), because it would
