@@ -286,7 +286,7 @@ Always enter through `build.sh`/`build.bat`: they pin `CHECKOUT_BUILD_ROOT` to t
   (least recently modified first; never a unit modified in the last 30 min, a leased slot's own cargo target, the `dmb-bin/current` version or a file
   a running process holds open; stat listings, never `du`; `--dry-run`, `status`). It runs at dmbc daemon
   start (throttled to once per 10 min). A directory under `E:/fluff-cache` that the manifest does not name is unknown: it is reported, and removed once idle only when clearly a cache
-  (`*.log`, `dmb-*`, ...); `lane-pool`, `slots`, `dmb-bin`, `flakes.tsv` are never removed. A file git tracks is never deleted in a worktree. Add the
+  (`*.log`, `dmb-*`, ...); `slots`, `dmb-bin`, `flakes.tsv` are never removed. A file git tracks is never deleted in a worktree. Add the
   `[cache.<name>]` table first. Below `DISK_FLOOR_GB` (default 50) free on E:, caps are halved, and if it is still under the floor `lease` (exit 6)
   refuses to start with a REFUSED message instead of filling the disk. Never delete under `E:/fluff-cache` by hand.
   `tools/ci/test_disk_budget.sh` (part of `check_ratchets.sh`) proves eviction, protection, unknown-dir removal and the floor.
@@ -300,7 +300,7 @@ Always enter through `build.sh`/`build.bat`: they pin `CHECKOUT_BUILD_ROOT` to t
   manifest above lists every one, `tools/cache_prune.sh` is now a wrapper for `disk_budget.sh enforce`, and abandoned test-run directories idle for a day are
   its `test-scratch` table. Don't measure with `du`; count entries.
 - **Dead code.** `python tools/ci/dead_code_scan.py` lists procs nothing names; it is report only, and a listing is a lead. Hooks, `/mob` procs and native callbacks are reached without being named, and its exclusions say so: add a new dynamic path there, with its selftest. A compile and focused tests do not prove a deletion safe.
-- **The test-server folder is the user's.** `E:/projects/dq-wt/test-server` holds the permanent local server and the user's saved character (`data/player_saves`); agents never run, build in, edit, clean or remove it. It is started and updated only by `bash tools/test_server.sh` (`doc/rewrite/agent_workflow.md` section 29).
+- **Local station.** Use `runtime/tools/host_station.ps1` from master for the station on port 1337. Preserve the player saves under `E:/workspace/rd-station` across releases.
 - **Git safety.** Never delete `.git/index.lock` or any other lock file; another process holds
   it. Never run `git checkout` (any form), `git stash`, `git reset`, `git restore` or
   `git cherry-pick`; they discard or move other agents' work.

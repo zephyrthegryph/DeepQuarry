@@ -193,7 +193,7 @@ mod tests {
             "code/a.dm",
             "STAT(/obj/machinery, operable, ALL)\nSTAT(/mob/living, acts_via, MASK_AND, base = ORIGIN_ALL)\nSTAT(/atom, density, TOP)\nSTAT(/mob/living, stun, MAX, units = LIFE_CYCLE, reapply = REAPPLY_MAX)\n",
         )]);
-        assert!(text.contains("/obj/machinery/var/operable = TRUE //"), "{}", text);
+        assert!(text.contains("/obj/machinery/var/operable = TRUE as num //"), "{}", text);
         assert!(text.contains("/mob/living/var/acts_via = ORIGIN_ALL //"), "{}", text);
         assert!(!text.contains("/atom/var/density"), "BYOND's own vars are never declared: {}", text);
         assert!(text.contains("/mob/living/var/stun = null //"), "{}", text);
@@ -227,6 +227,6 @@ mod tests {
     #[test]
     fn a_formula_option_is_copied_so_it_resolves_on_the_type() {
         let text = gen(vec![("code/a.dm", "STAT(/obj/apc, charge_percent, FORMULA, formula = PROC_REF(compute_charge_percent), reads = list(\"charge\", \"cell.charge\"))\n")]);
-        assert!(text.contains("formula = PROC_REF(compute_charge_percent), reads = list(\"charge\", \"cell.charge\")"), "{}", text);
+        assert!(text.contains("formula = TYPE_PROC_REF(/obj/apc, compute_charge_percent), reads = list(\"charge\", \"cell.charge\")"), "{}", text);
     }
 }

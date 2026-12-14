@@ -1686,7 +1686,9 @@ CAPABILITIES(/obj/ripens, \
         let src = "STATIC_ENTRY(loot)\nSTATIC_ENTRY(map_resolver)\nCAPABILITIES(/obj/x)\n\tloot(table = list(1))\n";
         let (_, decl, diags) = gen(vec![("code/m.dm", src), ("code/p.dm", "CAPABILITIES_PART(/obj/x, f)\n\tmap_resolver(GLOBAL_PROC_REF(x))\n")]);
         assert!(diags.is_empty(), "{:?}", diags);
-        assert_eq!(decl.matches("into[/obj/x] = ").count(), 1, "{}", decl);
+        assert_eq!(decl.matches("procs?[/obj/x] = /obj/x/proc/declared_block_obj_x").count(), 1, "{}", decl);
+        let row = decl.lines().find(|line| line.contains("global.loot(table = list(1))")).expect("root entry");
+        assert!(row.contains("global.map_resolver(GLOBAL_PROC_REF(x))"), "{}", row);
     }
 
     #[test]
