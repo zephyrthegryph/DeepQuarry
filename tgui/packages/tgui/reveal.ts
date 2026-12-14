@@ -27,6 +27,7 @@
  */
 
 import { getNativeWindowPosition, type ResolvedWindowGeometry } from './drag';
+import { measureOpen } from './events/latency';
 import { sendByondMessage } from './events/sendMessage';
 import {
   configAtom,
@@ -330,6 +331,13 @@ export async function revealWindow(
     return false;
   }
   const nativeGeometry = buildNativeGeometryPayload(geometry);
+  if (nativeShell && hasRevealed(currentGeneration)) {
+    // Keep the frame visible and at its current position during a content
+    // swap. It may have moved while loading the interface.
+    if (nativeGeometry.size)
+      Byond.winset(Byond.windowId, { size: nativeGeometry.size });
+    return true;
+  }
   profileTransition('reveal-start', {
     requested_size: nativeGeometry.size,
     requested_pos: nativeGeometry.pos,
@@ -416,6 +424,7 @@ export async function revealWindow(
     nativeShell ? { alpha: 255 } : { alpha: 255, 'is-visible': true },
   );
   revealedGeneration = currentGeneration;
+  measureOpen(currentGeneration);
   profileTransition('opacity-reveal-sent');
   if (isProfiling()) void samplePresentedTransition(currentGeneration);
   Byond.sendMessage('visible', {

@@ -24,8 +24,8 @@ import { useBackend } from '../backend';
 import {
   centerOverMap as centerOverMapPlace,
   dragStartHandler,
-  type ResolvedWindowGeometry,
   fitNativeFrame,
+  type ResolvedWindowGeometry,
   recallWindowGeometry,
   resizeStartHandler,
   resizeWindowBy,
@@ -37,13 +37,19 @@ import {
 } from '../drag';
 import { EmbeddedContext } from '../embedded';
 import { suspendStart } from '../events/handlers/suspense';
+import { configAtom, store } from '../events/store';
 import { parseFloatAt, underPointer } from '../floatPlacement';
 import { listenForKeyEvents } from '../hotkeys';
 import { createLogger } from '../logging';
 import { profileStartup } from '../profiling/hooks';
 import { profileTransition } from '../profiling/transitions';
-import { focusPromptInput } from './focusInput';
-import { claimReveal, isProfiling, revealWindow, traceAlpha } from '../reveal';
+import {
+  claimReveal,
+  hasRevealed,
+  isProfiling,
+  revealWindow,
+  traceAlpha,
+} from '../reveal';
 import { getStaticWindowGeometry } from '../windowGeometry';
 import { resolveTheme, useConsoleScanlines } from './consoleTheme';
 import {
@@ -57,6 +63,7 @@ import {
   raiseDelta,
   raiseToContent,
 } from './fitWindow';
+import { focusPromptInput } from './focusInput';
 import { Layout } from './Layout';
 import { TitleBar } from './TitleBar';
 
@@ -70,7 +77,9 @@ let floatDoneSubscribed = false;
 function ensureFloatDoneSubscription(): void {
   if (floatDoneSubscribed) return;
   floatDoneSubscribed = true;
-  Byond.subscribeTo('floatdone', () => {
+  Byond.subscribeTo('floatdone', (payload) => {
+    if (payload?.generation !== store.get(configAtom).window?.generation)
+      return;
     logger.log('live float drag done, storing geometry');
     storeWindowGeometry();
   });
@@ -311,6 +320,9 @@ function NativeWindow(props: Props) {
     // Claim during the layout-effect phase, before the route wrapper's passive
     // effect can perform its no-geometry fallback reveal.
     claimReveal();
+    // An asset arrival replaces the loading contents of the current frame.
+    if (config?.window?.native_shell && hasRevealed(config.window.generation))
+      return;
     profileTransition('layout-hide-start');
     if (config?.window?.native_shell) {
       traceAlpha(0, 'layout-hide');
@@ -349,7 +361,7 @@ function NativeWindow(props: Props) {
         if (config.window?.key) {
           setWindowKey(
             config.window.key,
-            fitPerOpen ? config.window.generation ?? 0 : undefined,
+            fitPerOpen ? (config.window.generation ?? 0) : undefined,
           );
         }
         // Apply size/position BEFORE revealing — awaited so the window never
@@ -439,7 +451,10 @@ function NativeWindow(props: Props) {
         if (float) {
           pendingFloat.current = null;
           // Tells the column page this window is up, so a drag still going on moves it (wm/floated).
-          Byond.sendMessage('wm/floated', { window: Byond.windowId });
+          Byond.sendMessage('wm/floated', {
+            window: Byond.windowId,
+            generation: config.window?.generation,
+          });
         }
         if (under) {
           // Remembered, so the next geometry recall (float_at is sent once) keeps it there.
@@ -487,13 +502,7 @@ function NativeWindow(props: Props) {
     document.documentElement.dataset.tguiAutofit =
       autoFit && !fitted ? 'on' : 'off';
     document.documentElement.dataset.tguiDeclaredWidth = String(width ?? '');
-    if (
-      !autoFit ||
-      fitted ||
-      !rest ||
-      suspended ||
-      !revealedGeometry
-    ) {
+    if (!autoFit || fitted || !rest || suspended || !revealedGeometry) {
       return;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -558,15 +567,7 @@ function NativeWindow(props: Props) {
       mutate.disconnect();
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [
-    autoFit,
-    fitted,
-    suspended,
-    revealedGeometry,
-    minHeight,
-    width,
-    fitKey,
-  ]);
+  }, [autoFit, fitted, suspended, revealedGeometry, minHeight, width, fitKey]);
 
   const fancy = config.window?.fancy;
   const dockable = !!config.window?.dockable;
@@ -610,6 +611,7 @@ function NativeWindow(props: Props) {
               onClick={() =>
                 // The body height goes with it: the column entry opens as tall as this window was.
                 Byond.sendMessage('wm/dock', {
+                  generation: config.window?.generation,
                   height: Math.round(
                     restRef.current?.getBoundingClientRect().height ?? 0,
                   ),

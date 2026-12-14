@@ -50,14 +50,20 @@
 	var/datum/tgui_window/page = host()
 	open_queued = !page.is_ready()
 	acknowledged = FALSE
-	page.send_message("col/open", list("wid" = id, "kind" = kind, "generation" = generation, "document" = document_id, "at" = at, "height" = height))
+	send_column_frame(page)
 	if(!open_queued)
 		watch_column_open()
-	at = null
-	height = null
 	log_tgui_lifecycle(client(), "Column window opened ([kind], [document_id]).", window = src)
 	// A new document for the window: the zombie timer of the one it replaced no longer counts, and the new one starts now.
 	locked_by()?.ping_new_document()
+
+/// Sending an empty view never reads interface data. An initial open or a
+/// retransmission carries the same document identity and placement hint.
+/datum/tgui_window/column_part/proc/send_column_frame(datum/tgui_window/page)
+	var/datum/tgui/ui = locked_by()
+	if(!ui || ui.closing || ui.user?.client != client())
+		return
+	page.send_message("col/open", list("wid" = id, "kind" = kind, "generation" = generation, "document" = document_id, "at" = at, "height" = height, "frame" = ui.full_config(opening = TRUE)))
 
 /// Only start the clock when col/open has actually left the host's queue.
 /datum/tgui_window/column_part/proc/watch_column_open(rounds = 0 as num)
@@ -73,7 +79,7 @@
 	if(!page?.is_ready() || page.document_id != for_host)
 		return
 	log_tgui_lifecycle(client(), "Retrying unacknowledged column open [for_document] on [for_host], round [rounds + 1].", window = src)
-	page.send_message("col/open", list("wid" = id, "kind" = kind, "generation" = generation, "document" = document_id))
+	send_column_frame(page)
 	watch_column_open(rounds + 1)
 
 /// Everything this window sends leaves through the column page, tagged with its id.
@@ -97,6 +103,10 @@
 	message_queue = null
 	if(reachable())
 		host().send_message("col/close", list("wid" = id, "document" = document_id))
+	// Column ids are single-use. Retaining a closed slot grows the session
+	// registry and slows every later dock count and page reattachment.
+	if(client()?.tgui_window_of(id) == src)
+		client().tgui_window_drop(id)
 	log_tgui_lifecycle(client(), "Column window closed.", window = src)
 
 /// Hook: a message from one of the column page's windows (`col/msg {wid, type, payload}`): to that window (content: window_dock.dm).

@@ -16,7 +16,11 @@ import {
   type EmbeddedBackend,
 } from 'tgui/embedded';
 import { reportBreadcrumb } from 'tgui/errors';
-import { awaitSnapshot, trackCommand } from 'tgui/events/snapshot';
+import {
+  awaitSnapshot,
+  installSnapshotAtom,
+  trackCommand,
+} from 'tgui/events/snapshot';
 import { configAtom } from 'tgui/events/store';
 import { prepareRequestedInterface } from 'tgui/interfacePreparation';
 import { getStaticWindowGeometry } from 'tgui/windowGeometry';
@@ -61,6 +65,7 @@ export function dropIndex(
 
 export class ColumnHost {
   private documents = new Map<string, string>();
+  private retired = new Set<string>();
   /** Where a dragged window would land (a list index), while the drag's drop hint is up. */
   hint: number | null = null;
   private hintSeq = 0;
@@ -176,20 +181,18 @@ export class ColumnHost {
   private floated(payload: any) {
     const id = payload?.window;
     if (typeof id !== 'string') return;
-    this.following?.adopt(id);
+    this.following?.adopt(id, payload.generation);
   }
 
   private current(payload: any) {
-    return (
-      payload?.document === undefined ||
-      payload.document === this.documents.get(payload.wid)
-    );
+    return payload?.document === this.documents.get(payload?.wid);
   }
 
   private open(payload: any) {
     const wid = payload?.wid;
     if (typeof wid !== 'string') return;
     const token = payload.document;
+    if (token && this.retired.has(token)) return;
     if (token && this.documents.get(wid) === token) {
       this.backends.get(wid)?.send('ready');
       return;
@@ -206,7 +209,8 @@ export class ColumnHost {
       (type, message = {}) => {
         if (this.backends.get(wid) !== backend) return;
         if (type.startsWith('act/') && generation) {
-          if (backend.store.get(configAtom).window?.generation !== generation)
+          const config = backend.store.get(configAtom);
+          if (config.opening || config.window?.generation !== generation)
             return;
           message = {
             ...message,
@@ -233,10 +237,32 @@ export class ColumnHost {
     const height =
       typeof payload?.height === 'number' ? payload.height : undefined;
     if (height !== undefined) this.openedHeight.set(wid, height);
-    // Its interface and title come with its first update; until then it has no interface, so the saved layout does not hear of it.
+    // Placement and cancellation work before the first data publication.
+    // Leave the page chat mounted until its replacement is actually loaded.
+    const frame = payload.frame;
+    const named =
+      frame?.opening &&
+      generation &&
+      frame.window?.generation === generation &&
+      typeof frame.interface?.name === 'string';
+    if (named) backend.store.set(installSnapshotAtom, { config: frame });
+    const iface =
+      named && frame.interface.name !== CHAT_INTERFACE
+        ? frame.interface.name
+        : '';
+    const position =
+      at ??
+      (iface && !this.state.saved[iface] ? this.unplacedIndex(wid) : undefined);
     this.dispatch({
       type: 'open',
-      window: { id: wid, iface: '', title: '', kind: 'tgui', at, height },
+      window: {
+        id: wid,
+        iface,
+        title: iface ? frame.title || iface : '',
+        kind: 'tgui',
+        at: position,
+        height,
+      },
     });
     reportBreadcrumb(
       'column-mount',
@@ -385,6 +411,14 @@ export class ColumnHost {
   private release(wid: string) {
     const backend = this.backends.get(wid);
     this.backends.delete(wid);
+    const token = this.documents.get(wid);
+    if (token) {
+      this.retired.add(token);
+      if (this.retired.size > 128) {
+        const oldest = this.retired.values().next().value;
+        if (oldest) this.retired.delete(oldest);
+      }
+    }
     this.documents.delete(wid);
     this.viewHidden.delete(wid);
     this.openedAt.delete(wid);
@@ -395,7 +429,16 @@ export class ColumnHost {
   disconnect = () => {
     clearTimeout(this.saveTimer);
     clearTimeout(this.localTimer);
+    this.rememberLayout();
     for (const wid of this.backends.keys()) this.release(wid);
+    this.state = emptyDock();
+    this.preference = undefined;
+    this.retired.clear();
+    this.lastSaved = '';
+    this.hintSeq++;
+    this.hint = null;
+    this.following = null;
+    this.changed();
   };
 
   /** The window config the server sent a docked interface (its floatable, collapsible and closable words). */
@@ -442,8 +485,13 @@ export class ColumnHost {
 
   /** Closes a docked interface (its close button). */
   close(wid: string) {
-    if (!this.mayLeave(wid)) return;
-    this.backends.get(wid)?.send('close');
+    if (!this.hasWindowButtons(wid)) return;
+    const backend = this.backends.get(wid);
+    if (!backend) return;
+    backend.send('close');
+    // A refusal rebinds a fresh authorized document. No hidden backend,
+    // private state or late action from this document survives dismissal.
+    if (this.backends.get(wid) === backend) this.closed(wid);
   }
 
   /** The live follow of a drag that floated a window with the button still down (one drag at a time), until its release. */
@@ -507,7 +555,14 @@ export class ColumnHost {
   private async dropCheck(payload: any) {
     const index = await this.dropTarget(payload, true);
     if (index === null) return;
-    sendPage('WM-Drop', { wid: payload?.wid, index });
+    sendPage('WM-Drop', {
+      wid: payload?.wid,
+      ...(payload?.document && {
+        document: payload.document,
+        generation: payload.generation,
+      }),
+      index,
+    });
   }
 
   /** A drag's hover point (or null: it left): the hint shows the index a drop there would use, the same dropTarget() the drop answers with. */
@@ -578,5 +633,4 @@ export class ColumnHost {
 }
 
 export const columnHost = new ColumnHost();
-window.addEventListener('pagehide', columnHost.rememberLayout);
 window.addEventListener('pagehide', columnHost.disconnect);

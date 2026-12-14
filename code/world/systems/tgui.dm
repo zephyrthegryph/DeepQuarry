@@ -304,9 +304,10 @@ CAPABILITIES(/datum/system/tgui)
 	if(!user.client)
 		return null
 	var/alist/windows = user.client.session?.tgui_windows || alist()
-	var/window_id
 	var/datum/tgui_window/window
-	var/window_found = FALSE
+	var/datum/tgui_window/warming
+	var/cold_index
+	var/datum/tgui_asset_generation/current_assets = get_current_asset_generation()
 	// Keep a pending local lobby frame and its authoritative publication on
 	// the same channel. In play all nine slots are general purpose again.
 	var/in_lobby = isnewplayer(user)
@@ -319,28 +320,30 @@ CAPABILITIES(/datum/system/tgui)
 	for(var/i in 1 to TGUI_WINDOW_HARD_LIMIT)
 		if(reserved ? i != reserved : (in_lobby && (i == TGUI_LOBBY_PREFERENCES || i == TGUI_LOBBY_JOBS)))
 			continue
-		window_id = TGUI_WINDOW_ID(i)
+		// The browser reports readiness. Prefer a live matching document over
+		// a lower-numbered cold slot. Do not start two Browses for one lease.
+		var/datum/tgui_window/candidate = windows[TGUI_WINDOW_ID(i)]
+		if(candidate?.locked)
+			continue
+		if(!candidate || candidate.status == TGUI_WINDOW_CLOSED || candidate.asset_generation() != current_assets)
+			if(!cold_index)
+				cold_index = i
+			continue
+		if(candidate.is_ready())
+			window = candidate
+			break
+		if(!warming && candidate.prewarmed && candidate.status == TGUI_WINDOW_LOADING)
+			warming = candidate
+	if(!window)
+		window = warming
+	if(!window && cold_index)
+		var/window_id = TGUI_WINDOW_ID(cold_index)
 		window = windows[window_id]
-		// As we are looping, create missing window datums
 		if(!window)
 			window = new(user.client, window_id, pooled = TRUE)
-		// Skip windows with acquired locks
-		if(window.locked)
-			continue
-		// An idle shell from an older publication must not be reused with the new
-		// manifest. Mark it for a fresh browse() initialization on acquisition.
-		if(window.status != TGUI_WINDOW_CLOSED && window.asset_generation() != get_current_asset_generation())
-			window.status = TGUI_WINDOW_CLOSED
-		if(window.status == TGUI_WINDOW_READY || (reserved && window.status == TGUI_WINDOW_LOADING))
-			if(!after_pending(src, "prewarm:[REF(user.client)]"))
-				after(src, 1 SECOND, PROC_REF(maintain_client_prewarm), key = "prewarm:[REF(user.client)]", with = list(user.client))
-			return window
-		if(window.status == TGUI_WINDOW_CLOSED)
-			window.prewarmed = FALSE
-			window.status = TGUI_WINDOW_LOADING
-			window_found = TRUE
-			break
-	if(!window_found)
+		window.prewarmed = FALSE
+		window.status = TGUI_WINDOW_LOADING
+	if(!window)
 		log_tgui(user, "Error: Pool exhausted",
 			context = "SStgui/request_pooled_window")
 		return null
@@ -417,17 +420,13 @@ CAPABILITIES(/datum/system/tgui)
 	for(var/index in 2 to prewarm_window_reserve)
 		after(src, (index - 1) * world.tick_lag, PROC_REF(maintain_client_prewarm), clock = CLOCK_WORLD, with = list(client))
 
-/// dx_winexists() callback of the teardown paths: a window the client still has is made invisible (nothing waits for the answer).
-/datum/system/tgui/proc/hide_stale_window(exists, client/client, window_id)
-	if(!exists)
-		return
-	// The answer can arrive after the slot was handed out again: a shell a UI holds is that UI's to show.
-	var/datum/tgui_window/current = client?.tgui_window_of(window_id)
-	if(current?.locked)
+/// Fixed native controls are part of the skin. Teardown is ordered before the
+/// next Browse. A delayed existence reply must never hide the next document.
+/datum/system/tgui/proc/hide_stale_window(client/client, window_id)
+	if(!client || client.tgui_window_of(window_id)?.locked)
 		return
 	log_tgui(client, "Native alpha=0 sent: stale window [window_id].")
-	winset(client, window_id, "alpha=0")
-	winshow(client, window_id, FALSE)
+	winset(client, window_id, "alpha=0;is-visible=false")
 
 /**
  * public
@@ -454,10 +453,10 @@ CAPABILITIES(/datum/system/tgui)
 			window.status = TGUI_WINDOW_CLOSED
 			window.message_queue = null
 			client.tgui_window_drop(window_id)
-		dx_winexists(src, client, window_id, PROC_REF(hide_stale_window), client, window_id)
+		hide_stale_window(client, window_id)
 		client << browse(null, "window=[window_id]")
 
-/// DreamSeeker keeps cloned native windows across reconnects and server process
+/// DreamSeeker retains native controls across reconnects and server process
 /// restarts. Hide and close those shells before this client builds a fresh pool,
 /// otherwise an old page can surface without a matching server-side datum.
 /datum/system/tgui/proc/reconcile_client_windows(client/client)
@@ -471,7 +470,7 @@ CAPABILITIES(/datum/system/tgui)
 		var/datum/tgui_window/stale_window = client.tgui_window_of(window_id)
 		if(stale_window)
 			client.tgui_window_drop(window_id)
-		dx_winexists(src, client, window_id, PROC_REF(hide_stale_window), client, window_id)
+		hide_stale_window(client, window_id)
 		client << browse(null, "window=[window_id]")
 
 /**
@@ -489,7 +488,7 @@ CAPABILITIES(/datum/system/tgui)
 		if(ui.window() && ui.window().id == window_id)
 			ui.close(can_be_suspended = FALSE)
 	// Close window directly just to be sure.
-	dx_winexists(src, user.client, window_id, PROC_REF(hide_stale_window), user.client, window_id)
+	hide_stale_window(user.client, window_id)
 	user << browse(null, "window=[window_id]")
 
 /**

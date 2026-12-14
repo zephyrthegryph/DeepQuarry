@@ -32,9 +32,7 @@ afterEach(() => {
   byond.sendMessage = saved.sendMessage;
   byond.crumb = saved.crumb;
   setErrorChannel((report) => byond.sendMessage('wm/error', report));
-  for (const wid of ['col-1', 'col-2']) {
-    columnHost.receive('col/close', { wid });
-  }
+  columnHost.disconnect();
 });
 
 /** One message from the server, through the panel's own listeners (events/listeners.ts), as the page receives it. */
@@ -117,18 +115,25 @@ describe('the column round trip in the logged order', () => {
     });
     server('col/msg', {
       wid: 'col-1',
+      document: 'col-1-995.5-3',
       type: 'update',
       payload: update('StatPanel'),
     });
     server('col/msg', {
       wid: 'col-2',
+      document: 'col-2-995.5-4',
       type: 'update',
       payload: update('Chat'),
     });
     expect(columnHost.windowOf('col-1')?.iface).toBe('StatPanel');
     expect(columnHost.windowOf('col-2')?.iface).toBe('Chat');
     sent = [];
-    server('col/msg', { wid: 'col-1', type: 'ping', payload: {} });
+    server('col/msg', {
+      wid: 'col-1',
+      document: 'col-1-995.5-3',
+      type: 'ping',
+      payload: {},
+    });
     const reply = sent.find(
       (m) => m.type === 'col/msg' && m.payload.type === 'ping/reply',
     );

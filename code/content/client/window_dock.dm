@@ -1,7 +1,7 @@
 // The window dock (doc/rewrite/proposals/window_system.md section 12): the right-hand column is one page, the chat's, and every docked tgui
 // interface is a window inside it (a column part, code/library/ui/tgui/column_part.dm), framed, stacked, collapsed and moved by the page's
 // own window manager exactly like the chat and the stat panel. A floating interface is a pooled native window. Docking or floating a UI
-// reopens it on the other side (the server keeps no second copy); the saved layout says which interfaces open docked.
+// moves the existing UI subscription between surfaces. The initial destination is a saved preference.
 
 /// The saved layout's limit in characters.
 #define WINDOW_DOCK_LAYOUT_MAX 8000
@@ -34,12 +34,6 @@
 	var/list/wants_cache
 	/// Column window ids handed out so far (col-1, col-2, ...).
 	var/parts_made = 0 as num
-	/// Interface name -> the column list index a drop asked for, used by the next column window of that interface.
-	var/list/drop_index
-	/// Interface name -> the body height (CSS px) a native window had when it was docked: its column entry opens at that height.
-	var/list/dock_heights
-	/// Interface name -> the screen point ("x,y") a drag out of the column ended at: its next native window opens under it.
-	var/list/float_points
 
 /datum/window_dock/New(client/owner)
 	rel_set(src, nameof(owner), owner)
@@ -92,7 +86,7 @@ CAPABILITIES(/datum/window_dock)
 		if("WM-Save")
 			arrange(payload?["layout"])
 		if("WM-FloatDone")
-			float_done(payload?["window"])
+			float_done(payload?["window"], payload?["generation"])
 
 /// Keeps the saved layout.
 /datum/window_dock/proc/save(text)
@@ -152,43 +146,29 @@ CAPABILITIES(/datum/window_dock)
 	save(json_encode(layout))
 
 /// A fresh column window for a docked UI (its id is new each time, so a closed one's late messages reach nothing).
-/datum/window_dock/proc/new_part(interface)
+/datum/window_dock/proc/new_part(at, height)
 	var/client/player = owner()
 	if(!player)
 		return null
 	parts_made++
 	var/datum/tgui_window/column_part/part = new(player, "[WINDOW_DOCK_PART_PREFIX][parts_made]", COLUMN_PART_TGUI)
-	var/at = LAZYACCESS(drop_index, interface)
 	if(isnum(at))
-		part.at = at
-		LAZYREMOVE(drop_index, interface)
-	var/height = LAZYACCESS(dock_heights, interface)
-	if(isnum(height))
-		part.height = height
-		LAZYREMOVE(dock_heights, interface)
+		part.at = max(0, round(at))
+	if(isnum(height) && height > 0)
+		part.height = min(8000, round(height))
 	return part
 
-/// Reopens `ui` on the other side: closed here, opened again by its host, which picks the column or a native window by wants().
-/datum/window_dock/proc/reopen(datum/tgui/ui)
-	var/datum/host = ui.src_object()
-	var/mob/user = ui.user
-	ui.close()
-	if(host && !QDELETED(host) && user)
-		return host.tgui_interact(user)
-	return null
-
-/// Docks `ui` into the column (its dock button, or a drop on the column), at list index `at` when a drop gave one.
-/// `height` (CSS px) is the body height the window had as a native window: its column entry keeps it.
+/// A drop is a presentation change, not a second interaction with the machine.
 /datum/window_dock/proc/dock(datum/tgui/ui, at, height)
-	if(!ui.dockable() || ui.docked)
+	if(!ui.dockable() || ui.docked || !owner()?.tgui_panel?.window || ui.user?.client != owner())
+		return FALSE
+	var/datum/tgui_window/column_part/part = new_part(at, height)
+	if(!part || !ui.open(destination = part))
+		if(part)
+			owner()?.tgui_window_drop(part.id)
 		return FALSE
 	remember(ui.interface, TRUE)
-	if(isnum(at))
-		LAZYSET(drop_index, ui.interface, at)
-	if(isnum(height) && height > 0)
-		LAZYSET(dock_heights, ui.interface, round(height))
 	log_tgui(owner(), "Window dock: [ui.interface] docked[isnum(at) ? " at [at]" : ""].", window = ui.window())
-	reopen(ui)
 	return TRUE
 
 /// The client's windows docked in the column now (open, not closing).
@@ -224,30 +204,34 @@ CAPABILITIES(/datum/window_dock)
 	if(!may_leave(ui))
 		log_tgui(owner(), "Window dock: refused to float [ui.interface] ([GLOB.window_dock_always_docked[ui.interface] ? "always docked" : "the column's last window"]).", window = ui.window())
 		return FALSE
+	if(!owner() || ui.user?.client != owner() || ui.closing || !ui.dockable())
+		return FALSE
+	var/datum/tgui_window/target = SStgui.request_pooled_window(ui.user, ui.interface)
+	if(!target || !ui.open(destination = target, placement = at))
+		if(target && !target.locked && !target.prewarmed && target.status == TGUI_WINDOW_LOADING)
+			target.status = TGUI_WINDOW_CLOSED
+		return FALSE
 	remember(ui.interface, FALSE)
 	log_tgui(owner(), "Window dock: [ui.interface] floated[at ? " under [at]" : ""].", window = ui.window())
-	if(at)
-		LAZYSET(float_points, ui.interface, at)
-	reopen(ui)
 	return TRUE
 
 /// A window the column floated with the button still down is released: its page keeps the place the drag left it at.
-/datum/window_dock/proc/float_done(window_id)
+/datum/window_dock/proc/float_done(window_id, generation)
 	var/client/player = owner()
 	if(!istext(window_id) || !player?.session)
 		return
 	var/datum/tgui_window/window = player.session.tgui_windows[window_id]
-	if(!window || window.status == TGUI_WINDOW_CLOSED || istype(window, /datum/tgui_window/column_part))
+	if(!window || !window.locked || window.generation != generation || window.status == TGUI_WINDOW_CLOSED || istype(window, /datum/tgui_window/column_part))
 		return
 	log_tgui(player, "Window dock: live float drag of [window_id] released.", window = window)
-	window.send_message("floatdone")
+	window.send_message("floatdone", list("generation" = generation))
 
 /// A native window was dropped (its titlebar drag ended at screen point `point`): the column page judges whether that is over it.
 /datum/window_dock/proc/dropped(datum/tgui/ui, list/point)
 	var/client/player = owner()
 	if(!ui.dockable() || ui.docked || !player?.tgui_panel?.window || isnull(dock_point_text(point)))
 		return
-	player.tgui_panel.window.send_message("col/drop-check", list("wid" = ui.window()?.id, "x" = point["x"], "y" = point["y"]))
+	player.tgui_panel.window.send_message("col/drop-check", list("wid" = ui.window()?.id, "document" = ui.window()?.document_id, "generation" = ui.window()?.generation, "x" = point["x"], "y" = point["y"]))
 
 /// A native window is being dragged: the column page shows where it would land at screen point `point`, or clears the hint (a null point,
 /// or a window that may not dock never shows one).
@@ -266,7 +250,7 @@ CAPABILITIES(/datum/window_dock)
 		return
 	var/datum/tgui_window/window = player.session.tgui_windows[wid]
 	var/datum/tgui/ui = window?.locked_by()
-	if(!ui || ui.closing || ui.docked || ui.user?.client != player)
+	if(!ui || ui.closing || ui.docked || ui.user?.client != player || window.document_id != payload["document"] || window.generation != payload["generation"])
 		return
 	var/index = payload?["index"]
 	dock(ui, isnum(index) ? max(0, round(index)) : null)
@@ -275,7 +259,7 @@ CAPABILITIES(/datum/window_dock)
 	if(!islist(payload) || !istext(payload["type"]))
 		return FALSE
 	// A delayed preference write from an old navigation cannot supersede the active layout.
-	if(payload["type"] == "WM-Save")
+	if(payload["type"] in list("WM-Save", "WM-Drop", "WM-FloatDone"))
 		var/datum/tgui_window/panel/page = window
 		if(istype(page) && page.instance && page.instance != page.document_id && payload["instance"] != page.instance)
 			return FALSE
@@ -342,6 +326,8 @@ CAPABILITIES(/datum/window_dock)
 		if(part.acknowledged)
 			return TRUE
 		part.acknowledged = TRUE
+		part.at = null
+		part.height = null
 		cancel_after(part, "column_open")
 	// The panel belongs to this connection across lobby, living and observer
 	// transfers. Its events must resolve against the current mob even when
@@ -359,14 +345,7 @@ CAPABILITIES(/datum/window_dock)
 	var/datum/window_dock/dock = window_dock_of(user?.client)
 	if(!dock)
 		return null
-	if(!dock.wants(interface))
-		// Floating: a drag out of the column left a point for it, so its window opens under the pointer (one update carries it).
-		var/at = LAZYACCESS(dock.float_points, interface)
-		if(at)
-			float_at = at
-			LAZYREMOVE(dock.float_points, interface)
-		return null
-	return dock.new_part(interface)
+	return dock.wants(interface) ? dock.new_part() : null
 
 /datum/tgui/dock_message(type, list/payload)
 	var/datum/window_dock/dock = window_dock_of(user?.client)
@@ -380,8 +359,8 @@ CAPABILITIES(/datum/window_dock)
 		if("wm/floated")
 			// A window floated out of the column is up: the column page may be moving it with the pointer (a drag that left with the button down).
 			var/client/player = user?.client
-			if(player?.tgui_panel?.window && istext(payload?["window"]))
-				player.tgui_panel.window.send_message("col/floated", list("window" = payload["window"]))
+			if(player?.tgui_panel?.window && payload?["window"] == window()?.id)
+				player.tgui_panel.window.send_message("col/floated", list("window" = window().id, "generation" = window().generation))
 		if("wm/geometry")
 			// A popped-out window was moved or sized: the column page keeps its size for the next pop out (it is saved with the layout).
 			var/client/player = user?.client

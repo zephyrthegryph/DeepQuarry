@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
 import { createStore } from 'jotai';
 import { applyEmbeddedMessage, createEmbeddedBackend } from '../embedded';
+import { latestCommandTimingAtom } from './latency';
 import {
   acceptSnapshot,
   awaitSnapshot,
@@ -19,6 +20,41 @@ import {
   sharedAtom,
 } from './store';
 import type { Config } from './types';
+
+test('command latency records a second frame only while the owner is current', () => {
+  const owner = createStore();
+  const callbacks: FrameRequestCallback[] = [];
+  const raf = spyOn(globalThis, 'requestAnimationFrame').mockImplementation(
+    (cb) => callbacks.push(cb),
+  );
+  try {
+    const receipt = (request: number) => {
+      trackCommand(owner, 4, request, () => {});
+      commandResult(owner, {
+        generation: 4,
+        request,
+        state: 'committed',
+        revision: 0,
+      });
+    };
+    receipt(31);
+    expect(owner.get(latestCommandTimingAtom)).toBeNull();
+    callbacks.shift()!(performance.now());
+    expect(owner.get(latestCommandTimingAtom)).toBeNull();
+    callbacks.shift()!(performance.now());
+    const sample = owner.get(latestCommandTimingAtom)!;
+    expect(sample.request).toBe(31);
+    expect(sample.totalMs).toBeGreaterThanOrEqual(sample.receiptMs);
+    receipt(32);
+    callbacks.shift()!(performance.now());
+    releaseCommands(owner);
+    callbacks.shift()!(performance.now());
+    expect(owner.get(latestCommandTimingAtom)).toBeNull();
+  } finally {
+    raf.mockRestore();
+    releaseCommands(owner);
+  }
+});
 
 function full(generation: number, revision: number) {
   return {

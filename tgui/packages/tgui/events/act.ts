@@ -1,5 +1,6 @@
 import { logger } from '../logging';
 import { profileAction } from '../profiling/hooks';
+import { pageTime } from './latency';
 import { sendByondMessage } from './sendMessage';
 import { trackCommand } from './snapshot';
 import { configAtom, store, suspendedAtom, suspendingAtom } from './store';
@@ -35,6 +36,14 @@ export function sendAct(
         Byond.sendMessage('snapshot/resync', { generation }),
       ),
     };
+  }
+  if (
+    Byond.windowId === 'lobby_browser' &&
+    (action === 'late_join' ||
+      action === 'game_options' ||
+      action === 'character_setup')
+  ) {
+    payload = { request: ++sequence, started: pageTime() };
   }
   const stringifiedPayload = JSON.stringify(payload);
   if (process.env.NODE_ENV === 'development') {

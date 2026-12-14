@@ -581,15 +581,8 @@
 /datum/tgui_window/proc/audit_prewarmed_hidden()
 	if(!client() || locked || !pooled || !native_shell || (isnewplayer(client().mob) && (pool_index == TGUI_LOBBY_PREFERENCES || pool_index == TGUI_LOBBY_JOBS)))
 		return
-	dx_winget(src, client(), id, "is-visible", PROC_REF(prewarmed_visibility_read))
-
-/// dx_winget() callback for audit_prewarmed_hidden(): re-checks, then hides a shown shell.
-/datum/tgui_window/proc/prewarmed_visibility_read(is_visible)
-	if(!client() || locked || !pooled || !native_shell || (isnewplayer(client().mob) && (pool_index == TGUI_LOBBY_PREFERENCES || pool_index == TGUI_LOBBY_JOBS)))
-		return
-	if(is_visible == "true")
-		log_tgui(client(), "Idle pooled shell was visible (prewarmed [prewarmed], status [status]); forcing it hidden.", window = src)
-		winshow(client(), id, FALSE)
+	if(status == TGUI_WINDOW_READY)
+		send_message("session/idle", list("generation" = generation))
 
 /// Generation checks prevent delayed browser messages from crossing acquisitions.
 /// The bitset permits bounded reordering when a large action finishes chunking.
@@ -651,6 +644,9 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 	// not close the new occupant.
 	if(type == "suspend")
 		var/suspend_generation = text2num("[payload?["generation"]]")
+		if(!locked && pooled && suspend_generation == generation + 1 && (pool_index == TGUI_LOBBY_PREFERENCES || pool_index == TGUI_LOBBY_JOBS))
+			decline_lobby_shell()
+			return
 		if(suspend_generation && suspend_generation != generation)
 			log_tgui_lifecycle(client(), "Ignored stale suspend for generation [suspend_generation]; current generation is [generation].", window = src)
 			return
@@ -690,6 +686,10 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 		// the action. A later successful acquisition gets a fresh generation.
 		decline_lobby_shell()
 		return
+	// A geometry read or drag may complete after the native slot was reused.
+	if(native_shell && (type in list("wm/dock", "wm/dropped", "wm/drophint", "wm/floated", "wm/geometry")))
+		if(!locked || !islist(payload) || payload["generation"] != generation)
+			return
 	// Each hosted view gets the same acquisition-scoped replay guard.
 	// Dedicated standalone controls already have distinct document ids.
 	var/list/receipt

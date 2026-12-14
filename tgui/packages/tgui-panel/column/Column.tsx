@@ -36,9 +36,9 @@ import {
 import { ReloadBoundary } from 'tgui/ReloadBoundary';
 import 'tgui/embeddedStyles';
 import { type Pair, TITLE_GRAB } from 'tgui/floatPlacement';
-import { FIT_STEP, measureFitHeight } from 'tgui/layouts/fitWindow';
 import { Chat } from 'tgui/interfaces/Chat';
 import { StatPanel } from 'tgui/interfaces/StatPanel';
+import { FIT_STEP, measureFitHeight } from 'tgui/layouts/fitWindow';
 import { EmbeddedInterface, registerResidentInterface } from 'tgui/routes';
 import { Button } from 'tgui-core/components';
 import { MapSplitHandle } from '../layout/ChatLayout';
@@ -253,9 +253,9 @@ function runDrag(
       at,
       (id, props) => Byond.winset(id, props),
       (message, detail) => host.trace(message, detail),
-      (id) => {
+      (id, generation) => {
         if (host.following === made) host.following = null;
-        sendPage('WM-FloatDone', { window: id });
+        sendPage('WM-FloatDone', { window: id, generation });
       },
     );
     follow = made;

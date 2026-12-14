@@ -1,4 +1,5 @@
 import { atom, type createStore } from 'jotai';
+import { latestCommandTimingAtom, measureCommand } from './latency';
 import {
   configAtom,
   gameDataAtom,
@@ -153,8 +154,19 @@ export const installSnapshotAtom = atom(
         next[key] = value === '' ? undefined : JSON.parse(value);
       }
     }
-    if (config)
-      set(configAtom, { ...(changed ? {} : previous), ...config } as Config);
+    if (config) {
+      const nextConfig = { ...(changed ? {} : previous), ...config } as Config;
+      // DM booleans arrive as 0/1. Normalize only the host capabilities,
+      // preserving undefined when a preview supplied no such constraint.
+      if (config.window) {
+        nextConfig.window = { ...config.window };
+        for (const key of ['closable', 'floatable', 'collapsible'] as const) {
+          if (config.window[key] !== undefined)
+            nextConfig.window[key] = !!config.window[key];
+        }
+      }
+      set(configAtom, nextConfig);
+    }
     if (data || changed) set(gameDataAtom, { ...data });
     if (static_data || changed) set(gameStaticDataAtom, { ...static_data });
     if (shared || changed)
@@ -166,7 +178,7 @@ export const installSnapshotAtom = atom(
 // requests a read-only view, even if the command may already have run.
 type Commands = {
   generation: number;
-  deadlines: Map<number, number>;
+  deadlines: Map<number, { until: number; started: number }>;
   refresh: (generation: number) => void;
   timer?: ReturnType<typeof setTimeout>;
   noticeTimer?: ReturnType<typeof setTimeout>;
@@ -178,6 +190,7 @@ export function releaseCommands(store: Store) {
   const batch = commands.get(store);
   if (!batch) return;
   commands.delete(store);
+  store.set(latestCommandTimingAtom, null);
   clearTimeout(batch.timer);
   clearTimeout(batch.noticeTimer);
   store.set(commandNoticeAtom, null);
@@ -204,7 +217,7 @@ function scheduleCheck(store: Store, batch: Commands) {
   if (batch.timer !== undefined) return;
   let next = Infinity;
   for (const deadline of batch.deadlines.values())
-    next = Math.min(next, deadline);
+    next = Math.min(next, deadline.until);
   if (!Number.isFinite(next)) return;
   batch.timer = setTimeout(
     () => {
@@ -213,7 +226,7 @@ function scheduleCheck(store: Store, batch: Commands) {
       const now = Date.now();
       let lost = false;
       for (const [request, deadline] of batch.deadlines) {
-        if (deadline <= now) {
+        if (deadline.until <= now) {
           batch.deadlines.delete(request);
           lost = true;
         }
@@ -249,7 +262,10 @@ export function trackCommand(
     const oldest = batch.deadlines.keys().next().value;
     if (oldest !== undefined) batch.deadlines.delete(oldest);
   }
-  batch.deadlines.set(request, Date.now() + 3000);
+  batch.deadlines.set(request, {
+    until: Date.now() + 3000,
+    started: performance.now(),
+  });
   scheduleCheck(store, batch);
   return { __window_generation: generation, __window_request: request };
 }
@@ -268,9 +284,11 @@ export function commandResult(store: Store, payload: unknown) {
     !batch.deadlines.has(request)
   )
     return;
+  const pending = batch.deadlines.get(request)!;
   if (state === 'waiting') {
     // The server received this action and is awaiting e.g. a prompt.
-    batch.deadlines.set(request, Infinity);
+    if (pending.until === Infinity) return;
+    pending.until = Infinity;
   } else if (
     state === 'committed' ||
     state === 'cancelled' ||
@@ -280,6 +298,14 @@ export function commandResult(store: Store, payload: unknown) {
     if (state === 'refused')
       notice(store, batch, 'Action declined by the server.');
   } else return;
+  measureCommand(
+    store,
+    batch.generation,
+    request,
+    state,
+    pending.started,
+    () => commands.get(store) === batch,
+  );
   // The result includes the latest revision already published by the
   // server. This also finds a lost final patch in an otherwise quiet view.
   if (

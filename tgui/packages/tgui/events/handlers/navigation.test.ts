@@ -1,5 +1,6 @@
 import { expect, it, spyOn } from 'bun:test';
 import { createStore } from 'jotai';
+import { latestOpenTimingAtom, measureOpen, pageTime } from '../latency';
 import { acceptSnapshot, installSnapshotAtom } from '../snapshot';
 import {
   configAtom,
@@ -34,7 +35,25 @@ it('opens an offered shell without world data, accepts revision one and retires 
     Byond.lobbyShell = { generation: 1, layout: 'standard', scale: 1 };
     openShell('character_setup');
     expect(store.get(suspendedAtom)).toBeTruthy();
-    openShell('late_join');
+    const callbacks: FrameRequestCallback[] = [];
+    const raf = spyOn(globalThis, 'requestAnimationFrame').mockImplementation(
+      (cb) => callbacks.push(cb),
+    );
+    try {
+      openShell({ route: 'late_join', request: 7, started: pageTime() - 25 });
+      measureOpen(2);
+      expect(store.get(latestOpenTimingAtom)).toBeNull();
+      measureOpen(1);
+      callbacks.shift()!(performance.now());
+      expect(store.get(latestOpenTimingAtom)).toBeNull();
+      callbacks.shift()!(performance.now());
+      expect(store.get(latestOpenTimingAtom)?.request).toBe(7);
+      expect(store.get(latestOpenTimingAtom)?.receiptMs).toBeGreaterThanOrEqual(
+        25,
+      );
+    } finally {
+      raf.mockRestore();
+    }
     expect(store.get(suspendedAtom)).toBeFalse();
     expect(Byond.lobbyShell).toBeUndefined();
     expect(store.get(gameDataAtom)).toEqual({});

@@ -2,6 +2,8 @@ import { UI_INTERACTIVE } from '../../constants';
 import { prepareWindowGeometry } from '../../drag';
 import { focusWindow } from '../../focus';
 import { profileTransition } from '../../profiling/transitions';
+import { hasRevealed } from '../../reveal';
+import { measureOpen, type NavigationStamp, trackOpen } from '../latency';
 import { awaitSnapshot, installSnapshotAtom } from '../snapshot';
 import { configAtom, store, suspendedAtom, suspendingAtom } from '../store';
 import type { Config } from '../types';
@@ -36,7 +38,10 @@ export function retireShell(generation?: number) {
     standby = undefined;
 }
 
-export function openShell(route: Route) {
+export function openShell(
+  intent: Route | (NavigationStamp & { route: Route }),
+) {
+  const route = typeof intent === 'string' ? intent : intent?.route;
   const jobs = route === 'late_join';
   if (
     (!jobs && route !== 'character_setup' && route !== 'game_options') ||
@@ -48,12 +53,20 @@ export function openShell(route: Route) {
   const name = jobs ? 'LateChoices' : 'PreferencesMenu';
   const previous = store.get(configAtom);
   if (!store.get(suspendedAtom)) {
-    if (previous.interface?.name === name) focusWindow();
+    if (previous.interface?.name === name) {
+      const generation = previous.window?.generation;
+      if (generation && typeof intent !== 'string') {
+        trackOpen(generation, intent);
+        if (hasRevealed(generation)) measureOpen(generation);
+      }
+      focusWindow();
+    }
     return;
   }
   if (!standby || standby.generation <= (previous.window?.generation ?? 0))
     return;
   const { generation, scale, layout } = standby;
+  if (typeof intent !== 'string') trackOpen(generation, intent);
   standby = undefined;
   const options = route === 'game_options';
   const config: Config = {

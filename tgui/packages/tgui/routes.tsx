@@ -422,10 +422,11 @@ function RefreshNotice() {
 }
 
 export function RoutedComponent() {
-  const { suspended, config, debug } = useAtomValue(backendStateAtom);
+  const { suspended, suspending, config, debug } =
+    useAtomValue(backendStateAtom);
 
   // Suspended → render an empty window and DON'T reveal it (it should stay hidden).
-  if (suspended) {
+  if (suspended || suspending) {
     return <SuspendedWindow />;
   }
   if (config.refreshing) {
@@ -463,19 +464,31 @@ export function RoutedComponent() {
 
   profileStartup('route_requested', name);
 
-  // The Suspense fallback is null (not a <Window>): while the interface chunk loads,
-  // nothing is rendered and the host window stays as the DM left it (hidden for pooled
-  // windows). The window is revealed by <RevealWindow> only once the real content
-  // mounts — except for SELF_MANAGED interfaces (Tooltip), which winset their own
-  // is-visible and must not be auto-revealed (doing so flashes an empty overlay box).
-  // Match the editor's fixed geometry from its first paint. This bundle owns
-  // the frame until both the authorized snapshot and editor module arrive.
+  // The bundled job picker can search while pending. Other native views
+  // use a bundled frame until the first data and interface module arrive.
+  // Dedicated controls (e.g. the tooltip) manage their own visibility.
+  const prefs = name === 'PreferencesMenu';
+  const size = config.window?.size;
+  const geometry = config.window?.default_geometry;
   const frame =
-    name === 'PreferencesMenu' ? (
+    config.window?.native_shell && name !== 'LateChoices' ? (
       <Window
         hideStatus
-        width={config.early_shell ? 1500 : 560}
-        height={config.early_shell ? 900 : 520}
+        canClose={config.window.closable !== false}
+        width={
+          prefs
+            ? config.early_shell
+              ? 1500
+              : 560
+            : size?.[0] || geometry?.width || 420
+        }
+        height={
+          prefs
+            ? config.early_shell
+              ? 900
+              : 520
+            : size?.[1] || geometry?.height || 320
+        }
         autoFit={false}
         scrollbars={false}
       >
@@ -528,12 +541,12 @@ export function EmbeddedInterface(props: { backend: EmbeddedBackend }) {
 function EmbeddedRoute() {
   const { config } = useAtomValue(backendStateAtom);
   const name = config?.interface?.name;
-  if (!name) {
-    return null;
-  }
+  if (!name) return null;
+  if (config.opening)
+    return <LoadingScreen generation={config.window?.generation} />;
   return (
     <InterfaceBoundary name={name}>
-      <Suspense fallback={null}>
+      <Suspense fallback={<LoadingScreen />}>
         <EmbeddedInterfaceContent name={name} />
       </Suspense>
     </InterfaceBoundary>

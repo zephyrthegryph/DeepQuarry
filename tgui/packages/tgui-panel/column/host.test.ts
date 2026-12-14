@@ -28,6 +28,53 @@ const forWindow = (wid: string) =>
   sent.filter((m) => m.type === 'col/msg' && m.payload.wid === wid);
 
 describe('the column page', () => {
+  it('places shells before data, dismisses locally and rejects retired documents', () => {
+    const host = new ColumnHost();
+    const frame = (name: string, enabled: number) => ({
+      opening: 1,
+      title: name,
+      interface: { name },
+      window: {
+        generation: 4,
+        floatable: enabled,
+        collapsible: enabled,
+        closable: enabled,
+      },
+    });
+    host.receive('col/open', {
+      kind: 'tgui',
+      wid: 'stat',
+      document: 'stat1',
+      generation: 4,
+      frame: frame('StatPanel', 0),
+    });
+    const offer = {
+      kind: 'tgui',
+      wid: 'tool',
+      document: 'tool1',
+      generation: 4,
+      frame: frame('Pda', 1),
+    };
+    host.receive('col/open', offer);
+    expect(host.windowOf('tool')?.iface).toBe('Pda');
+    expect(host.hasWindowButtons('stat')).toBeFalse();
+    expect(host.hasWindowButtons('tool')).toBeTrue();
+    const backend = host.backends.get('tool')!;
+    backend.send('act/read');
+    expect(
+      forWindow('tool').some((m) => m.payload.type === 'act/read'),
+    ).toBeFalse();
+    host.receive('col/close', { wid: 'tool' });
+    expect(host.backends.get('tool')).toBe(backend);
+    host.close('tool');
+    expect(host.backends.has('tool')).toBeFalse();
+    host.receive('col/open', offer);
+    expect(host.backends.has('tool')).toBeFalse();
+    host.receive('col/open', { ...offer, document: 'tool2' });
+    expect(host.backends.has('tool')).toBeTrue();
+    host.disconnect();
+    expect(host.state.groups).toHaveLength(0);
+  });
   it('scopes actions to the published acquisition and clears private data on replacement or disconnect', () => {
     const host = new ColumnHost();
     const open = { wid: 'col-1', document: 'first', generation: 7 };

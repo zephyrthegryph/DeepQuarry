@@ -22,7 +22,7 @@
 	var/window_size
 	/// The interface (template) to be used for this UI.
 	var/interface
-	/// Host opted into drawing its bundled shell before the asset barrier.
+	/// A bundled application-specific loading view (job search or the full editor size).
 	var/early_shell = FALSE as num
 	/// Whether this interface explicitly opts into periodic server refreshes.
 	/// Normal interfaces are event-driven through SStgui.update_uis(); continuous
@@ -34,6 +34,8 @@
 	var/initialized = FALSE as num
 	/// Ready confirms a document, not delivery of the interface assets.
 	var/opening_assets = FALSE as num
+	/// An asset acknowledgement for the previous display must not release a new one.
+	var/surface_version = 0 as num
 	/// Zombie timer rounds that found a core column window still unanswered (the backoff of its re-open).
 	var/ping_rounds = 0 as num
 	/// The document of the window's page the armed zombie timer is timing (a column window's page changes when the column page reloads).
@@ -111,7 +113,7 @@
  *
  * return bool - TRUE if a new pooled window is opened, FALSE in all other situations including if a new pooled window didn't open because one already exists.
  */
-/datum/tgui/proc/open(preinitialized = FALSE as num)
+/datum/tgui/proc/open(preinitialized = FALSE as num, datum/tgui_window/destination, placement)
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	var/startup_timer = "tgui-open-[REF(src)]"
 	var/list/startup_profile = list()
@@ -119,18 +121,33 @@
 	#endif
 	if(!user?.client)
 		return FALSE
-	// A pre-supplied window that is already READY is only refused when something
-	// else owns it: a pooled shell always belongs to the pool, and a locked window
-	// belongs to whichever UI locked it. An unlocked READY dedicated window
-	// (tooltip, media panel, ...) whose previous UI went away simply registers the
-	// new UI against its live page instead of stranding the page with no owner.
-	if(window() && window().status > TGUI_WINDOW_LOADING && (window().pooled || window().locked))
+	// A dock/float changes the presentation endpoint of this subscription.
+	// Check both endpoints before releasing the source. No close hooks, action
+	// replay or second UI registration. A full pool leaves the source intact.
+	if(destination)
+		if(closing || destination.locked || !destination.reachable() || destination.client() != user.client || window()?.locked_by() != src)
+			return FALSE
+	else if(window() && window().status > TGUI_WINDOW_LOADING && (window().pooled || window().locked))
 		return FALSE
 	process_status()
 	if(status < STATUS_UPDATE)
 		return FALSE
-	if(!window())
-		// A docked interface opens in the right-hand column's page (column_part.dm), anything else in a pooled native window.
+	if(destination)
+		var/datum/tgui_window/previous = window()
+		cancel_after(src, "ping")
+		if(docked)
+			dock_on_close()
+		terminate_byondui_elements()
+		open_byondui_elements = null
+		previous.release_lock()
+		previous.close()
+		rel_set(src, nameof(window), destination)
+		float_at = placement
+		ping_rounds = 0
+		initialized = FALSE
+		view_hidden = FALSE
+		view_stale = FALSE
+	else if(!window())
 		rel_set(src, nameof(window), dock_window() || SStgui.request_pooled_window(user, interface))
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	startup_profile["pool_acquired_ms"] = rustg_time_milliseconds(startup_timer)
@@ -138,7 +155,9 @@
 	if(!window())
 		return FALSE
 	STAMP(src, opened_at, CLOCK_WORLD)
-	tgui_count_open(interface)
+	if(!destination)
+		tgui_count_open(interface)
+	surface_version++
 	opening_assets = TRUE
 	window().acquire_lock(src)
 	dock_on_open()
@@ -153,11 +172,10 @@
 	// Let the client recover that snapshot even when no later change occurs.
 	if(window().native_shell || window().is_ready() || preinitialized)
 		window().send_message("ping", list("generation" = window().generation))
-	// Only hosts whose bundled frame needs no private data or lazy assets opt in.
-	if(early_shell && window().native_shell)
-		var/list/opening = full_config()
-		opening["opening"] = TRUE
-		window().send_message("update", list("config" = opening))
+	// The browser can place and close the frame before any interface-specific
+	// assets or gameplay reads. Column parts carry this in their open envelope.
+	if(window().native_shell)
+		window().send_message("update", list("config" = full_config(opening = TRUE)))
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	startup_profile["shell_ready_ms"] = rustg_time_milliseconds(startup_timer)
 	var/needs_flush = send_assets(startup_profile, startup_timer)
@@ -170,26 +188,27 @@
 	var/datum/client_session/session = user.client.session
 	if(needs_flush && session)
 		#ifdef TGUI_DEV_DIAGNOSTICS
-		session.flush_assets(src, PROC_REF(send_open_payload), startup_profile, startup_timer)
+		session.flush_assets(src, PROC_REF(send_open_payload), surface_version, startup_profile, startup_timer)
 		#else
-		session.flush_assets(src, PROC_REF(send_open_payload))
+		session.flush_assets(src, PROC_REF(send_open_payload), surface_version)
 		#endif
 	else
 		#ifdef TGUI_DEV_DIAGNOSTICS
-		send_open_payload(startup_profile, startup_timer)
+		send_open_payload(surface_version, startup_profile, startup_timer)
 		#else
-		send_open_payload()
+		send_open_payload(surface_version)
 		#endif
-	SStgui.on_open(src)
-	status_watch()
+	if(!destination)
+		SStgui.on_open(src)
+		status_watch()
 	// A shell that never answers is a zombie: one timer, cancelled when it does (or when the window closes).
 	arm_ping_timeout()
 
 	return TRUE
 
 /// The first payload: config, data and static data together. Sent once assets have arrived.
-/datum/tgui/proc/send_open_payload(list/startup_profile, startup_timer)
-	if(closing || QDELETED(src) || !window() || !user?.client || window().locked_by() != src)
+/datum/tgui/proc/send_open_payload(for_surface, list/startup_profile, startup_timer)
+	if(for_surface != surface_version || closing || QDELETED(src) || !window() || !user?.client || window().locked_by() != src)
 		return
 	opening_assets = FALSE
 	if(!view_hidden)
@@ -430,11 +449,11 @@
  *
  * The complete config block, sent once on open, ready and full updates.
  */
-/datum/tgui/proc/full_config()
+/datum/tgui/proc/full_config(opening = FALSE as num)
 	var/datum/tgui_asset_generation/asset_generation = window()?.asset_generation() || SStgui.get_current_asset_generation()
 	var/list/default_geometry = asset_generation.get_default_geometry(interface)
 	return list(
-		"opening" = FALSE,
+		"opening" = opening,
 		"early_shell" = early_shell,
 		"chunk_base_url" = asset_generation.get_chunk_base_url(),
 		"title" = title,
@@ -469,7 +488,7 @@
 			// Docked: whether the column offers close (and float, with floatable) buttons and a drag out for it (never an always-docked or always-open interface).
 			"closable" = (GLOB.window_dock_always_docked[interface] || GLOB.window_dock_always_open[interface]) ? FALSE : TRUE,
 		),
-		"client" = list(
+		"client" = opening ? list() : list(
 			"ckey" = user.client.ckey,
 			"chatlog_token" = user.client.chatlog_token || "",
 			"address" = user.client.address,
@@ -479,7 +498,7 @@
 			// assets therefore pays no browser-profiler overhead.
 			"profiling" = client_profiling_enabled() ? TRUE : FALSE,
 		),
-		"user" = list(
+		"user" = opening ? list() : list(
 			"name" = "[user]",
 			"observer" = isobserver(user),
 		),
@@ -680,6 +699,11 @@
 	// Pass act type messages to tgui_act
 	if(type && copytext(type, 1, 5) == "act/")
 		var/act_type = copytext(type, 5)
+		// The connection task echoes the local route timer to the offered
+		// browser. It is never a game argument, permission or world clock.
+		if(interface == "LobbyMenu" && islist(payload) && (act_type in list("late_join", "game_options", "character_setup")))
+			payload -= "request"
+			payload -= "started"
 		#ifdef TGUI_DEBUGGING
 		log_tgui(user, "Action: [act_type] [href_list["payload"]], Window: [window().id], Source: [src_object()]")
 		#endif
@@ -724,6 +748,7 @@
 			// A docked window the column must keep (always docked, or its last) is not closed from the page.
 			if(docked && !may_leave_column(TRUE))
 				log_tgui(user, "Refused to close [interface]: the column keeps it.", window = window())
+				window()?.reinitialize()
 				return TRUE
 			close(can_be_suspended = FALSE)
 			return TRUE

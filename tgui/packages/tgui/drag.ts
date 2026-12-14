@@ -107,7 +107,8 @@ let userSized = false;
 let sizeGeneration: number | undefined;
 export function windowUserSized(): boolean {
   return (
-    userSized || (sizeGeneration === undefined && !!geometryCache.get(windowKey)?.sized)
+    userSized ||
+    (sizeGeneration === undefined && !!geometryCache.get(windowKey)?.sized)
   );
 }
 
@@ -237,11 +238,20 @@ export function resizeWindowHeightBy(deltaCss: number): void {
 }
 
 /** Auto-fit: changes the window's width and height by CSS-px deltas (either sign) in one resize; never marks the size as the player's. */
-export function resizeWindowBy(deltaWidthCss: number, deltaHeightCss: number): void {
+export function resizeWindowBy(
+  deltaWidthCss: number,
+  deltaHeightCss: number,
+): void {
   const [width, height] = getWindowSize();
   const next: Point = [
-    Math.max(Math.round(120 * ratioNow()), Math.round(width + deltaWidthCss * ratioNow())),
-    Math.max(Math.round(50 * ratioNow()), Math.round(height + deltaHeightCss * ratioNow())),
+    Math.max(
+      Math.round(120 * ratioNow()),
+      Math.round(width + deltaWidthCss * ratioNow()),
+    ),
+    Math.max(
+      Math.round(50 * ratioNow()),
+      Math.round(height + deltaHeightCss * ratioNow()),
+    ),
   ];
   logger.log(
     `fit: window size ${width}x${height} -> ${next[0]}x${next[1]} (native px)`,
@@ -338,6 +348,7 @@ export async function storeWindowGeometry(): Promise<void> {
   storage.set(windowKey, geometry);
   // A popped-out window's size is kept by the column page too (saved with its layout), so the next pop out opens at it.
   Byond.sendMessage('wm/geometry', {
+    generation: store.get(configAtom).window?.generation,
     size: geometry.size.map(Math.round),
     pos: geometry.pos.map(Math.round),
   });
@@ -486,16 +497,21 @@ export function fitWorkArea(
     const limit = Math.floor(available[i]) || MAX_WINDOW_SIDE;
     size[i] = Math.max(1, Math.min(Math.round(requested[i]), limit));
     const start = Math.round(origin[i]);
-    next[i] = Math.max(start, Math.min(Math.round(pos[i]), start + limit - size[i]));
+    next[i] = Math.max(
+      start,
+      Math.min(Math.round(pos[i]), start + limit - size[i]),
+    );
   }
   return { pos: next, size, moved: next[0] !== pos[0] || next[1] !== pos[1] };
 }
 
 /** The reveal may have grown after recall or moved under the pointer. */
-export function fitNativeFrame(frame: ResolvedWindowGeometry): ResolvedWindowGeometry {
+export function fitNativeFrame(
+  frame: ResolvedWindowGeometry,
+): ResolvedWindowGeometry {
   if (!frame.size) return frame;
   const pos = frame.pos
-    ? vecSubtract(frame.pos, screenOffset) as Point
+    ? (vecSubtract(frame.pos, screenOffset) as Point)
     : getWindowPosition();
   const fitted = fitWorkArea(pos, frame.size);
   return {
@@ -598,15 +614,16 @@ export function pointerOnSeam(
  * false: character setup, the lobby, admin tools) never asks.
  */
 async function dockIfOverPanel(pointer: [number, number]): Promise<void> {
-  if (!store.get(configAtom)?.window?.dockable) {
-    return;
-  }
+  const shell = store.get(configAtom)?.window;
+  if (!shell?.dockable) return;
   const column = await measureColumn(await mainBounds());
+  if (shell.generation !== store.get(configAtom)?.window?.generation) return;
   if (!pointerOnSeam(column, pointer, ratioNow())) {
     logger.log('drop off the seam', pointer);
     return;
   }
   Byond.sendMessage('wm/dropped', {
+    generation: shell.generation,
     pointer: pointInColumn(column, pointer),
   });
 }
@@ -634,7 +651,10 @@ export function pointInColumn(
 function sendDropHint(point: { x: number; y: number } | null): void {
   if (!point && !hintShown) return;
   hintShown = !!point;
-  Byond.sendMessage('wm/drophint', { pointer: point });
+  Byond.sendMessage('wm/drophint', {
+    pointer: point,
+    generation: store.get(configAtom).window?.generation,
+  });
 }
 
 /** While a drag runs: shows the page's drop hint only while the window may dock and the pointer is on the seam, else takes it down. */
