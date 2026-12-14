@@ -71,8 +71,7 @@
 	if(moving_status != SHUTTLE_INTRANSIT)
 		return
 	if(QDELETED(destination) || destination != next_location() || !attempt_move(destination, FALSE, TRUE))
-		var/flight = load_ext("rustydream", "flight")
-		if(!call_ext(flight)("grid_abort", src))
+		if(!flight_grid_abort(ship = src))
 			after(src, 1 SECOND, PROC_REF(supply_grid_arrive), with = list(destination, away_waypoint), keeps_dead = TRUE)
 			return
 		abort_scheduled_approach()

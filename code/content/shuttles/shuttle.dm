@@ -301,8 +301,7 @@ SETTER(/datum/shuttle, process_state)
 	if(COOLDOWN_LAPSED(src, arrive_time))
 		if(transit_reserved < 0 || !attempt_move(destination, FALSE, transit_reserved))
 			if(transit_reserved > 0)
-				var/flight = load_ext("rustydream", "flight")
-				if(!call_ext(flight)("grid_abort", src))
+				if(!flight_grid_abort(ship = src))
 					return
 				transit_reserved = -1
 			if(!attempt_move(start_location))
@@ -375,8 +374,7 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 /// Physical origin of the mapped interior. A resident grid keeps this origin through every docking.
 /datum/shuttle/proc/interior_origin() as /turf
 	if(world.params[SHUTTLE_GRID_PARAMETER] == "1")
-		var/flight = load_ext("rustydream", "flight")
-		var/turf/origin = call_ext(flight)("grid_origin", src)
+		var/turf/origin = flight_grid_origin(ship = src)
 		if(origin)
 			return origin
 	return get_turf(current_location())
@@ -393,7 +391,6 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 /// Only turf art needs a section. The map stream publishes the live fixtures
 /// and passengers using their original object IDs during resident flight.
 /datum/shuttle/proc/project_sections(turf/anchor, list/hull, rotate_sections)
-	var/flight = load_ext("rustydream", "flight")
 	var/list/proxies = list()
 	for(var/turf/T as anything in hull)
 		if(!T.icon || istype(T, /turf/space))
@@ -402,9 +399,9 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 		proxies += section_sprite
 		section_sprite.set_icon(T.icon)
 		section_sprite.set_icon_state(T.icon_state)
-		call_ext(flight)("proxy", src, section_sprite, T.x - anchor.x, T.y - anchor.y, T.z - anchor.z)
+		flight_proxy(ship = src, proxy = section_sprite, local_x = T.x - anchor.x, local_y = T.y - anchor.y, local_z = T.z - anchor.z)
 		if(rotate_sections)
-			call_ext(flight)("rotate", section_sprite, TRUE)
+			flight_rotate(proxy = section_sprite, enabled = TRUE)
 	return proxies
 
 // Move the shuttle to destination if possible.
@@ -432,15 +429,14 @@ ACTION(observer_shuttle_pre_move, old_location, destination, FIXED, notice = /da
 	var/obj/effect/shuttle_landmark/old_location = current_location()
 	var/resident = world.params[SHUTTLE_GRID_PARAMETER] == "1"
 	if(resident)
-		var/flight = load_ext("rustydream", "flight")
-		var/turf/anchor = call_ext(flight)("grid_origin", src)
+		var/turf/anchor = flight_grid_origin(ship = src)
 		var/list/hull = list()
 		if(!anchor)
 			anchor = get_turf(old_location)
 			for(var/area/A in shuttle_area)
 				for(var/turf/T in contents_of(A))
 					hull += T
-		var/committed = scheduled ? call_ext(flight)("grid_dock", src, get_turf(destination), NORTH) : call_ext(flight)("grid_transfer", src, anchor, get_turf(old_location), get_turf(destination), hull)
+		var/committed = scheduled ? flight_grid_dock(ship = src, destination = get_turf(destination), direction = NORTH) : flight_grid_transfer(ship = src, anchor = anchor, source = get_turf(old_location), destination = get_turf(destination), hull = hull)
 		if(!committed)
 			log_shuttle("Resident shuttle [src] could not reserve [destination] from [old_location].")
 			return FALSE

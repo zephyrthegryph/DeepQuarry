@@ -170,10 +170,8 @@
 		if(!direct)
 			direct = get_dir(oldloc, newloc)
 		var/single_step = IS_CARDINAL(direct)
-		var/flight
 		if(isturf(oldloc) && isturf(newloc) && (world.params[MERCHANT_GRID_PARAMETER] == "1" || world.params[SHUTTLE_GRID_PARAMETER] == "1"))
-			flight = load_ext("rustydream", "flight")
-			var/axis = call_ext(flight)("grid_crossing", oldloc, newloc, direct)
+			var/axis = flight_grid_crossing(departure = oldloc, arrival = newloc, direction = direct)
 			if(!isnull(axis))
 				if(!axis)
 					return FALSE
@@ -199,7 +197,7 @@
 				. = FALSE
 
 			// Enter/Exit can redirect us, close a hatch or move the deck.
-			if(. && (loc != oldloc || (arrival_axis && call_ext(flight)("grid_crossing", oldloc, newloc, direct) != arrival_axis)))
+			if(. && (loc != oldloc || (arrival_axis && flight_grid_crossing(departure = oldloc, arrival = newloc, direction = direct) != arrival_axis)))
 				. = FALSE
 
 			// Definitely moving if you enter this, no failures so far

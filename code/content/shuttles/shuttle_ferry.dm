@@ -109,14 +109,13 @@
 /// A pilot sends one authoritative vector per change and refreshes it
 /// while held. The native frame expires abandoned vectors independently.
 /datum/shuttle/autodock/ferry/proc/helm_command(mob/pilot, command, lateral = 0, forward = 0, turn = 0)
-	var/flight = load_ext("rustydream", "flight")
 	if(command == "dock")
 		return engage_docking_assist()
 	if(command == "return")
 		return engage_local_dock()
 	if(command == "brake")
-		call_ext(flight)("brake", src)
-	else if(!call_ext(flight)("pilot", src, lateral, forward, turn))
+		flight_brake(ship = src)
+	else if(!flight_pilot(ship = src, right = lateral, forward = forward, turn = turn))
 		return FALSE
 	if(helm_pilot != pilot)
 		rel_set(src, nameof(helm_pilot), pilot)
@@ -128,10 +127,9 @@
 	return FALSE
 
 /datum/shuttle/autodock/ferry/proc/engage_docking_assist()
-	var/flight = load_ext("rustydream", "flight")
 	var/duration = MERCHANT_APPROACH_TIME
 	while(duration <= 10 MINUTES)
-		if(call_ext(flight)("grid_assist", src, duration))
+		if(flight_grid_assist(ship = src, duration_ds = duration))
 			COOLDOWN_START(src, assist_arrival, duration)
 			release_helm()
 			log_world("[name] docking assist engaged for [duration / (1 SECOND)] seconds")
@@ -147,8 +145,7 @@
 		if(helm_pilot)
 			var/reason = istype(console) ? console.helm_access_failure(helm_pilot) : "console missing"
 			if(reason)
-				var/flight = load_ext("rustydream", "flight")
-				call_ext(flight)("brake", src)
+				flight_brake(ship = src)
 				rel_clear(src, nameof(helm_pilot))
 				log_world("[name] holding position in manual flight: [reason]")
 		return 1 SECOND
@@ -171,10 +168,9 @@
 	if(!start_grid_coast(start_location, destination, outbound, dx, dy, SHUTTLE_APPROACH_TIME))
 		abort_scheduled_approach()
 		return
-	var/flight = load_ext("rustydream", "flight")
 	COOLDOWN_RESET(src, assist_arrival)
 	if(manual_flight)
-		call_ext(flight)("brake", src)
+		flight_brake(ship = src)
 	after(src, manual_flight ? (1 SECOND) : SHUTTLE_APPROACH_TIME, PROC_REF(finish_scheduled_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
 
 /// Use one registration and reservation path for every leg, including
@@ -182,7 +178,6 @@
 /datum/shuttle/autodock/ferry/proc/start_grid_coast(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination, outbound, dx, dy, duration)
 	if(QDELETED(start_location) || QDELETED(destination) || current_location() != start_location || !destination.is_valid(src) || start_location.cannot_depart(src))
 		return FALSE
-	var/flight = load_ext("rustydream", "flight")
 	var/turf/anchor = interior_origin()
 	var/list/hull = list()
 	var/list/sections = list()
@@ -194,9 +189,9 @@
 	var/command = outbound ? "grid_leave" : "grid_depart"
 	if(through_corridor)
 		command = manual_flight ? "grid_free" : "grid_route"
-		if(!call_ext(flight)(command, src, anchor, hull, get_turf(destination), dx, dy, duration, get_turf(start_location), sections, -dx, -dy))
+		if(!flight_grid_corridor(manual = manual_flight, ship = src, anchor = anchor, hull = hull, destination = get_turf(destination), approach_x = dx, approach_y = dy, duration_ds = duration, source = get_turf(start_location), sections = sections, departure_x = -dx, departure_y = -dy))
 			return FALSE
-	else if(!call_ext(flight)(command, src, anchor, hull, get_turf(destination), dx, dy, duration, get_turf(start_location), sections))
+	else if(!flight_grid_leg(outbound = outbound, ship = src, anchor = anchor, hull = hull, destination = get_turf(destination), approach_x = dx, approach_y = dy, duration_ds = duration, source = get_turf(start_location), sections = sections))
 		return FALSE
 	if(through_corridor || station_corridor || outbound || dx || destination == landmark_transition())
 		log_world("SHUTTLE_GRID: [src] [command] to [destination] via ([dx], [dy]) with [length(hull)] turfs and [length(sections)] exterior sections")
@@ -226,8 +221,7 @@
 	if(moving_status != SHUTTLE_INTRANSIT)
 		return
 	if(QDELETED(destination) || destination != next_location() || QDELETED(interim) || !attempt_move(interim, TRUE, TRUE))
-		var/flight = load_ext("rustydream", "flight")
-		if(!call_ext(flight)("grid_abort", src))
+		if(!flight_grid_abort(ship = src))
 			after(src, 1 SECOND, PROC_REF(enter_grid_transit), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination, interim), keeps_dead = TRUE)
 			return
 		abort_scheduled_approach()
@@ -253,13 +247,12 @@
 	release_helm()
 	var/committed = valid && (skip_docking_checks() || check_undocked()) && attempt_move(destination, FALSE, TRUE)
 	if(!committed)
-		var/flight = load_ext("rustydream", "flight")
-		if(grid_enabled() && call_ext(flight)("grid_free_active", src))
+		if(grid_enabled() && flight_grid_free_active(ship = src))
 			// An interrupted manual approach retains the live hull and reservation.
 			manual_flight = TRUE
 			after(src, 1 SECOND, PROC_REF(finish_scheduled_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
 			return
-		if(!call_ext(flight)("grid_abort", src))
+		if(!flight_grid_abort(ship = src))
 			log_world("SHUTTLE_GRID: [src] could not restore [start_location], keeping cabin isolated")
 			after(src, 1 SECOND, PROC_REF(finish_scheduled_approach), key = SHUTTLE_ROUTE_TIMER, with = list(start_location, destination), keeps_dead = TRUE)
 			return

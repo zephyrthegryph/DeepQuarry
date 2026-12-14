@@ -211,8 +211,7 @@
 	// The exterior stays in world coordinates. Rotate only the player's
 	// input while braced against a moving hull, never an inertial step.
 	if(direct && istype(loc, /turf/space) && world.params[MERCHANT_GRID_PARAMETER] == "1")
-		var/flight = load_ext("rustydream", "flight")
-		var/contact_dir = call_ext(flight)("contact_dir", loc, direct)
+		var/contact_dir = flight_contact_dir(tile = loc, direction = direct)
 		if(contact_dir && contact_dir != direct)
 			direct = contact_dir
 			n = get_step(loc, direct)
@@ -250,8 +249,7 @@
 	// Only steer a blocked stride or an approach in space. Keep get_step, reach, AI and
 	// collision queries exact, and run the normal movement checks below.
 	if(direct && isturf(loc) && (!n || (istype(loc, /turf/space) && istype(n, /turf/space))) && world.params[MERCHANT_GRID_PARAMETER] == "1")
-		var/flight = load_ext("rustydream", "flight")
-		var/turf/edge = call_ext(flight)("walk_edge", loc, direct)
+		var/turf/edge = flight_walk_edge(tile = loc, direction = direct)
 		if(edge)
 			n = edge
 			direct = get_dir(loc, edge)
@@ -534,10 +532,9 @@
 		if(1)
 			var/turf/T
 			if(isobserver(mob) && mobloc && world.params[MERCHANT_GRID_PARAMETER] == "1")
-				var/flight = load_ext("rustydream", "flight")
-				T = call_ext(flight)("ghost_step", mobloc, direct)
+				T = flight_ghost_step(tile = mobloc, direction = direct)
 				if(T)
-					direct = call_ext(flight)("frame_dir", mobloc, T, direct)
+					direct = flight_frame_dir(departure = mobloc, arrival = T, direction = direct)
 			else
 				T = get_step(mob, direct)
 			if(!T)
@@ -623,8 +620,7 @@
 	// push-off here without arresting outbound drift on the first tile.
 	var/hull_grip = FALSE
 	if(!check_drift && istype(loc, /turf/space) && world.params[MERCHANT_GRID_PARAMETER] == "1")
-		var/flight = load_ext("rustydream", "flight")
-		hull_grip = call_ext(flight)("contact_dir", loc, NORTH)
+		hull_grip = flight_contact_dir(tile = loc, direction = NORTH)
 	if(!hull_grip && !Check_Dense_Object()) //Nothing to push off of so end here
 		update_floating(0)
 		return 0

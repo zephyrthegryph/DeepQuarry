@@ -120,8 +120,7 @@
 		wait_real(sample_interval)
 		waited += sample_interval
 		if(verify_approach || scheduled)
-			var/flight = load_ext("rustydream", "flight")
-			var/list/pose = call_ext(flight)("state", S)
+			var/list/pose = flight_state(ship = S)
 			if(pose && (!resident || S.moving_status == SHUTTLE_INTRANSIT))
 				if(S.moving_status != SHUTTLE_INTRANSIT || S.current_location() == destination || pose[10])
 					return "[S.name] hull blocked or transferred before arrival"

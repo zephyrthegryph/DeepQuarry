@@ -1240,3 +1240,12 @@ Probe: `cap_set_marks_outputs\(`
 #### The `stat(...)` entry form inside `CAPABILITIES`
 Landing: a stat declared as an entry rather than a `STAT` line with a var of its own. AGENTS.md section 3a marks it **new**.
 Probe: `^[[:space:]]+stat\(STAT_`
+
+### RustyDream station flight calls
+
+Use the named, typed `flight_*` operations in `code/domains/world_model/flight_api.dm`
+for grid admission, drift and shuttle commands. For example, `flight_grid_crossing(departure = oldloc, arrival = newloc, direction = direct)` takes a source-frame direction.
+The host dispatch table is checked against `runtime/docs/flight_contract.md`.
+Run `python runtime/tools/gen_flight_api.py` to regenerate the station API,
+then `python runtime/tools/test_flight_contract.py` to check the calls.
+Standalone probe worlds exercise the positional host ABI directly.

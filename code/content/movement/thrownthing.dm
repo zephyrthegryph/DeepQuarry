@@ -100,8 +100,7 @@ CAPABILITIES(/datum/thrownthing)
 	var/delta_x = target.x - thrownthing.x
 	var/delta_y = target.y - thrownthing.y
 	if(world.params[MERCHANT_GRID_PARAMETER] == "1" && starting_turf && target_turf)
-		var/flight = load_ext("rustydream", "flight")
-		var/list/displacement = call_ext(flight)("throw_delta", starting_turf, target_turf)
+		var/list/displacement = flight_throw_delta(departure = starting_turf, target = target_turf)
 		if(length(displacement))
 			cross_frame = TRUE
 			delta_x = displacement[1]
@@ -164,7 +163,7 @@ CAPABILITIES(/datum/thrownthing)
 
 	var/area/A = get_area(AM.loc)
 	var/atom/step
-	var/flight = world.params[MERCHANT_GRID_PARAMETER] == "1" ? load_ext("rustydream", "flight") : null
+	var/flight = world.params[MERCHANT_GRID_PARAMETER] == "1"
 
 	//calculate how many tiles to move, making up for any missed ticks.
 	var/turf/target_turf = src.target_turf
@@ -188,7 +187,7 @@ CAPABILITIES(/datum/thrownthing)
 		// of the thrower's frame. Hit and arrival policy still belong here.
 		var/atom/previous = AM.loc
 		if(flight && (cross_frame || dist_travelled >= max(dist_x, dist_y)))
-			var/list/stride = call_ext(flight)("drift_stride", AM, previous, init_dir, speed * (1 SECOND))
+			var/list/stride = flight_drift_stride(body = AM, departure = previous, direction = init_dir, tiles_per_second = speed * (1 SECOND))
 			if(length(stride))
 				init_dir = stride[1]
 				step = init_dir ? get_step(AM, init_dir) : null
@@ -202,7 +201,7 @@ CAPABILITIES(/datum/thrownthing)
 			return
 
 		if(flight && (cross_frame || isspace(previous) || dist_travelled >= max(dist_x, dist_y)))
-			call_ext(flight)("drift_commit", AM, step)
+			flight_drift_commit(body = AM, arrival = step)
 		AM.Move(step, get_dir(AM, step))
 
 		if (!AM)		// Us moving somehow destroyed us?
@@ -216,7 +215,7 @@ CAPABILITIES(/datum/thrownthing)
 			finalize(hit = TRUE)
 			return
 		if(flight && isspace(AM.loc) && !isspace(previous))
-			call_ext(flight)("drift_launch", AM, previous, init_dir, speed * (1 SECOND))
+			flight_drift_launch(body = AM, departure = previous, direction = init_dir, tiles_per_second = speed * (1 SECOND))
 		dist_travelled++
 
 		if (dist_travelled > MAX_THROWING_DIST)
@@ -231,9 +230,7 @@ CAPABILITIES(/datum/thrownthing)
 	if(QDELETED(thrownthing))
 		return
 	if(world.params[MERCHANT_GRID_PARAMETER] == "1")
-		var/flight = load_ext("rustydream", "flight")
-		var/command = !hit && dist_travelled > MAX_THROWING_DIST && isitem(thrownthing) ? "drift_release" : "drift_stop"
-		call_ext(flight)(command, thrownthing)
+		flight_drift_finish(release_motion = !hit && dist_travelled > MAX_THROWING_DIST && isitem(thrownthing), body = thrownthing)
 	rel_clear(thrownthing, nameof(thrownthing.throwing))
 	if (!hit)
 		var/atom/movable/actual_target = initial_target

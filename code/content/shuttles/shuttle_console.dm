@@ -260,7 +260,6 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control)
 	var/list/data = shuttlerich_tgui_data(shuttle)
 	var/datum/shuttle/autodock/ferry/F = shuttle
 	if(istype(F) && F.grid_enabled() && (get_area(src) in F.shuttle_area))
-		var/flight = load_ext("rustydream", "flight")
 		var/list/points = list()
 		for(var/tag in shuttles_registered_shuttle_landmarks())
 			var/obj/effect/shuttle_landmark/L = handle_get(shuttles_registered_shuttle_landmarks()[tag])
@@ -270,10 +269,10 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control)
 		data["helm"] = list(
 			"manual" = F.manual_flight,
 			"occupied" = !!(F.helm_pilot && F.helm_pilot != user && helm_access(F.helm_pilot)),
-			"chart" = call_ext(flight)("chart", F, F.interior_origin(), F.shuttle_area, points),
+			"chart" = flight_chart(ship = F, anchor = F.interior_origin(), hull = F.shuttle_area, points = points),
 			"origin" = F.get_location_name(),
 			"destination" = F.get_destination_name(),
-			"reversible" = !!call_ext(flight)("grid_free_active", F),
+			"reversible" = !!flight_grid_free_active(ship = F),
 		)
 	return data
 

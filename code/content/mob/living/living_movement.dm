@@ -359,16 +359,14 @@ default behaviour is:
 	if(x > 1 && x < (world.maxx) && y > 1 && y < (world.maxy))
 		if(Process_Spacemove(1))
 			if(!throwing && world.params[MERCHANT_GRID_PARAMETER] == "1")
-				var/flight = load_ext("rustydream", "flight")
-				call_ext(flight)("drift_stop", src)
+				flight_drift_stop(body = src)
 			STATE_SET(src, mob_misc, inertia_dir, 0)
 			return
 
 		var/delay = 0.5 SECONDS
 		var/stride_dir = 0
 		if(isturf(from) && direct && !throwing && world.params[MERCHANT_GRID_PARAMETER] == "1")
-			var/flight = load_ext("rustydream", "flight")
-			var/list/stride = call_ext(flight)("drift_stride", src, from, direct, (1 SECOND) / delay)
+			var/list/stride = flight_drift_stride(body = src, departure = from, direction = direct, tiles_per_second = (1 SECOND) / delay)
 			if(length(stride))
 				stride_dir = stride[1]
 				if(!stride_dir)
@@ -384,22 +382,21 @@ default behaviour is:
 		if(!stepdir)
 			return
 		var/turf/T = get_step(src, stepdir)
-		var/flight = stride_dir ? load_ext("rustydream", "flight") : null
 		if(!T)
 			if(stride_dir)
-				call_ext(flight)("drift_stop", src)
+				flight_drift_stop(body = src)
 			return
 		// Keep normal admission, bump, pulling and post-move callbacks.
 		var/facing = dir
 		var/drifting = isspace(loc) || lastarea?.get_gravity() == 0
 		if(stride_dir)
-			call_ext(flight)("drift_commit", src, T)
+			flight_drift_commit(body = src, arrival = T)
 		Move(T, stepdir, delay)
 		if(stride_dir && !QDELETED(src) && (loc != T || (!isspace(T) && lastarea?.get_gravity())))
-			call_ext(flight)("drift_stop", src)
+			flight_drift_stop(body = src)
 		if(drifting && !QDELETED(src) && (loc == locthen || loc == T) && canface() && !buckled_to())
 			if(loc == T && stride_dir && isturf(locthen))
-				facing = call_ext(flight)("frame_dir", locthen, T, facing)
+				facing = flight_frame_dir(departure = locthen, arrival = T, direction = facing)
 			if(dir != facing)
 				set_dir(facing)
 
