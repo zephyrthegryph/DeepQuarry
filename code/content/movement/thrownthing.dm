@@ -187,10 +187,11 @@ CAPABILITIES(/datum/thrownthing)
 		// Once the throw is coasting, preserve fractional motion independently
 		// of the thrower's frame. Hit and arrival policy still belong here.
 		var/atom/previous = AM.loc
-		if(flight && isspace(previous) && (cross_frame || dist_travelled >= max(dist_x, dist_y)))
+		if(flight && (cross_frame || dist_travelled >= max(dist_x, dist_y)))
 			var/list/stride = call_ext(flight)("drift_stride", AM, previous, init_dir, speed * (1 SECOND))
 			if(length(stride))
-				step = stride[1] ? get_step(AM, stride[1]) : null
+				init_dir = stride[1]
+				step = init_dir ? get_step(AM, init_dir) : null
 
 		if (!step) // going off the edge of the map makes get_step return null, don't let things go off the edge
 			finalize()
@@ -200,7 +201,7 @@ CAPABILITIES(/datum/thrownthing)
 			finalize()
 			return
 
-		if(flight && isspace(previous))
+		if(flight && (cross_frame || isspace(previous) || dist_travelled >= max(dist_x, dist_y)))
 			call_ext(flight)("drift_commit", AM, step)
 		AM.Move(step, get_dir(AM, step))
 
@@ -211,6 +212,9 @@ CAPABILITIES(/datum/thrownthing)
 			finalize(hit = TRUE)
 			return
 
+		if(AM.loc != step)
+			finalize(hit = TRUE)
+			return
 		if(flight && isspace(AM.loc) && !isspace(previous))
 			call_ext(flight)("drift_launch", AM, previous, init_dir, speed * (1 SECOND))
 		dist_travelled++
