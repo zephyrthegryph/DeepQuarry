@@ -4,12 +4,15 @@
  * (code/content/client/mc_health.dm) only while this page is open, at most once a second. Sections remember open/closed per admin.
  */
 
+import { useAtomValue } from 'jotai';
 import { memo, type ReactNode, useEffect, useMemo, useState } from 'react';
+import { inputTimingAtom } from '../ping/atoms';
 import {
   averageTickParts,
   bytes,
   count,
   framePhases,
+  type HostWindow,
   histogramPercentile,
   ledgerRows,
   type McHealthData,
@@ -68,6 +71,108 @@ function Card(props: {
 
 const pct = (n: number | undefined, digits = 0) =>
   `${Number(n || 0).toFixed(digits)}%`;
+
+function TickTimings({ windows }: { windows: HostWindow[] }) {
+  const [seconds, setSeconds] = useState(30);
+  const timing = useAtomValue(inputTimingAtom);
+  const selection = windows.find((w) => w.seconds === seconds) ?? windows[0];
+  if (!selection?.stages?.length) return null;
+  const { stages, count, over, slow } = selection;
+  const ms = (v: number) => (v > 0 && v < 0.01 ? '<0.01' : v.toFixed(2));
+  return (
+    <Card
+      id="host-ticks"
+      title="Tick timings"
+      summary={`p95 ${ms(stages[0].ms[3])} ms`}
+    >
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '6px',
+          alignItems: 'center',
+        }}
+      >
+        {windows.map((w) => (
+          <button
+            key={w.seconds}
+            type="button"
+            aria-pressed={selection === w}
+            style={{
+              background: selection === w ? '#35658b' : '#293540',
+              color: 'white',
+              padding: '3px 8px',
+            }}
+            onClick={() => setSeconds(w.seconds)}
+          >
+            {w.seconds === 300 ? '5 min' : `${w.seconds} s`}
+          </button>
+        ))}
+        <span>
+          {count} ticks · {over} over work budget · {slow} intervals ≥100 ms
+        </span>
+      </div>
+      {timing && (
+        <div>
+          Last input sampled · #{timing.seq} · queued {ms(timing.waitUs / 1000)}{' '}
+          ms · handled in {ms(timing.serviceUs / 1000)} ms
+        </div>
+      )}
+      <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
+        <table
+          style={{
+            width: '100%',
+            textAlign: 'right',
+            fontVariantNumeric: 'tabular-nums',
+            whiteSpace: 'nowrap',
+            borderSpacing: '7px 4px',
+          }}
+        >
+          <thead>
+            <tr>
+              <th style={{ textAlign: 'left' }}>Stage (ms)</th>
+              {['Last', 'Mean', 'p50', 'p95', 'p99', 'Max', 'Worst tick'].map(
+                (name) => (
+                  <th key={name}>{name}</th>
+                ),
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {stages.map(({ name, ms: values }, index) => (
+              <tr
+                key={name}
+                style={{
+                  color:
+                    index < 2 ? '#9bddff' : index >= 10 ? '#b6bfce' : 'inherit',
+                }}
+              >
+                <th scope="row" style={{ textAlign: 'left' }}>
+                  {name}
+                </th>
+                {values.map((v, i) => (
+                  <td
+                    key={i}
+                    style={{ color: i === 6 ? '#ffcc85' : 'inherit' }}
+                  >
+                    {ms(v)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div>
+        Worst tick shows the stages of the longest interval. Active work
+        excludes planned wait and late wake. All map work includes publication
+        during callbacks. Rows from All map work down are details of earlier
+        stages. Queue wait measures the longest input delay per tick, including
+        zero for idle ticks.
+      </div>
+    </Card>
+  );
+}
 
 function Health({ data }: { data: McHealthData }) {
   const verdict = verdictOf(data);
@@ -734,6 +839,9 @@ export function McHealthPanel(props: {
   return (
     <div className="mch">
       <Ticks data={data} />
+      {!!data.host_windows?.length && (
+        <TickTimings windows={data.host_windows} />
+      )}
       <PanelFps />
       {data.window_5s && <Health data={data} />}
       {ledger && <LedgerMemo data={ledger} />}
