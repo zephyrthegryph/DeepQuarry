@@ -74,7 +74,9 @@ CAPABILITIES(/datum/admin_save_conversion_review)
 		return
 	if(!target_ckey)
 		return
-	target_ckey = lowertext(target_ckey)
+	target_ckey = ckey(target_ckey)
+	if(!target_ckey)
+		return
 
 	// Refuse outright if the player is currently connected.
 	// Modifying save files while the client is online risks data loss or corruption
@@ -104,8 +106,12 @@ CAPABILITIES(/datum/admin_save_conversion_review)
 	var/list/options = list()
 	if(has_sav)
 		options += "preferences.sav -> preferences.json"
-	if(has_json)
+	// A RustyDream session can read legacy files but cannot commit a binary export.
+	if(has_json && world.params["rustydream-session"] != "1")
 		options += "preferences.json -> preferences.sav"
+	if(!length(options))
+		to_chat(user, span_danger("This server cannot write BYOND binary savefiles. Your existing files are unchanged."), type = MESSAGE_TYPE_WARNING)
+		return
 
 	if(stage == 1)
 		open_request(src, /datum/prompt/choice/admin_convert_direction, PROC_REF(answered), answerer = actor, choices = options, question = "Select the conversion to perform for '[target_ckey]'.")
@@ -113,7 +119,7 @@ CAPABILITIES(/datum/admin_save_conversion_review)
 	var/direction = src.direction
 	if(isnull(direction))
 		return
-	if(!direction)
+	if(!(direction in options))
 		return
 
 	// Warn the admin in case the player has logged in since we checked.
@@ -140,11 +146,15 @@ CAPABILITIES(/datum/admin_save_conversion_review)
 			var/bak = "[json_path].convbak"
 			if(fexists(bak))
 				fdel(bak)
-			fcopy(json_path, bak)
+			if(!fcopy(json_path, bak))
+				to_chat(user, span_danger("Could not back up the existing save. Conversion cancelled."), type = MESSAGE_TYPE_WARNING)
+				return
 
 		var/datum/json_savefile/result = new(json_path)
 		result.import_byond_savefile(new /savefile(sav_path))
-		result.save()
+		if(!result.save())
+			to_chat(user, span_danger("Conversion failed while saving preferences.json. The original binary file is unchanged."), type = MESSAGE_TYPE_WARNING)
+			return
 
 		log_and_message_admins("converted [target_ckey]'s preferences.sav to preferences.json", user)
 		to_chat(user, span_filter_adminlog("Done. [target_ckey]'s preferences.sav has been converted to preferences.json."))
@@ -158,7 +168,9 @@ CAPABILITIES(/datum/admin_save_conversion_review)
 			var/bak = "[sav_path].convbak"
 			if(fexists(bak))
 				fdel(bak)
-			fcopy(sav_path, bak)
+			if(!fcopy(sav_path, bak))
+				to_chat(user, span_danger("Could not back up the existing save. Conversion cancelled."), type = MESSAGE_TYPE_WARNING)
+				return
 			// Delete the original so new() creates a blank savefile.
 			// Without this, old entries not present in the JSON would persist in the file.
 			fdel(sav_path)
