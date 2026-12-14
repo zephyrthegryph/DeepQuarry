@@ -106,12 +106,8 @@ CAPABILITIES(/datum/admin_save_conversion_review)
 	var/list/options = list()
 	if(has_sav)
 		options += "preferences.sav -> preferences.json"
-	// A RustyDream session can read legacy files but cannot commit a binary export.
-	if(has_json && world.params["rustydream-session"] != "1")
+	if(has_json)
 		options += "preferences.json -> preferences.sav"
-	if(!length(options))
-		to_chat(user, span_danger("This server cannot write BYOND binary savefiles. Your existing files are unchanged."), type = MESSAGE_TYPE_WARNING)
-		return
 
 	if(stage == 1)
 		open_request(src, /datum/prompt/choice/admin_convert_direction, PROC_REF(answered), answerer = actor, choices = options, question = "Select the conversion to perform for '[target_ckey]'.")
@@ -163,21 +159,20 @@ CAPABILITIES(/datum/admin_save_conversion_review)
 		var/json_path = "[save_dir]/preferences.json"
 		var/sav_path  = "[save_dir]/preferences.sav"
 
-		// Back up the existing .sav file before overwriting it.
-		if(fexists(sav_path))
-			var/bak = "[sav_path].convbak"
-			if(fexists(bak))
-				fdel(bak)
-			if(!fcopy(sav_path, bak))
-				to_chat(user, span_danger("Could not back up the existing save. Conversion cancelled."), type = MESSAGE_TYPE_WARNING)
-				return
-			// Delete the original so new() creates a blank savefile.
-			// Without this, old entries not present in the JSON would persist in the file.
-			fdel(sav_path)
-
 		var/datum/json_savefile/source = new(json_path)
-		var/savefile/result = new(sav_path)
+		if(source.load_failed || !fexists(json_path))
+			to_chat(user, span_danger("Cannot read preferences.json. Conversion cancelled."), type = MESSAGE_TYPE_WARNING)
+			return
+		// Build the entire replacement in memory. A failed field or an
+		// unsupported record must never leave a partial character on disk.
+		var/savefile/result = new
 		source.export_to_byond_savefile(result)
+		if(fexists(sav_path) && !fcopy(sav_path, "[sav_path].convbak"))
+			to_chat(user, span_danger("Could not back up the existing save. Conversion cancelled."), type = MESSAGE_TYPE_WARNING)
+			return
+		if(!fcopy(result, sav_path))
+			to_chat(user, span_danger("Could not publish preferences.sav. Check the save and available disk space."), type = MESSAGE_TYPE_WARNING)
+			return
 
 		log_and_message_admins("converted [target_ckey]'s preferences.json to preferences.sav", user)
 		to_chat(user, span_filter_adminlog("Done. [target_ckey]'s preferences.json has been converted to preferences.sav."))
