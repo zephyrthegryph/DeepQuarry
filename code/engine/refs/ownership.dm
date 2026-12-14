@@ -242,8 +242,7 @@
 			rel_keys_forget_all(holder, var_name, value)
 	own_mark_changed(holder, var_name)
 	if(!length(L))
-		if(!istype(L, /alist)) // an alist stays, empty
-			holder.set_var_by_name(var_name, null)
+		own_list_emptied(holder, var_name)
 		own_field_changed(holder, var_name)
 	if(entry)
 		own_dispose(holder, var_name, value, entry)
@@ -418,7 +417,7 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 /proc/own_list_emptied(datum/holder, var_name)
 	if(istype(holder.get_var_by_name(var_name), /alist))
 		return // an alist stays, empty: a keyed table or a set is declared with its container
-	if(isnull(holder.initial_var_by_name(var_name)))
+	if(!holder.requires_list_by_name(var_name) && isnull(holder.initial_var_by_name(var_name)))
 		holder.set_var_by_name(var_name, null)
 
 /// Disposes of everything holder.var_name owns, by policy (or `policy` when given).

@@ -15,6 +15,8 @@
 /datum/unit_test/by_name_writer_refuses_null_for_a_never_null_list/Run()
 	var/datum/fixture_by_name_lists/D = new
 	var/list/before = D.by_name_probe_kept
+	TEST_ASSERT(D.requires_list_by_name("by_name_probe_kept"), "the relation initializer sees a required list")
+	TEST_ASSERT(!D.requires_list_by_name("by_name_probe_cleared"), "the relation initializer sees a nullable list")
 	// The refusal is read here, not reported as a writer's bug.
 	GLOB.declare_report_capture = list()
 	var/written = D.set_var_by_name("by_name_probe_kept", null)
@@ -30,5 +32,10 @@
 	TEST_ASSERT(D.by_name_probe_kept == other, "and stored")
 	TEST_ASSERT(D.set_var_by_name("by_name_probe_cleared", null), "a list some code leaves null takes null by name")
 	TEST_ASSERT_NULL(D.by_name_probe_cleared, "and holds it")
+	own_start_from_proc(D, "by_name_probe_kept", null)
+	TEST_ASSERT(islist(D.by_name_probe_kept) && !length(D.by_name_probe_kept), "an empty starts result still provides a required list")
+	TEST_ASSERT_EQUAL(length(other), 2, "the source list was detached before replacement")
+	own_list_emptied(D, "by_name_probe_kept")
+	TEST_ASSERT(islist(D.by_name_probe_kept), "cleanup preserves a required list")
 	D.clear_probe()
 	qdel(D)

@@ -819,10 +819,11 @@ GLOBAL_VAR_INIT(rel_set_many_holders, 0)
 		if(REL_LISTLIKE(value))
 			var/list/L = value
 			var/list/members = istype(L, /alist) ? rel_list_members(L) : L.Copy()
-			// The list is emptied in one cut (an alist keeps a reference to its object keys even when freed) and the var goes: each member is unlinked
+			// The list is emptied in one cut (an alist keeps a reference to its object keys even when freed) and required lists keep their identity. Each member is unlinked
 			// without scanning or publishing the list it is leaving, with one publish at the end.
 			L.Cut()
-			D.set_var_by_name(var_name, null)
+			if(!D.requires_list_by_name(var_name))
+				D.set_var_by_name(var_name, null)
 			rel_keys_clear(D, var_name)
 			for(var/datum/target as anything in members)
 				_rel_detach(D, var_name, target, entry, FALSE)

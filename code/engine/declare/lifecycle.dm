@@ -139,7 +139,8 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 				continue
 		if(islist(current) || (isnull(current) && islist(default)))
 			var/list/spec = islist(current) ? current : default
-			D.set_var_by_name(var_name, null)
+			// Detach the spec before adoption, even if the field must always be a list.
+			D.set_var_by_name(var_name, D.requires_list_by_name(var_name) ? list() : null)
 			for(var/datum/child as anything in lifecycle_decl_child_list(D, spec, start_args))
 				lifecycle_decl_adopt_child(D, var_name, child, TRUE)
 			continue
@@ -191,7 +192,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 /// Adopts what a starts = PROC_REF returned: one value (a type or an instance) for a one var; for a many var a list of types and instances,
 /// or an associative list of key = instance, adopted under the keys.
 /proc/own_start_from_proc(datum/D, var_name, result)
-	D.set_var_by_name(var_name, null)
+	D.set_var_by_name(var_name, D.requires_list_by_name(var_name) ? list() : null)
 	if(isnull(result))
 		return
 	if(!islist(result))

@@ -240,6 +240,22 @@ impl Generator for VarSetters {
         // A type with more than PART_BRANCHES variables (the GLOB holder has thousands) would overflow one proc's code, so its
         // switch is split into part procs: each returns TRUE (written), FALSE (refused) or null (not one of its names).
         let emit = |out: &mut GenOut, ty: &str, branches: &[(String, Option<String>)], tag: &str| {
+            // Membership comes from the exact writer branch. Runtime initial()
+            // can return null for a list allocated by an instance initializer.
+            let required: Vec<_> = branches.iter()
+                .filter(|(_, check)| check.as_deref().is_some_and(|c| c.starts_with(NOT_NULL)))
+                .map(|(name, _)| format!("\"{name}\""))
+                .collect();
+            if !required.is_empty() {
+                out.line(format!("{ty}/requires_list_by_name(name)"));
+                out.line("\tswitch(name)");
+                for group in required.chunks(PART_BRANCHES) {
+                    out.line(format!("\t\tif({})", group.join(", ")));
+                    out.line("\t\t\treturn TRUE");
+                }
+                out.line("\treturn ..()");
+                out.blank();
+            }
             if branches.len() <= PART_BRANCHES {
                 out.line(format!("{}/set_var_by_name(name, value)", ty));
                 out.line("	switch(name)");
@@ -271,6 +287,10 @@ impl Generator for VarSetters {
         out.doc("The by-name writer's base: no variable of that name (tools/analyze/src/gens/var_setters.rs). TRUE when written, FALSE when refused.");
         out.line("/datum/proc/set_var_by_name(name, value)");
         out.line("	return FALSE");
+        out.blank();
+        out.doc("Whether set_var_by_name requires a list even when a relation is empty.");
+        out.line("/datum/proc/requires_list_by_name(name)");
+        out.line("\treturn FALSE");
         out.blank();
         for (ty, (prod, _)) in &rows {
             if !prod.is_empty() {
