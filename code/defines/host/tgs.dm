@@ -202,21 +202,21 @@
 /// Represents a version.
 /datum/tgs_version
 	/// The suite/major version number.
-	var/suite as num|null
+	var/suite
 
 	// This group of variables can be null to represent a wild card.
 	/// The minor version number. null for wildcards.
-	var/minor as num|null
+	var/minor
 	/// The patch version number. null for wildcards.
-	var/patch as num|null
+	var/patch
 
 	/// Legacy version number. Generally null.
-	var/deprecated_patch as num|null
+	var/deprecated_patch
 
 	/// Unparsed string value.
 	var/raw_parameter
 	/// String value minus prefix.
-	var/deprefixed_parameter as text|null
+	var/deprefixed_parameter
 
 /**
  * Returns [TRUE]/[FALSE] based on if the [/datum/tgs_version] contains wildcards.
@@ -282,7 +282,7 @@
 /// User definable handler for TGS events This abstract version SHOULD be overridden to be used.
 /datum/tgs_event_handler
 	/// If the handler receieves [TGS_EVENT_HEALTH_CHECK] events.
-	var/receive_health_checks = FALSE as num
+	var/receive_health_checks = FALSE
 
 /**
  * User definable callback for handling TGS events.
@@ -330,11 +330,11 @@
 /// User definable chat command. This abstract version MUST be overridden to be used.
 /datum/tgs_chat_command
 	/// The string to trigger this command on a chat bot. e.g `@bot name ...` or `!tgs name ...`.
-	var/name = "" as text
+	var/name = ""
 	/// The help text displayed for this command.
-	var/help_text = "" as text
+	var/help_text = ""
 	/// If this command should be available to game administrators only.
-	var/admin_only = FALSE as num
+	var/admin_only = FALSE
 	/// A subtype of [/datum/tgs_chat_command] that is ignored when enumerating available commands. Use this to create shared base /datums for commands.
 	var/ignore_type
 
@@ -371,15 +371,15 @@
 
 /// User definable chat embed. Currently mirrors Discord chat embeds. See https://discord.com/developers/docs/resources/message#embed-object for details.
 /datum/tgs_chat_embed/structure
-	var/title as text|null
-	var/description as text|null
+	var/title
+	var/description
 	var/url
 
 	/// Timestamp must be encoded as: time2text(world.timeofday, "YYYY-MM-DD hh:mm:ss"). Use the active timezone.
 	var/timestamp
 
 	/// Colour must be #AARRGGBB or #RRGGBB hex string.
-	var/colour as text|null
+	var/colour
 
 	/// See https://discord.com/developers/docs/resources/message#embed-object-embed-image-structure for details.
 	var/datum/tgs_chat_embed/media/image
@@ -399,7 +399,7 @@
 /// Common datum for similar Discord embed medias.
 /datum/tgs_chat_embed/media
 	/// Must be set in New().
-	var/url as text|null
+	var/url
 	var/width
 	var/height
 	var/proxy_url
@@ -415,7 +415,7 @@
 /// See https://discord.com/developers/docs/resources/message#embed-object-embed-footer-structure for details.
 /datum/tgs_chat_embed/footer
 	/// Must be set in New().
-	var/text as text|null
+	var/text
 	var/icon_url
 	var/proxy_icon_url
 
@@ -429,7 +429,7 @@
 
 /// See https://discord.com/developers/docs/resources/message#embed-object-embed-provider-structure for details.
 /datum/tgs_chat_embed/provider
-	var/name as text|null
+	var/name
 	var/url
 
 /// See https://discord.com/developers/docs/resources/message#embed-object-embed-author-structure for details. Must have name set in New().
@@ -448,9 +448,9 @@
 /// See https://discord.com/developers/docs/resources/message#embed-object-embed-field-structure for details.
 /datum/tgs_chat_embed/field
 	/// Must be set in New().
-	var/name as text|null
+	var/name
 	/// Must be set in New().
-	var/value as text|null
+	var/value
 	var/is_inline
 
 /// Create a [/datum/tgs_chat_embed/field].
@@ -617,7 +617,3 @@ ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
-
-
-
-
