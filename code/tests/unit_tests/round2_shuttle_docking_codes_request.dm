@@ -25,9 +25,10 @@
 
 /datum/unit_test/round2_shuttle_docking_codes_request/proc/exercise_codes(datum/shuttle/autodock/shuttle) as null
 	var/turf/surface = test_floor()
-	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, surface)
+	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human/fixture_tgui_transport, surface)
 	var/obj/machinery/computer/shuttle_control/console = allocate(/obj/machinery/computer/shuttle_control, surface)
 	console.set_shuttle_tag(shuttle.name)
+	console.set_grid_power(TRUE)
 	TEST_ASSERT_EQUAL(SSshuttles.shuttles[console.shuttle_tag], shuttle, "Actual console tag resolves the existing registered shuttle")
 	var/datum/tgui/editor = allocate(/datum/tgui, user, console, "ShuttleControl")
 	TEST_ASSERT_EQUAL(editor.src_object(), console, "Actual UI constructor binds the real shuttle console")

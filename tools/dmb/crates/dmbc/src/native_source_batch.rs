@@ -26,6 +26,7 @@ pub struct NativeSourceBatch<'a, P> {
     asset_proofs: OnceLock<crate::filesystem_proofs::BulkFileSystemProofs>,
     asset_readers: Mutex<Vec<Arc<Asset>>>,
     shared_assets: AtomicUsize,
+    generated: AtomicUsize,
     shared: AtomicUsize,
 }
 impl<'a, P> NativeSourceBatch<'a, P> {
@@ -37,12 +38,14 @@ impl<'a, P> NativeSourceBatch<'a, P> {
             asset_proofs: OnceLock::new(),
             asset_readers: Mutex::default(),
             shared_assets: AtomicUsize::new(0),
+            generated: AtomicUsize::new(0),
             shared: AtomicUsize::new(0),
         }
     }
     pub fn shared_assets(&self) -> usize {
         self.shared_assets.load(Ordering::Relaxed)
     }
+    pub fn generated(&self) -> usize { self.generated.load(Ordering::Relaxed) }
     pub fn shared(&self) -> usize {
         self.shared.load(Ordering::Relaxed)
     }
@@ -71,7 +74,11 @@ impl<P: SnapshotProvider> SourceProvider for NativeSourceBatch<'_, P> {
         });
     }
     fn prepared_source(&self, path: &Path) -> Option<Arc<PreparedSource>> {
-        let stamp = self.directories.get()?.stamp(path).ok()?;
+        let stamp = match self.directories.get() {
+            Some(dirs) => dirs.stamp(path).ok()?,
+            // A one-file edit never meets the bulk prefetch threshold.
+            None => self.capture.provider.stamp(path).ok()?,
+        };
         let identity = (stamp.file_id?, stamp.modified_ns, stamp.size);
         let slot = {
             let mut registry = ACTIVE.lock().unwrap();
@@ -87,7 +94,13 @@ impl<P: SnapshotProvider> SourceProvider for NativeSourceBatch<'_, P> {
             .get_or_init(|| {
                 fetched = true;
                 let (actual, bytes, digest) =
-                    self.capture.provider.read_verified(path).ok()?.into_parts();
+                    match analysis_sources::consume(path, &stamp) {
+                        Some(input) => {
+                            self.generated.fetch_add(1, Ordering::Relaxed);
+                            input
+                        }
+                        None => self.capture.provider.read_verified(path).ok()?,
+                    }.into_parts();
                 if actual != stamp || bytes.len() as u64 != stamp.size {
                     return None;
                 }

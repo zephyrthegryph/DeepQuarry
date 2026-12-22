@@ -299,3 +299,17 @@ CAPABILITIES(/obj/machinery/power/sensor)
 	data["alarm"] = power_problem(power_region) ? 1 : 0
 	return data
 
+
+/// The berth's remote telemetry transmits only while its shore line supplies the radio.
+/obj/machinery/power/sensor/shore
+	name_tag = "Merchant shore power"
+	use_power = USE_POWER_OFF
+
+CAPABILITIES(/obj/machinery/power/sensor/shore)
+	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(power_transmitter)), when = nameof(anchored))
+
+/obj/machinery/power/sensor/shore/proc/power_transmitter(datum/act/timer/A) as null
+	var/watts = 25
+	var/online = draw_power(watts) >= watts
+	if(online != long_range)
+		long_range = online

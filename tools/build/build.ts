@@ -1588,9 +1588,9 @@ export const CompilerVariantsTarget = new Juke.Target({
 /** `prewarm --prewarm-variant=production|test`: compile one variant and nothing else (lib/dmbc_prewarm.ts runs it with the candidate compiler). */
 export const PrewarmVariantParameter = new Juke.Parameter({ type: 'string' });
 /** RUSTYDREAM_BUNDLE must name a new output directory outside the source tree. */
-export const NativeBundleTarget = new Juke.Target({
+const makeNativeBundleTarget = (ready: boolean) => new Juke.Target({
   parameters: [PrewarmVariantParameter, DefineParameter],
-  dependsOn: [IconRepackTarget, ValidateDmeTarget, VerdigrisBindingsCheckTarget, GenTarget, MapBoundsTarget],
+  dependsOn: () => [ready && TguiTarget, IconRepackTarget, ValidateDmeTarget, VerdigrisBindingsCheckTarget, GenTarget, MapBoundsTarget],
   executes: async ({ get }) => {
     const directory = process.env.RUSTYDREAM_BUNDLE;
     const relative = directory && path.relative(process.cwd(), directory);
@@ -1607,6 +1607,10 @@ export const NativeBundleTarget = new Juke.Target({
     ));
   },
 });
+
+export const NativeBundleTarget = makeNativeBundleTarget(false);
+// A UI rebuild must finish before the compiler captures the browser assets.
+export const NativeReadyTarget = makeNativeBundleTarget(true);
 
 export const PrewarmTarget = new Juke.Target({
   parameters: [PrewarmVariantParameter],

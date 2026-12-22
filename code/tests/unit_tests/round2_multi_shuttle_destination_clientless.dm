@@ -38,6 +38,9 @@
 	TEST_ASSERT_EQUAL(editor.src_object(), console, "Actual UI constructor binds the real mapped multi console")
 	TEST_ASSERT_EQUAL(editor.status, STATUS_INTERACTIVE, "Actual constructor starts interactive without a status mutation")
 	TEST_ASSERT_EQUAL(SSshuttles.shuttles[console.shuttle_tag], shuttle, "Actual mapped tag resolves the existing concrete multi shuttle")
+	// Only the opening event has transport. The actual answer must pass
+	// CanInteract with the default state, which rejects a disconnected user.
+	editor.set_state(GLOB.tgui_always_state)
 	var/obj/effect/shuttle_landmark/original_destination = shuttle.next_location()
 	var/list/destinations = shuttle.get_destinations()
 	var/selected_label

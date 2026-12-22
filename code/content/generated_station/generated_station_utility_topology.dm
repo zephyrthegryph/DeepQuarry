@@ -226,6 +226,14 @@ CAPABILITIES(/datum/generated_station_utility_builder)
 		if(state["index"])
 			return state
 		var/list/reserved = list()
+		// The native blueprint is installed after utility planning. Reserve
+		// its machinery now so an independent vent never gets buried by it.
+		for(var/datum/generated_station_fixture_placement/placement in spec().fixture_blueprint)
+			if(placement.fixture_id in list("vent", "scrubber", "apc", "air_alarm", "fire_alarm", "wall_light"))
+				continue
+			var/fixture_type = spec().fixture_type_registry[placement.fixture_id] || generated_station_rust_fixture_type(placement.fixture_id)
+			if(ispath(fixture_type, /obj/machinery))
+				reserved[plan.coordinate_key(placement.x, placement.y)] = TRUE
 		for(var/list/fixture in spec().workplace_fixtures)
 			var/fixture_key = plan.coordinate_key(fixture[1], fixture[2])
 			reserved[fixture_key] = TRUE
@@ -364,6 +372,7 @@ CAPABILITIES(/datum/generated_station_utility_builder)
 			var/list/cell /*: list(json) */ = spec().workplace_cells["[device.local_x],[device.local_y]"]
 			if(cell?[3] != "Plant")
 				continue
+		if(exclusive)
 			var/at_threshold = FALSE
 			for(var/list/step in list(list(1, 0), list(-1, 0), list(0, 1), list(0, -1)))
 				var/datum/generated_station_tile_intent/neighbor = plan.tile(device.local_x + step[1], device.local_y + step[2])

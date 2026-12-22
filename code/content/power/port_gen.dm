@@ -591,7 +591,9 @@ CAPABILITIES(/obj/machinery/power/rtg)
 
 /// One step: its supply for the next power step, and its radiation while open.
 /obj/machinery/power/rtg/proc/rtg_step(datum/act/timer/A) as null
-	add_avail(power_gen)
+	// A bolted isotope source produces continuously between machinery ticks.
+	// A one-step pulse left the grid dark between power settlements.
+	set_power_supply(power_gen)
 	if(panel_open && irradiate)
 		radiation_pulse(
 			src,

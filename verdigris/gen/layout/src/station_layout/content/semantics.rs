@@ -359,6 +359,8 @@ pub(super) fn semantic_fillers(role: &str) -> Vec<FixtureSpec> {
             "plant",
             "notice_board",
             "visitor_bench",
+            "shelf",
+            "locker",
             "display_case",
             "water_cooler",
             "side_table",

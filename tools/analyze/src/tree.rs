@@ -25,6 +25,14 @@ use crate::util;
 
 pub type Hash = u128;
 
+/// Let the compiler host capture the same physical reads for its following
+/// compilation. Standalone analysis and unhandled files retain normal I/O.
+type HostReader = fn(&Path) -> Option<Vec<u8>>;
+static HOST_READER: OnceLock<HostReader> = OnceLock::new();
+pub fn set_host_reader(reader: HostReader) {
+    let _ = HOST_READER.set(reader);
+}
+
 /// Text plus its line index. Lines are 1-based and follow Python's `text.split("\n")`: a text that
 /// ends in a newline has a final empty line.
 pub struct View {
@@ -426,7 +434,8 @@ impl Tree {
                     },
                     _ => {
                         // Changed or new: read it now, hash the bytes, and keep the text.
-                        let bytes = std::fs::read(&abs).unwrap_or_default();
+                        let bytes = HOST_READER.get().and_then(|read| read(&abs))
+                            .unwrap_or_else(|| std::fs::read(&abs).unwrap_or_default());
                         let hash = hash_bytes(&bytes);
                         let text = util::universal_newlines(String::from_utf8_lossy(&bytes).into_owned());
                         let cell = OnceLock::new();

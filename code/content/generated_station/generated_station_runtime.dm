@@ -141,14 +141,12 @@ MSG_DEF(generated_station_department_control/overriding, span_notice("You begin 
 				break
 		if(blocked)
 			continue
-		if(workplace)
-			if(generated_station_control_pocket(T))
-				return T
-			continue
-		if(!fallback)
-			fallback = T
-		if(generated_station_adjacent_wall_direction(T))
+		if(generated_station_control_pocket(T))
 			return T
+		if(workplace)
+			continue
+		if(!fallback || (!generated_station_adjacent_wall_direction(fallback) && generated_station_adjacent_wall_direction(T)))
+			fallback = T
 	// A department core is a semantic anchor, not a promise that an otherwise
 	// suitable control tile exists within eight tiles. Large and irregular
 	// departments can put their authored core farther from the nearest free wall.
@@ -164,14 +162,12 @@ MSG_DEF(generated_station_department_control/overriding, span_notice("You begin 
 				break
 		if(blocked)
 			continue
-		if(workplace)
-			if(generated_station_control_pocket(T))
-				return T
-			continue
-		if(!fallback)
-			fallback = T
-		if(generated_station_adjacent_wall_direction(T))
+		if(generated_station_control_pocket(T))
 			return T
+		if(workplace)
+			continue
+		if(!fallback || (!generated_station_adjacent_wall_direction(fallback) && generated_station_adjacent_wall_direction(T)))
+			fallback = T
 	return fallback
 
 /datum/expedition_site/proc/initialize_generated_station_runtime() as num

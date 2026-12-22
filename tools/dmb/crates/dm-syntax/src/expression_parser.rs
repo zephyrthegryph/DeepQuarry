@@ -3,21 +3,24 @@ use super::*;
 /// Parse the expression subset used by declaration defaults and simple procedure bodies.
 /// Invalid or unsupported syntax returns a diagnostic instead of a guessed expression.
 pub fn parse_expression(source: &str) -> ParsedExpr {
-    let lexical = lex(source);
+    let mut tokens = Vec::new();
+    let diagnostics = visit_tokens(source, |t| {
+        if !matches!(
+            t.kind,
+            TokenKind::Whitespace | TokenKind::Newline | TokenKind::Comment
+        ) {
+            tokens.push(ExprToken {
+                kind: t.kind,
+                span: t.span,
+                text: t.text(source),
+            });
+        }
+    });
     let mut parser = ExprParser {
-        tokens: lexical
-            .tokens
-            .into_iter()
-            .filter(|t| {
-                !matches!(
-                    t.kind,
-                    TokenKind::Whitespace | TokenKind::Newline | TokenKind::Comment
-                )
-            })
-            .collect(),
+        tokens,
         index: 0,
         ternary_then_depth: 0,
-        diagnostics: lexical.diagnostics,
+        diagnostics,
     };
     let expr = parser.expression(0);
     if let Some(token) = parser.peek() {
@@ -33,23 +36,30 @@ pub fn parse_expression(source: &str) -> ParsedExpr {
     }
 }
 
-struct ExprParser {
-    tokens: Vec<Token>,
+#[derive(Clone, Copy)]
+struct ExprToken<'a> {
+    kind: TokenKind,
+    span: Span,
+    text: &'a str,
+}
+
+struct ExprParser<'a> {
+    tokens: Vec<ExprToken<'a>>,
     index: usize,
     ternary_then_depth: usize,
     diagnostics: Vec<Diagnostic>,
 }
 
-impl ExprParser {
-    pub(super) fn peek(&self) -> Option<&Token> {
+impl<'a> ExprParser<'a> {
+    pub(super) fn peek(&self) -> Option<&ExprToken<'a>> {
         self.tokens.get(self.index)
     }
-    pub(super) fn take(&mut self) -> Option<Token> {
-        let token = self.peek()?.clone();
+    pub(super) fn take(&mut self) -> Option<ExprToken<'a>> {
+        let token = *self.peek()?;
         self.index += 1;
         Some(token)
     }
-    fn take_text(&mut self, text: &str) -> Option<Token> {
+    fn take_text(&mut self, text: &str) -> Option<ExprToken<'a>> {
         if self.peek().is_some_and(|t| t.text == text) {
             self.take()
         } else {
@@ -96,7 +106,7 @@ impl ExprParser {
                             self.error(name.span, "expected object initializer field value");
                             break;
                         };
-                        fields.push((name.text, value));
+                        fields.push((name.text.to_owned(), value));
                         if self.take_text(",").is_none() && self.take_text(";").is_none() {
                             break;
                         }
@@ -121,7 +131,7 @@ impl ExprParser {
                     (self.tokens.get(self.index), self.tokens.get(self.index + 1))
                 {
                     if first.text == second.text
-                        && matches!(first.text.as_str(), "+" | "-")
+                        && matches!(first.text, "+" | "-")
                         && first.span.end == second.span.start
                     {
                         let op = if first.text == "+" {
@@ -143,13 +153,13 @@ impl ExprParser {
                 }
                 if self.peek().is_some_and(|token| token.text == "?")
                     && self.tokens.get(self.index + 1).is_some_and(|token| {
-                        matches!(token.text.as_str(), "." | ":" | "[")
+                        matches!(token.text, "." | ":" | "[")
                             && self.tokens[self.index].span.end == token.span.start
                     })
                 {
                     self.take();
                     let separator = self.take().unwrap();
-                    if matches!(separator.text.as_str(), "." | ":") {
+                    if matches!(separator.text, "." | ":") {
                         let Some(selector) = self.take() else {
                             self.error(separator.span, "expected safe member name");
                             break;
@@ -162,7 +172,7 @@ impl ExprParser {
                             span: Span::new(lhs.span.start, selector.span.end),
                             kind: ExprKind::SafeMember {
                                 object: Box::new(lhs),
-                                selector: selector.text,
+                                selector: selector.text.to_owned(),
                                 via_colon: separator.text == ":",
                             },
                         };
@@ -303,12 +313,12 @@ impl ExprParser {
                         kind: if is_static {
                             ExprKind::StaticMember {
                                 object: Box::new(lhs),
-                                selector: selector.text,
+                                selector: selector.text.to_owned(),
                             }
                         } else {
                             ExprKind::Member {
                                 object: Box::new(lhs),
-                                selector: selector.text,
+                                selector: selector.text.to_owned(),
                                 via_colon: separator.text == ":",
                             }
                         },
@@ -329,7 +339,7 @@ impl ExprParser {
                         break;
                     }
                     end = kind.span.end;
-                    types.push(kind.text);
+                    types.push(kind.text.to_owned());
                     if self.take_text("|").is_none() {
                         break;
                     }
@@ -388,7 +398,7 @@ impl ExprParser {
             lhs = Expr {
                 span: Span::new(lhs.span.start, rhs.span.end),
                 kind: ExprKind::Binary {
-                    op,
+                    op: op.to_owned(),
                     lhs: Box::new(lhs),
                     rhs: Box::new(rhs),
                 },
@@ -412,7 +422,7 @@ impl ExprParser {
         }
         let mut nesting = 0usize;
         for token in self.tokens.iter().skip(self.index + 2) {
-            match token.text.as_str() {
+            match token.text {
                 "(" | "[" | "{" => nesting += 1,
                 ")" | "]" | "}" if nesting == 0 => break,
                 ")" | "]" | "}" => nesting -= 1,
@@ -497,25 +507,25 @@ impl ExprParser {
                 Some(Expr {
                     span: Span::new(span.start, value.span.end),
                     kind: ExprKind::Unary {
-                        op: token.text,
+                        op: token.text.to_owned(),
                         value: Box::new(value),
                     },
                 })
             }
             TokenKind::Ident if token.text == "null" => Some(Expr {
                 span,
-                kind: ExprKind::Literal(token.text),
+                kind: ExprKind::Literal(token.text.to_owned()),
             }),
             TokenKind::Ident => Some(Expr {
                 span,
-                kind: ExprKind::Ident(token.text),
+                kind: ExprKind::Ident(token.text.to_owned()),
             }),
             TokenKind::Number | TokenKind::String | TokenKind::Resource => Some(Expr {
                 span,
-                kind: ExprKind::Literal(token.text),
+                kind: ExprKind::Literal(token.text.to_owned()),
             }),
-            TokenKind::Operator if matches!(token.text.as_str(), "-" | "+" | "!" | "~" | "*") => {
-                if matches!(token.text.as_str(), "-" | "+")
+            TokenKind::Operator if matches!(token.text, "-" | "+" | "!" | "~" | "*") => {
+                if matches!(token.text, "-" | "+")
                     && self.peek().is_some_and(|next| {
                         next.text == token.text && next.span.start == token.span.end
                     })
@@ -557,7 +567,7 @@ impl ExprParser {
                 Some(Expr {
                     span: Span::new(span.start, value.span.end),
                     kind: ExprKind::Unary {
-                        op: token.text,
+                        op: token.text.to_owned(),
                         value: Box::new(value),
                     },
                 })
@@ -592,20 +602,21 @@ impl ExprParser {
                         break;
                     }
                     if next.kind == TokenKind::Ident || next.text == "/" {
-                        path.push_str(&next.text);
+                        path.push_str(next.text);
                         end = next.span.end;
                         self.index += 1;
                     } else if next.text == "."
-                        && self.tokens.get(self.index + 1).is_some_and(|kind| {
-                            matches!(kind.text.as_str(), "proc" | "verb" | "var")
-                        })
+                        && self
+                            .tokens
+                            .get(self.index + 1)
+                            .is_some_and(|kind| matches!(kind.text, "proc" | "verb" | "var"))
                         && self
                             .tokens
                             .get(self.index + 2)
                             .is_some_and(|slash| slash.text == "/")
                     {
                         path.push('.');
-                        path.push_str(&self.tokens[self.index + 1].text);
+                        path.push_str(self.tokens[self.index + 1].text);
                         end = self.tokens[self.index + 1].span.end;
                         self.index += 2;
                     } else {
@@ -631,7 +642,7 @@ impl ExprParser {
                     })
                 } else if self
                     .peek()
-                    .is_some_and(|next| matches!(next.text.as_str(), "proc" | "verb" | "var"))
+                    .is_some_and(|next| matches!(next.text, "proc" | "verb" | "var"))
                     && self
                         .tokens
                         .get(self.index + 1)
@@ -644,7 +655,7 @@ impl ExprParser {
                             break;
                         }
                         if next.kind == TokenKind::Ident || next.text == "/" {
-                            path.push_str(&next.text);
+                            path.push_str(next.text);
                             end = next.span.end;
                             self.index += 1;
                         } else {
@@ -670,7 +681,7 @@ impl ExprParser {
         }
     }
 
-    fn operator(&self) -> Option<(String, usize, u8, u8)> {
+    fn operator(&self) -> Option<(&'static str, usize, u8, u8)> {
         const OPS: &[(&str, u8, u8)] = &[
             ("=", 1, 1),
             ("+=", 1, 1),
@@ -726,27 +737,45 @@ impl ExprParser {
         ) {
             return None;
         }
-        let mut best: Option<(String, usize, u8, u8)> = None;
-        for (op, l, r) in OPS {
-            let mut width = 0;
-            let mut assembled = String::new();
-            for token in self.tokens.iter().skip(self.index) {
-                if assembled.len() >= op.len()
-                    || token.span.start != first.span.start + assembled.len()
+        // Match whole, adjacent tokens only. A longer identifier such as
+        // "inside" is never split, nor can "+ =" turn into "+=".
+        let mut best = None;
+        let mut longest = 0;
+        // Select only the operators beginning with this byte. The bit
+        // positions are derived from OPS so precedence stays single-sourced.
+        const BUCKETS: [u64; 256] = {
+            assert!(OPS.len() <= 64);
+            let mut entries = [0; 256];
+            let mut i = 0;
+            while i < OPS.len() {
+                entries[OPS[i].0.as_bytes()[0] as usize] |= 1u64 << i;
+                i += 1;
+            }
+            entries
+        };
+        let mut candidates = BUCKETS[*first.text.as_bytes().first()? as usize];
+        while candidates != 0 {
+            let (op, left, right) = OPS[candidates.trailing_zeros() as usize];
+            candidates &= candidates - 1;
+            if op.len() <= longest || !op.starts_with(first.text) {
+                continue;
+            }
+            let mut used = first.text.len();
+            let mut width = 1;
+            while used < op.len() {
+                let Some(next) = self.tokens.get(self.index + width) else {
+                    break;
+                };
+                if next.span.start != first.span.start + used || !op[used..].starts_with(next.text)
                 {
                     break;
                 }
-                assembled.push_str(&token.text);
+                used += next.text.len();
                 width += 1;
-                if assembled == *op && best.as_ref().is_none_or(|b| op.len() > b.0.len()) {
-                    best = Some(((*op).into(), width, *l, *r));
-                }
             }
-        }
-        // `<>` is DreamMaker's spelling of `!=`.
-        if let Some(found) = best.as_mut() {
-            if found.0 == "<>" {
-                found.0 = "!=".into();
+            if used == op.len() {
+                longest = used;
+                best = Some((if op == "<>" { "!=" } else { op }, width, left, right));
             }
         }
         best
@@ -761,7 +790,11 @@ mod incomplete_tests {
         // DreamMaker 516.1681 accepts `a +* 2` and `a * * 2` (fixtures/diagnostics/cases/bad_operator).
         for source in ["a +* 2", "a * * 2", "*a", "a -* 2"] {
             let parsed = parse_expression(source);
-            assert!(parsed.diagnostics.is_empty(), "{source}: {:?}", parsed.diagnostics);
+            assert!(
+                parsed.diagnostics.is_empty(),
+                "{source}: {:?}",
+                parsed.diagnostics
+            );
         }
     }
     #[test]

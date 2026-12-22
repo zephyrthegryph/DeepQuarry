@@ -780,3 +780,21 @@
 	log_test("PORT BENCH cutter round trip passed")
 	qdel(S, TRUE)
 	test_driver_end()
+
+/// A non-workplace engineering wing can route pipe under a door approach,
+/// but the adjacent tile must never carry a solid generator, SMES or tank.
+/datum/unit_test/generated_station_utility_door_clearance
+
+/datum/unit_test/generated_station_utility_door_clearance/Run()
+	var/datum/generated_station_materializer/builder = own(new /datum/generated_station_materializer)
+	var/datum/generated_station_spec/spec = own(new /datum/generated_station_spec)
+	rel_set(builder, nameof(builder.spec), spec)
+	var/datum/generated_station_tile_plan/plan = own(new /datum/generated_station_tile_plan(3, 1, builder))
+	for(var/x in 1 to 3)
+		TEST_ASSERT(plan.claim(x, 1, "engineering", "plant", GENERATED_STATION_TILE_FLOOR, /turf/simulated/floor, null), "Failed to claim the test floor")
+	TEST_ASSERT(plan.claim_door(1, 1, "engineering", /obj/machinery/door/airlock/maintenance/generated_station, EAST, null), "Failed to install the maintenance door")
+	plan.index_utility_floors()
+	var/list/pair = builder.planned_utility_pair(plan, "engineering", list(), exclusive = TRUE)
+	TEST_ASSERT_NOTNULL(pair, "The source still has a legal socket")
+	TEST_ASSERT_EQUAL(pair["device"], plan.tile(3, 1), "A floor-standing source blocked the door")
+	TEST_ASSERT_EQUAL(pair["connector"], plan.tile(2, 1), "An underfloor connection should still fit")

@@ -148,7 +148,7 @@ def check_ledger(root):
 
 
 # Build output and gitignored directories: named in the docs, absent from a fresh checkout.
-GENERATED_PATHS = ("code/_generated", "code/engine/_generated", "code/__defines/verdigris", "icons/gen", "verdigris/target", "tools/dmb/target", "tgui/packages/tgui/interfaces/generated")
+GENERATED_PATHS = ("code/_generated", "code/engine/_generated", "code/__defines/verdigris", "icons/gen", "verdigris/target", "tools/analyze/target", "tools/dmb/target", "tgui/packages/tgui/interfaces/generated")
 
 # What may follow a path that is history: "(deleted)", "(deleted; now x)", ", deleted)", "are deleted", "is gone".
 HISTORY_RE = re.compile(r"^[`\s:\d,-]*(\(deleted|\(gone|deleted\)|(?:are|is|was|were) (?:deleted|gone))")

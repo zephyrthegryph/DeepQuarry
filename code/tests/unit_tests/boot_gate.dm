@@ -64,9 +64,12 @@ GLOBAL_VAR_INIT(state_guard_probe, 0) //: num|null
 	var/saved_last = clock.last_timeofday
 	var/saved_safety = clock.safety_date
 	var/saved_rollovers = clock.rollovers
-	clock.last_timeofday = world.timeofday + 1
+	clock.last_timeofday = 16 HOURS
 	clock.safety_date = world.realtime - (13 HOURS)
-	update_midnight_rollover()
+	update_midnight_rollover((16 HOURS) - 1)
+	TEST_ASSERT_EQUAL(clock.rollovers, saved_rollovers, "a small clock correction added a day")
+	clock.last_timeofday = MIDNIGHT_ROLLOVER - 1
+	update_midnight_rollover(0)
 	TEST_ASSERT_EQUAL(clock.rollovers, saved_rollovers + 1, "the clock did not count the midnight crossing")
 	var/list/found = list()
 	unit_test_globals_guard(before, type, found)

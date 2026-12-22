@@ -64,37 +64,44 @@ pub(super) fn ident(s: &str) -> Result<String> {
 }
 // A trailing "as" inside a string or nested expression is data.
 pub(super) fn annotated(s: &str) -> Result<(&str, Option<&str>)> {
-    if !s.contains("as") {
+    if !s.as_bytes().windows(3).any(|w| w[1..] == *b"as" && (w[0].is_ascii_whitespace() || !w[0].is_ascii())) {
         return Ok((s.trim(), None));
     }
     let mut depth = 0;
-    for token in dm_syntax::lex_spans(s).tokens {
+    let mut split = None;
+    dm_syntax::visit_tokens_while(s, |token| {
         match token.text(s) {
             "(" | "[" | "{" => depth += 1,
             ")" | "]" | "}" => depth -= 1,
-            "as" if depth == 0
-                && token.span.start > 0
-                && s[..token.span.start].ends_with(char::is_whitespace) =>
-            {
-                let annotation = s[token.span.end..].trim();
-                for part in annotation.split('|') {
-                    let part = part.trim();
-                    if dm_syntax::input_restriction(part).is_none() && !part.starts_with('/') {
-                        return Err(format!("unsupported annotation {part}"));
-                    }
-                }
-                return Ok((s[..token.span.start].trim(), Some(annotation)));
+            "as" if depth == 0 && s[..token.span.start].ends_with(char::is_whitespace) => {
+                split = Some(token.span);
+                return false;
             }
             _ => {}
         }
+        true
+    });
+    if let Some(span) = split {
+        let annotation = s[span.end..].trim();
+        for part in annotation.split('|') {
+            let part = part.trim();
+            if dm_syntax::input_restriction(part).is_none() && !part.starts_with('/') {
+                return Err(format!("unsupported annotation {part}"));
+            }
+        }
+        return Ok((s[..span.start].trim(), Some(annotation)));
     }
     Ok((s.trim(), None))
 }
 pub fn function(text: &str) -> Result<Function> {
     let item = dm_syntax::parse_proc_at_span(text, dm_syntax::Span::new(0, text.len()))
         .map_err(|d| d.message)?;
-    let (path, params) = annotated(&item.header)?
-        .0
+    function_item(&item)
+}
+
+pub(super) fn function_item(item: &dm_syntax::Item) -> Result<Function> {
+    let (signature, return_annotation) = annotated(&item.header)?;
+    let (path, params) = signature
         .split_once('(')
         .ok_or("missing signature")?;
     let name = ident(path.trim_end_matches('/').rsplit('/').next().unwrap())?;
@@ -112,7 +119,7 @@ pub fn function(text: &str) -> Result<Function> {
         let mut start = 0;
         let mut depth = 0;
         let mut parts = Vec::new();
-        for token in dm_syntax::lex_spans(params).tokens {
+        dm_syntax::visit_tokens(params, |token| {
             match token.text(params) {
                 "(" | "[" | "{" => depth += 1,
                 ")" | "]" | "}" => depth -= 1,
@@ -122,7 +129,7 @@ pub fn function(text: &str) -> Result<Function> {
                 }
                 _ => {}
             }
-        }
+        });
         parts.push(&params[start..]);
         let count = parts.len();
         for (ordinal, arg) in parts.into_iter().enumerate() {
@@ -214,14 +221,13 @@ pub fn function(text: &str) -> Result<Function> {
             args.push(a)
         }
     }
-    let parsed = dm_syntax::parse_proc_body(&item);
+    let parsed = dm_syntax::parse_proc_body(item);
     if let Some(d) = parsed.diagnostics.first() {
         return Err(d.message.clone());
     }
     let mut f = Function {
         name,
-        return_type: annotated(&item.header)?
-            .1
+        return_type: return_annotation
             .filter(|s| s.starts_with('/'))
             .map(str::to_owned),
         is_verb: item.kind == dm_syntax::ItemKind::Verb,
@@ -684,16 +690,9 @@ impl Function {
         if let E::Binary { op, lhs, rhs } = &value.kind {
             if op == "in" {
                 if let E::Call { callee, args } = &lhs.kind {
-                    if matches!(&callee.kind,E::Ident(id) if id=="locate") && args.len() <= 1 {
-                        if let Some(arg) = args.first() {
-                            self.expr(arg)?;
-                        } else {
-                            let path = self.hint(target);
-                            if path == ["/icon"] && self.icon_new(args)? {
-                                return Ok(());
-                            }
-                            self.inferred(path);
-                        }
+                    if matches!(&callee.kind,E::Ident(id) if id=="locate") && args.is_empty() {
+                        let path = self.hint(target);
+                        self.inferred(path);
                         self.expr(rhs)?;
                         self.emit(0x97, vec![]);
                         return Ok(());
@@ -1292,6 +1291,16 @@ impl Function {
                 exits.push(null)
             }
             E::Binary { op, lhs, rhs } if op == "in" => {
+                // A locate clause returns the matching object even without an
+                // assignment target (returns, conditions and nested calls).
+                if let E::Call { callee, args } = &lhs.kind {
+                    if matches!(&callee.kind, E::Ident(name) if name == "locate") && args.len() == 1 {
+                        self.expr(&args[0])?;
+                        self.expr(rhs)?;
+                        self.emit(0x97, vec![]);
+                        return Ok(());
+                    }
+                }
                 let mode = match &rhs.kind {
                     E::Binary { op, lhs, rhs } if op == "to" => {
                         self.expr(lhs)?;

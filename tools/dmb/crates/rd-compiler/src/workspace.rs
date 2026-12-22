@@ -11,7 +11,9 @@ type ReceiptShard = Mutex<HashMap<u128, Vec<Weak<ExpansionRecord>>>>;
 #[derive(Default)]
 pub(super) struct ReceiptPool {
     shards: [ReceiptShard; 32],
-    active: [Mutex<()>; 32],
+    // These locks span expansion of an entire region. Keep independent
+    // large regions from waiting on each other at the receipt shard count.
+    active: [[Mutex<()>; 32]; 32],
     sweep: std::sync::atomic::AtomicUsize,
 }
 impl ReceiptPool {
@@ -36,7 +38,7 @@ impl ReceiptPool {
 impl ExpansionMemo for ReceiptPool {
     fn expansion_guard(&self, key: u128) -> Option<std::sync::MutexGuard<'_, ()>> {
         Some(
-            self.active[key as usize % self.active.len()]
+            self.active[(key as usize >> 5) & 31][key as usize & 31]
                 .lock()
                 .unwrap(),
         )

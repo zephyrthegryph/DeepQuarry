@@ -104,6 +104,7 @@ pub(super) fn allocate(
     settings: &CatalogSettingsWire,
     catalog: &BTreeMap<u16, CatalogDepartmentWire>,
     depts: &mut [DepartmentRequest],
+    expanded: bool,
 ) -> Result<Funding> {
     let brief = match &settings.purpose {
         Some(id) => BRIEFS
@@ -159,6 +160,16 @@ pub(super) fn allocate(
         bail!("station budget {budget} cannot cover {minimum} essential credits");
     }
     let mut reserve = budget - minimum;
+    // Fund an additional workflow before optional upgrades whenever
+    // the expanded floor plan and the station budget support it.
+    if expanded {
+        for (roles, base, _, _) in &mut orders {
+            if reserve > 0 && *base < 4 && roles.len() >= 4 {
+                *base += 1;
+                reserve -= 1;
+            }
+        }
+    }
     while reserve > 0 {
         let next = orders
             .iter_mut()
@@ -363,6 +374,7 @@ mod tests {
                 serde_json::to_value(&repeat.funding).unwrap()
             );
             assert!((33..=40).contains(&f.budget));
+            assert!(f.departments.values().all(|roles| roles.len() >= 4));
             let layout = generate(&request).unwrap();
             let blueprint = generate_station_blueprint(layout, &mapping).unwrap();
             assert!(blueprint.rooms.iter().any(|r| r.authored_area.is_some()));

@@ -214,14 +214,18 @@ fn another_variants_file_is_not_this_variants_base() {
 
 #[test]
 fn a_retiring_daemon_and_the_idle_housekeeping_pass_store_the_base_before_they_drop_it() {
-    let (roots, shared) = started();
+    let (roots, retiring) = started();
     let applied = || crate::retained_output::applied(&roots.manifest(0));
-    build(&shared, &roots);
+    build(&retiring, &roots);
     roots.edit(0, &TREE.replace("return a + 1", "return a + 2"));
-    build(&shared, &roots);
+    build(&retiring, &roots);
     // Retirement releases every idle session.
-    assert!(shared.release_for_retire());
+    assert!(retiring.release_for_retire());
     assert_eq!(spill_files(&roots).len(), 1, "a retiring daemon stores its patch base");
+    // A real replacement has a new slot roster and cannot inherit an in-memory base.
+    drop(retiring);
+    let mut shared = shared();
+    Arc::get_mut(&mut shared).unwrap().max_workers = 2;
     let start = applied();
     roots.edit(0, &TREE.replace("return a + 1", "return a + 3"));
     build(&shared, &roots);

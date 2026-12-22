@@ -147,6 +147,8 @@ fn exchange(argv: &[String]) -> io::Result<(u8, Vec<u8>, Vec<u8>)> {
 
 /// Serves one admitted request on `stream`: streams its output in frames and ends with its exit code.
 pub(super) fn serve(stream: &mut transport::Stream, request: AnalyzeRequest) -> io::Result<()> {
+    #[cfg(feature = "rd-native-compiler")]
+    analyze_core::tree::set_host_reader(crate::input_snapshot::analysis_sources::read);
     let _claim = match super::service::admit_analysis(MIN_FREE_BYTES) {
         Ok(claim) => claim,
         Err(error) => return protocol::send(

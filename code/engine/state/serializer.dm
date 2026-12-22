@@ -32,7 +32,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list( //: list(text)
 	"bound_height", "glide_size", "step_size", "step_x", "step_y", "override", "ckey", "key",
 	"client", "group", "see_in_dark", "see_infrared", "see_invisible", "sight",
 	"name", "desc", "icon", "icon_state", "dir", "color", "alpha", "pixel_x", "pixel_y",
-	"pixel_w", "pixel_z", "density", "opacity", "invisibility", "gender", "maptext",
+	"pixel_w", "pixel_z", "density", "opacity", "invisibility", "visibility", "gender", "maptext",
 ))
 
 /// The names of the vars a datum's per_type() entries bind (engine/lifeforms/per_type.dm): derived from the type, not instance state.
@@ -479,6 +479,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			continue
 		D.set_var_by_name(name, default)
 	for(var/name in saved)
+		// Older blobs included the computed boolean alias. Writing it can
+		// also collapse an exact invisibility level to 1.
+		if(isatom(D) && name == "visibility")
+			continue
 		if(!(name in schema.saved_vars))
 			// The pre-L1 loader ignored keys it did not save; keep doing that for legacy blobs.
 			if(from_version != STATE_VERSION_LEGACY)

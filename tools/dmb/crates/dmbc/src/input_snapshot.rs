@@ -1675,6 +1675,9 @@ mod tests;
 mod watch_tests;
 
 #[cfg(feature = "rd-native-compiler")]
+#[path = "analysis_sources.rs"]
+pub(crate) mod analysis_sources;
+#[cfg(feature = "rd-native-compiler")]
 #[path = "native_source_batch.rs"]
 mod native_source_batch;
 #[cfg(feature = "rd-native-compiler")]

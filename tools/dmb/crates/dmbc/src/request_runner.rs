@@ -234,13 +234,21 @@ use runner_summary::finish_report;
 #[path = "runner_output_digest.rs"]
 mod output_digest;
 #[cfg(feature = "rd-native-compiler")]
+#[path = "native_archive.rs"]
+mod native_archive;
+
+#[cfg(feature = "rd-native-compiler")]
 pub(crate) struct NativeRevision {
     pub(crate) project: PathBuf,
     pub(crate) defines: std::collections::BTreeMap<String, String>,
     epoch: u64,
     inputs: dmbc::input_snapshot::InputSnapshot,
     source: rd_compiler::Revision,
+    // One prior structural layout, compact and never recursively chained.
+    alternate: Option<Box<NativeRevision>>,
     manifest: (PathBuf, [u8; 32]),
+    archive: ([u8;32], [u8;32]),
+    rows: usize,
     pub(crate) image: rd_compiler::ProjectPublication<()>,
 }
 
@@ -440,12 +448,36 @@ fn run_build_attempt(
         // Consume the old proof while building the candidate. A failed or
         // retried request can never leave an edited image under the old proof.
         let retain = serves_later && !no_cache;
-        let mut prior = host.native_revision.take()
-            .filter(|p| retain && p.project == project);
+        // A revision owns both its proof and its image. Never apply a patch
+        // against a sibling configuration, even when their declarations agree.
+        let matches_variant = |p: &NativeRevision| p.project == project && p.defines == defines;
+        let mut prior = None;
+        if retain {
+            if host.native_revision.as_deref().is_some_and(matches_variant) {
+                prior = host.native_revision.take();
+            } else {
+                if let Some(index) = host.native_parked.iter().position(|p| matches_variant(p)) {
+                    prior = host.native_parked.remove(index);
+                    dmbc::daemon_eprintln!("rd-compiler: validating parked configuration");
+                }
+                if let Some(mut active) = host.native_revision.take() {
+                    active.image.compact(Default::default());
+                    host.native_parked.push_front(active);
+                    // Production, unit tests and full-map tests, including the
+                    // current build. Pressure may reclaim parked slots sooner.
+                    host.native_parked.truncate(2);
+                }
+            }
+        }
+        // On a first switch share source preparation only. The new defines
+        // must still plan directives and produce their own asset bindings.
+        let mut seed = if retain && prior.is_none() {
+            host.native_parked.front().filter(|p| p.project == project)
+        } else { None };
         let mut inherited = None;
         let mut changed = std::collections::BTreeSet::new();
         let mut refresh_assets = false;
-        if let Some(old) = &prior {
+        if let Some(old) = prior.as_ref().or(seed) {
             // Batch stamps by parent directory, just as the live publication
             // gate does. Each build still receives an independent final sweep.
             stamped_provider.adopt(Some(Arc::new(
@@ -475,6 +507,7 @@ fn run_build_attempt(
                 inherited = Some(refreshed);
             } else {
                 prior = None;
+                seed = None;
                 changed.clear();
             }
         }
@@ -482,8 +515,8 @@ fn run_build_attempt(
         let epoch = prior.as_ref().map_or(1, |old| old.epoch.saturating_add(1));
         let batch = dmbc::input_snapshot::NativeSourceBatch::new(&inputs_capture);
         let revision = compiler.index_validated(&project, &batch, &defines, workers,
-            prior.as_ref().map(|p| &p.source), epoch, changed)?;
-        dmbc::daemon_eprintln!("rd-compiler: shared physical reads={}", batch.shared());
+            prior.as_ref().or(seed).map(|p| &p.source), epoch, changed)?;
+        dmbc::daemon_eprintln!("rd-compiler: shared physical reads={} generation_reads={}", batch.shared(), batch.generated());
         dm_profile::detail_mark("rd.index", total);
         if std::env::var_os("DMB_TIMINGS_DETAIL").is_some() {
             dmbc::daemon_eprintln!("rd-compiler: process accumulators {}", dm_profile::take_accumulated());
@@ -497,60 +530,220 @@ fn run_build_attempt(
         if dmbc::diagnostics::tally().warnings_fail() {
             return Err("warnings prevented native publication".into());
         }
-        let previous = prior.as_ref().map(|p| p.manifest.clone());
-        let mut candidate = match prior {
-            Some(old) => old.image.with_validated_reader(&batch),
-            None => rd_compiler::ProjectPublication::new(&batch),
-        };
-        if refresh_assets {
-            candidate.invalidate_resources();
-        }
-        candidate.publish(compiler, &revision)?;
-        dmbc::daemon_eprintln!("rd-compiler: shared physical assets={}", batch.shared_assets());
-        dm_profile::detail_mark("rd.publish", total);
-        let build = candidate.current().ok_or("missing native image")?;
-        if std::env::var_os("DMB_TIMINGS_DETAIL").is_some() {
-            dmbc::daemon_eprintln!("rd-compiler: resources/layout_ready={:?} image collect/layout/bind/link={:?}",candidate.parallel_phases, build.link_phases);
-        }
-        let assets = candidate.capture().ok_or("missing native assets")?;
-        dmbc::daemon_eprintln!("rd-compiler: epoch={epoch} relink={} changed={} parsed={}",
-            candidate.relinked(), candidate.changed().len(), revision.parsed);
+        let mut alternate = prior.as_mut().and_then(|old| old.alternate.take());
         let stage = directory.with_file_name(format!(".rdstage-{}-{}", std::process::id(), now_ns()));
         std::fs::create_dir(&stage)?;
         let result = (|| -> Result<_, Box<dyn std::error::Error>> {
             use sha2::{Digest, Sha256};
             let manifest = stage.join("program.rdpack");
-            let (_, execution, _) = host.execution(workers, None)?;
-            // Pages use the admitted worker pool while the request thread writes
-            // the independent archive. The scope joins even on a failed write.
-            let (mut stats, archive) = execution.run(|executor| {
-                let mut archive = None;
-                let base = previous.as_ref().filter(|_| !candidate.relinked()).map(|(path, digest)| {
-                    rustydream_image::pages::PackedBase {
-                        manifest: path,
-                        digest: *digest,
-                        changed: candidate.changed(),
-                    }
-                });
-                let pages = rustydream_image::pages::save_packed(&manifest, &build.image, base, |jobs| {
-                    executor.scope(|scope| {
-                        for job in jobs {
-                            scope.spawn(move |_| job.run());
+            let linked = retain && !refresh_assets && std::env::var_os("DMB_INSTALL_LINK").is_none_or(|v| v != "0");
+            let mut patch = prior.as_ref().filter(|_| linked).and_then(|old|
+                old.image.packed_edits(compiler, &old.source, &revision));
+            if linked && patch.is_none() {
+                // A previous layout may match even after a series of body edits.
+                // Revalidate its own asset and negative lookup receipts, including
+                // dependencies which disappeared from the more recent layout.
+                if let Some(other) = alternate.as_ref() {
+                    if let Some(edits) = other.image.packed_edits(compiler, &other.source, &revision) {
+                        if let Ok((report, refreshed)) = other.inputs.validate(&generated_provider, false, now_ns()) {
+                            if report.changed.iter().all(|p| other.source.contains_source(p)
+                                && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dm"))
+                                && refreshed.files().any(|f| f.path == *p)) {
+                                inherited = Some(refreshed);
+                                std::mem::swap(&mut prior, &mut alternate);
+                                patch = Some(edits);
+                                dmbc::daemon_eprintln!("rd-compiler: restored validated declaration layout");
+                            }
                         }
-                        archive = Some((|| -> std::io::Result<_> {
-                            let bytes = assets.resources.rsc_bytes()?;
-                            std::fs::write(stage.join("program.rsc"), &bytes)?;
-                            Ok((bytes.len(), Sha256::digest(&bytes)))
-                        })());
+                    }
+                }
+            }
+            let structural = linked && patch.is_none();
+            let extension = structural.then(|| {
+                let old = prior.as_ref()?;
+                if revision.declarations() <= old.source.declarations() { return None; }
+                let mut candidate = None;
+                let mut count = 0;
+                let base = rustydream_image::pages::PackedBase {
+                    manifest: &old.manifest.0, digest: old.manifest.1, changed: &[],
+                };
+                let stats = rustydream_image::pages::extend_packed(&manifest, base, old.rows, |delta| {
+                    candidate = old.image.extend_layout(compiler, &old.source, &revision, old.rows, delta);
+                    count = delta.procs.len();
+                    candidate.as_ref().map(|_| ()).ok_or_else(|| std::io::Error::other("requires schema link"))
+                }).ok()?;
+                let archive = native_archive::link_verified(
+                    &old.manifest.0.with_file_name("program.rsc"), &stage.join("program.rsc"), old.archive.1
+                ).ok()?;
+                Some((stats, archive, candidate?, count))
+            }).flatten();
+            let overlay = patch.and_then(|edits| {
+                let old = prior.as_ref()?;
+                let changed = edits.rows();
+                let base = rustydream_image::pages::PackedBase {
+                    manifest: &old.manifest.0,
+                    digest: old.manifest.1,
+                    changed: &changed,
+                };
+                let (pages, archive) = std::thread::scope(|scope| {
+                    let source = old.manifest.0.with_file_name("program.rsc");
+                    let dest = stage.join("program.rsc");
+                    let expected = old.archive.1;
+                    let task = scope.spawn(move || native_archive::link_verified(&source, &dest, expected));
+                    let pages = rustydream_image::pages::overlay_packed(&manifest, base, old.rows, |i, row| {
+                        edits.patch(i, row)
                     });
+                    (pages, task.join().unwrap())
                 });
-                Ok::<_, std::io::Error>((pages?, archive.ok_or_else(|| std::io::Error::other("archive writer skipped"))??))
-            })??;
+                match pages.and_then(|p| archive.map(|a| (p, a))) {
+                    Ok(pair) => Some((pair, edits, changed.len())),
+                    Err(e) => {
+                        dmbc::daemon_eprintln!("rd-compiler: packed overlay miss: {e}");
+                        None
+                    }
+                }
+            });
+            let (mut stats, archive, mut candidate, identity, archive_key, rows) =
+                if let Some((stats, archive, candidate, added)) = extension {
+                    let mut old = prior.take().unwrap();
+                    let key = old.archive.0;
+                    let rows = old.rows + added;
+                    old.image.compact(Default::default());
+                    alternate = Some(old);
+                    dmbc::daemon_eprintln!(
+                        "rd-compiler: epoch={epoch} relink=false changed={added} parsed={} independent=true",
+                        revision.parsed
+                    );
+                    (stats, archive, candidate.with_validated_reader(&batch), None, key, rows)
+                } else if let Some(((stats, archive), edits, count)) = overlay {
+                    let mut old = prior.take().unwrap();
+                    old.image.compact(edits);
+                    dmbc::daemon_eprintln!(
+                        "rd-compiler: epoch={epoch} relink=false changed={count} parsed={} packed=true",
+                        revision.parsed
+                    );
+                    (
+                        stats,
+                        archive,
+                        old.image.with_validated_reader(&batch),
+                        None,
+                        old.archive.0,
+                        old.rows,
+                    )
+                } else {
+                    if linked && prior.is_some() {
+                        dmbc::publish::PairStore::discard_native_link(&stage.join("program.rsc"));
+                        if manifest.exists() {
+                            std::fs::remove_file(&manifest)?;
+                        }
+                        let pages = stage.join(".rdpages");
+                        if pages.exists() {
+                            std::fs::remove_dir_all(pages)?;
+                        }
+                    }
+                    if structural {
+                        alternate = prior.take();
+                        if let Some(old) = &mut alternate {
+                            old.image.compact(Default::default());
+                        }
+                    }
+                    let mut previous = prior
+                        .as_ref()
+                        .filter(|p| p.image.current().is_some())
+                        .map(|p| p.manifest.clone());
+                    let mut candidate = match prior.take() {
+                        Some(old) => old.image.with_validated_reader(&batch),
+                        None => rd_compiler::ProjectPublication::new(&batch),
+                    };
+                    if refresh_assets {
+                        candidate.invalidate_resources();
+                    }
+                    let sealed = alternate.as_ref()
+                        .filter(|old| structural && old.source.same_resource_plan(&revision))
+                        .and_then(|old| native_archive::link_verified(
+                            &old.manifest.0.with_file_name("program.rsc"), &stage.join("program.rsc"), old.archive.1
+                        ).ok().map(|archive| (old,archive)));
+                    if let Some((old,_)) = sealed {
+                        candidate.relink_stable(compiler, &revision, &old.source, &old.image, old.rows)?;
+                        previous = Some(old.manifest.clone());
+                        dmbc::daemon_eprintln!("rd-compiler: retained verified resource bindings across layout change");
+                    } else {
+                        candidate.publish(compiler, &revision)?;
+                    }
+                    dmbc::daemon_eprintln!("rd-compiler: shared physical assets={}", batch.shared_assets());
+                    dm_profile::detail_mark("rd.publish", total);
+                    let build = candidate.current().ok_or("missing native image")?;
+                    if std::env::var_os("DMB_TIMINGS_DETAIL").is_some() {
+                        dmbc::daemon_eprintln!(
+                            "rd-compiler: resources/layout_ready={:?} image collect/layout/bind/link={:?}",
+                            candidate.parallel_phases,
+                            build.link_phases
+                        );
+                    }
+                    let identity = candidate.image_identity().ok_or("missing native image")?;
+                    let sibling = retain.then(|| native_archive::sibling(&identity)).flatten();
+                    let publication = &candidate;
+                    let archive_key = sealed.map_or_else(|| native_archive::key(publication), |(old,_)| old.archive.0);
+                    let sealed = sealed.map(|(_,archive)| archive);
+                    dmbc::daemon_eprintln!(
+                        "rd-compiler: epoch={epoch} relink={} changed={} parsed={}",
+                        candidate.relinked(),
+                        candidate.changed().len(),
+                        revision.parsed
+                    );
+                    let (_, execution, _) = host.execution(workers, None)?;
+                    // Pages use the admitted worker pool while the request thread writes
+                    // the independent archive. The scope joins even on a failed write.
+                    let (stats, archive) = execution.run(|executor| {
+                        let mut archive = None;
+                        let base = sibling.as_ref().or(previous.as_ref()).map(|(path, digest)| {
+                            rustydream_image::pages::PackedBase {
+                                manifest: path,
+                                digest: *digest,
+                                changed: if sibling.is_some() { &[] } else { candidate.changed() },
+                            }
+                        });
+                        let pages = rustydream_image::pages::save_packed_shared(
+                            &manifest,
+                            &build.image,
+                            base,
+                            retain && std::env::var_os("DMB_INSTALL_LINK").is_none_or(|v| v != "0"),
+                            |jobs| {
+                                executor.scope(|scope| {
+                                    for job in jobs {
+                                        scope.spawn(move |_| job.run());
+                                    }
+                                    archive = Some(if let Some(archive) = sealed { Ok(archive) } else { native_archive::publish(
+                                        publication,
+                                        archive_key,
+                                        &stage.join("program.rsc"),
+                                        retain,
+                                    ) });
+                                });
+                            },
+                        );
+                        Ok::<_, std::io::Error>((
+                            pages?,
+                            archive.ok_or_else(|| std::io::Error::other("archive writer skipped"))??,
+                        ))
+                    })??;
+                    let rows = build.image.procs.len();
+                    (stats, archive, candidate, Some(identity), archive_key, rows)
+                };
             dm_profile::detail_mark("rd.bundle", total);
-            dmbc::daemon_eprintln!("native bundle: pages={} reused={} image_bytes={} asset_bytes={}",
-                stats.created + stats.reused, stats.reused, stats.bytes_written, archive.0);
-            dmbc::daemon_eprintln!("native procedure pages: encoded={} skipped={}",
-                stats.built_proc_pages, stats.skipped_proc_pages);
+            dmbc::daemon_eprintln!(
+                "native bundle: pages={} reused={} image_bytes={} asset_bytes={}",
+                stats.created + stats.reused,
+                stats.reused,
+                stats.bytes_written,
+                archive.0
+            );
+            dmbc::daemon_eprintln!(
+                "native procedure pages: encoded={} skipped={}",
+                stats.built_proc_pages,
+                stats.skipped_proc_pages
+            );
+            dmbc::daemon_eprintln!("native archive: linked={} digest_reused=false", archive.2);
             let manifest_digest = Sha256::digest(std::fs::read(manifest)?);
             let descriptor = serde_json::json!({
                 "version": 1,
@@ -558,25 +751,64 @@ fn run_build_attempt(
                 "defines": &defines,
                 "bootstrap": bootstrap_catalog,
                 "image": format!("{:x}", manifest_digest),
-                "archive": format!("{:x}", archive.1),
+                "archive": format!("{:x}", sha2::digest::Output::<Sha256>::from(archive.1)),
             });
             std::fs::write(stage.join("program.target.json"), serde_json::to_vec(&descriptor)?)?;
-            let admitted = runner_freshness::admit_captured(&inputs_capture, inherited.as_ref(), &input_provider, generated_paths)?;
+            let admitted = runner_freshness::admit_captured(
+                &inputs_capture,
+                inherited.as_ref(),
+                &input_provider,
+                generated_paths,
+            )?;
             input_provider.finish()?;
             inputs_capture.finish_prepared()?;
             dmbc::daemon::control::begin_publication()?;
-            if directory.exists() { return Err("native output already exists".into()); }
+            if directory.exists() {
+                return Err("native output already exists".into());
+            }
             std::fs::rename(&stage, directory)?;
             stats.commit_recipes();
-            Ok((admitted, manifest_digest))
+            if retain {
+                if candidate.has_stable_slots() { candidate.compact(Default::default()); } else if let Some(id) = identity {
+                    if std::env::var_os("DMB_INSTALL_LINK").is_none_or(|v| v != "0") {
+                        if host.native_parked.is_empty()
+                            && native_archive::remember_image(
+                                id,
+                                directory.join("program.rdpack"),
+                                manifest_digest.into(),
+                            )
+                        {
+                            candidate.release_archive();
+                        } else {
+                            candidate.compact(Default::default());
+                        }
+                    }
+                }
+                native_archive::remember(archive_key, directory.join("program.rsc"), archive.1);
+            }
+            Ok((admitted, manifest_digest, candidate, (archive_key, archive.1), rows))
         })();
-        if result.is_err() { let _ = std::fs::remove_dir_all(&stage); }
-        let (admitted, manifest_digest) = result?;
-        dmbc::daemon_eprintln!("rd-compiler: {} files, {} procedures, {:.3}s",
-            revision.files, build.functions(), total.elapsed().as_secs_f64());
+        if result.is_err() {
+            dmbc::publish::PairStore::discard_native_link(&stage.join("program.rsc"));
+            let _ = std::fs::remove_dir_all(&stage);
+        }
+        let (admitted, manifest_digest, candidate, archive, rows) = result?;
+        dmbc::daemon_eprintln!(
+            "rd-compiler: {} files, {} procedures, {:.3}s",
+            revision.files,
+            rows,
+            total.elapsed().as_secs_f64()
+        );
         if retain {
             host.native_revision = Some(Box::new(NativeRevision {
-                project, defines, epoch, inputs: admitted, source: revision,
+                project,
+                defines,
+                epoch,
+                inputs: admitted,
+                source: revision,
+                alternate,
+                archive,
+                rows,
                 manifest: (directory.join("program.rdpack"), manifest_digest.into()),
                 image: candidate.with_validated_reader(()),
             }));

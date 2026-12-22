@@ -98,7 +98,8 @@
 
 	var/obj/structure/closet/locker = allocate(/obj/structure/closet, T)
 	body.forceMove(locker)
-	TEST_ASSERT_EQUAL(body.z, 0, "The fixture expects a held mob to have no z of its own")
+	TEST_ASSERT_EQUAL(body.loc, locker, "The disconnected body must be inside the locker")
+	TEST_ASSERT_EQUAL(get_turf(body), T, "The locker must resolve to the evacuation level")
 	TEST_ASSERT(body in SSexpedition.protected_mobs_on(list(T.z)), "A protected mob inside a locker was not found on its level")
 	TEST_ASSERT_EQUAL(SSexpedition.evacuation_root(body), body, "A mob in a locker is not moved by itself")
 

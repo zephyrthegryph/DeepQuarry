@@ -201,6 +201,48 @@ impl ResourceSet {
         })
     }
 
+    /// Stream exactly the same framing as rsc_bytes without allocating an
+    /// archive-sized buffer. An optional digest sees only accepted bytes.
+    pub fn write_rsc(
+        &self,
+        writer: impl io::Write,
+        hash: bool,
+    ) -> io::Result<(usize, Option<[u8; 32]>)> {
+        use io::Write;
+        struct Output<W> {
+            sink: W,
+            len: usize,
+            digest: Option<Sha256>,
+        }
+        impl<W: Write> Write for Output<W> {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                let n = self.sink.write(bytes)?;
+                self.len += n;
+                if let Some(digest) = &mut self.digest {
+                    digest.update(&bytes[..n]);
+                }
+                Ok(n)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                self.sink.flush()
+            }
+        }
+        let mut output = io::BufWriter::with_capacity(
+            256 * 1024,
+            Output {
+                sink: writer,
+                len: 0,
+                digest: hash.then(Sha256::new),
+            },
+        );
+        for input in &self.inputs {
+            byond_dmb::rsc::write_named_view(&mut output, &input.named.as_view())?;
+        }
+        output.flush()?;
+        let state = output.into_inner().map_err(|e| e.into_error())?;
+        Ok((state.len, state.digest.map(|h| h.finalize().into())))
+    }
+
     pub fn rsc_bytes(&self) -> io::Result<Vec<u8>> {
         let resources = self
             .inputs
@@ -254,6 +296,14 @@ mod tests {
             .unwrap()
         );
         assert_eq!(a.rsc_bytes().unwrap(), b.rsc_bytes().unwrap());
+        let expected = a.rsc_bytes().unwrap();
+        for hash in [true, false] {
+            let mut bytes = Vec::new();
+            let (size, digest) = a.write_rsc(&mut bytes, hash).unwrap();
+            assert_eq!(size, expected.len());
+            assert_eq!(bytes, expected);
+            assert_eq!(digest, hash.then(|| Sha256::digest(&expected).into()));
+        }
         let decoded = byond_dmb::rsc::read_all(&mut a.rsc_bytes().unwrap().as_slice()).unwrap();
         assert_eq!(
             decoded,

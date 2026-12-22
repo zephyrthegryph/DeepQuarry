@@ -42,16 +42,6 @@ pub fn control_open_paren(text: &str, at: usize) -> Option<usize> {
 
 pub(super) fn classify(header: &str, has_children: bool) -> ItemKind {
     let h = header.trim();
-    let assignment = top_level_assignment_index(h);
-    let boundary = lex_spans(h)
-        .tokens
-        .into_iter()
-        .find(|token| {
-            matches!(token.kind, TokenKind::Punctuation | TokenKind::Operator)
-                && matches!(token.text(h), "(" | "{" | "=")
-        })
-        .map_or(h.len(), |token| token.span.start);
-    let definition_prefix = &h[..boundary];
     if h.starts_with("set ")
         || h.starts_with("return")
         || h.starts_with("if(")
@@ -74,6 +64,40 @@ pub(super) fn classify(header: &str, has_children: bool) -> ItemKind {
     {
         return ItemKind::Statement;
     }
+    // A plain path up to the first opening parenthesis cannot contain
+    // a top-level assignment or a quoted delimiter. Arguments cannot
+    // affect the classification, including default-value expressions.
+    if h.starts_with("var/") || h.starts_with("/var/") {
+        return ItemKind::Var;
+    }
+    if let Some(open) = h.find('(') {
+        let prefix = &h[..open];
+        if prefix.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b,b'/'|b'_'|b' '|b'\t')) {
+            return if prefix.contains("/var/") { ItemKind::Var }
+                else if prefix.starts_with("proc/") || prefix.contains("/proc/") { ItemKind::Proc }
+                else if prefix.starts_with("verb/") || prefix.contains("/verb/") { ItemKind::Verb }
+                else { ItemKind::Proc };
+        }
+    }
+    // Share the delimiter walk. Once an assignment is found, its right
+    // hand side cannot affect the declaration kind.
+    let mut depth = 0usize;
+    let mut assignment = None;
+    let mut boundary = h.len();
+    visit_tokens_while(h, |token| {
+        match token.text(h) {
+            "(" | "{" => { boundary = boundary.min(token.span.start); depth += 1; }
+            "[" => depth += 1,
+            ")" | "}" | "]" => depth = depth.saturating_sub(1),
+            "=" => {
+                boundary = boundary.min(token.span.start);
+                if depth == 0 { assignment = Some(token.span.start); return false; }
+            }
+            _ => {}
+        }
+        true
+    });
+    let definition_prefix = &h[..boundary];
     if definition_prefix.starts_with("var/")
         || definition_prefix.starts_with("/var/")
         || definition_prefix.contains("/var/")
@@ -149,41 +173,72 @@ pub fn parse_declaration_skeleton(source: &str) -> DeclarationSkeleton {
 }
 
 pub(super) fn parse_with_body_mode(source: &str, skeleton: bool) -> DeclarationSkeleton {
-    let lexed = lex_spans(source);
+    parse_masked(source, skeleton, lex_spans(source))
+}
+
+/// Declaration index without retaining a token roster for executable bodies.
+pub fn parse_declaration_items(source: &str) -> (Vec<Item>, Vec<Diagnostic>) {
+    let parsed = parse_items_only(source, true);
+    (parsed.items, parsed.diagnostics)
+}
+
+/// Full item tree for a compiler consuming the bodies directly. Avoid
+/// materializing the lexer's token stream or reparsing each procedure slice.
+pub fn parse_executable_items(source: &str) -> (Vec<Item>, Vec<Diagnostic>) {
+    let parsed = parse_items_only(source, false);
+    (parsed.items, parsed.diagnostics)
+}
+
+pub(super) fn parse_items_only(source: &str, skeleton: bool) -> DeclarationSkeleton {
+    let mut lexed = SpannedLexed::default();
+    lexed.diagnostics = visit_literals_and_comments(source, |token| lexed.tokens.push(token));
+    parse_masked(source, skeleton, lexed)
+}
+
+fn parse_masked(source: &str, skeleton: bool, lexed: SpannedLexed) -> DeclarationSkeleton {
     // Comments remain in `tokens`, but cannot introduce declarations or alter indentation.
     // A byte-for-byte mask keeps the original source spans valid, including UTF-8 offsets.
-    let mut visible = source.as_bytes().to_vec();
+    use std::borrow::Cow;
+    let mut visible = Cow::Borrowed(source.as_bytes());
+    let mut multiline_literals = Vec::new();
+    let mut needs_delimiters = false;
     for token in &lexed.tokens {
-        if token.kind == TokenKind::Comment
-            || (token.kind == TokenKind::String && token.text(source).contains('\n'))
-        {
-            for byte in &mut visible[token.span.range()] {
-                if !matches!(*byte, b'\r' | b'\n') {
-                    *byte = b' ';
+        match token.kind {
+            TokenKind::Comment => (),
+            TokenKind::String if token.text(source).contains('\n') => {
+                multiline_literals.push(token.span);
+            }
+            TokenKind::String | TokenKind::Resource => {
+                needs_delimiters = true;
+                continue;
+            }
+            _ => continue,
+        }
+        for byte in &mut visible.to_mut()[token.span.range()] {
+            if !matches!(*byte, b'\r' | b'\n') {
+                *byte = b' ';
+            }
+        }
+    }
+    let visible = match visible {
+        Cow::Borrowed(_) => source,
+        Cow::Owned(ref bytes) => std::str::from_utf8(bytes).expect("comment mask preserves UTF-8"),
+    };
+    let mut delimiters = Cow::Borrowed(visible.as_bytes());
+    if needs_delimiters {
+        for token in &lexed.tokens {
+            if matches!(token.kind, TokenKind::String | TokenKind::Resource) {
+                for byte in &mut delimiters.to_mut()[token.span.range()] {
+                    if !matches!(*byte, b'\r' | b'\n') {
+                        *byte = b' ';
+                    }
                 }
             }
         }
     }
-    let visible = String::from_utf8(visible).expect("comment mask preserves UTF-8");
-    let mut delimiters = visible.as_bytes().to_vec();
-    for token in &lexed.tokens {
-        if matches!(token.kind, TokenKind::String | TokenKind::Resource) {
-            for byte in &mut delimiters[token.span.range()] {
-                if !matches!(*byte, b'\r' | b'\n') {
-                    *byte = b' ';
-                }
-            }
-        }
-    }
-    let multiline_literals: Vec<Span> = lexed
-        .tokens
-        .iter()
-        .filter(|token| token.kind == TokenKind::String && token.text(source).contains('\n'))
-        .map(|token| token.span)
-        .collect();
     let lines = split_inline_blocks(
         source,
-        &structural_lines(&visible, &delimiters, &multiline_literals),
+        &structural_lines(visible, &delimiters, &multiline_literals),
         &delimiters,
     );
     let mut diagnostics = lexed.diagnostics;
@@ -280,14 +335,21 @@ fn structural_lines(visible: &str, delimiters: &[u8], multiline_literals: &[Span
 }
 
 fn split_inline_blocks(source: &str, lines: &[Line], delimiters: &[u8]) -> Vec<Line> {
-    let mut result = Vec::new();
+    let mut result = Vec::with_capacity(lines.len());
     let mut brace_depth = 0usize;
     let mut initializer_depth = 0usize;
     for line in lines {
         let mut segment_start = line.header_start;
         let mut paren_depth = 0usize;
         let mut inline_do_if = false;
-        for at in line.header_start..line.header_end {
+        // Only lines containing a block or statement delimiter require
+        // the nested-parenthesis walk. Keep inline procedures below.
+        let scan_end = if memchr::memchr3(b'{', b'}', b';', &delimiters[line.header_start..line.header_end]).is_some() {
+            line.header_end
+        } else {
+            line.header_start
+        };
+        for at in line.header_start..scan_end {
             match delimiters[at] {
                 b'(' | b'[' => paren_depth += 1,
                 b')' | b']' => paren_depth = paren_depth.saturating_sub(1),
@@ -367,6 +429,7 @@ fn inline_proc_body_start(
     let segment = source[start..end].trim_start();
     let opening = segment.find('(')?;
     let prefix = segment[..opening].trim();
+    if !prefix.contains('/') { return None; }
     if !(prefix.starts_with("proc/")
         || prefix.starts_with("verb/")
         || prefix.starts_with("/proc/")

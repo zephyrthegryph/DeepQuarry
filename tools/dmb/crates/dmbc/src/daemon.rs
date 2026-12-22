@@ -35,6 +35,7 @@ mod generation_listeners;
 mod lifecycle_deadline;
 mod protocol;
 pub mod resident;
+mod admission_limits;
 mod service;
 pub(crate) use service::{hosted_changes_since, hosted_frontend, hosting};
 mod transport;
@@ -366,6 +367,9 @@ pub fn route(
                     crate::client_marks::mark("client.waiting_for_draining_daemon", String::new);
                 } else if !started {
                     // A different compiler version never retires this one: every version has its own endpoint and daemon.
+                    // Report bad startup settings before launching a detached
+                    // process whose stderr the client cannot observe.
+                    admission_limits::max_workers()?;
                     crate::client_marks::mark("client.daemon_start", String::new);
                     start()?;
                     started = true;
@@ -373,7 +377,10 @@ pub fn route(
             }
         }
         let remaining = lifecycle.remaining(std::time::Instant::now())?;
-        std::thread::sleep(Duration::from_millis(100).min(remaining));
+        // A local daemon normally binds within a few milliseconds. Back
+        // off to the usual cadence for slow startups and draining daemons.
+        let delay = if started { (2u64 << attempts.min(6)).min(100) } else { 100 };
+        std::thread::sleep(Duration::from_millis(delay).min(remaining));
     }
 }
 /// Ask the daemon of the current `DMB_DAEMON_NAMESPACE` (any compiler generation) to retire. Retirement drains running

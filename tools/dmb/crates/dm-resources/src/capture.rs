@@ -670,7 +670,7 @@ pub fn discover_literals_in_pieces(
     type Lexed = (Vec<dm_syntax::Diagnostic>, Vec<SpanToken>);
     let lex = |(start, end): (usize, usize)| -> Lexed {
         let mut relevant = Vec::new();
-        let diagnostics = dm_syntax::visit_tokens(&source[start..end], |token| {
+        let diagnostics = dm_syntax::visit_literals_and_comments(&source[start..end], |token| {
             if matches!(token.kind, TokenKind::Resource | TokenKind::String) {
                 relevant.push(token);
             }
@@ -740,7 +740,7 @@ pub fn discover_literals_in_pieces(
 }
 pub fn discover_literals(source: &str) -> Result<Vec<LiteralRequest>, CaptureError> {
     let mut relevant = Vec::new();
-    let diagnostics = dm_syntax::visit_tokens(source, |token| {
+    let diagnostics = dm_syntax::visit_literals_and_comments(source, |token| {
         if matches!(token.kind, TokenKind::Resource | TokenKind::String) {
             relevant.push(token);
         }

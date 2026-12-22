@@ -105,6 +105,18 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump)
 CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/high_volume)
 	configure(uses_power(channel = EQUIP))
 
+/// A shuttle chamber has no station distribution main. Its closed loop ships with
+/// a finite reserve in each pump, spent and recovered through the normal flow law.
+CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle)
+	setup(PROC_REF(charge_reserve), mapload = TRUE)
+
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle/proc/charge_reserve(mapload as num) as null
+	if(!mapload)
+		return
+	var/reserve = 10 * ONE_ATMOSPHERE * vent_volume / (T20C * R_IDEAL_GAS_EQUATION)
+	air_contents.set_moles(GAS_O2, reserve * O2STANDARD)
+	air_contents.set_moles(GAS_N2, reserve * N2STANDARD)
+
 /obj/machinery/atmospherics/unary/vent_pump/high_volume/aux
 	icon_state = "map_vent_aux"
 	icon_connect_type = "-aux"

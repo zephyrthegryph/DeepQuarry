@@ -131,12 +131,14 @@
 	log_asset("Validated cache for spritesheet_[name]!")
 	return CACHE_VALID
 
+/// Consumes the temporary icon. The sheet keeps only the serialized drawing instructions.
 /datum/asset/spritesheet_batched/proc/insert_icon(sprite_name as text, datum/universal_icon/entry) as null
 	if(!istext(sprite_name) || !length(sprite_name))
 		CRASH("Invalid sprite_name \"[sprite_name]\" given to insert_icon()! Providing non-strings will break icon generation.")
 	if(!istype(entry))
 		CRASH("Invalid type provided to insert_icon()! Value: [entry] (type: [entry?.type])")
 	LAZYSET(entries, sprite_name, entry.to_list())
+	qdel(entry)
 
 /datum/asset/spritesheet_batched/register()
 	SHOULD_NOT_OVERRIDE(TRUE)

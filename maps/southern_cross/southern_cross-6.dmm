@@ -19339,6 +19339,7 @@
 /turf/simulated/shuttle/plating,
 /area/shuttle/cryo/centcom)
 "aRI" = (
+/obj/machinery/power/sensor/shore,
 /obj/structure/cable{
 	icon_state = "0-1"
 	},
@@ -26187,6 +26188,43 @@
 	},
 /turf/simulated/shuttle/floor/black,
 /area/shuttle/merchant/home)
+"zzA" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
+/turf/open/fixed/floor{
+	icon_state = "steel"
+	},
+/area/shuttle/trade)
+"zzB" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
+/obj/machinery/door/airlock/multi_tile/glass{
+	dir = 4;
+	req_access = list(160)
+	},
+/turf/open/fixed/floor{
+	icon_state = "steel"
+	},
+/area/shuttle/trade)
+"zzC" = (
+/obj/structure/cable{
+	icon_state = "2-8"
+	},
+/turf/open/fixed/floor{
+	icon_state = "steel"
+	},
+/area/shuttle/trade)
+"zzD" = (
+/obj/machinery/power/rtg,
+/obj/structure/cable{
+	icon_state = "0-4"
+	},
+/turf/open/fixed/floor{
+	icon_state = "steel"
+	},
+/area/shuttle/trade)
 
 (1,1,1) = {"
 aaa
@@ -84638,7 +84676,7 @@ aqM
 arP
 arP
 arP
-aqM
+zzD
 aqB
 aqB
 aqB
@@ -84895,10 +84933,10 @@ aqM
 arP
 atd
 arP
-aqM
-asq
-aqM
-aqM
+zzC
+zzB
+zzA
+zzA
 auQ
 bjz
 aRI

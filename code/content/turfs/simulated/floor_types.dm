@@ -8,6 +8,8 @@
 	var/saved_dir as num|null
 	var/saved_icon //: /file|/icon|null
 	var/saved_icon_state as text|null
+	/// Remember which of these layers draw() replaces on the next refresh.
+	var/list/saved_look_overlays //: list(/image|/mutable_appearance)
 	var/list/saved_overlays //: list(/image|/mutable_appearance)
 	var/list/saved_underlays //: list(/image|/mutable_appearance)
 	var/list/decals //: list(/icon|/image)
@@ -25,6 +27,7 @@
 	new_holder.saved_icon = T.icon
 	new_holder.saved_icon_state = T.icon_state
 	new_holder.saved_overlays = T.overlays.Copy()
+	new_holder.saved_look_overlays = T.rx?.look_overlays?.Copy()
 	new_holder.saved_underlays = T.underlays_without_lighting()
 	new_holder.decals = T.decals ? T.decals.Copy() : null
 
@@ -33,7 +36,12 @@
 	new_dest.set_dir(my_turf().dir)
 	new_dest.set_icon_state(my_turf().icon_state)
 	new_dest.set_icon(my_turf().icon)
+	// Keep draw's ownership alongside the pixels. Otherwise each arrival
+	// appends another stripe and diagonal blocker on the next redraw.
 	new_dest.copy_overlays(my_turf(), TRUE)
+	if(new_dest.rx || my_turf().rx?.look_overlays)
+		var/datum/rx_state/destination_state = rx_of(new_dest)
+		destination_state.look_overlays = my_turf().rx?.look_overlays?.Copy()
 	new_dest.set_underlays_keeping_lighting(my_turf().underlays_without_lighting())
 	var/turf/simulated/shuttle/held_turf = my_turf()
 	new_dest.set_decals(held_turf.decals)
@@ -65,6 +73,9 @@
 		new_source.set_icon_state(saved_icon_state)
 		new_source.set_icon(saved_icon)
 		new_source.restore_overlays(saved_overlays)
+		if(new_source.rx || saved_look_overlays)
+			var/datum/rx_state/source_state = rx_of(new_source)
+			source_state.look_overlays = saved_look_overlays?.Copy()
 		new_source.set_underlays_keeping_lighting(saved_underlays)
 		new_source.set_decals(decals)
 	else
@@ -121,7 +132,7 @@ CAPABILITIES(/turf/simulated/shuttle)
 
 	var/turf/under /*: path /turf|/turf */
 	var/mutable_appearance/us = new(src) //We'll use this for changes later
-	us.underlays.Cut()
+	us.underlays = list()
 
 	//Mapper wanted something specific
 	if(under_turf)

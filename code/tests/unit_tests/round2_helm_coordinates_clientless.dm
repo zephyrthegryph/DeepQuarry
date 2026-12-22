@@ -33,7 +33,10 @@
 	var/original_x = helm.dx
 	var/original_y = helm.dy
 	var/set_x = request_case != "y_denied"
+	// Model delivery of the button only. Recheck the real disconnected state on reply.
+	editor.set_state(GLOB.tgui_always_state)
 	input_submit(new /datum/input_event/ui_act(user, editor, "setcoord", list("setx" = set_x, "sety" = TRUE), editor.state()))
+	editor.set_state(GLOB.tgui_default_state)
 	// The button is the setcoord op: its first question is the first coordinate the flags ask for (asks(..., when =)).
 	var/datum/prompt/number/question = SSrequests.open_for(user)
 	TEST_ASSERT(istype(question), "Actual public coordinate UI entry opens a number question")

@@ -160,7 +160,7 @@
 	for(var/atom/movable/occupant in turf_contents_of_type(T, /atom/movable))
 		if(QDELETED(occupant))
 			continue
-		if(occupant.density && !istype(occupant, /obj/machinery/door))
+		if(occupant.density && !ismob(occupant) && !istype(occupant, /obj/machinery/door))
 			return FALSE
 	return TRUE
 
@@ -588,7 +588,7 @@
 						continue
 					var/summary = "[generated_station_coordinate(boundary)] [boundary.type]"
 					for(var/atom/movable/occupant in turf_contents_of_type(boundary, /atom/movable))
-						if(occupant.density && !istype(occupant, /obj/machinery/door))
+						if(occupant.density && !ismob(occupant) && !istype(occupant, /obj/machinery/door))
 							summary += " occupied by [occupant.type]"
 					boundary_blockers |= summary
 					if(length(boundary_blockers) >= 8)

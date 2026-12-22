@@ -209,7 +209,10 @@ def station_matrix():
     # Materialize generated sources from one checkout snapshot, including local
     # edits. Never link files back into the developer's writable checkout.
     with ExitStack() as stack:
-        trees = [root / "w0", root / "w1"]
+        scale = int(os.environ.get("DMBC_WORKTREE_COUNT", "0"))
+        if scale and (not 2 <= scale <= 8 or not native or os.environ.get("DMBC_PRODUCTION_MATRIX") != "1"):
+            raise ValueError("Worktree scaling requires 2–8 native production trees")
+        trees = [root / f"w{i}" for i in range(scale or 2)]
         # Only the first tree copies assets. The second hard-links the same
         # files. Reserve space before the copy and check the compile floor
         # again before every request.
@@ -284,7 +287,7 @@ def station_matrix():
                 tree / "fluffstation.dme",
                 "--progress",
                 "--workers",
-                "4",
+                os.environ.get("DMBC_MATRIX_WORKERS", "4"),
             ]
             cmd.extend("-D" + key for key in variants[variant])
             bundle = root / f"bundle-{index}-{len(results)}"
@@ -307,7 +310,7 @@ def station_matrix():
             if native:
                 assert not (tree / "fluffstation.dmb").exists()
                 digest = native_digest(bundle)
-                if edit != initial:
+                if edit != initial and not scale:
                     base = root / f"bundle-{index}-{len(results) - 2}"
                     assert results[-2 + index]["digest"][-64:] == digest[-64:]
                     print("Changed procedure page", check_station_delta(base, bundle))
@@ -327,6 +330,110 @@ def station_matrix():
 
         structural = False
         results = []
+        if scale:
+            # Compare the first use of each checkout with edits submitted all
+            # at once. Keep the same daemon namespace across every phase.
+            def resident_mib():
+                for proc in Path("/proc").glob("[0-9]*"):
+                    try:
+                        if (proc / "exe").resolve() == compiler and b"--serve-daemon" in (proc / "cmdline").read_bytes().split(b"\0"):
+                            fields = (proc / "status").read_text()
+                            return int(re.search(r"VmRSS:\s+(\d+)", fields)[1]) / 1024
+                    except (OSError, TypeError):
+                        continue
+                return None
+
+            def save(phase, rows, start):
+                elapsed = time.monotonic() - start
+                rss = resident_mib()
+                for row in rows:
+                    row.update(phase=phase, resident_mib=rss, batch_with_validation=elapsed)
+                results.extend(rows)
+                (root / "results.json").write_text(json.dumps(results, indent=1))
+                print(phase, rss, [(x["index"], round(x["seconds"], 2), x["queue"], x["proc_encoded"]) for x in rows], flush=True)
+
+            with pressure(6, timeout=5400) as load, ThreadPoolExecutor(scale) as pool:
+                for i in range(scale):
+                    started = time.monotonic()
+                    row = compile_one((i, "production", initial))
+                    if i:
+                        assert row["digest"] == results[0]["digest"]
+                    save("first", [row], started)
+                    if os.environ.get("RD_COLD_ONLY") == "1":
+                        return
+                for phase in ("edit", "undo"):
+                    started = time.monotonic()
+                    base = len(results)
+                    batch = list(pool.map(compile_one, [
+                        (i, "production", initial + i + 1 if phase == "edit" else initial)
+                        for i in range(scale)
+                    ]))
+                    if phase == "edit":
+                        assert len({r["digest"] for r in batch + results[:1]}) == scale + 1
+                        for i, row in enumerate(batch):
+                            assert row["digest"][-64:] == results[0]["digest"][-64:]
+                            check_station_delta(root / f"bundle-{i}-{i}", root / f"bundle-{i}-{base}")
+                    else:
+                        assert all(r["digest"] == results[0]["digest"] for r in batch)
+                    save(phase, batch, started)
+                for phase, variant in [("switch", "test"), ("return", "production"), ("peer", "production")]:
+                    started = time.monotonic()
+                    row = compile_one((int(phase == "peer"), variant, initial))
+                    assert (row["digest"] == results[0]["digest"]) == (phase != "switch")
+                    save(phase, [row], started)
+                # Alternate while changing the common production source. A
+                # parked configuration must validate edits made in its absence.
+                test_digest = results[-3]["digest"]
+                for phase, variant, value, expected in (
+                    ("test-edit", "test", initial + 1, None),
+                    ("prod-edit", "production", initial + 1, results[scale]["digest"]),
+                    ("test-undo", "test", initial, test_digest),
+                    ("prod-undo", "production", initial, results[0]["digest"]),
+                ):
+                    started = time.monotonic()
+                    row = compile_one((0, variant, value))
+                    if expected is None:
+                        assert row["digest"] != test_digest
+                    else:
+                        assert row["digest"] == expected
+                    save(phase, [row], started)
+                if os.environ.get("RD_FULL_SWITCH") == "1":
+                    started = time.monotonic()
+                    full = compile_one((0, "full", initial))
+                    assert full["digest"] not in (test_digest, results[0]["digest"])
+                    save("full", [full], started)
+                    for variant, expected in (("test", test_digest), ("full", full["digest"]),
+                                              ("production", results[0]["digest"])):
+                        started = time.monotonic()
+                        row = compile_one((0, variant, initial))
+                        assert row["digest"] == expected
+                        save("resume-" + variant, [row], started)
+                if os.environ.get("RD_STRUCTURE_MATRIX") == "1":
+                    for structural in (True, False):
+                        started = time.monotonic()
+                        row = compile_one((0, "production", initial))
+                        assert (row["digest"] != results[0]["digest"]) == structural
+                        assert row["digest"][-64:] == results[0]["digest"][-64:]
+                        save("add-proc" if structural else "drop-proc", [row], started)
+                        if structural and (runtime := os.environ.get("RD_VERIFY_STRUCTURE")):
+                            # Verification is outside the timed request. Preserve
+                            # the daemon's current and undo generations intact.
+                            reference = root / "clean-structure"
+                            edited = root / f"bundle-0-{len(results) - 1}"
+                            cmd = [compiler, "compile", trees[0] / "fluffstation.dme",
+                                   "--no-daemon", "--workers", os.environ.get("DMBC_MATRIX_WORKERS", "4"),
+                                   *("-D" + key for key in variants["production"]),
+                                   "--native-bundle", reference]
+                            with (root / "structure-equivalence.log").open("wb") as stream:
+                                subprocess.run(cmd, cwd=root, env=env, stdout=stream,
+                                               stderr=subprocess.STDOUT, check=True, timeout=420)
+                                assert native_digest(reference)[-64:] == row["digest"][-64:]
+                                subprocess.run([runtime, "image-diff", reference / "program.rdpack",
+                                                edited / "program.rdpack"], cwd=root, env=env,
+                                               stdout=stream, stderr=subprocess.STDOUT,
+                                               check=True, timeout=420)
+                assert all(w.poll() is None for w in load)
+            return
         # Six batches, up to 420 seconds each. Preserve the load for the
         # last batch even when admission serialized the previous compiles.
         with pressure(6, timeout=3000) as load, ThreadPoolExecutor(2) as pool:

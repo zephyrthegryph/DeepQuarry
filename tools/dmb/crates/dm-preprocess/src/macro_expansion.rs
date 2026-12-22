@@ -98,20 +98,36 @@ fn expand_mode_disabled_traced<'a>(
     if depth > 32 {
         return Err("macro expansion exceeded depth 32".into());
     }
-    let lexed = lex_spans(source);
-    if let Some(diagnostic) = lexed.diagnostics.first() {
+    // Most logical lines and nested macro arguments fit inline. Keep a
+    // contiguous slice for argument parsing, spilling only on longer lines.
+    let mut inline = [SpanToken { kind: TokenKind::Unknown, span: Span::new(0, 0) }; 24];
+    let mut count = 0;
+    let mut spill = Vec::new();
+    let diagnostics = dm_syntax::visit_tokens(source, |token| {
+        if count < inline.len() {
+            inline[count] = token;
+        } else {
+            if count == inline.len() {
+                spill.reserve(2 * inline.len());
+                spill.extend_from_slice(&inline);
+            }
+            spill.push(token);
+        }
+        count += 1;
+    });
+    if let Some(diagnostic) = diagnostics.first() {
         // The logical line already locates the failure; a byte offset into
         // the expanded line is not a user-facing position.
         return Err(diagnostic.message.clone());
     }
-    let tokens = lexed.tokens;
-    let mut out = String::new();
+    let tokens = if spill.is_empty() { &inline[..count] } else { &spill[..] };
+    let mut out = String::with_capacity(source.len());
     let mut i = 0;
     while i < tokens.len() {
         let token = &tokens[i];
         let token_text = token.text(source);
         if token.kind == TokenKind::String {
-            if token_text.starts_with("@\"") {
+            if token_text.starts_with("@\"") || !token_text.contains('[') {
                 out.push_str(token_text);
                 i += 1;
                 continue;
@@ -170,7 +186,7 @@ fn expand_mode_disabled_traced<'a>(
                         continue;
                     };
                     let _ = open;
-                    let (mut args, after) = parse_arguments(&tokens, source, i + 1)?;
+                    let (mut args, after) = parse_arguments(tokens, source, i + 1)?;
                     if args.is_empty() && params.len() == 1 && !def.variadic {
                         args.push(String::new());
                     }
@@ -276,7 +292,7 @@ fn expand_mode_disabled_traced<'a>(
                             .get(i + 1)
                             .is_some_and(|token| token.text(source) == "(")
                     {
-                        let (_, after) = parse_arguments(&tokens, source, i + 1)?;
+                        let (_, after) = parse_arguments(tokens, source, i + 1)?;
                         let call = format!(
                             "{}{}",
                             def.replacement,

@@ -1810,6 +1810,13 @@ CAPABILITIES(/datum/exterior_route)
 	log_mapping("exterior: [platform_name] [ok ? "loaded" : "FAILED to load"] on page [P.key] (canonical [platform_x],[platform_y], [platform_template?.width]x[platform_template?.height])")
 	if(ok)
 		cut_platform_door()
+		// A turf replacement inherits the old cell's gas (vacuum here).
+		// Seed only the fresh template. Saved pages restore their own air.
+		for(var/cx in platform_x to platform_x + platform_template.width - 1)
+			for(var/cy in platform_y to platform_y + platform_template.height - 1)
+				var/turf/open/floor = owner_turf(cx, cy)
+				if(istype(floor, /turf/simulated/floor) && !floor.immutable_atmos && !floor.blocks_air)
+					floor.turf_air().copy_from(floor.air_template())
 	pages_changed(P)
 	if(length(pending))
 		after(src, 0, PROC_REF(resume_pending))

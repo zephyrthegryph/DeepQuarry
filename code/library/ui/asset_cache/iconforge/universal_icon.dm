@@ -25,8 +25,6 @@ CAPABILITIES(/datum/universal_icon)
 		rel_set(src, nameof(transform), T)
 	else if(!isnull(transform))
 		rel_set(src, nameof(transform), transform)
-	else // null = empty list
-		rel_take(src, nameof(transform))
 
 /datum/universal_icon/proc/copy() as /datum/universal_icon
 	var/datum/universal_icon/new_icon = new(icon_file, icon_state, dir, frame)

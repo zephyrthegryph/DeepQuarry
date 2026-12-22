@@ -148,7 +148,7 @@
 /// cycle and a handle taken on it resolves nothing afterwards. Export: the destination is a level placed in the route's space (place_level(), as
 /// an expedition site is, site_offset()) with a floored quay; each cycle the ship carries a named crate there and unloads it onto the quay.
 /// At the end: a hundred exported crates on the quay, each once, each its own; none left aboard; the crew aboard at home every cycle.
-/// Rescue (a ship flown across pages by a grid route) is not here: flight grids are off on DreamDaemon (continuous_space.md, step 6 notes).
+/// A registered survivor boards from the dock page and disembarks at the export quay on each visit. This tests transfer, not free flight.
 /datum/unit_test/exterior/hundred_build_retire_revisit_cycles
 	timeout = 540
 
@@ -188,6 +188,10 @@
 	var/docked = 0
 	var/dock_refusals = 0
 	var/dock_cold = 0
+	var/mob/living/carbon/human/survivor = allocate(/mob/living/carbon/human, locate(quay_x, quay_y, export_z))
+	registry_join(REGISTRY_PLAYERS, survivor)
+	defer_cleanup(null, GLOBAL_PROC_REF(registry_leave), REGISTRY_PLAYERS, survivor)
+	var/survivor_handle = handle_of(survivor)
 	var/crew_lost = 0
 	var/dock_stale = 0
 	var/left_aboard = 0
@@ -221,6 +225,11 @@
 		var/obj/effect/shuttle_landmark/berth = ship_landmark_on(R, D, S)
 		if(S.attempt_move(berth))
 			docked++
+			var/turf/distress = R.cell_turf(D, 1)
+			survivor.forceMove(distress)
+			TEST_ASSERT_EQUAL(R.page_on(get_turf(survivor)), D, "cycle [i]: survivor is on the rescue page")
+			survivor.forceMove(get_turf(crew))
+			TEST_ASSERT(get_turf(survivor) in ship_turfs(S), "cycle [i]: survivor boarded")
 			if(length(ship_cold_cells(R, S)))
 				dock_cold++
 			if(get_turf(crew)?.z != berth.z)
@@ -235,6 +244,9 @@
 		if(get_turf(cargo)?.z != export_z || get_turf(crew)?.z != export_z)
 			TEST_FAIL("cycle [i]: the cargo or the crew did not come to the destination (cargo [COORD(cargo)], crew [COORD(crew)])")
 			return
+		TEST_ASSERT_EQUAL(get_turf(survivor), get_turf(crew), "cycle [i]: survivor reached the destination with the crew")
+		var/turf/safe = locate(quay_x, quay_y, export_z)
+		survivor.forceMove(safe)
 		cargo.forceMove(locate(quay_x + (i - 1) % 20, quay_y + round((i - 1) / 20), export_z))
 		exported += cargo
 		// Home, and the dock page retired: a handle taken on its berth cell resolves nothing afterwards.
@@ -244,6 +256,8 @@
 		var/turf/berth_turf = get_turf(berth)
 		qdel(berth) // the ship left it: the test has no further use for it (a landmark is saved with its page)
 		var/dock_handle = handle_of(berth_turf)
+		TEST_ASSERT_EQUAL(get_turf(survivor), safe, "cycle [i]: survivor remained ashore")
+		TEST_ASSERT_EQUAL(handle_get(survivor_handle), survivor, "cycle [i]: survivor identity was preserved")
 		TEST_ASSERT(R.evict_page(D, "cycle [i] dock"), "cycle [i]: the dock page retires")
 		if(handle_get(dock_handle))
 			dock_stale++

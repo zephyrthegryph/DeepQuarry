@@ -190,8 +190,15 @@
 		var/closed = 0
 		for(var/obj/machinery/door/door as anything in doors)
 			closed += door.density
-		wait_real(2 SECONDS) // power and air steps with the doors shut
+		// The radio draws a pulse per service interval. Check the closed circuit
+		// throughout that interval so an idle settlement cannot hide a real draw.
 		var/region = plug.get_power_region()
+		var/peak_load = 0
+		for(var/sample in 1 to (MACHINE_SERVICE_INTERVAL / (1 DECISECONDS)))
+			wait_real(1 DECISECONDS)
+			var/list/reading = power_net_region_read(region)
+			if(reading && reading[1] > 0 && plug.get_power_region() == region && socket.get_power_region() == region)
+				peak_load = max(peak_load, reading[2])
 		var/list/info = power_net_region_read(region)
 		var/apc_text = ""
 		for(var/obj/machinery/power/apc/apc as anything in apcs)
@@ -204,8 +211,8 @@
 		var/cabin_moles_after = moles_of(list(cabin))
 		var/port_moles_after = moles_of(list(port))
 		check(closed == length(doors), "Leg [leg] docked: every hatch door at [destination.name] shut ([closed]/[length(doors)], [bolted] were bolted)")
-		check(region && region == socket.get_power_region(), "Leg [leg] docked: plug and [destination.name] socket share a region with the doors shut ([region] / [socket.get_power_region()])")
-		check(islist(info) && info[1] > 0 && info[2] > 0, "Leg [leg] docked: the joined region carries load ({[region_text(region)]})")
+		check(region && region == plug.get_power_region() && region == socket.get_power_region(), "Leg [leg] docked: plug and [destination.name] socket share a region with the doors shut ([region] / [socket.get_power_region()])")
+		check(islist(info) && info[1] > 0 && peak_load > 0, "Leg [leg] docked: the joined region carries load (peak [peak_load] W, final {[region_text(region)]})")
 		check(length(members), "Leg [leg] docked: a ship power machine is on the joined region ([length(members)])")
 		check(sealed_air, "Leg [leg] docked: no air path across the shut hatch")
 		var/list/rows = list(power_net_region_size(region), length(SSair.rust_dock_ports))

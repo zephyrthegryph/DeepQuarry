@@ -5,6 +5,7 @@ pub(super) fn pack_architectural_department(
     department: &DepartmentRequest,
     block: DepartmentBlock,
     next_room_id: &mut u16,
+    room_goal: usize,
     seed: u64,
 ) -> Result<(), LayoutError> {
     let horizontal_hall = matches!(block.frontage, BlockFrontage::East | BlockFrontage::West);
@@ -288,7 +289,9 @@ pub(super) fn pack_architectural_department(
         .map(|room| room.name.as_str())
         .collect::<BTreeSet<_>>()
         .len();
-    let minimum_room_count = required_room_count.max(available_semantics.min(3));
+    // Expanded stations have enough frontage for a fourth activity
+    // room. Split only when both resulting bays fit authored variants.
+    let minimum_room_count = required_room_count.max(available_semantics.min(room_goal));
     while room_shapes.len() < minimum_room_count {
         let candidate = (0..room_shapes.len())
             .filter_map(|index| {
@@ -318,7 +321,7 @@ pub(super) fn pack_architectural_department(
     // splittable bay until the complete authored-program assignment succeeds.
     // This makes feasibility a construction invariant rather than a late
     // validation failure.
-    let matched_types = loop {
+    let matched_types = 'assignment: loop {
         if let Some(matched) =
             match_room_variants_to_shapes(department, &provisional_types, &room_shapes)
         {
@@ -337,6 +340,53 @@ pub(super) fn pack_architectural_department(
             })
             .max_by_key(|(index, _)| projected_room_tile_area(&room_shapes[*index]));
         let Some((index, replacement)) = candidate else {
+            // Over-partitioned narrow bays may need several boundaries
+            // removed at once. Explore shallowest repairs first so we retain
+            // the most rooms. Canonicalize partitions to avoid retrying the
+            // same joins in a different order. Bound work on bad catalogs.
+            const REPAIR_LIMIT: usize = 512;
+            let mut pending = std::collections::VecDeque::from([(
+                room_shapes.clone(),
+                provisional_types.clone(),
+            )]);
+            let mut seen = BTreeSet::new();
+            while let Some((current, selected)) = pending.pop_front() {
+                for left in 0..current.len() {
+                    for right in left + 1..current.len() {
+                        let mut merged = current[left].clone();
+                        merged.extend(current[right].iter().copied());
+                        if projected_room_tile_area(&merged) > 64
+                            || connected_components(&merged, plan.width, plan.height).len() != 1
+                        {
+                            continue;
+                        }
+                        let mut shapes = current.clone();
+                        shapes[left] = merged;
+                        shapes.remove(right);
+                        let mut key = shapes.clone();
+                        key.sort();
+                        if !seen.insert(key) {
+                            continue;
+                        }
+                        let mut kinds = selected.clone();
+                        kinds.remove(right);
+                        if let Some(matched) =
+                            match_room_variants_to_shapes(department, &kinds, &shapes)
+                        {
+                            room_shapes = shapes;
+                            break 'assignment matched;
+                        }
+                        if seen.len() >= REPAIR_LIMIT {
+                            pending.clear();
+                            break;
+                        }
+                        pending.push_back((shapes, kinds));
+                    }
+                    if seen.len() >= REPAIR_LIMIT {
+                        break;
+                    }
+                }
+            }
             let geometry = room_shapes
                 .iter()
                 .map(|shape| {
@@ -367,6 +417,17 @@ pub(super) fn pack_architectural_department(
             provisional_types.push(provisional);
         }
     };
+
+    // Splitting can run out of frontage and the repair search can merge
+    // previously valid bays. Retry the footprint before assigning room IDs.
+    if room_goal >= 4 && matched_types.len() < minimum_room_count {
+        return Err(LayoutError(format!(
+            "expanded department {} fit {} of {} requested rooms",
+            department.id,
+            matched_types.len(),
+            minimum_room_count,
+        )));
+    }
 
     for (room_type, shape) in matched_types.into_iter().zip(room_shapes) {
         let room_id = *next_room_id;

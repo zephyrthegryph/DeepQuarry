@@ -173,6 +173,9 @@ CAPABILITIES(/datum/expedition_teardown_job)
 		station.save_result = status
 	log_world("Expedition: z[z_level] teardown: region save '[await_save]' answered after [REALTIMEOFDAY - started_at] ds: [status].")
 	await_save = null
+	var/datum/expedition_site/deck = site()
+	if(deck)
+		own_clear(deck, nameof(deck.landing_waypoint), OWN_DELETE)
 	controller().queue_bulk_retirement(z_level)
 	execute()
 
@@ -536,6 +539,8 @@ SYSTEM_DEF(expedition)
 	/// destinations and vessels name a descriptor only through relation views, so this
 	/// owned list holds it until it is materialized, abandoned or deleted.
 	var/list/descriptors //: list(/datum/expedition_site)
+	/// The blank template owns each in-flight load. Keep it alive across callbacks.
+	var/datum/map_template/expedition_site/blank_template
 	/// Wiped z-levels available for reuse.
 	var/list/free_z = list() //: list(num)
 	/// Net demand across all operating ports, by stable product key.
@@ -551,6 +556,7 @@ SYSTEM_DEF(expedition)
 	var/list/worker_fallbacks //: list(text = num)
 
 CAPABILITIES(/datum/system/expedition)
+	owns_one(nameof(blank_template))
 	owns_many(nameof(descriptors))
 	owns_many(nameof(sites))
 	owns_many(nameof(stations))
@@ -1350,7 +1356,9 @@ CAPABILITIES(/datum/system/expedition)
 	if(!reserved && (levels_in_use() + length(free_z)) >= EXP_MAX_SITE_ZLEVELS)
 		log_world("Expedition: at the [EXP_MAX_SITE_ZLEVELS]-z site cap with an empty reuse pool; refusing to allocate a new z-level.")
 		return null
-	var/datum/map_template/expedition_site/template = new()
+	if(!blank_template)
+		rel_set(src, nameof(blank_template), new /datum/map_template/expedition_site())
+	var/datum/map_template/expedition_site/template = blank_template
 	if(on_new_z)
 		template.load_new_z_async(FALSE, on_new_z, on_new_z_owner, on_new_z_with)
 		return EXP_Z_PENDING

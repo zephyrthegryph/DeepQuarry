@@ -217,6 +217,30 @@ mod tests {
     }
 
     #[test]
+    fn expanded_departments_keep_optional_rooms_after_repairs() {
+        for seed in 91..107 {
+            let mut input = request(seed);
+            for department in &mut input.departments {
+                // A low-priority wing has four funded roles with two
+                // variants each. Keep only the entrance mandatory.
+                department.room_types.truncate(8);
+                for variant in department.room_types.iter_mut().skip(1) {
+                    variant.min_count = 0;
+                }
+            }
+            let layout = generate(&input).unwrap_or_else(|error| panic!("seed {seed}: {error}"));
+            for department in &input.departments {
+                let count = layout
+                    .rooms
+                    .iter()
+                    .filter(|room| room.department_id == department.id)
+                    .count();
+                assert!(count >= 4, "seed {seed}, department {}", department.id);
+            }
+        }
+    }
+
+    #[test]
     fn every_room_type_minimum_is_instantiated() {
         for seed in 100..116 {
             let request = request(seed);

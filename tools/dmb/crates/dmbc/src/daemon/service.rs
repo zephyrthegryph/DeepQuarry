@@ -15,8 +15,7 @@ use std::{
 };
 #[path = "admission_deadline.rs"]
 mod admission_deadline;
-#[path = "admission_limits.rs"]
-mod admission_limits;
+use super::admission_limits;
 #[path = "service_generation_admission.rs"]
 mod generation_admission;
 #[path = "service_request_threads.rs"]
@@ -1510,7 +1509,7 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
             // not evidence of a cold frontend. Finish the probe before
             // reserving memory or workers, never holding the host across
             // the global admission lock.
-            let native_retained = if native_reuse {
+            let (native_retained, variant_switch) = if native_reuse {
                 let host = match slot.lock_host_until(&admission, &|host| shared.reset_host(host)) {
                     Ok(host) => host,
                     Err(error) => return protocol::send(
@@ -1519,14 +1518,19 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
                     ),
                 };
                 #[cfg(feature = "rd-native-compiler")]
-                let resident = host.native_revision.as_ref().is_some_and(|old|
-                    old.project == stats_context.1 && old.defines == effective);
+                let state = {
+                    let mut revisions = host.native_revision.iter().chain(&host.native_parked)
+                        .filter(|old| old.project == stats_context.1).peekable();
+                    let retained = revisions.peek().is_some();
+                    let ready = revisions.any(|old| old.defines == effective);
+                    (retained, retained && !ready)
+                };
                 #[cfg(not(feature = "rd-native-compiler"))]
-                let resident = host.semantic_state().is_some_and(|state| {
+                let state = (host.semantic_state().is_some_and(|state| {
                     state.previous_frontend(&stats_context.1, &effective).is_some()
-                });
-                resident
-            } else { false };
+                }), false);
+                state
+            } else { (false, false) };
             dm_profile::request_mark("daemon.retention_probed");
             let mut handoff = None;
             let protect_graph = || {
@@ -1554,9 +1558,13 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
                 super::emit_stderr(format_args!("dmbd memory admission: retained native frontend"));
             }
             let mut prediction = GrowthKey::new(&session_key, &stats_context.1, session_state_hot, Some(&request));
-            prediction.frontend_only = native_retained && slot.idle_tier.load(Ordering::Acquire) >= 3;
+            // The native driver retains source receipts by project across
+            // define changes. Budget a relink, never a body edit. The growth
+            // key separates these samples from cold builds and exact edits.
+            prediction.frontend_only = native_retained
+                && (variant_switch || slot.idle_tier.load(Ordering::Acquire) >= 3);
             if native_retained && request.progress_enabled {
-                super::emit_stderr(format_args!("dmbd native prediction: frontend_only={} bytes={}",
+                super::emit_stderr(format_args!("dmbd native prediction: variant_switch={variant_switch} frontend_only={} bytes={}",
                     prediction.frontend_only, expected_growth(&prediction)));
             }
             let _memory = match shared.await_memory(&prediction, &admission, protect_graph) {

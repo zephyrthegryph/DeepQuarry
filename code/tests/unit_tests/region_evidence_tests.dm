@@ -563,7 +563,12 @@
 	tick_for(param_num("region-evidence-ticks", 50))
 	report["runtimes_while_restored_ticked"] = GLOB.total_runtimes - runtimes_before
 	report["ended"] = SSexpedition.end_restored_station(restored, "region evidence done", TRUE)
+	waited = 0
+	while(report["ended"] && (restored in SSexpedition.stations) && waited < 600)
+		sleep(1)
+		waited++
 	report["reclaimed"] = !(restored in SSexpedition.stations)
+	TEST_ASSERT(report["ended"] && report["reclaimed"], "Inspection decks did not complete retirement")
 	rustg_file_write(json_encode(report), "[out]/persist.json")
 	log_test("REGION PERSIST [json_encode(report)]")
 	body.mind = null

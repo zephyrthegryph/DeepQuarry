@@ -11,75 +11,50 @@ pub(super) fn ident_continue(c: char) -> bool {
 
 /// End offset of a DM quoted string, including nested interpolation strings.
 pub fn quoted_end(rest: &str, block: bool, raw: bool) -> Option<usize> {
-    let mut iter = rest.char_indices().peekable();
-    if block {
-        iter.next(); // {
+    // Delimiters are ASCII. Searching bytes skips UTF-8 payloads without
+    // decoding them, and every substring below starts at an ASCII delimiter.
+    let bytes = rest.as_bytes();
+    let mut at = if block { 2 } else { 1 };
+    if raw {
+        if block {
+            return memchr::memmem::find(bytes.get(at..)?, b"\"}").map(|i| at + i + 2);
+        }
+        let i = at + memchr::memchr3(b'"', b'\r', b'\n', bytes.get(at..)?)?;
+        return (bytes[i] == b'"').then_some(i + 1);
     }
-    iter.next(); // opening quote
-    let mut interpolation_depth = 0usize;
-    let mut escaped = false;
-    while let Some((at, ch)) = iter.next() {
-        if escaped {
-            escaped = false;
-            continue;
+    let mut depth = 0usize;
+    while at < bytes.len() {
+        if depth == 0 {
+            at += memchr::memchr3(b'"', b'[', b'\\', &bytes[at..])?;
         }
-        // Raw single-line quotes cannot use a backslash to continue a line.
-        // Raw block strings retain their multiline grammar.
-        if raw && !block && matches!(ch, '\r' | '\n') {
-            return None;
-        }
-        if ch == '\\' && (!raw || interpolation_depth > 0) {
-            escaped = true;
-            continue;
-        }
-        if interpolation_depth > 0 {
-            match ch {
-                '"' => {
-                    // A string inside an interpolation can itself interpolate
-                    // another expression. Skip the complete nested literal;
-                    // a single quote-state would mistake its inner brackets
-                    // and quotes for the enclosing expression's delimiters.
-                    let end = quoted_end(&rest[at..], false, rest[..at].ends_with('@'))?;
-                    while iter.peek().is_some_and(|(next, _)| *next < at + end) {
-                        iter.next();
+        match bytes[at] {
+            b'\\' => at += 2,
+            b'[' => {
+                depth += 1;
+                at += 1;
+            }
+            b']' if depth > 0 => {
+                depth -= 1;
+                at += 1;
+            }
+            b'"' if depth > 0 => {
+                at += quoted_end(&rest[at..], false, bytes[at - 1] == b'@')?;
+            }
+            b'\'' if depth > 0 => {
+                let raw_resource = bytes[at - 1] == b'@';
+                at += 1;
+                loop {
+                    at += memchr::memchr2(b'\'', b'\\', bytes.get(at..)?)?;
+                    if bytes[at] == b'\'' {
+                        at += 1;
+                        break;
                     }
+                    at += if raw_resource { 1 } else { 2 };
                 }
-                '\'' => {
-                    let mut end = None;
-                    let mut quote_escape = false;
-                    for (offset, current) in rest[at + 1..].char_indices() {
-                        if quote_escape {
-                            quote_escape = false;
-                        } else if current == '\\' && !rest[..at].ends_with('@') {
-                            quote_escape = true;
-                        } else if current == '\'' {
-                            end = Some(at + 1 + offset + 1);
-                            break;
-                        }
-                    }
-                    let end = end?;
-                    while iter.peek().is_some_and(|(next, _)| *next < end) {
-                        iter.next();
-                    }
-                }
-                '[' => interpolation_depth += 1,
-                ']' => interpolation_depth -= 1,
-                _ => {}
             }
-            continue;
-        }
-        // Raw DM strings preserve regex brackets/backslashes as text. They
-        // cannot enter interpolation: otherwise an escaped regex closing
-        // bracket may leave a fabricated expression open across declarations.
-        if ch == '[' && !raw {
-            interpolation_depth = 1;
-        } else if ch == '"' {
-            if !block {
-                return Some(at + 1);
-            }
-            if iter.peek().is_some_and(|(_, next)| *next == '}') {
-                return Some(at + 2);
-            }
+            b'"' if !block => return Some(at + 1),
+            b'"' if bytes.get(at + 1) == Some(&b'}') => return Some(at + 2),
+            _ => at += 1,
         }
     }
     None
@@ -119,7 +94,8 @@ fn unterminated_message(rest: &str) -> &'static str {
 
 /// The text line opens an embedded expression (`[`) that it never closes.
 fn unclosed_embedding(line: &str) -> bool {
-    line.rfind('[').is_some_and(|open| !line[open..].contains(']'))
+    line.rfind('[')
+        .is_some_and(|open| !line[open..].contains(']'))
 }
 
 /// Lex into source-backed spans. The caller must retain `source` while reading token text.
@@ -147,7 +123,8 @@ pub fn visit_tokens_while(
     let mut pos = 0;
     while pos < source.len() {
         let rest = &source[pos..];
-        let c = rest.chars().next().unwrap();
+        let first = rest.as_bytes()[0];
+        let c = if first.is_ascii() { char::from(first) } else { rest.chars().next().unwrap() };
         let (kind, end, unterminated) = if c == '\n' || c == '\r' {
             let n = if rest.starts_with("\r\n") {
                 2
@@ -157,19 +134,20 @@ pub fn visit_tokens_while(
             (TokenKind::Newline, pos + n, false)
         } else if c == ' ' || c == '\t' {
             let n = rest
-                .char_indices()
-                .take_while(|(_, c)| *c == ' ' || *c == '\t')
-                .map(|(_, c)| c.len_utf8())
-                .sum::<usize>();
+                .bytes()
+                .take_while(|&b| b == b' ' || b == b'\t')
+                .count();
             (TokenKind::Whitespace, pos + n, false)
-        } else if let Some((kind, length, unterminated)) = literal_or_comment(rest) {
+        } else if let Some((kind, length, unterminated)) = match first {
+            b'/' | b'@' | b'{' | b'"' | 39 => literal_or_comment(rest),
+            _ => None,
+        } {
             (kind, pos + length, unterminated)
         } else if ident_start(c) {
             let n = rest
-                .char_indices()
-                .take_while(|(_, c)| ident_continue(*c))
-                .map(|(_, c)| c.len_utf8())
-                .sum::<usize>();
+                .bytes()
+                .take_while(|&b| b.is_ascii_alphanumeric() || b == b'_')
+                .count();
             (TokenKind::Ident, pos + n, false)
         } else if c.is_ascii_digit() {
             let mut n = 0;
@@ -194,9 +172,9 @@ pub fn visit_tokens_while(
             }
             (TokenKind::Number, pos + n, false)
         } else {
-            let kind = if "/()[]{}.,:;#?".contains(c) {
+            let kind = if matches!(c, '/' | '(' | ')' | '[' | ']' | '{' | '}' | '.' | ',' | ':' | ';' | '#' | '?') {
                 TokenKind::Punctuation
-            } else if "+-*%=!<>|&^~".contains(c) {
+            } else if matches!(c, '+' | '-' | '*' | '%' | '=' | '!' | '<' | '>' | '|' | '&' | '^' | '~') {
                 TokenKind::Operator
             } else {
                 if !c.is_ascii() {
@@ -281,8 +259,13 @@ mod cursor_tests {
     }
 }
 
+#[inline]
 fn literal_or_comment(rest: &str) -> Option<(TokenKind, usize, bool)> {
-    let c = rest.chars().next()?;
+    let c = match *rest.as_bytes().first()? {
+        b'/' if !matches!(rest.as_bytes().get(1), Some(b'/' | b'*')) => return None,
+        ch @ (b'/' | b'@' | b'{' | b'"' | b'\'') => char::from(ch),
+        _ => return None,
+    };
     let result = if rest.starts_with("//") {
         (
             TokenKind::Comment,
@@ -373,6 +356,39 @@ fn literal_or_comment(rest: &str) -> Option<(TokenKind, usize, bool)> {
 /// Visit only comments, sharing exact literal boundaries with the full lexer.
 /// Full lexical diagnostics remain available through `visit_tokens`.
 pub fn visit_comment_spans(source: &str, mut visitor: impl FnMut(Span)) {
+    scan_literals(source, |token, _| {
+        if token.kind == TokenKind::Comment {
+            visitor(token.span);
+        }
+    });
+}
+
+/// Visit the tokens that can mask delimiters or contain asset references.
+/// All other ASCII tokens are inert for these consumers. Keep the full lexer
+/// for non-ASCII input so invalid identifiers retain their exact diagnostics.
+pub fn visit_literals_and_comments(source: &str, mut visitor: impl FnMut(SpanToken)) -> Vec<Diagnostic> {
+    if !source.is_ascii() {
+        return visit_tokens(source, |token| {
+            if matches!(token.kind, TokenKind::Comment | TokenKind::String | TokenKind::Resource) {
+                visitor(token);
+            }
+        });
+    }
+    let mut diagnostics = Vec::new();
+    scan_literals(source, |token, unterminated| {
+        if unterminated {
+            diagnostics.push(Diagnostic {
+                span: token.span,
+                kind: DiagnosticKind::Lexical,
+                message: unterminated_message(&source[token.span.start..]).into(),
+            });
+        }
+        visitor(token);
+    });
+    diagnostics
+}
+
+fn scan_literals(source: &str, mut visitor: impl FnMut(SpanToken, bool)) {
     let bytes = source.as_bytes();
     let mut pos = 0;
     // The next '@' or '{' as an absolute offset, searched again only once `pos` passes it. Searching the whole rest of
@@ -395,10 +411,8 @@ pub fn visit_comment_spans(source: &str, mut visitor: impl FnMut(Span)) {
             (None, None) => break,
         };
         pos += next;
-        if let Some((kind, length, _)) = literal_or_comment(&source[pos..]) {
-            if kind == TokenKind::Comment {
-                visitor(Span::new(pos, pos + length));
-            }
+        if let Some((kind, length, unterminated)) = literal_or_comment(&source[pos..]) {
+            visitor(SpanToken { kind, span: Span::new(pos, pos + length) }, unterminated);
             pos += length;
         } else {
             pos += 1;
@@ -408,6 +422,24 @@ pub fn visit_comment_spans(source: &str, mut visitor: impl FnMut(Span)) {
 #[cfg(test)]
 mod comment_tests {
     use super::*;
+    #[test]
+    fn selective_lexing_matches_full_tokens_and_errors() {
+        for source in [
+            r#"x = 0.5e-9 / a; @"raw"; /* comment */ 'path' // end"#,
+            r#"a = {"multiline [foo("str")]"}; @'raw'"#,
+            "test/unterminated /*",
+            "x = 'unclosed",
+            "x = \"oops",
+            "é = 'x'",
+        ] {
+            let mut full = lex_spans(source);
+            full.tokens.retain(|t| matches!(t.kind, TokenKind::Comment | TokenKind::String | TokenKind::Resource));
+            let mut selected = Vec::new();
+            let diagnostics = visit_literals_and_comments(source, |t| selected.push(t));
+            assert_eq!(selected, full.tokens);
+            assert_eq!(diagnostics, full.diagnostics);
+        }
+    }
     fn selective(source: &str) -> Vec<Span> {
         let mut spans = Vec::new();
         visit_comment_spans(source, |span| spans.push(span));
@@ -507,30 +539,84 @@ pub struct LexicalBalance {
 }
 
 pub fn lexical_balance(source: &str) -> LexicalBalance {
-    let mut balance = LexicalBalance::default();
-    let bytes = source.as_bytes();
-    let mut pos = 0;
-    while pos < bytes.len() {
-        // Every ordinary byte after a literal means it is no longer the last token.
-        balance.open_literal = false;
-        balance.open_block_string = false;
-        if matches!(bytes[pos], b'/' | b'"' | b'\'' | b'@' | b'{') {
-            if let Some((kind, length, unterminated)) = literal_or_comment(&source[pos..]) {
-                if kind == TokenKind::String && pos + length == source.len() {
-                    balance.open_literal = unterminated;
-                    let text = &source[pos..];
-                    balance.open_block_string = text.starts_with("{\"") && !text.ends_with("\"}");
+    BalanceCursor::default().extend(source)
+}
+
+/// Scanner state for an append-only logical line. Leave unfinished literals
+/// and possible delimiter prefixes uncommitted until the next physical line.
+#[derive(Clone, Copy, Default)]
+pub struct BalanceCursor {
+    offset: usize,
+    depth: isize,
+}
+
+impl BalanceCursor {
+    /// The previous input must be a prefix of source. Start a fresh cursor
+    /// for each logical line and clone it for speculative continuations.
+    pub fn extend(&mut self, source: &str) -> LexicalBalance {
+        let mut balance = LexicalBalance {
+            expression_depth: self.depth,
+            ..Default::default()
+        };
+        let bytes = source.as_bytes();
+        let mut pos = self.offset;
+        while pos < bytes.len() {
+            // The longest ambiguous opening is the three-byte raw block
+            // delimiter. Never resume inside a literal, resource or comment.
+            if bytes.len() - pos >= 3 {
+                self.offset = pos;
+                self.depth = balance.expression_depth;
+            }
+            // Every ordinary byte after a literal means it is no longer the last token.
+            balance.open_literal = false;
+            balance.open_block_string = false;
+            if matches!(bytes[pos], b'/' | b'"' | b'\'' | b'@' | b'{') {
+                if let Some((kind, length, unterminated)) = literal_or_comment(&source[pos..]) {
+                    if kind == TokenKind::String && pos + length == source.len() {
+                        balance.open_literal = unterminated;
+                        let text = &source[pos..];
+                        balance.open_block_string =
+                            text.starts_with("{\"") && !text.ends_with("\"}");
+                    }
+                    pos += length;
+                    continue;
                 }
-                pos += length;
-                continue;
+            }
+            match bytes[pos] {
+                b'(' | b'[' => balance.expression_depth += 1,
+                b')' | b']' => balance.expression_depth -= 1,
+                _ => {}
+            }
+            pos += 1;
+        }
+        balance
+    }
+}
+
+#[cfg(test)]
+mod balance_cursor_tests {
+    use super::*;
+    #[test]
+    fn every_prefix_matches_full_scan() {
+        for s in [
+            "f(α, ['res)x'], \n[42])",
+            "a /* [ /* */ ] */ (x)",
+            "// (\nx()",
+            "a@{\" [ \n\"} )",
+            "x[\"[f(\"a\",'b')]\" ]",
+            "a @'foo[bar' []",
+            "f( \"a\\\"[x]\" )",
+            "abc @\"foo\n[bar]",
+            "abc {\"a\nb\"}()",
+        ] {
+            let mut cursor = BalanceCursor::default();
+            for end in (0..=s.len()).filter(|&n| s.is_char_boundary(n)) {
+                assert_eq!(
+                    cursor.extend(&s[..end]),
+                    lexical_balance(&s[..end]),
+                    "{s:?} {end}"
+                );
             }
         }
-        match bytes[pos] {
-            b'(' | b'[' => balance.expression_depth += 1,
-            b')' | b']' => balance.expression_depth -= 1,
-            _ => {}
-        }
-        pos += 1;
     }
-    balance
 }

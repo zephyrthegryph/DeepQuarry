@@ -26,9 +26,13 @@ fn first_use_and_exact_pair_verification_reject_corruption() {
     fs::set_permissions(&path, permissions).unwrap();
     let mut file = OpenOptions::new().write(true).open(&path).unwrap();
     use std::io::Write;
+    // Force the stamp collision that can occur on a fast same-size rewrite.
+    let original = file.metadata().unwrap().modified().unwrap();
     file.write_all(b"damaged").unwrap();
+    file.set_modified(original).unwrap();
     drop(file);
     assert!(store.verify(pair.id, true).is_err());
+    assert!(store.verify(pair.id, false).is_err());
     let reopened = PairStore::open(&store.root).unwrap();
     assert!(reopened.verify(pair.id, false).is_err());
 }

@@ -1033,8 +1033,12 @@ pub fn room_program(department: &str, role: &str, variant: u64) -> RoomProgram {
                     vec![
                         fixture("tool_rack", -2, 0, F),
                         fixture("electrical_locker", -1, 0, F),
-                        fixture("parts_cabinet", 0, 0, F),
-                        fixture("tool_cart", 1, 0, F),
+                        fixture("autolathe", 0, 0, M),
+                        if role == "maintenance" {
+                            fixture("air_sensor", 1, 0, M)
+                        } else {
+                            fixture("tool_cart", 1, 0, F)
+                        },
                     ],
                 ),
                 zone(
@@ -1357,7 +1361,7 @@ pub fn compact_room_program(department: &str, role: &str, variant: u64) -> RoomP
             "tool_rack",
         ),
         ("engineering", "maintenance") => {
-            ("air_sensor", "tool_rack", "workbench", "stool", "tool_cart")
+            ("autolathe", "air_sensor", "workbench", "stool", "tool_cart")
         }
         ("engineering", "storage") => (
             "electrical_locker",

@@ -40,6 +40,8 @@ fn next_session_id() -> u64 {
 pub struct BuildHost {
     #[cfg(feature = "rd-native-compiler")]
     pub(crate) native_revision: Option<Box<crate::request_runner::NativeRevision>>,
+    #[cfg(feature = "rd-native-compiler")]
+    pub(crate) native_parked: std::collections::VecDeque<Box<crate::request_runner::NativeRevision>>,
     // Diagnostic lifecycle markers, never semantic cache admission or output identity.
     session_id: u64,
     /// Serves one request (an opted-in one-shot compile): its memo keeps lowered units on disk only.
@@ -150,6 +152,8 @@ impl Default for BuildHost {
         Self {
             #[cfg(feature = "rd-native-compiler")]
             native_revision: None,
+            #[cfg(feature = "rd-native-compiler")]
+            native_parked: Default::default(),
             session_id: next_session_id(),
             request_local_memo: false,
             query_db: Default::default(),
@@ -305,6 +309,8 @@ impl BuildHost {
         Self {
             #[cfg(feature = "rd-native-compiler")]
             native_revision: None,
+            #[cfg(feature = "rd-native-compiler")]
+            native_parked: Default::default(),
             session_id: next_session_id(),
             request_local_memo: false,
             query_db: Default::default(),
@@ -942,6 +948,10 @@ impl BuildHost {
     }
     /// Spill the least recently parked variant, keeping the current edit resident.
     pub(crate) fn release_cold_variant(&mut self) -> bool {
+        #[cfg(feature = "rd-native-compiler")]
+        if self.native_parked.pop_back().is_some() {
+            return true;
+        }
         self.release_oldest_variant(None)
     }
 
@@ -956,13 +966,18 @@ impl BuildHost {
     }
 
     pub(crate) fn stashed_variants(&self) -> usize {
-        self.variants.len()
+        let count = self.variants.len();
+        #[cfg(feature = "rd-native-compiler")]
+        let count = count + self.native_parked.len();
+        count
     }
     /// Drop every stashed variant (their state is recomputable, and each one's patch base is stored first so the next
     /// compile of that variant patches). Returns how many were dropped.
     pub(crate) fn release_stashed_variants(&mut self) -> usize {
         self.spill_stashed_patch_bases();
-        let dropped = self.variants.len();
+        let dropped = self.stashed_variants();
+        #[cfg(feature = "rd-native-compiler")]
+        self.native_parked.clear();
         self.variants.clear();
         dropped
     }

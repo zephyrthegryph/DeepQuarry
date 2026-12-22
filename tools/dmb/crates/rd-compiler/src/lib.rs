@@ -2,7 +2,7 @@
 //! The caller owns the worker pool and the live revisions.
 mod partition;
 mod publication;
-pub use publication::{ProjectPublication, Publication};
+pub use publication::{PackedEdits, ProjectPublication, Publication};
 mod workspace;
 pub use workspace::Workspace;
 mod link;
@@ -30,10 +30,19 @@ type Shared<T> = Arc<Entry<T>>;
 // Keep the source bytes with their consumers. The registry itself cannot
 // pin a checkout, its expanded text, or even a dead chunk's bytes. A hash
 // is only a bucket address. Compare exact inputs before sharing a result.
-type Bucket<T> = HashMap<u64, Vec<Weak<Entry<T>>>>;
+// Most hash buckets contain one source. Only allocate a second buffer on
+// a real collision. Weak references still release the payload on eviction.
+struct Entries<T> {
+    first: Weak<Entry<T>>,
+    others: Vec<Weak<Entry<T>>>,
+}
+impl<T> Default for Entries<T> {
+    fn default() -> Self { Self { first: Weak::new(), others: Vec::new() } }
+}
+type Bucket<T> = foldhash::HashMap<u64, Entries<T>>;
 struct Pool<T> {
     shards: [Mutex<Bucket<T>>; 64],
-    hash: std::collections::hash_map::RandomState,
+    hash: foldhash::fast::RandomState,
 }
 impl<T> Default for Pool<T> {
     fn default() -> Self {
@@ -49,7 +58,7 @@ impl<T> Pool<T> {
         let id = self.hash.hash_one(text);
         let mut map = self.shards[id as usize % self.shards.len()].lock().unwrap();
         let bucket = map.entry(id).or_default();
-        for live in bucket.iter().filter_map(Weak::upgrade) {
+        for live in std::iter::once(&bucket.first).chain(&bucket.others).filter_map(Weak::upgrade) {
             if live.text.as_ref() == text {
                 return live;
             }
@@ -58,14 +67,18 @@ impl<T> Pool<T> {
             text: text.into(),
             result: OnceLock::new(),
         });
-        bucket.push(Arc::downgrade(&cell));
+        if bucket.first.strong_count() == 0 {
+            bucket.first = Arc::downgrade(&cell);
+        } else {
+            bucket.others.push(Arc::downgrade(&cell));
+        }
         cell
     }
     fn sweep(&self) {
         for shard in &self.shards {
             shard.lock().unwrap().retain(|_, bucket| {
-                bucket.retain(|v| v.strong_count() != 0);
-                !bucket.is_empty()
+                bucket.others.retain(|v| v.strong_count() != 0);
+                bucket.first.strong_count() != 0 || !bucket.others.is_empty()
             })
         }
     }
@@ -80,6 +93,9 @@ pub struct Compiler {
     functions: Pool<lower::Function>,
 }
 struct Chunk {
+    // Source-relative symbolic methods survive movement of a whole chunk.
+    // Bindings and owner IDs belong to each individual layout.
+    methods: Arc<OnceLock<Vec<Shared<lower::Function>>>>,
     end: Option<dm_syntax::BoundaryCheckpoint>,
     offset: usize,
     items: Shared<Vec<Item>>,
@@ -98,6 +114,7 @@ pub struct Revision {
     pub parsed: usize,
 }
 struct PreparedLayout {
+    slots: Vec<usize>,
     schema: schema::Schema,
     collect: std::time::Duration,
     layout: std::time::Duration,
@@ -289,6 +306,12 @@ impl Compiler {
         let start = std::time::Instant::now();
         // Capture the root once. The region planner batches nested includes,
         // but assumes the manifest was already acquired in parallel.
+        // A first visit to a new macro configuration needs an ordered
+        // directive pass. Replaying another variant's include trace touches
+        // the manifest serially and then rematches every region. Stream
+        // prepared sources and reuse the macro-validated expansion receipts,
+        // syntax and symbolic methods. Same-variant edits keep the journal.
+        let previous = previous.filter(|r| r.plan.defines == target);
         let root = provider
             .prepared_source(project)
             .map(Ok)
@@ -425,35 +448,62 @@ impl Compiler {
         let expanded_at = start.elapsed();
         let source = &expanded.text;
         let text = source.as_str();
-        let spans = partition::partition(&expanded, previous)?;
-        let partitioned = start.elapsed();
         let parsed = std::sync::atomic::AtomicUsize::new(0);
         self.collect();
-        let chunks: Vec<_> = spans
-            .into_par_iter()
-            .map(|r| {
-                let offset = r.range.start;
-                let end = r.end;
-                if let Some(i) = r.prior {
-                    return Chunk {
-                        offset,
-                        end,
-                        items: previous.unwrap().chunks[i].items.clone(),
-                    };
+        let parse = |r: partition::Part| {
+            let offset = r.range.start;
+            let end = r.end;
+            if let Some(i) = r.prior {
+                return Chunk {
+                    offset,
+                    end,
+                    items: previous.unwrap().chunks[i].items.clone(),
+                    methods: previous.unwrap().chunks[i].methods.clone(),
+                };
+            }
+            let part = &text[r.range];
+            let items = self.syntax.intern(part);
+            items.result.get_or_init(|| {
+                parsed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let (items, diagnostics) = dm_syntax::parse_executable_items(part);
+                if let Some(d) = diagnostics.first() {
+                    return Err(format!("+{} {}", d.span.start, d.message));
                 }
-                let part = &text[r.range];
-                let items = self.syntax.intern(part);
-                items.result.get_or_init(|| {
-                    parsed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let ast = dm_syntax::parse_declaration_skeleton(part);
-                    if let Some(d) = ast.diagnostics.first() {
-                        return Err(format!("+{} {}", d.span.start, d.message));
-                    }
-                    Ok(ast.items)
+                Ok(items)
+            });
+            Chunk { offset, end, items, methods: Default::default() }
+        };
+        // Boundaries are discovered serially. Start parsing as soon as a
+        // group is sealed, without waiting for the rest of the manifest.
+        // The ordinal merge also preserves first-error order.
+        let completed = Mutex::new(Vec::new());
+        let partitioned = rayon::in_place_scope_fifo(|scope| {
+            let mut pending = Vec::with_capacity(16);
+            let mut sequence = 0usize;
+            let mut dispatch = |batch: Vec<partition::Part>| {
+                let ordinal = sequence;
+                sequence += 1;
+                let completed = &completed;
+                let parse = &parse;
+                scope.spawn_fifo(move |_| {
+                    let chunks = batch.into_iter().map(parse).collect::<Vec<_>>();
+                    completed.lock().unwrap().push((ordinal, chunks));
                 });
-                Chunk { offset, end, items }
-            })
-            .collect();
+            };
+            partition::partition(&expanded, previous, |part| {
+                pending.push(part);
+                if pending.len() == 16 {
+                    dispatch(std::mem::replace(&mut pending, Vec::with_capacity(16)));
+                }
+            })?;
+            if !pending.is_empty() {
+                dispatch(pending);
+            }
+            Ok::<_, String>(start.elapsed())
+        })?;
+        let mut groups = completed.into_inner().unwrap();
+        groups.sort_unstable_by_key(|(i, _)| *i);
+        let chunks: Vec<_> = groups.into_iter().flat_map(|(_,batch)| batch).collect();
         for c in &chunks {
             if let Err(e) = c.items.result.get().unwrap() {
                 return Err(format!("expanded offset {} {e}", c.offset));
@@ -641,11 +691,11 @@ impl Compiler {
         )
     }
     fn lower_revision(&self, revision: &Revision, header: Option<&str>) -> Lowered {
-        fn gather(item: &Item, offset: usize, spans: &mut Vec<(usize, usize)>) {
+        fn gather<'a>(item: &'a Item, offset: usize, spans: &mut Vec<(usize, usize, &'a Item)>) {
             use dm_syntax::ItemKind;
             match item.kind {
                 ItemKind::Proc | ItemKind::Verb => {
-                    spans.push((item.span.start + offset, item.span.end + offset))
+                    spans.push((item.span.start + offset, item.span.end + offset,item))
                 }
                 ItemKind::Type => {
                     for child in &item.children {
@@ -655,27 +705,31 @@ impl Compiler {
                 _ => {}
             }
         }
-        let mut spans = Vec::new();
-        for c in &revision.chunks {
-            for item in c.items.result.get().unwrap().as_ref().unwrap() {
-                if header.is_none_or(|h| h == item.header.trim()) {
-                    gather(item, c.offset, &mut spans);
-                }
-            }
-        }
         let lowered = std::sync::atomic::AtomicUsize::new(0);
-        let functions: Vec<_> = spans
-            .par_iter()
-            .map(|&(start, end)| {
-                let src = &revision.expanded.text.as_str()[start..end];
-                let cell = self.functions.intern(src);
-                cell.result.get_or_init(|| {
-                    lowered.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    lower::function(src)
-                });
-                cell
-            })
-            .collect();
+        let functions = revision.chunks.par_iter().flat_map_iter(|chunk| {
+            let lower = || {
+                let mut spans = Vec::new();
+                for item in chunk.items.result.get().unwrap().as_ref().unwrap() {
+                    if header.is_none_or(|h| h == item.header.trim()) {
+                        gather(item, 0, &mut spans);
+                    }
+                }
+                spans.into_iter().map(|(start, end, item)| {
+                    let cell = self.functions.intern(&chunk.items.text[start..end]);
+                    cell.result.get_or_init(|| {
+                        lowered.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        lower::function_item(item)
+                    });
+                    cell
+                }).collect::<Vec<_>>()
+            };
+            // Isolated requests may select only part of the chunk.
+            if header.is_some() {
+                lower()
+            } else {
+                chunk.methods.get_or_init(lower).clone()
+            }
+        }).collect();
         Lowered {
             functions,
             lowered: lowered.into_inner(),
@@ -703,7 +757,7 @@ impl Compiler {
         methods: Lowered,
     ) -> Result<Build> {
         let prepared = self.prepare_layout(revision, header, assets, extra)?;
-        self.finish_layout(revision, prepared, methods)
+        self.finish_layout(revision, prepared, methods, None)
     }
     fn prepare_layout<'a>(
         &self,
@@ -754,6 +808,7 @@ impl Compiler {
         }
         let layout = started.elapsed();
         Ok(PreparedLayout {
+            slots: Vec::new(),
             schema,
             collect,
             layout,
@@ -764,8 +819,10 @@ impl Compiler {
         revision: &Revision,
         prepared: PreparedLayout,
         methods: Lowered,
+        previous: Option<&Build>,
     ) -> Result<Build> {
         let PreparedLayout {
+            slots,
             mut schema,
             collect,
             layout,
@@ -793,7 +850,7 @@ impl Compiler {
         }
         let lower = started.elapsed();
         let resource_paths = std::mem::take(&mut schema.resource_paths);
-        let (image, bindings, reused_code) = link::image(schema, &defs)?;
+        let (image, bindings, reused_code) = link::image(schema, &defs, previous, slots)?;
         if std::env::var_os("DMB_TIMINGS_DETAIL").is_some() {
             eprintln!("native compiler declarations={collect:?} layout={:?} lowering={:?} linking={:?} shared={reused_code}",layout-collect,lower,started.elapsed()-lower);
         }

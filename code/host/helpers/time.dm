@@ -103,17 +103,18 @@ GLOBAL_VAR_INIT(round_start_time, 0) //: num|null
 		clock = new
 	return clock
 
-/proc/update_midnight_rollover() as num
+/proc/update_midnight_rollover(sample = world.timeofday as num) as num
 	var/datum/wall_clock/clock = wall_clock()
-	// Day has wrapped (world.timeofday drops to 0 at the start of each real day)
-	if (world.timeofday < clock.last_timeofday)
+	// A small backward adjustment (e.g. WSL clock synchronization) is
+	// possible even late in the day. Count only a wrap across midnight.
+	if(clock.last_timeofday - sample > (12 HOURS))
 		// If the day started/last wrap was < 12 hours ago, this is spurious
 		if(clock.safety_date < world.realtime - (12 HOURS))
 			clock.rollovers++
 			clock.safety_date = world.realtime
 		else
 			warning("Time rollover error: world.timeofday decreased from previous check, but the day or last rollover is less than 12 hours old. System clock?")
-	clock.last_timeofday = world.timeofday
+	clock.last_timeofday = sample
 	return clock.rollovers
 
 ///Increases delay as the server gets more overloaded, as sleeps aren't cheap and sleeping only to wake up and sleep again is wasteful

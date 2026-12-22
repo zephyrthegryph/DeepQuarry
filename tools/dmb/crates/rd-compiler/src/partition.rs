@@ -14,9 +14,18 @@ pub(super) struct Part {
 pub(super) fn partition(
     expanded: &regions::ExpandedRegions,
     previous: Option<&Revision>,
-) -> Result<Vec<Part>> {
+    mut emit: impl FnMut(Part),
+) -> Result<()> {
     let text = expanded.text.as_str();
-    let mut parts = Vec::new();
+    let mut cursor = 0;
+    let mut incomplete = false;
+    let mut push = |part: Part| {
+        if cursor > part.range.start || !text[cursor..part.range.start].trim().is_empty() {
+            incomplete = true;
+        }
+        cursor = part.range.end;
+        emit(part);
+    };
     let mut start = BoundaryCheckpoint::default();
     let mut suffix = None;
     if let Some(old) = previous {
@@ -34,7 +43,7 @@ pub(super) fn partition(
                     let Some(end) = c.end.filter(|end| end.offset() < run.len) else {
                         break;
                     };
-                    parts.push(Part {
+                    push(Part {
                         range: c.offset..end.offset(),
                         end: Some(end),
                         prior: Some(i),
@@ -56,7 +65,7 @@ pub(super) fn partition(
         text.len().max(1),
         32,
         |s, offset, end| {
-            parts.push(Part {
+            push(Part {
                 range: offset..offset + s.len(),
                 end,
                 prior: None,
@@ -79,7 +88,7 @@ pub(super) fn partition(
         let shift = |p| run.start + (p - run.previous_start);
         for (j, c) in old.chunks.iter().enumerate().skip(i) {
             let end = c.end.map(|cp| cp.at_offset(shift(cp.offset())));
-            parts.push(Part {
+            push(Part {
                 range: shift(c.offset)..end.map_or(text.len(), |cp| cp.offset()),
                 end,
                 prior: Some(j),
@@ -89,15 +98,11 @@ pub(super) fn partition(
     if report.skipped_declarations != 0 {
         return Err("oversized declaration".into());
     }
-    let mut cursor = 0;
-    for part in &parts {
-        if cursor > part.range.start || !text[cursor..part.range.start].trim().is_empty() {
-            return Err("incomplete source partition".into());
-        }
-        cursor = part.range.end
+    if incomplete {
+        return Err("incomplete source partition".into());
     }
     if !text[cursor..].trim().is_empty() {
         return Err("missing end of source".into());
     }
-    Ok(parts)
+    Ok(())
 }

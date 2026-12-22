@@ -16,6 +16,7 @@ struct Pending {
     transformed_start: Option<usize>,
     source_lines: usize,
     state: LogicalState,
+    cursor: dm_syntax::BalanceCursor,
 }
 impl Pending {
     fn text<'a>(&self, original: &'a str, transformed: &'a str) -> &'a str {
@@ -23,6 +24,22 @@ impl Pending {
             Some(start) => &transformed[start..],
             None => &original[self.original.clone()],
         }
+    }
+    fn update(&mut self, source: &str, transformed: &str) {
+        let text = self.text(source, transformed);
+        if self.source_lines == 1
+            && self.transformed_start.is_none()
+            && !text.trim_start().starts_with("#")
+        {
+            self.state = logical_state(text);
+            return;
+        }
+        let balance = self.cursor.extend(text);
+        self.state = LogicalState {
+            open_literal: balance.open_literal,
+            open_block_string: balance.open_block_string,
+            open_expression: balance.expression_depth > 0,
+        };
     }
     fn finish(&mut self, plan: &mut LogicalPlan) {
         plan.lines.push(LogicalRange {
@@ -37,6 +54,7 @@ impl Pending {
         self.transformed_start = None;
         self.original = self.original.end..self.original.end;
         self.state = LogicalState::default();
+        self.cursor = Default::default();
     }
 }
 
@@ -50,6 +68,7 @@ pub(crate) fn plan(source: &str) -> LogicalPlan {
         transformed_start: None,
         source_lines: 0,
         state: LogicalState::default(),
+        cursor: Default::default(),
     };
     let mut offset = 0;
     for physical in source.split_inclusive('\n') {
@@ -70,9 +89,17 @@ pub(crate) fn plan(source: &str) -> LogicalPlan {
             // Literal continuations belong to the shared string decoder. Keeping
             // the slash/newline lets it discard indentation rather than turn it
             // into literal tabs; raw literals must retain their own semantics.
-            let mut candidate = pending.text(source, &plan.transformed).to_owned();
-            candidate.push_str(content);
-            if !logical_state(&candidate).open_literal {
+            let before = plan.transformed.len();
+            let candidate = if let Some(start) = pending.transformed_start {
+                plan.transformed.push_str(content);
+                &plan.transformed[start..]
+            } else {
+                &source[pending.original.start..offset + content.len()]
+            };
+            let mut probe = pending.cursor;
+            let open = probe.extend(candidate).open_literal;
+            plan.transformed.truncate(before);
+            if !open {
                 if pending.transformed_start.is_none() {
                     let start = plan.transformed.len();
                     plan.transformed.push_str(&source[pending.original.clone()]);
@@ -80,7 +107,7 @@ pub(crate) fn plan(source: &str) -> LogicalPlan {
                 }
                 plan.transformed.push_str(prefix);
                 pending.original.end = offset + physical.len();
-                pending.state = logical_state(pending.text(source, &plan.transformed));
+                pending.update(source, &plan.transformed);
                 offset += physical.len();
                 continue;
             }
@@ -89,7 +116,7 @@ pub(crate) fn plan(source: &str) -> LogicalPlan {
             plan.transformed.push_str(physical);
         }
         pending.original.end = offset + physical.len();
-        pending.state = logical_state(pending.text(source, &plan.transformed));
+        pending.update(source, &plan.transformed);
         offset += physical.len();
         if pending.state.open_literal
             || (!pending

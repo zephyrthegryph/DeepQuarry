@@ -5,6 +5,7 @@ edition = "2021"
 license = "GPL-3.0-only"
 
 [dependencies]
+foldhash = "0.2"
 dm-ir = { path = "../dm-ir" }
 dm-tree = { path = "../dm-tree" }
 dm-resources = { path = "../dm-resources" }

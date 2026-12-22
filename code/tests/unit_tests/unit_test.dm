@@ -38,9 +38,6 @@ GLOBAL_VAR_INIT(focused_tests, focused_tests()) //: list(path)|null
 /// test's New() runs, so a small pool lets us round-robin instead of forcing
 /// every test to block on the previous test's straggling cleanup.
 #define UNIT_TEST_BLOCK_POOL_SIZE 8
-/// The blocks a focused run starts with; it grows up to UNIT_TEST_BLOCK_POOL_SIZE when a test waits for one.
-#define UNIT_TEST_BLOCK_POOL_FOCUSED 2
-
 /// Area of maps/templates/unit_tests.dmm. The template must only use types
 /// that exist: the map parser silently drops unknown paths, which left every
 /// cell with an empty model (build_coordinate() runtimes, no landmarks, an
@@ -71,11 +68,11 @@ GLOBAL_VAR_INIT(focused_tests, focused_tests()) //: list(path)|null
 GLOBAL_LIST_EMPTY(unit_test_block_pool)
 /// TRUE once the pool has been built (or an attempt was made to build it).
 GLOBAL_VAR_INIT(unit_test_block_pool_ready, FALSE) //: num|null
-/// TRUE while acquire_unit_test_block() adds a block to a focused run's pool.
+/// TRUE while acquire_unit_test_block() adds a block to the pool.
 GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE) //: num|null
 
-/// Loads UNIT_TEST_BLOCK_POOL_SIZE independent copies of the unit-test room
-/// template, each on its own z-level, and records their corner turfs. Safe to
+/// Loads the first copy of the unit-test room
+/// template, on its own z-level, and records their corner turfs. Safe to
 /// call more than once -- only the first call does anything.
 /proc/ensure_unit_test_block_pool() as null
 	if(GLOB.unit_test_block_pool_ready)
@@ -99,12 +96,9 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE) //: num|null
 	while(!SSatoms.initialized)
 		sleep(1)
 
-	// A focused run starts with UNIT_TEST_BLOCK_POOL_FOCUSED blocks and grows on demand (acquire_unit_test_block()):
-	// each block is a new z-level, about 0.65 s to allocate, and a handful of tests rarely holds more than one.
-	var/initial_size = unit_test_is_focused_run() ? UNIT_TEST_BLOCK_POOL_FOCUSED : UNIT_TEST_BLOCK_POOL_SIZE
-	for(var/i in 1 to initial_size)
-		unit_test_block_load(i)
-
+	// Most tests release their room synchronously. Allocate another level only
+	// when a concurrent test or unfinished cleanup actually holds the first.
+	unit_test_block_load(1)
 	if(!length(GLOB.unit_test_block_pool))
 		CRASH("ensure_unit_test_block_pool: failed to load any isolated test blocks.")
 
@@ -128,7 +122,6 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE) //: num|null
 			continue
 		var/datum/unit_test_block/candidate = new
 		candidate.z = new_z
-		rel_set(candidate, nameof(candidate.template), template) // the block owns it; the template is made once for the attempts
 		// Don't rely on REGISTRY_MEMBERS(REGISTRY_LANDMARKS): atom Initialize() for a
 		// freshly loaded z can be queued rather than run synchronously
 		// inside load_new_z(), so the landmark may not be registered
@@ -146,6 +139,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE) //: num|null
 				if(!candidate.top_right && locate_within(T, /obj/effect/landmark/unit_test_top_right))
 					rel_set(candidate, nameof(candidate.top_right), T)
 		if(candidate.bottom_left && candidate.top_right)
+			rel_set(candidate, nameof(candidate.template), template)
 			block = candidate
 			// The map load rolls roundstart dirt (and its decal) on some floors; the first test must not inherit it.
 			for(var/turf/simulated/floor/dirty_floor in block_turfs(block))
@@ -153,9 +147,11 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE) //: num|null
 				for(var/obj/effect/decal/cleanable/dirt/old_dirt in contents_of(dirty_floor))
 					qdel(old_dirt)
 			break
+		qdel(candidate)
 		log_world("ensure_unit_test_block_pool: copy #[i] attempt [attempt] on z[new_z] loaded no content (empty space, not a map-loader error) -- retrying on a fresh z.")
 
 	if(!block)
+		qdel(template)
 		log_world("ensure_unit_test_block_pool: copy #[i] failed 3 attempts, the unit test block pool will be smaller than requested.")
 		return
 
@@ -179,11 +175,12 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE) //: num|null
 			if(!block.in_use)
 				block.in_use = TRUE
 				return block
-		// Every block is out: a focused run's small pool grows instead of waiting.
-		if(length(GLOB.unit_test_block_pool) < UNIT_TEST_BLOCK_POOL_SIZE && !GLOB.unit_test_block_pool_growing)
+		// Every block is out: grow on demand, bounding failed attempts.
+		if(!waited && length(GLOB.unit_test_block_pool) < UNIT_TEST_BLOCK_POOL_SIZE && !GLOB.unit_test_block_pool_growing)
 			GLOB.unit_test_block_pool_growing = TRUE
 			unit_test_block_load(length(GLOB.unit_test_block_pool) + 1)
 			GLOB.unit_test_block_pool_growing = FALSE
+			waited++
 			continue
 		waited++
 		if(waited > 600) // ~60s of real time at 1 tick/sleep(1) each
@@ -1362,8 +1359,14 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	var/leak = release_unit_test_block(block, test)
 	// The kernel drains the marked on_change hooks and queued reactions at the start of every tick's D, P and R phases; a test world runs no tick
 	// between tests, so what the test (or its deleted things) marked is drained here, as the next tick would. The guard then sees only a real leak.
-	act_drain_point()
-	rx_drain()
+	// A large fixture can exceed one simulation budget. Run subsequent
+	// drain points here, including writes made by reactive rendering.
+	// Bound feedback loops and leave any pending work visible to the guard.
+	for(var/drain_pass in 1 to 128)
+		act_drain_point()
+		rx_drain()
+		if(!GLOB.hook_change_pending && !length(GLOB.notice_late_queue))
+			break
 	cost_mark = TICK_USAGE
 	var/site_leak = unit_test_site_leak(sites_before, test_path)
 	var/list/state_leaks = list()

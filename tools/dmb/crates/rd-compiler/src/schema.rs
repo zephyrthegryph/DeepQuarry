@@ -4,7 +4,7 @@ use super::{lower::ident, Result};
 use dm_ir::startup_order::EventKind;
 use dm_syntax::{Item, ItemKind, Literal};
 use rustydream_image::*;
-use std::collections::HashMap;
+use foldhash::HashMap;
 #[derive(Default)]
 pub struct Schema {
     pub map: MapGrid,
@@ -159,7 +159,21 @@ impl Schema {
             }
             ItemKind::Var | ItemKind::Statement if item.children.is_empty() => {
                 let (declaration_text, _) = super::lower::annotated(h)?;
-                let assignment = dm_syntax::top_level_assignment_index(declaration_text);
+                // Plain field paths cannot nest the assignment. Avoid tokenizing
+                // an entire initializer just to find its left-hand side.
+                let assignment = declaration_text.find('=').and_then(|at| {
+                    let left = &declaration_text[..at];
+                    if !declaration_text[at+1..].starts_with('=')
+                        && !left.ends_with('/')
+                        && !left.contains("//")
+                        && left.bytes().all(|b| b.is_ascii_alphanumeric()
+                            || matches!(b, b'_' | b'/' | b' ' | b'\t'))
+                    {
+                        Some(at)
+                    } else {
+                        dm_syntax::top_level_assignment_index(declaration_text)
+                    }
+                });
                 let (key, array) = super::lower::array_suffix(
                     &declaration_text[..assignment.unwrap_or(declaration_text.len())],
                 )?;

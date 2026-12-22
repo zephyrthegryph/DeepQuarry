@@ -942,6 +942,21 @@ fn shared_image_detaches_for_variable_length_edit_and_keeps_asset_receipts() {
     let actual = &different.publish(&c, &first).unwrap().image;
     assert_eq!(actual, &c.compile_project(&first, &Other).unwrap().0.image);
     assert_ne!(actual.resources, a.current().unwrap().image.resources);
+    // Re-emission after a code edit must match the complete RSC encoder.
+    // Changing the asset provider invalidates the digest along with the bytes.
+    let mut original = Vec::new();
+    let original_info = different.write_archive(&mut original).unwrap();
+    assert_eq!(original, different.capture().unwrap().resources.rsc_bytes().unwrap());
+    assert_eq!(original_info, different.write_archive(std::io::sink()).unwrap());
+    let mut changed = different.with_validated_reader(&assets);
+    changed.invalidate_resources();
+    changed.publish(&c, &first).unwrap();
+    let mut fresh = Vec::new();
+    let (size, hash) = changed.write_archive(&mut fresh).unwrap();
+    assert_ne!(hash, original_info.1);
+    assert_eq!(size, fresh.len());
+    assert_eq!(fresh, changed.capture().unwrap().resources.rsc_bytes().unwrap());
+    assert_eq!(&hash[..], &<sha2::Sha256 as sha2::Digest>::digest(&fresh)[..]);
     let calls = assets.0.load(Ordering::Relaxed);
     let edited = source.replace("return 1", "return 123456");
     a.publish(&c, &index(&edited)).unwrap();
@@ -1067,4 +1082,246 @@ fn stream_statements_and_icon_mutations_have_native_opcodes() {
     for op in [0xaf, 0x7c, 0x119, 0x83] {
         assert!(ops.contains(&op), "{ops:?}");
     }
+}
+
+#[test]
+fn structural_publish_preserves_pages_and_truncates_the_tail() {
+    use rustydream_image::pages::{self, PackedBase, PROCEDURES_PER_PAGE};
+    use sha2::{Digest, Sha256};
+    let dir = std::env::temp_dir().join(format!("rd-tail-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let c = Compiler::default();
+    let mut p = rd_compiler::Publication::default();
+    let mut previous = None;
+    let n = PROCEDURES_PER_PAGE;
+    for (step, count) in [n + 7, n * 2 + 1, n + 3, n + 4].into_iter().enumerate() {
+        let src: String = (0..count).map(|i| format!("/proc/r{i}()\n\treturn {i}\n")).collect();
+        let rev = c.index(Path::new("unit.dme"), &Input(&src), &Default::default(), 1).unwrap();
+        p.publish(&c, &rev).unwrap();
+        let manifest = dir.join(step.to_string()).join("program.rdpack");
+        let base = previous.as_ref().map(|(path, digest): &(std::path::PathBuf, [u8; 32])| PackedBase {
+            manifest: path, digest: *digest, changed: p.changed(),
+        });
+        let stats = pages::save_packed(&manifest, &p.current().unwrap().image, base, |jobs| {
+            jobs.iter_mut().for_each(pages::PageJob::run)
+        }).unwrap();
+        if step > 0 {
+            assert!(stats.skipped_proc_pages >= 1);
+        }
+        assert_eq!(pages::load(&manifest).unwrap(), build(&Compiler::default(), &src).unwrap().image);
+        let digest = Sha256::digest(std::fs::read(&manifest).unwrap()).into();
+        previous = Some((manifest, digest));
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn shared_publications_validate_whole_groups_before_reuse() {
+    use rustydream_image::pages::{self, PackedBase};
+    use sha2::{Digest, Sha256};
+    use std::{fs, os::unix::fs::MetadataExt};
+    let dir = std::env::temp_dir().join(format!("rd-share-{}", std::process::id()));
+    let image = build(&Compiler::default(), "/proc/f()\n\treturn 7\n").unwrap().image;
+    let run = |jobs: &mut [pages::PageJob<'_>]| jobs.iter_mut().for_each(pages::PageJob::run);
+    let path = dir.join("base/program.rdpack");
+    pages::save_packed_shared(&path, &image, None, true, run).unwrap();
+    let digest = Sha256::digest(fs::read(&path).unwrap()).into();
+    let segment = dir.join("base/.rdpages/proc-00000000.bin");
+    for (step, share) in [true, false].into_iter().enumerate() {
+        let output = dir.join(step.to_string()).join("program.rdpack");
+        if !share {
+            // Replace just the hint. Existing linked releases stay immutable.
+            let mut data = fs::read(&segment).unwrap();
+            data[0] ^= 1;
+            fs::remove_file(&segment).unwrap();
+            fs::write(&segment, data).unwrap();
+            let mut mode = fs::metadata(&segment).unwrap().permissions();
+            mode.set_readonly(true);
+            fs::set_permissions(&segment, mode).unwrap();
+        }
+        let base = PackedBase { manifest: &path, digest, changed: &[] };
+        pages::save_packed_shared(&output, &image, Some(base), true, run).unwrap();
+        let linked = output.parent().unwrap().join(".rdpages/proc-00000000.bin");
+        assert_eq!(fs::metadata(linked).unwrap().ino() == fs::metadata(&segment).unwrap().ino(), share);
+        assert_eq!(pages::load(&output).unwrap(), image);
+    }
+    assert_eq!(pages::load(&dir.join("0/program.rdpack")).unwrap(), image);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn detached_methods_relocate_and_refuse_changed_imports() {
+    struct Assets;
+    impl dm_resources::capture::CaptureProvider for Assets {
+        fn read_candidate(&self, _: &Path) -> std::io::Result<Option<dm_resources::SharedBytes>> {
+            Ok(None)
+        }
+    }
+    let c = Compiler::default();
+    let index = |src: &str| c.index(Path::new("unit.dme"), &Input(src), &Default::default(), 1).unwrap();
+    let src = "/proc/twice(n)\n\treturn n * 2\n/proc/value()\n\treturn twice(21)\n";
+    let mut state = rd_compiler::ProjectPublication::new(Assets);
+    let mut prior = index(src);
+    let mut image = state.publish(&c, &prior).unwrap().image.clone();
+    state.compact(Default::default());
+    assert!(state.current().is_none() && state.capture().is_none());
+    for source in [src.replace("21", "120 + 3"), src.to_owned()] {
+        let rev = index(&source);
+        let edits = state.packed_edits(&c, &prior, &rev).unwrap();
+        assert_eq!(edits.rows(), vec![1]);
+        edits.patch(1, &mut image.procs[1]).unwrap();
+        state.compact(edits);
+        assert_eq!(image, build(&Compiler::default(), &source).unwrap().image);
+        prior = rev;
+    }
+    for source in [src.replace("twice(21)", "value()"), src.replace("value()", "other()"),
+                   src.replace("21", "'new.ogg'")] {
+        assert!(state.packed_edits(&c, &prior, &index(&source)).is_none());
+    }
+}
+
+#[test]
+fn structural_relink_uses_validated_assets_and_matches_clean_output() {
+    struct Assets;
+    impl dm_resources::capture::CaptureProvider for Assets {
+        fn read_candidate(&self, p: &Path) -> std::io::Result<Option<dm_resources::SharedBytes>> {
+            Ok((p.file_name().unwrap() == "sample.ogg").then(|| Vec::from(&b"sample"[..]).into()))
+        }
+    }
+    let c = Compiler::default();
+    let index = |source: &str| c.index(Path::new("unit.dme"), &Input(source), &Default::default(), 1).unwrap();
+    let src = "/proc/sound_file()\n\treturn 'sample.ogg'\n/proc/caller()\n\treturn sound_file()\n";
+    let before = index(src);
+    let mut previous = rd_compiler::ProjectPublication::new(Assets);
+    previous.publish(&c, &before).unwrap();
+    previous.compact(Default::default());
+    let previous = previous.with_validated_reader(());
+    let added = format!("/proc/added(x)\n\treturn x + 22\n{src}");
+    let after = index(&added);
+    assert!(before.same_resource_plan(&after));
+    assert!(!before.same_resource_plan(&index(&src.replace("sample.ogg", "changed.ogg"))));
+    let mut next = rd_compiler::ProjectPublication::new(Assets);
+    next.relink_validated(&c, &after, &previous).unwrap();
+    let fresh = Compiler::default();
+    let clean = fresh.index(Path::new("unit.dme"), &Input(&added), &Default::default(), 1).unwrap();
+    let mut full = rd_compiler::ProjectPublication::new(Assets);
+    assert_eq!(next.current().unwrap().image, full.publish(&fresh, &clean).unwrap().image);
+}
+
+#[test]
+fn compact_layout_proof_covers_forward_targets_and_partial_tail() {
+    struct Assets;
+    impl dm_resources::capture::CaptureProvider for Assets {
+        fn read_candidate(&self, _: &Path) -> std::io::Result<Option<dm_resources::SharedBytes>> {
+            Ok(None)
+        }
+    }
+    let compiler = Compiler::default();
+    let index = |source: &str| compiler.index(Path::new("unit.dme"), &Input(source), &Default::default(), 2).unwrap();
+    let mut src = String::new();
+    for n in 0..255 {
+        src.push_str(&format!("/proc/probe{n}()\n    return {n}\n"));
+    }
+    src.push_str("/proc/caller()\n    return target()\n");
+    let tail = "/proc/target()\n    return 3\n";
+    let before = index(&format!("{src}{tail}"));
+    let mut previous = rd_compiler::ProjectPublication::new(Assets);
+    previous.publish(&compiler, &before).unwrap();
+    previous.compact(Default::default());
+    let previous = previous.with_validated_reader(());
+    let after = index(&format!("{src}/proc/added()\n    return 2\n{tail}"));
+    let mut next = rd_compiler::ProjectPublication::new(Assets);
+    next.relink_validated(&compiler, &after, &previous).unwrap();
+    assert!(next.changed().iter().all(|&i| i >= 128));
+    assert!(next.changed().contains(&255));
+    assert!(next.changed().contains(&257));
+    // The stable path keeps target at 256, so even caller's page can be
+    // reused. Moving two declarations in the tail must preserve that proof.
+    let mut stable = rd_compiler::ProjectPublication::new(Assets);
+    stable.relink_stable(&compiler, &after, &before, &previous, 257).unwrap();
+    assert!(stable.changed().iter().all(|&i| i >= 256));
+    let image = &stable.current().unwrap().image;
+    assert_eq!(image.world.global_procs[256..], [ProcId(257), ProcId(256)]);
+    assert!(image.procs[255].code.iter().any(|op| op.operands.contains(&Operand::Proc(ProcId(256)))));
+    let rows = image.procs.len();
+    stable.compact(Default::default());
+    let mut restored = rd_compiler::ProjectPublication::new(Assets);
+    restored.relink_stable(&compiler, &before, &after, &stable.with_validated_reader(()), rows).unwrap();
+    assert!(restored.changed().iter().all(|&i| i >= 256));
+
+    let mut clean = rd_compiler::ProjectPublication::new(Assets);
+    assert_eq!(next.current().unwrap().image, clean.publish(&Compiler::default(), &after).unwrap().image);
+}
+
+#[test]
+fn switching_defines_rechecks_macro_reads_and_restores_original() {
+    let compiler = Compiler::default();
+    let input = Input("/proc/value()\n    return FLAG\n/proc/common()\n    return 3\n");
+    let path = Path::new("unit.dme");
+    let config = |v: &str| [("FLAG".to_owned(), v.to_owned())].into();
+    let first = compiler.index(path, &input, &config("1"), 2).unwrap();
+    let baseline = compiler.compile(&first).unwrap();
+    let second = compiler.index_validated(path, &input, &config("2"), 2, Some(&first), 2, Default::default()).unwrap();
+    let changed = compiler.compile(&second).unwrap();
+    assert_ne!(baseline.image, changed.image);
+    assert_eq!(changed.lowered, 1);
+    let third = compiler.index_validated(path, &input, &config("1"), 2, Some(&second), 3, Default::default()).unwrap();
+    let restored = compiler.compile(&third).unwrap();
+    assert_eq!(baseline.image, restored.image);
+    assert_eq!(restored.lowered, 0);
+}
+
+#[test]
+fn independent_link_preserves_slots_dispatch_and_subsequent_edits() {
+    #[derive(Clone)]
+    struct Empty;
+    impl dm_resources::capture::CaptureProvider for Empty {
+        fn read_candidate(&self, _: &Path) -> std::io::Result<Option<dm_resources::SharedBytes>> {
+            Ok(None)
+        }
+    }
+    let c = Compiler::default();
+    let index = |src: &str| c.index(Path::new("unit.dme"), &Input(src), &Default::default(), 2).unwrap();
+    let old = index("/proc/a()\n    return 1\n/proc/b()\n    return a()\n");
+    let mut state = rd_compiler::ProjectPublication::new(Empty);
+    let mut img = state.publish(&c,&old).unwrap().image.clone();
+    let original = std::mem::take(&mut img.procs);
+    state.compact(Default::default());
+    let src = "/proc/a()\n    return 1\n/proc/c()\n    return b() + 3\n/proc/b()\n    return a()\n";
+    let next = index(src);
+    let updated = state.extend_layout(&c,&old,&next,original.len(),&mut img).unwrap();
+    assert_eq!(img.world.global_procs, vec![ProcId(0), ProcId(2), ProcId(1)]);
+    assert_eq!(img.procs.len(),1);
+    assert!(img.procs[0].code.iter().any(|op| op.operands.contains(&Operand::Proc(ProcId(1)))));
+    let body = index(&src.replace("+ 3", "+ 4"));
+    let changes = updated.packed_edits(&c,&next,&body).unwrap();
+    assert_eq!(changes.rows(),vec![2]);
+    changes.patch(2,&mut img.procs[0]).unwrap();
+    // A changed schema needs full binding but existing slots must survive.
+    let previous = updated.with_validated_reader(());
+    let reordered = index("/proc/b()\n    return c()\n/proc/c()\n    return 4\n/proc/a()\n    return b()\n");
+    let mut linked = rd_compiler::ProjectPublication::new(Empty);
+    linked.relink_stable(&c,&reordered,&next,&previous,original.len()+1).unwrap();
+    let image = &linked.current().unwrap().image;
+    assert_eq!(image.world.global_procs,vec![ProcId(1), ProcId(2), ProcId(0)]);
+    assert!(image.procs[1].code.iter().any(|op| op.operands.contains(&Operand::Proc(ProcId(2)))));
+    let rows = image.procs.len();
+    linked.compact(Default::default());
+    let removed = index("/proc/c()\n    return 4\n");
+    let mut last = rd_compiler::ProjectPublication::new(Empty);
+    last.relink_stable(&c,&removed,&reordered,&linked.with_validated_reader(()),rows).unwrap();
+    assert_eq!(last.current().unwrap().image.world.global_procs,vec![ProcId(2)]);
+    let missing = index(&src.replace("b() +", "missing() +"));
+    assert!(state.extend_layout(&c,&old,&missing,original.len(),&mut img).is_none());
+}
+
+#[test]
+fn locate_clause_in_expression_returns_the_local_match() {
+    let c = Compiler::default();
+    let result = build(&c, "/proc/find(L, what)\n\treturn locate(what) in L\n/proc/member(L, what)\n\treturn what in L\n").unwrap();
+    let code = &result.image.procs[0].code;
+    assert!(code.iter().any(|op| op.opcode == 0x97));
+    assert!(!code.iter().any(|op| matches!(op.opcode, 0x5b | 0xa9)));
+    assert!(result.image.procs[1].code.iter().any(|op| op.opcode == 0xa9));
 }

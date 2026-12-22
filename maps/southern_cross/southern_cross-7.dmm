@@ -116,7 +116,7 @@
 /turf/simulated/floor/tiled,
 /area/expoutpost/secarmory)
 "afh" = (
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	frequency = 1379;
 	id_tag = "needle_pump"
 	},
@@ -3400,7 +3400,7 @@
 	dir = 6
 	},
 /obj/machinery/light,
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	dir = 1;
 	frequency = 1379;
 	id_tag = "echidna_pump"
@@ -4119,7 +4119,7 @@
 	pixel_x = 5;
 	pixel_y = 5
 	},
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	frequency = 1379;
 	id_tag = "echidna_pump"
 	},
@@ -6559,7 +6559,7 @@
 /turf/simulated/floor/tiled/techfloor/grid,
 /area/expoutpost/gateway)
 "fzd" = (
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	frequency = 1379;
 	id_tag = "baby_mammoth_pump"
 	},
@@ -7293,7 +7293,7 @@
 /obj/effect/floor_decal/industrial/warning{
 	dir = 6
 	},
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	dir = 1;
 	frequency = 1379;
 	id_tag = "baby_mammoth_pump"
@@ -11880,7 +11880,7 @@
 	dir = 6
 	},
 /obj/structure/closet/emcloset,
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	dir = 1;
 	frequency = 1379;
 	id_tag = "stargazer_pump"
@@ -12115,7 +12115,7 @@
 /obj/effect/floor_decal/industrial/warning{
 	dir = 6
 	},
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	dir = 1;
 	frequency = 1379;
 	id_tag = "ursula_pump"
@@ -13730,7 +13730,7 @@
 	tag_exterior_door = "stargazer_outer";
 	tag_interior_door = "stargazer_inner"
 	},
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	frequency = 1379;
 	id_tag = "stargazer_pump"
 	},
@@ -14136,7 +14136,7 @@
 /turf/simulated/floor/glass,
 /area/expoutpost/cic)
 "lRz" = (
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	frequency = 1379;
 	id_tag = "baby_mammoth_pump"
 	},
@@ -20471,7 +20471,7 @@
 	dir = 10
 	},
 /obj/machinery/light,
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	dir = 1;
 	frequency = 1379;
 	id_tag = "ursula_pump"
@@ -22866,7 +22866,7 @@
 /obj/effect/floor_decal/industrial/warning{
 	dir = 10
 	},
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	dir = 1;
 	frequency = 1379;
 	id_tag = "stargazer_pump"
@@ -24336,7 +24336,7 @@
 /turf/simulated/floor/tiled/white,
 /area/expoutpost/bar)
 "tSg" = (
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	dir = 1;
 	frequency = 1379;
 	id_tag = "echidna_pump"
@@ -25824,7 +25824,7 @@
 	id_tag = "stargazer_sensor";
 	pixel_y = 28
 	},
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	frequency = 1379;
 	id_tag = "stargazer_pump"
 	},
@@ -26455,7 +26455,7 @@
 /turf/simulated/floor/tiled/techfloor,
 /area/expoutpost/uppersternhallway)
 "vxc" = (
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	frequency = 1379;
 	id_tag = "echidna_pump"
 	},
@@ -27339,7 +27339,7 @@
 /obj/effect/floor_decal/industrial/warning{
 	dir = 10
 	},
-/obj/machinery/atmospherics/unary/vent_pump/high_volume{
+/obj/machinery/atmospherics/unary/vent_pump/high_volume/shuttle{
 	dir = 1;
 	frequency = 1379;
 	id_tag = "baby_mammoth_pump"

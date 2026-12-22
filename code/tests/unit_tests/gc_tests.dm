@@ -290,7 +290,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/gc_kept)
 	var/datum/system/garbage/G = SSgarbage
 	var/list/saved_timeouts = G.collection_timeout
 	var/saved_limit = Kernel.current_ticklimit
-	G.collection_timeout = list(-1, -1, -1) // every queued entry is due now
+	// Finish the collector's pending cut without expiring the entire world's
+	// deletion backlog. A search for an unrelated leak ends a check pass early.
+	G.collection_timeout = list(INFINITY, INFINITY, INFINITY)
+	G.HandleQueue(GC_QUEUE_FILTER)
+	var/list/saved_queues = G.queues
+	G.queues = list(list(), list(), list())
+	G.collection_timeout = list(-1, -1, -1) // only the fixture is due
 	Kernel.current_ticklimit = 1000000 // the passes run to the end of their queues, not to this tick's budget
 	var/datum/gc_leak_holder/holder = new
 	holder.kept = new
@@ -300,6 +306,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/gc_kept)
 	G.HandleQueue(GC_QUEUE_FILTER)
 	G.HandleQueue(GC_QUEUE_CHECK)
 	G.HandleQueue(GC_QUEUE_HARDDELETE)
+	G.queues = saved_queues
 	G.collection_timeout = saved_timeouts
 	Kernel.current_ticklimit = saved_limit
 	var/datum/qdel_item/I = G.items[/datum/gc_leak_subject]

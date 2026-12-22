@@ -210,8 +210,13 @@ pub fn decode_catalog(json: &str) -> Result<(LayoutRequest, CatalogMapping)> {
             room_types,
         });
     }
-    let funding =
-        super::purpose::allocate(seed, &wire.settings, &mapped_departments, &mut departments)?;
+    let funding = super::purpose::allocate(
+        seed,
+        &wire.settings,
+        &mapped_departments,
+        &mut departments,
+        wire.width.min(wire.height) >= 160,
+    )?;
     let mut metadata = wire.metadata;
     metadata.name = format!("{} {}", metadata.name, funding.designation);
     metadata.architecture_style = funding.style.into();

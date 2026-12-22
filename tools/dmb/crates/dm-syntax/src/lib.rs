@@ -55,6 +55,7 @@ impl Span {
     pub fn new(start: usize, end: usize) -> Self {
         Self { start, end }
     }
+    #[inline]
     pub fn range(self) -> Range<usize> {
         self.start..self.end
     }
@@ -111,6 +112,7 @@ pub struct SpanToken {
 }
 
 impl SpanToken {
+    #[inline]
     pub fn text(self, source: &str) -> &str {
         &source[self.span.range()]
     }
@@ -132,7 +134,7 @@ mod lexer_items;
 use lexer_items::*;
 pub use lexer_items::{
     lex, lex_spans, lexical_balance, lookahead_after, next_significant_token, quoted_end,
-    visit_comment_spans, visit_tokens, visit_tokens_while, LexerLookahead, LexicalBalance,
+    visit_comment_spans, visit_literals_and_comments, visit_tokens, visit_tokens_while, BalanceCursor, LexerLookahead, LexicalBalance,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -245,7 +247,7 @@ pub use expression_continuation::splice_expression_continuations;
 mod declaration_parser;
 use declaration_parser::*;
 pub use declaration_parser::{
-    control_open_paren, parse, parse_declaration_skeleton, top_level_assignment_index, DeclarationSkeleton,
+    control_open_paren, parse, parse_executable_items, parse_declaration_items, parse_declaration_skeleton, top_level_assignment_index, DeclarationSkeleton,
 };
 
 #[cfg(test)]

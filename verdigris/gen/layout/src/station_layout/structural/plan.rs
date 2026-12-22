@@ -1,5 +1,15 @@
 use super::*;
 
+// Expanded maps reserve four extra modules of frontage.
+// Keep the requested program breadth through both packing and coalescing.
+fn department_room_goal(request: &LayoutRequest) -> usize {
+    if request.settings.width.min(request.settings.height) >= 160 {
+        4
+    } else {
+        3
+    }
+}
+
 pub(super) fn build_logical_plan(request: &LayoutRequest) -> Result<LogicalPlan, LayoutError> {
     build_architectural_plan(request)
 }
@@ -16,7 +26,7 @@ pub(super) fn build_architectural_plan(
             25 * PITCH + 3
         )));
     }
-    let side = available_side.min(29);
+    let side = available_side.min(if department_room_goal(request) == 4 { 33 } else { 29 });
     let span = side * PITCH + 1;
     let origin = Point {
         x: (request.settings.width - span) / 2,
@@ -135,6 +145,7 @@ pub(super) fn build_architectural_plan(
             department,
             block,
             &mut next_room_id,
+            department_room_goal(request),
             request.settings.seed,
         )?;
     }
@@ -212,6 +223,15 @@ pub(super) fn consolidate_optional_tiny_rooms(plan: &mut LogicalPlan, request: &
             else {
                 continue;
             };
+            if plan
+                .rooms
+                .iter()
+                .filter(|r| r.department == room.department)
+                .count()
+                <= department_room_goal(request)
+            {
+                continue;
+            }
             let semantic_count = plan
                 .rooms
                 .iter()

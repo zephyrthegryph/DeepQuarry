@@ -653,7 +653,7 @@ impl ExpansionRecord {
 }
 // Each segment owns a fixed macro environment. Record each distinct lookup
 // once, including negative dependencies, then sort at publication.
-type RecordedMacroReads = BTreeMap<usize, std::collections::HashMap<String, Option<Arc<Macro>>>>;
+type RecordedMacroReads = BTreeMap<usize, foldhash::HashMap<String, Option<Arc<Macro>>>>;
 #[derive(Default)]
 pub(super) struct Recorder {
     reads: RefCell<RecordedMacroReads>,

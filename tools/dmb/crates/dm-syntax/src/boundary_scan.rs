@@ -50,6 +50,27 @@ pub fn scan_top_level_boundaries<B>(
         mut delimiter_depth,
     } = checkpoint;
     while pos < source.len() {
+        // Outside a line prefix, ordinary runs cannot change the checkpoint.
+        // Stop only on ASCII syntax so pos stays on a UTF-8 boundary.
+        if !at_line_start {
+            const SPECIAL: [bool; 256] = {
+                let mut table = [false; 256];
+                let bytes = b"\n/@\"'()[]{}";
+                let mut i = 0;
+                while i < bytes.len() {
+                    table[bytes[i] as usize] = true;
+                    i += 1;
+                }
+                table
+            };
+            let bytes = source.as_bytes();
+            while pos < bytes.len() && !SPECIAL[bytes[pos] as usize] {
+                pos += 1;
+            }
+            if pos == bytes.len() {
+                break;
+            }
+        }
         let rest = &source[pos..];
         let first = rest.as_bytes()[0];
         if first == b'/' && rest.starts_with("//") {

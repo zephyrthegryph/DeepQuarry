@@ -3,7 +3,7 @@
 //
 //   set_power_supply(watts)   a persistent supply rate: it stays until changed, so a steady generator can sleep (PACMANs, solar
 //                             controllers, the TEG). Repeating the same rate is free.
-//   add_avail(watts)          a supply for the next power step only: a pulse source (radiation collectors, tesla coils, the fusion core, RTGs,
+//   add_avail(watts)          a supply for the next power step only: a pulse source (radiation collectors, tesla coils, the fusion core,
 //                             the gas turbine) books it every step it produces.
 //   draw_power(watts)         takes what the network can give now, for a machine that draws on its cables directly (an emitter's
 //                             capacitor); returns what it got.

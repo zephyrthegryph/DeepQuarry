@@ -181,7 +181,7 @@
 	for(var/level in levels)
 		var/datum/expedition_site/member = site_on_level(level)
 		if(member)
-			close_site(member)
+			close_site(member, station && save_as)
 			members += member
 	if(!station || station.linked)
 		unlink_station_decks(levels, "[root.name] released ([reason])")
@@ -194,6 +194,8 @@
 	// taken is refused, logged and recorded in `station.save_result`; the release goes ahead either way.
 	var/saving = station && save_as ? save_station(station, save_as) : FALSE
 	for(var/datum/expedition_site/member as anything in members)
+		if(station && save_as && !saving)
+			own_clear(member, nameof(member.landing_waypoint), OWN_DELETE)
 		detach_site(member, saving)
 	station?.enter(EXP_STATION_DETACHED)
 	for(var/datum/expedition_site/member as anything in members)
@@ -205,7 +207,7 @@
 	return TRUE
 
 /// Closure of one deck: no new arrival can be routed to it and nothing outside is assigned to it.
-/datum/system/expedition/proc/close_site(datum/expedition_site/site) as null
+/datum/system/expedition/proc/close_site(datum/expedition_site/site, saving = FALSE as num) as null
 	site.status = EXP_STATUS_EXPIRED
 	// A forced release revokes every travel lease first: a plan still bound here fails now, instead of
 	// arriving later at a destination that no longer exists (or at the level's next occupant).
@@ -221,7 +223,10 @@
 		rel_clear(site.contract_ship, nameof(/datum/shuttle/constructed::assignment))
 	if(site.assigned_flight_vessel()?.active_expedition() == site)
 		rel_clear(site.assigned_flight_vessel(), nameof(/datum/flight_vessel::active_expedition))
-	own_clear(site, nameof(site.landing_waypoint), OWN_DELETE)
+	// The berth belongs to the deck snapshot. Admission is already closed,
+	// so keep the landmark until the runtime has actually read the deck.
+	if(!saving)
+		own_clear(site, nameof(site.landing_waypoint), OWN_DELETE)
 	own_clear(site, nameof(site.overmap_sector), OWN_DELETE)
 
 /// Detachment of one deck: it leaves the level lookup, and no view or worker ticket names its level. `hold_bulk`: a save of the
@@ -509,6 +514,8 @@
 	var/why /*: text|null */ = region_persist_refusal()
 	if(!why && !region_save_name_ok(name))
 		why = "bad save name [name]"
+	if(!why && region_retire_status(1) == "off")
+		why = "restoring an inspection deck requires native retirement"
 	if(!why && decks < 1)
 		why = "a station of [decks] decks"
 	var/datum/expedition_station/station = why ? null : reserve_station(decks, FALSE)
@@ -556,18 +563,59 @@
 	log_world("Expedition: station #[station.serial] restore of '[station.restored_from]' not done: [status].")
 	end_restored_station(station, "restore [status]")
 
-/// Retires a station made by restore_station() and pools its levels. `made`: the restore put a station on them, so they are cleared at once
-/// first (wipe_z(), which yields: admin and test callers only, never a timer); without it the levels are as fresh as they were reserved (a
-/// refused or failed restore makes nothing). FALSE, logged, when a level could not be cleared (a protected mob aboard): it stays closing.
+/// An unpublished inspection copy never acquired the original station's native resources.
+/// Do not run destructors on borrowed ids, even when bulk retirement refuses. Keep the
+/// reservation until the runtime has discarded every deck and the substrate is clean.
 /datum/system/expedition/proc/end_restored_station(datum/expedition_station/station, why as text, made = FALSE as num) as num
-	if(station.state != EXP_STATION_CLOSING)
-		station.enter(EXP_STATION_CLOSING, why)
+	if(station.state == EXP_STATION_CLOSING)
+		return FALSE
+	station.enter(EXP_STATION_CLOSING, why)
+	if(!made)
+		station.enter(EXP_STATION_DETACHED)
+		return reclaim_station(station)
+	if(!station.restored_from || length(protected_mobs_on(station.levels)))
+		log_world("Expedition: refusing inspection retirement for #[station.serial] ([why]).")
+		return FALSE
+	var/retire = RUNTIME_API("region_retire")
+	RUSTG_CALL(retire)("protect", station)
 	for(var/level in station.levels)
-		if(made && !wipe_z(level))
-			log_world("Expedition: station #[station.serial] z[level] could not be cleared ([why]); it stays closing.")
+		relation_drop_z(level)
+		if(!RUSTG_CALL(retire)("retire", level))
+			log_world("Expedition: could not queue inspection retirement z[level].")
 			return FALSE
+	after(src, 1 DECISECONDS, PROC_REF(inspection_retired), with = list(station))
+	return TRUE
+
+/datum/system/expedition/proc/inspection_retired(datum/expedition_station/station) as null
+	if(!station || station.state != EXP_STATION_CLOSING)
+		return
+	for(var/level in station.levels)
+		var/status = region_retire_status(level)
+		if(status == "queued" || copytext(status, 1, 11) == "reclaiming")
+			after(src, 1 DECISECONDS, PROC_REF(inspection_retired), with = list(station))
+			return
+		if(copytext(status, 1, 9) != "reusable")
+			log_world("Expedition: inspection deck z[level] quarantined: [status].")
+			return
+	var/retire = RUNTIME_API("region_retire")
+	for(var/level in station.levels)
+		// Only actual slot table entries are ours to release. Saved scalar ids
+		// (power, heat, pipes, shared keys) belong to the pre-save incarnation.
+		var/list/slots = RUSTG_CALL(retire)("retired_slots", level)
+		for(var/id in slots)
+			engine_forget_slot(id)
+		draw_forget_level(level)
+		SSproximity.forget_level(level)
+	reset_inspection_deck(station, 1)
+
+/datum/system/expedition/proc/reset_inspection_deck(datum/expedition_station/station, deck as num) as null
+	if(deck <= length(station.levels))
+		var/level = station.levels[deck]
+		if(!wipe_z_async(level, PROC_REF(reset_inspection_deck), list(station, deck + 1)))
+			log_world("Expedition: inspection deck z[level] could not be reset.")
+		return
 	station.enter(EXP_STATION_DETACHED)
-	return reclaim_station(station)
+	reclaim_station(station)
 
 /datum/system/expedition/proc/record_trade(sku as text, quantity as num) as null
 	if(!freight_balance)

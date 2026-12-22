@@ -31,7 +31,17 @@
 	//this keeps the garbage collector from failing to collect objects being searched for in here
 	SSgarbage.pause()
 
-	_search_references(src)
+#ifdef UNIT_TESTS
+	if(world.params["rustydream-heap-owners"] == "1")
+		var/list/owners = RUSTG_CALL(RUNTIME_API("heap_owners"))(src)
+		log_reftracker("Native heap search for [type] [ref(src)]: [length(owners)] direct owners, [references_to_clear] references requested.")
+		for(var/owner in owners)
+			log_reftracker("Direct reference to [type] [ref(src)] from [owner].")
+		if(length(owners) < references_to_clear)
+			_search_references(src)
+	else
+#endif
+		_search_references(src)
 	//restart the garbage collector
 	SSgarbage.resume()
 #ifdef UNIT_TESTS

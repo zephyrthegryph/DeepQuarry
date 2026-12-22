@@ -144,13 +144,16 @@ impl HeapCensus {
     }
 
     fn admission_capacity(self, require_known_payload: bool) -> Option<usize> {
-        let total = self.admission?;
-        if !total.unknown.is_empty()
-            || (require_known_payload && total.unknown_capacity_payload_bytes != 0)
-        {
-            return None;
-        }
-        usize::try_from(total.unique_known_capacity_bytes).ok()
+        // The diagnostic census attributes each unique allocation to its first
+        // owner. The fast census puts the same union in one admission report.
+        self.admission.iter().chain(self.owners.values()).try_fold(0usize, |sum, total| {
+            if !total.unknown.is_empty()
+                || (require_known_payload && total.unknown_capacity_payload_bytes != 0)
+            {
+                return None;
+            }
+            sum.checked_add(usize::try_from(total.unique_known_capacity_bytes).ok()?)
+        })
     }
 
     fn owner(&mut self, name: &str) -> &mut OwnerReport {

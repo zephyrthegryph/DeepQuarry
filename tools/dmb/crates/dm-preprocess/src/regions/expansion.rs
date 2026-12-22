@@ -244,6 +244,51 @@ fn end_line(line: PreparedLineView<'_>, source: &str) -> usize {
     line.source_line + line.source_lines.saturating_sub(1) + source.matches('\n').count()
 }
 
+// A line without expansion candidates can pass through verbatim. Every
+// negative name lookup must still enter the read set, so later #defines
+// invalidate it. Leave ambiguous lexical forms to the complete scanner.
+fn verbatim_line(source: &str, macros: &dyn crate::MacroLookup) -> bool {
+    let bytes = source.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'a'..=b'z' | b'A'..=b'Z' | b'_' => {
+                let start = i;
+                i += 1;
+                while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                    i += 1;
+                }
+                let name = &source[start..i];
+                if matches!(name, "__FILE__" | "__LINE__" | "defined") || macros.contains_key(name) {
+                    return false;
+                }
+            }
+            b'0'..=b'9' => {
+                i += 1;
+                while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
+                if i < bytes.len() && (bytes[i].is_ascii_alphabetic() || bytes[i] == b'_') {
+                    return false;
+                }
+            }
+            b'/' if matches!(bytes.get(i+1), Some(b'/' | b'*')) => return false,
+            quote @ (b'"' | 39) => {
+                i += 1;
+                while i < bytes.len() && bytes[i] != quote {
+                    match bytes[i] {
+                        b'\\' | b'[' | b'\n' | b'\r' | 128..=255 => return false,
+                        _ => i += 1,
+                    }
+                }
+                if i == bytes.len() { return false; }
+                i += 1;
+            }
+            b'#' | b'@' | 128..=255 => return false,
+            _ => i += 1,
+        }
+    }
+    true
+}
+
 pub(super) fn expand_region(
     plan: &DirectivePlan,
     index: usize,
@@ -288,11 +333,8 @@ pub(super) fn expand_region(
                 .map_or(&segment.macros as &dyn crate::MacroLookup, |lookup| lookup);
             let source = line.text.trim_end_matches(['\r', '\n']);
             let mut joined = false;
-            // Empty indentation cannot contain a macro, interpolation, lexical
-            // error or traced invocation. Keep the original source slice instead
-            // of lexing and copying it; recorder input ordinals still advance.
             let (text, meta): (Cow<str>, PreparedLineView<'_>) =
-                if held.is_empty() && source.bytes().all(|byte| matches!(byte, b' ' | b'\t')) {
+                if held.is_empty() && verbatim_line(source, lookup) {
                     (Cow::Borrowed(source), line)
                 } else if !held.is_empty() {
                     let mut text = String::new();

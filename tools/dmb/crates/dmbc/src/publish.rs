@@ -334,10 +334,26 @@ impl PairStore {
                 }
             }
         }
-        let pair = validate_directory(&source, id)?;
-        if pair_stamps(&source)? != stamps || stable_pair_stamps(&source)? != stable {
-            return Err(invalid("immutable pair changed during verification"));
+        let result = validate_directory(&source, id).and_then(|pair| {
+            if pair_stamps(&source)? != stamps || stable_pair_stamps(&source)? != stable {
+                return Err(invalid("immutable pair changed during verification"));
+            }
+            Ok(pair)
+        });
+        // A same-size rewrite can share the original timestamp on coarse clocks.
+        // A failed check must invalidate both the live and on-disk receipts.
+        if result.is_err() {
+            self.verified
+                .lock()
+                .map_err(|_| invalid("pair verification lock poisoned"))?
+                .remove(&id);
+            match fs::remove_file(&receipt_path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
         }
+        let pair = result?;
         self.remember_verified(&pair, stable)?;
         Ok(pair)
     }

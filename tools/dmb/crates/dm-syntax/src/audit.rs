@@ -162,7 +162,8 @@ pub fn parse_proc_at_span(source: &str, span: Span) -> Result<Item, Diagnostic> 
             message: "procedure span is outside source".into(),
         });
     };
-    let mut ast = parse(slice);
+    // Lowering needs the structural item only. Keep token text in the source.
+    let mut ast = super::declaration_parser::parse_items_only(slice, false);
     if let Some(mut diagnostic) = ast.diagnostics.into_iter().next() {
         diagnostic.span.start += span.start;
         diagnostic.span.end += span.start;

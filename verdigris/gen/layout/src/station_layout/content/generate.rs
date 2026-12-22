@@ -847,7 +847,9 @@ pub(super) fn fill_to_counterpart_density(
                 .find(|(access, _)| {
                     tiles.contains(access)
                         && !trial_blocking.contains(access)
-                        && !occupied.contains(access)
+                        // The circulation tree is reserved against fixtures,
+                        // but a standing position can use a clear aisle.
+                        && (!occupied.contains(access) || protected_circulation.contains(access))
                         && !doors.contains(access)
                 })
                 .map(|(access, facing)| (at, facing, Some(access)))
